@@ -6,7 +6,12 @@
 //! they are picks, on the campaign page its investigators, Daisy first, and
 //! in a game the assignment.
 
-use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
+use cards::impls::{
+    agnes_baker, daisy_walker, lita_chantler, roland_banks, skids_otoole, wendy_adams,
+};
+
+use game_core::scenario::ScenarioId;
+use game_core::state::InvestigatorFate;
 
 use super::*;
 use crate::fixtures;
@@ -27,33 +32,69 @@ fn membership() -> Membership {
     fixtures::membership(TAL, &[(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex")])
 }
 
-/// Sam's Daisy in position 1, then Tal's Roland.
+/// Sam's Daisy in position 1, then Tal's Roland, each marked ready.
 fn picks() -> Vec<Pick> {
     vec![
-        fixtures::pick(daisy_walker::CODE, SAM),
-        fixtures::pick(roland_banks::CODE, TAL),
+        ready(fixtures::pick(daisy_walker::CODE, SAM)),
+        ready(fixtures::pick(roland_banks::CODE, TAL)),
     ]
 }
 
-/// Sam's Daisy in position 1, then Tal's Roland, on the campaign page.
-fn investigators() -> Vec<CampaignInvestigator> {
+/// `pick`, marked ready.
+fn ready(pick: Pick) -> Pick {
+    Pick {
+        ready: true,
+        ..pick
+    }
+}
+
+/// [`picks`], with neither marked ready.
+fn unready_picks() -> Vec<Pick> {
     picks()
+        .into_iter()
+        .map(|pick| Pick {
+            ready: false,
+            ..pick
+        })
+        .collect()
+}
+
+/// `picks` as the campaign page's investigators, in the same order.
+fn seated(picks: Vec<Pick>) -> Vec<CampaignInvestigator> {
+    picks
         .into_iter()
         .map(|pick| CampaignInvestigator {
             investigator: pick.investigator,
             holder: pick.account,
             decklist: pick.deck.decklist,
+            ready: pick.ready,
+            sitting_out: false,
+            first_seated_for: None,
+            fate: InvestigatorFate::Alive,
         })
         .collect()
 }
 
+/// Sam's Daisy in position 1, then Tal's Roland, on the campaign page, each
+/// marked ready.
+fn investigators() -> Vec<CampaignInvestigator> {
+    seated(picks())
+}
+
+/// On the campaign page, with `investigators` and a next scenario that is
+/// built.
 fn on_the_page<'a>(
     membership: &'a Membership,
     investigators: &'a [CampaignInvestigator],
 ) -> Standing<'a> {
     Standing {
         membership,
-        stage: Stage::CampaignPage { investigators },
+        stage: Stage::CampaignPage {
+            investigators,
+            scenario_built: true,
+            offers: &[],
+            ended: false,
+        },
     }
 }
 
@@ -158,6 +199,25 @@ fn only_its_holder_may_give_up_a_pick() {
 }
 
 #[test]
+fn only_its_holder_may_mark_a_pick_ready_or_take_the_mark_back() {
+    let not_your_pick = || {
+        not_yours(LobbyRefusal::NotYourPick {
+            investigator: daisy_walker::CODE,
+        })
+    };
+    for ready in [true, false] {
+        assert_eq!(
+            in_the_lobby(LobbyCommand::SetReady {
+                investigator: &daisy_walker::CODE,
+                ready
+            }),
+            [not_your_pick(), Ok(()), not_your_pick(), lobby_non_member()],
+            "ready: {ready}"
+        );
+    }
+}
+
+#[test]
 fn only_the_creator_may_begin_the_campaign() {
     assert_eq!(
         in_the_lobby(LobbyCommand::BeginCampaign),
@@ -217,6 +277,33 @@ fn only_the_creator_may_set_the_lead() {
         on_the_campaign_page(CampaignPageCommand::SetLead(&roland_banks::CODE)),
         creator_only_on_the_page()
     );
+}
+
+#[test]
+fn only_its_holder_may_mark_an_investigator_ready_or_take_the_mark_back() {
+    let not_holder = || {
+        page_refusal(
+            CampaignPageRefusal::NotHolder {
+                investigator: daisy_walker::CODE,
+            },
+            RefusalKind::NotYours,
+        )
+    };
+    for ready in [true, false] {
+        assert_eq!(
+            on_the_campaign_page(CampaignPageCommand::SetReady {
+                investigator: &daisy_walker::CODE,
+                ready
+            }),
+            [
+                not_holder(),
+                Ok(()),
+                not_holder(),
+                page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+            ],
+            "ready: {ready}"
+        );
+    }
 }
 
 #[test]
@@ -338,6 +425,111 @@ fn beginning_with_nobody_picked_is_not_possible_now() {
     );
 }
 
+#[test]
+fn beginning_before_every_pick_is_ready_is_not_possible_now_and_names_who_isnt() {
+    let mut picks = unready_picks();
+    assert_eq!(
+        tals(&picks, LobbyCommand::BeginCampaign),
+        not_now(LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+        })
+    );
+    picks[1].ready = true;
+    assert_eq!(
+        tals(&picks, LobbyCommand::BeginCampaign),
+        not_now(LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE]
+        })
+    );
+}
+
+#[test]
+fn begin_waits_for_a_pick_then_for_every_pick_to_be_ready() {
+    assert_eq!(begin_waits(&[]), [LobbyRefusal::NoPicks]);
+    assert_eq!(
+        begin_waits(&unready_picks()),
+        [LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+        }]
+    );
+    assert_eq!(begin_waits(&picks()), []);
+}
+
+/// What the creator, Tal, is told of Start on a campaign page with
+/// `investigators` and a next scenario built or not.
+fn tal_starts(
+    investigators: &[CampaignInvestigator],
+    scenario_built: bool,
+) -> Result<(), (Refused, RefusalKind)> {
+    let membership = membership();
+    with_kind(check(
+        Standing {
+            membership: &membership,
+            stage: Stage::CampaignPage {
+                investigators,
+                scenario_built,
+                offers: &[],
+                ended: false,
+            },
+        },
+        TAL,
+        Command::CampaignPage(CampaignPageCommand::Start),
+    ))
+}
+
+#[test]
+fn starting_before_everyone_is_ready_is_not_possible_now_and_names_who_isnt() {
+    let mut investigators = seated(unready_picks());
+    investigators[0].ready = true;
+    assert_eq!(
+        tal_starts(&investigators, true),
+        page_refusal(
+            CampaignPageRefusal::NotReady {
+                investigators: vec![roland_banks::CODE]
+            },
+            RefusalKind::NotNow
+        )
+    );
+}
+
+#[test]
+fn starting_a_scenario_not_built_yet_is_not_possible_now() {
+    assert_eq!(
+        tal_starts(&investigators(), false),
+        page_refusal(CampaignPageRefusal::NotBuilt, RefusalKind::NotNow)
+    );
+}
+
+#[test]
+fn start_waits_for_everyone_to_be_ready_and_for_the_scenario_to_be_built() {
+    assert_eq!(
+        start_waits(&seated(unready_picks()), &[], false),
+        [
+            CampaignPageRefusal::NotReady {
+                investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+            },
+            CampaignPageRefusal::NotBuilt
+        ]
+    );
+    assert_eq!(start_waits(&investigators(), &[], true), []);
+}
+
+#[test]
+fn marking_an_investigator_the_campaign_lacks_ready_is_not_possible_now() {
+    assert_eq!(
+        tals_on_the_page(CampaignPageCommand::SetReady {
+            investigator: &wendy_adams::CODE,
+            ready: true
+        }),
+        page_refusal(
+            CampaignPageRefusal::NotSeated {
+                investigator: wendy_adams::CODE,
+            },
+            RefusalKind::NotNow
+        )
+    );
+}
+
 /// What the creator, Tal, is told of `command` sent to the campaign page of
 /// [`membership`] and [`investigators`].
 fn tals_on_the_page(command: CampaignPageCommand<'_>) -> Result<(), (Refused, RefusalKind)> {
@@ -428,6 +620,10 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
         LobbyCommand::Leave,
         LobbyCommand::Remove(ALEX),
         LobbyCommand::BeginCampaign,
+        LobbyCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: true,
+        },
     ] {
         assert_eq!(
             verdicts(
@@ -540,4 +736,826 @@ fn reassigning_to_the_holder_or_a_non_member_is_not_possible_now() {
         tal_reassigns(InvestigatorId(9), ALEX, false),
         not_now(ReassignRefusal::UnknownInvestigator)
     );
+}
+
+/// `investigators`, each seated by a Start already: used.
+fn used(investigators: Vec<CampaignInvestigator>) -> Vec<CampaignInvestigator> {
+    investigators
+        .into_iter()
+        .map(|seated| CampaignInvestigator {
+            first_seated_for: Some(ScenarioId::new("the-gathering")),
+            ..seated
+        })
+        .collect()
+}
+
+/// [`investigators`], used, with Daisy changed by `change`.
+fn with_daisy(change: impl FnOnce(&mut CampaignInvestigator)) -> Vec<CampaignInvestigator> {
+    let mut investigators = used(investigators());
+    change(&mut investigators[0]);
+    investigators
+}
+
+/// The verdicts of `command` sent to the campaign page of [`membership`] and
+/// `investigators`.
+fn on_a_page_with(
+    investigators: &[CampaignInvestigator],
+    command: CampaignPageCommand<'_>,
+) -> Vec<Result<(), (Refused, RefusalKind)>> {
+    let membership = membership();
+    verdicts(
+        on_the_page(&membership, investigators),
+        Command::CampaignPage(command),
+    )
+}
+
+/// What Tal, the creator, is told of `command` sent to the campaign page of
+/// `membership` and `investigators`.
+fn tal_on(
+    membership: &Membership,
+    investigators: &[CampaignInvestigator],
+    command: CampaignPageCommand<'_>,
+) -> Result<(), (Refused, RefusalKind)> {
+    with_kind(check(
+        on_the_page(membership, investigators),
+        TAL,
+        Command::CampaignPage(command),
+    ))
+}
+
+/// The verdicts of a command about Daisy that her holder, Sam, and the
+/// creator, Tal, may give.
+fn daisys_holder_or_the_creator() -> [Result<(), (Refused, RefusalKind)>; 4] {
+    [
+        Ok(()),
+        Ok(()),
+        page_refusal(
+            CampaignPageRefusal::NotHolder {
+                investigator: daisy_walker::CODE,
+            },
+            RefusalKind::NotYours,
+        ),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ]
+}
+
+fn not_now_on_the_page(refusal: CampaignPageRefusal) -> Result<(), (Refused, RefusalKind)> {
+    page_refusal(refusal, RefusalKind::NotNow)
+}
+
+#[test]
+fn the_holder_or_the_creator_may_sit_a_used_investigator_out() {
+    assert_eq!(
+        on_a_page_with(
+            &used(investigators()),
+            CampaignPageCommand::SitOut(&daisy_walker::CODE)
+        ),
+        daisys_holder_or_the_creator()
+    );
+}
+
+#[test]
+fn the_holder_or_the_creator_may_return_an_investigator_sitting_out() {
+    assert_eq!(
+        on_a_page_with(
+            &with_daisy(|daisy| daisy.sitting_out = true),
+            CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE)
+        ),
+        daisys_holder_or_the_creator()
+    );
+}
+
+#[test]
+fn sitting_out_an_investigator_not_used_yet_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::SitOut(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotUsed {
+            investigator: daisy_walker::CODE
+        })
+    );
+}
+
+#[test]
+fn a_killed_or_insane_investigator_can_neither_sit_out_nor_return() {
+    let membership = membership();
+    for (fate, refusal) in [
+        (
+            InvestigatorFate::Killed,
+            CampaignPageRefusal::Killed {
+                investigator: daisy_walker::CODE,
+            },
+        ),
+        (
+            InvestigatorFate::Insane,
+            CampaignPageRefusal::Insane {
+                investigator: daisy_walker::CODE,
+            },
+        ),
+    ] {
+        for sitting_out in [false, true] {
+            let investigators = with_daisy(|daisy| {
+                daisy.fate = fate;
+                daisy.sitting_out = sitting_out;
+            });
+            for command in [
+                CampaignPageCommand::SitOut(&daisy_walker::CODE),
+                CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+            ] {
+                assert_eq!(
+                    tal_on(&membership, &investigators, command),
+                    not_now_on_the_page(refusal.clone()),
+                    "{fate:?}, sitting out: {sitting_out}, {command:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sitting_out_twice_or_returning_one_playing_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &with_daisy(|daisy| daisy.sitting_out = true),
+            CampaignPageCommand::SitOut(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::SittingOut {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &used(investigators()),
+            CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::AlreadyPlaying {
+            investigator: daisy_walker::CODE
+        })
+    );
+}
+
+#[test]
+fn returning_a_fifth_investigator_to_play_is_not_possible_now() {
+    let membership = membership();
+    let mut five = used(
+        [
+            picks(),
+            vec![
+                fixtures::pick(agnes_baker::CODE, SAM),
+                fixtures::pick(skids_otoole::CODE, SAM),
+                fixtures::pick(wendy_adams::CODE, TAL),
+            ],
+        ]
+        .into_iter()
+        .flat_map(seated)
+        .collect(),
+    );
+    five[4].sitting_out = true;
+    assert_eq!(
+        tal_on(
+            &membership,
+            &five,
+            CampaignPageCommand::ReturnToPlay(&wendy_adams::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Full)
+    );
+    five[0].sitting_out = true;
+    assert_eq!(
+        tal_on(
+            &membership,
+            &five,
+            CampaignPageCommand::ReturnToPlay(&wendy_adams::CODE)
+        ),
+        Ok(()),
+        "with Daisy sitting out, four play once Wendy returns"
+    );
+}
+
+/// decisions.md 4: Return is refused while the holder isn't a member, until
+/// the investigator is handed to one.
+#[test]
+fn returning_an_investigator_whose_holder_has_left_is_not_possible_now() {
+    let without_sam = fixtures::membership(TAL, &[(TAL, "Tal"), (ALEX, "Alex")]);
+    assert_eq!(
+        tal_on(
+            &without_sam,
+            &with_daisy(|daisy| daisy.sitting_out = true),
+            CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::HolderLeft {
+            investigator: daisy_walker::CODE
+        })
+    );
+}
+
+#[test]
+fn the_lead_and_the_ready_mark_are_only_for_an_investigator_playing() {
+    let membership = membership();
+    let sitting_out = with_daisy(|daisy| daisy.sitting_out = true);
+    let killed = with_daisy(|daisy| daisy.fate = InvestigatorFate::Killed);
+    let daisy = || daisy_walker::CODE;
+    assert_eq!(
+        tal_on(
+            &membership,
+            &sitting_out,
+            CampaignPageCommand::SetLead(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::SittingOut {
+            investigator: daisy()
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &killed,
+            CampaignPageCommand::SetLead(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Killed {
+            investigator: daisy()
+        })
+    );
+    let sams = |investigators: &[CampaignInvestigator]| {
+        with_kind(check(
+            on_the_page(&membership, investigators),
+            SAM,
+            Command::CampaignPage(CampaignPageCommand::SetReady {
+                investigator: &daisy_walker::CODE,
+                ready: true,
+            }),
+        ))
+    };
+    assert_eq!(
+        sams(&sitting_out),
+        not_now_on_the_page(CampaignPageRefusal::SittingOut {
+            investigator: daisy()
+        })
+    );
+}
+
+#[test]
+fn starting_with_nobody_playing_is_not_possible_now() {
+    let mut investigators = used(investigators());
+    investigators[0].sitting_out = true;
+    investigators[1].fate = InvestigatorFate::Killed;
+    assert_eq!(
+        tal_starts(&investigators, true),
+        not_now_on_the_page(CampaignPageRefusal::NobodyPlaying)
+    );
+}
+
+#[test]
+fn start_waits_only_for_the_investigators_playing() {
+    let mut investigators = used(seated(unready_picks()));
+    investigators[0].sitting_out = true;
+    assert_eq!(
+        start_waits(&investigators, &[], true),
+        [CampaignPageRefusal::NotReady {
+            investigators: vec![roland_banks::CODE]
+        }]
+    );
+    investigators[1].ready = true;
+    assert_eq!(start_waits(&investigators, &[], true), []);
+    investigators[1].fate = InvestigatorFate::Insane;
+    assert_eq!(
+        start_waits(&investigators, &[], false),
+        [
+            CampaignPageRefusal::NobodyPlaying,
+            CampaignPageRefusal::NotBuilt
+        ]
+    );
+}
+
+#[test]
+fn every_member_may_add_an_investigator_nobody_holds_and_a_non_member_may_not() {
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        [
+            Ok(()),
+            Ok(()),
+            Ok(()),
+            page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+        ]
+    );
+}
+
+/// `glossary/Campaign_Play.md`: *"he or she must choose an investigator not
+/// previously used during this campaign."* Used is refused before held, as
+/// the more lasting reason.
+#[test]
+fn adding_an_investigator_already_used_or_held_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &used(investigators()),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &with_daisy(|daisy| daisy.fate = InvestigatorFate::Killed),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        }),
+        "a killed investigator was used"
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Taken {
+            investigator: daisy_walker::CODE,
+            by: SAM
+        })
+    );
+}
+
+#[test]
+fn adding_a_fifth_investigator_playing_is_not_possible_now() {
+    let membership = membership();
+    let mut four = used(
+        [
+            picks(),
+            vec![
+                fixtures::pick(agnes_baker::CODE, SAM),
+                fixtures::pick(skids_otoole::CODE, SAM),
+            ],
+        ]
+        .into_iter()
+        .flat_map(seated)
+        .collect(),
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &four,
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Full)
+    );
+    four[0].fate = InvestigatorFate::Killed;
+    assert_eq!(
+        tal_on(
+            &membership,
+            &four,
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        Ok(()),
+        "with Daisy killed, three play"
+    );
+}
+
+#[test]
+fn the_holder_or_the_creator_may_remove_an_investigator_not_used_yet() {
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE)
+        ),
+        daisys_holder_or_the_creator()
+    );
+}
+
+#[test]
+fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &used(investigators()),
+            CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveInvestigator(&wendy_adams::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: wendy_adams::CODE
+        })
+    );
+}
+
+/// Between scenarios, as mid-game, the creator or the holder hands
+/// an investigator to any member.
+#[test]
+fn the_holder_or_the_creator_may_hand_an_investigator_to_another_member() {
+    assert_eq!(
+        on_a_page_with(
+            &used(investigators()),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        daisys_holder_or_the_creator()
+    );
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        daisys_holder_or_the_creator(),
+        "one not used yet too"
+    );
+}
+
+#[test]
+fn handing_an_investigator_to_their_holder_or_a_non_member_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: SAM
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::AlreadyHolds {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: JO
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &wendy_adams::CODE,
+                to: ALEX
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: wendy_adams::CODE
+        })
+    );
+}
+
+/// The holder of an investigator who has left can't give it to
+/// anyone, but the creator can, which is how it returns.
+#[test]
+fn the_creator_may_hand_on_an_investigator_whose_holder_has_left() {
+    let without_sam = fixtures::membership(TAL, &[(TAL, "Tal"), (ALEX, "Alex")]);
+    assert_eq!(
+        tal_on(
+            &without_sam,
+            &with_daisy(|daisy| daisy.sitting_out = true),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        Ok(())
+    );
+}
+
+/// A campaign never loses its creator.
+#[test]
+fn every_member_but_the_creator_may_leave_the_campaign() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::Leave),
+        [
+            page_refusal(CampaignPageRefusal::CreatorStays, RefusalKind::NotYours),
+            Ok(()),
+            Ok(()),
+            page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+        ]
+    );
+}
+
+#[test]
+fn only_the_creator_may_remove_a_member_from_the_campaign() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::RemoveMember(ALEX)),
+        creator_only_on_the_page()
+    );
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveMember(TAL)
+        ),
+        page_refusal(CampaignPageRefusal::CreatorStays, RefusalKind::NotYours)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveMember(JO)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+}
+
+/// The creator hands the role to another member.
+#[test]
+fn only_the_creator_may_hand_the_role_to_another_member() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::HandOverCreator(SAM)),
+        creator_only_on_the_page()
+    );
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOverCreator(JO)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOverCreator(TAL)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::AlreadyCreator)
+    );
+}
+
+#[test]
+fn only_the_creator_may_end_the_campaign() {
+    assert_eq!(
+        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
+        creator_only_on_the_page()
+    );
+}
+
+#[test]
+fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::EndCampaign
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotStartedYet)
+    );
+}
+
+#[test]
+fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
+    let membership = membership();
+    let investigators = used(investigators());
+    let ended = Standing {
+        membership: &membership,
+        stage: Stage::CampaignPage {
+            investigators: &investigators,
+            scenario_built: true,
+            offers: &[],
+            ended: true,
+        },
+    };
+    let ended_for_every_member = [
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ];
+    for command in [
+        CampaignPageCommand::MoveInSeating(&daisy_walker::CODE, Direction::Later),
+        CampaignPageCommand::SetLead(&roland_banks::CODE),
+        CampaignPageCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: false,
+        },
+        CampaignPageCommand::SitOut(&daisy_walker::CODE),
+        CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+        CampaignPageCommand::AddInvestigator(&wendy_adams::CODE),
+        CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE),
+        CampaignPageCommand::HandOver {
+            investigator: &daisy_walker::CODE,
+            to: ALEX,
+        },
+        CampaignPageCommand::Leave,
+        CampaignPageCommand::RemoveMember(ALEX),
+        CampaignPageCommand::HandOverCreator(SAM),
+        CampaignPageCommand::Start,
+        CampaignPageCommand::AnswerOffer {
+            offer: 0,
+            answer: &OfferAnswer::Declined,
+        },
+        CampaignPageCommand::EndCampaign,
+    ] {
+        assert_eq!(
+            verdicts(ended, Command::CampaignPage(command)),
+            ended_for_every_member,
+            "{command:?}"
+        );
+    }
+}
+
+/// Lita Chantler offered to `investigator`, or to nobody, at position 0, with
+/// `answer`.
+fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> AskedOffer {
+    AskedOffer {
+        offer: 0,
+        card: lita_chantler::CODE,
+        investigator,
+        answer,
+    }
+}
+
+/// On the campaign page, with `investigators`, `offers` and a next scenario
+/// that is built.
+fn offering<'a>(
+    membership: &'a Membership,
+    investigators: &'a [CampaignInvestigator],
+    offers: &'a [AskedOffer],
+) -> Standing<'a> {
+    Standing {
+        membership,
+        stage: Stage::CampaignPage {
+            investigators,
+            offers,
+            scenario_built: true,
+            ended: false,
+        },
+    }
+}
+
+/// The verdicts of answering offer 0 with `answer`, on the page of
+/// `investigators` asking `offers`.
+fn answering(
+    investigators: &[CampaignInvestigator],
+    offers: &[AskedOffer],
+    answer: &OfferAnswer,
+) -> Vec<Result<(), (Refused, RefusalKind)>> {
+    let membership = membership();
+    verdicts(
+        offering(&membership, investigators, offers),
+        Command::CampaignPage(CampaignPageCommand::AnswerOffer { offer: 0, answer }),
+    )
+}
+
+fn accepted(investigator: CardCode) -> OfferAnswer {
+    OfferAnswer::Accepted { investigator }
+}
+
+/// [`investigators`], used, and Alex's Wendy, added since and not used.
+fn with_wendy_added() -> Vec<CampaignInvestigator> {
+    let mut investigators = used(investigators());
+    investigators.extend(seated(vec![fixtures::pick(wendy_adams::CODE, ALEX)]));
+    investigators
+}
+
+/// The guide's no resolution and Resolution 1: *"The lead investigator earns
+/// the Lita Chantler card and may include it in his or her deck."* The
+/// investigator's holder answers, not the creator.
+#[test]
+fn only_the_holder_of_the_investigator_named_answers_their_offer() {
+    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    let not_holder = || {
+        page_refusal(
+            CampaignPageRefusal::NotHolder {
+                investigator: daisy_walker::CODE,
+            },
+            RefusalKind::NotYours,
+        )
+    };
+    for answer in [accepted(daisy_walker::CODE), OfferAnswer::Declined] {
+        assert_eq!(
+            answering(&used(investigators()), &offers, &answer),
+            [
+                not_holder(),
+                Ok(()),
+                not_holder(),
+                page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+            ]
+        );
+    }
+}
+
+/// The guide's Resolution 3: *"If the lead investigator was killed, choose an
+/// investigator to earn the Lita Chantler card."* The creator enters the
+/// choice: an investigator not yet used, or nobody.
+#[test]
+fn only_the_creator_answers_an_offer_naming_nobody() {
+    let offers = [lita_offered(None, None)];
+    for answer in [accepted(wendy_adams::CODE), OfferAnswer::Declined] {
+        assert_eq!(
+            answering(&with_wendy_added(), &offers, &answer),
+            creator_only_on_the_page()
+        );
+    }
+}
+
+#[test]
+fn an_offer_naming_nobody_goes_only_to_an_investigator_not_yet_used() {
+    let offers = [lita_offered(None, None)];
+    let tal = |answer| answering(&with_wendy_added(), &offers, &answer)[0].clone();
+    assert_eq!(
+        tal(accepted(daisy_walker::CODE)),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal(accepted(agnes_baker::CODE)),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: agnes_baker::CODE
+        })
+    );
+}
+
+#[test]
+fn accepting_an_offer_for_another_investigator_or_answering_none_is_not_possible_now() {
+    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    assert_eq!(
+        answering(
+            &used(investigators()),
+            &offers,
+            &accepted(roland_banks::CODE)
+        )[1],
+        not_now_on_the_page(CampaignPageRefusal::NotOffered {
+            investigator: roland_banks::CODE
+        })
+    );
+    assert_eq!(
+        answering(&used(investigators()), &[], &OfferAnswer::Declined)[1],
+        not_now_on_the_page(CampaignPageRefusal::NoSuchOffer { offer: 0 }),
+        "an offer not asked, or no offer at all"
+    );
+}
+
+#[test]
+fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
+    let unready = used(seated(unready_picks()));
+    let offers = [
+        lita_offered(Some(daisy_walker::CODE), None),
+        AskedOffer {
+            offer: 1,
+            ..lita_offered(None, Some(OfferAnswer::Declined))
+        },
+    ];
+    assert_eq!(
+        start_waits(&unready, &offers, false),
+        [
+            CampaignPageRefusal::NotReady {
+                investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+            },
+            CampaignPageRefusal::OfferUnanswered {
+                card: lita_chantler::CODE,
+                investigator: Some(daisy_walker::CODE),
+            },
+            CampaignPageRefusal::NotBuilt
+        ]
+    );
+    let membership = membership();
+    let ready = used(investigators());
+    assert_eq!(
+        with_kind(check(
+            offering(&membership, &ready, &offers),
+            TAL,
+            Command::CampaignPage(CampaignPageCommand::Start),
+        )),
+        not_now_on_the_page(CampaignPageRefusal::OfferUnanswered {
+            card: lita_chantler::CODE,
+            investigator: Some(daisy_walker::CODE),
+        })
+    );
+    let answered = [lita_offered(
+        Some(daisy_walker::CODE),
+        Some(accepted(daisy_walker::CODE)),
+    )];
+    assert_eq!(start_waits(&ready, &answered, true), []);
 }

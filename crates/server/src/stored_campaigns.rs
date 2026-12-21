@@ -90,8 +90,15 @@ impl Loader for StoredCampaigns {
                     .ok_or(sqlx::Error::RowNotFound)?,
             ),
             RowStage::CampaignPage(record) => {
-                match campaign::read_page(&self.db, campaign_id, &campaign, row.creator, record)
-                    .await?
+                match campaign::read_page(
+                    &self.db,
+                    campaign_id,
+                    &campaign,
+                    self.registries,
+                    row.creator,
+                    record,
+                )
+                .await?
                 {
                     Ok(page) => StoredStage::CampaignPage(Box::new(page)),
                     Err(reason) => StoredStage::Unreadable(reason),

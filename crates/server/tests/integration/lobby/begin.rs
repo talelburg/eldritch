@@ -10,8 +10,8 @@ use protocol::{CampaignEntryState, ClientMessage, ServerMessage};
 
 use super::{
     assert_unresumable_and_deletable, begin_seen_by_both, daisy_roland_agnes, no_random_weakness,
-    pick, recv_page, recv_refusal, seating, set_lead, store_record, store_record_json, tal_and_sam,
-    tal_and_sam_at_the_gathering, JO,
+    pick, ready_everyone, recv_page, recv_refusal, seating, set_lead, store_record,
+    store_record_json, tal_and_sam, tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
@@ -20,6 +20,7 @@ use crate::your_games;
 async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_order_picked() {
     let mut members = tal_and_sam().await;
     daisy_roland_agnes(&mut members).await;
+    ready_everyone(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
 
@@ -43,7 +44,11 @@ async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_or
                 (agnes_baker::CODE, members.tal)
             ]
         );
-        assert_eq!(view.lead, daisy_walker::CODE, "the first picked leads");
+        assert_eq!(
+            view.lead,
+            Some(daisy_walker::CODE),
+            "the first picked leads"
+        );
     }
 }
 
@@ -136,6 +141,7 @@ async fn a_lobby_command_after_begin_campaign_is_refused_and_changes_nothing() {
 async fn a_begin_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_stays() {
     let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
     daisy_roland_agnes(&mut members).await;
+    ready_everyone(&mut members).await;
 
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
 
@@ -176,7 +182,7 @@ async fn after_a_restart_start_seats_the_stored_seating_and_lead_with_the_stored
     let (_, view, _) = recv_page(&mut tal_ws).await;
     assert_eq!(
         view.lead,
-        roland_banks::CODE,
+        Some(roland_banks::CODE),
         "the lead survives the restart"
     );
     common::send(&mut tal_ws, &ClientMessage::Start).await;

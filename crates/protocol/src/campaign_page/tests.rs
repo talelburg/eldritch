@@ -6,7 +6,7 @@
 use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::{ChaosBag, ChaosToken, Difficulty};
+use game_core::state::{ChaosBag, ChaosToken, Difficulty, InvestigatorFate};
 
 use super::*;
 use crate::fixtures;
@@ -15,11 +15,17 @@ use crate::lobby::{Lobby, LobbyRefusal};
 const TAL: AccountId = AccountId(1);
 const SAM: AccountId = AccountId(2);
 
+/// `investigator`, held by `holder` and marked ready, as Begin campaign seats
+/// a ready pick.
 fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
     CampaignInvestigator {
         decklist: fixtures::decklist(investigator.clone()),
         investigator,
         holder,
+        ready: true,
+        sitting_out: false,
+        first_seated_for: None,
+        fate: InvestigatorFate::Alive,
     }
 }
 
@@ -29,7 +35,7 @@ fn record() -> CampaignRecord {
 }
 
 /// Tal's lobby, which Sam joined, with Sam's Daisy, then Tal's Roland and
-/// Agnes.
+/// Agnes, each marked ready by their holder.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
@@ -42,8 +48,11 @@ fn lobby() -> Lobby {
         (TAL, agnes_baker::CODE),
     ] {
         lobby
-            .import(account, None, fixtures::deck(investigator))
+            .import(account, None, fixtures::deck(investigator.clone()))
             .expect("a free investigator");
+        lobby
+            .set_ready(account, &investigator, true)
+            .expect("their holder marks them ready");
     }
     lobby
 }
@@ -51,7 +60,13 @@ fn lobby() -> Lobby {
 /// `lobby` begun by `account` with `record`, dealing from the core weakness
 /// pool and drawing its first card left.
 fn begin(lobby: &Lobby, account: AccountId) -> Result<CampaignPage, LobbyRefusal> {
-    lobby.begin(account, record(), weakness_pool::weakness_pool(), |_| 0)
+    lobby.begin(
+        account,
+        true,
+        record(),
+        weakness_pool::weakness_pool(),
+        |_| 0,
+    )
 }
 
 fn begun() -> CampaignPage {
@@ -74,7 +89,7 @@ fn begin_campaign_seats_the_picks_in_the_order_taken_and_the_first_leads() {
             seated(agnes_baker::CODE, TAL),
         ]
     );
-    assert_eq!(view.lead, daisy_walker::CODE);
+    assert_eq!(view.lead, Some(daisy_walker::CODE));
 }
 
 /// Each draw is the first card the pool has left, in seating order: Daisy
@@ -99,7 +114,7 @@ fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
 fn begin_campaign_is_refused_when_the_pool_is_too_small() {
     assert_eq!(
         lobby()
-            .begin(TAL, record(), &[], |_| 0)
+            .begin(TAL, true, record(), &[], |_| 0)
             .map(|page| page.view()),
         Err(LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
             needed: 3,
@@ -208,7 +223,7 @@ fn the_creator_moves_an_investigator_earlier_and_the_lead_stays_with_its_investi
         order,
         [daisy_walker::CODE, agnes_baker::CODE, roland_banks::CODE]
     );
-    assert_eq!(view.lead, daisy_walker::CODE);
+    assert_eq!(view.lead, Some(daisy_walker::CODE));
 }
 
 #[test]
@@ -230,7 +245,7 @@ fn a_lead_set_by_the_creator_stays_with_its_investigator_across_moves() {
         order,
         [agnes_baker::CODE, daisy_walker::CODE, roland_banks::CODE]
     );
-    assert_eq!(view.lead, roland_banks::CODE);
+    assert_eq!(view.lead, Some(roland_banks::CODE));
 }
 
 #[test]
@@ -264,10 +279,207 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
     let view = page.view();
     let restored = CampaignPage::new(
         view.scenario_id.clone(),
+        view.scenario_built,
         view.membership.clone(),
         view.investigators.clone(),
         view.lead.clone(),
         page.record().clone(),
     );
     assert_eq!(restored, page);
+}
+
+/// [`begun`]'s page after its first Start, every investigator used, with
+/// `record` in place of the one Begin campaign dealt, as the page is read
+/// back.
+fn after_a_start(record: impl FnOnce(&CampaignRecord) -> CampaignRecord) -> CampaignPage {
+    let page = begun();
+    let view = page.view();
+    CampaignPage::new(
+        view.scenario_id,
+        view.scenario_built,
+        view.membership,
+        view.investigators
+            .into_iter()
+            .map(|seated| CampaignInvestigator {
+                first_seated_for: Some(ScenarioId::new("the-gathering")),
+                ..seated
+            })
+            .collect(),
+        view.lead,
+        record(page.record()),
+    )
+}
+
+/// [`after_a_start`] with the record Begin campaign dealt.
+fn used() -> CampaignPage {
+    after_a_start(Clone::clone)
+}
+
+/// Each investigator of `page`, in seating order, with whether they sit out
+/// and whether they are ready.
+fn standing_of(page: &CampaignPage) -> Vec<(CardCode, bool, bool)> {
+    page.view()
+        .investigators
+        .into_iter()
+        .map(|seated| (seated.investigator, seated.sitting_out, seated.ready))
+        .collect()
+}
+
+#[test]
+fn sitting_the_lead_out_takes_their_mark_back_and_the_first_investigator_playing_leads() {
+    let mut page = used();
+    page.sit_out(SAM, &daisy_walker::CODE)
+        .expect("Sam holds Daisy");
+    assert_eq!(
+        standing_of(&page),
+        [
+            (daisy_walker::CODE, true, false),
+            (roland_banks::CODE, false, true),
+            (agnes_baker::CODE, false, true),
+        ]
+    );
+    assert_eq!(page.view().lead, Some(roland_banks::CODE));
+}
+
+#[test]
+fn start_seats_only_the_investigators_playing_in_seating_order() {
+    let mut page = used();
+    page.sit_out(TAL, &roland_banks::CODE)
+        .expect("Tal holds Roland");
+    let start = page.start(TAL).expect("Daisy and Agnes are ready");
+    assert_eq!(
+        roster(&start),
+        [
+            (daisy_walker::CODE, Some(amnesia::CODE)),
+            (agnes_baker::CODE, Some(paranoia::CODE))
+        ]
+    );
+    assert_eq!(start.lead, 0);
+    assert_eq!(
+        start.assignment,
+        Assignment::from_iter([(InvestigatorId(1), SAM), (InvestigatorId(2), TAL)])
+    );
+}
+
+#[test]
+fn start_leads_with_the_lead_by_their_position_among_those_playing() {
+    let mut page = used();
+    page.set_lead(TAL, &agnes_baker::CODE)
+        .expect("Agnes is playing");
+    page.sit_out(TAL, &roland_banks::CODE)
+        .expect("Tal holds Roland");
+    assert_eq!(page.start(TAL).map(|start| start.lead), Ok(1));
+}
+
+#[test]
+fn an_investigator_returns_unready_in_their_place_and_the_lead_stays() {
+    let mut page = used();
+    page.sit_out(SAM, &daisy_walker::CODE)
+        .expect("Sam holds Daisy");
+    page.return_to_play(TAL, &daisy_walker::CODE)
+        .expect("the creator returns Daisy");
+    assert_eq!(
+        standing_of(&page),
+        [
+            (daisy_walker::CODE, false, false),
+            (roland_banks::CODE, false, true),
+            (agnes_baker::CODE, false, true),
+        ]
+    );
+    assert_eq!(page.view().lead, Some(roland_banks::CODE));
+}
+
+#[test]
+fn with_nobody_playing_there_is_no_lead_and_the_first_to_return_leads() {
+    let mut page = used();
+    for investigator in [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE] {
+        page.sit_out(TAL, &investigator)
+            .expect("the creator sits anyone out");
+    }
+    assert_eq!(page.view().lead, None);
+    assert_eq!(
+        page.start(TAL).map(|start| start.lead),
+        Err(CampaignPageRefusal::NobodyPlaying)
+    );
+    page.return_to_play(TAL, &agnes_baker::CODE)
+        .expect("Agnes sits out");
+    assert_eq!(page.view().lead, Some(agnes_baker::CODE));
+}
+
+/// A lead the record says was killed is no longer
+/// playing, so the page, read back, leads with the first investigator who
+/// is. The page carries each investigator's fate from the record.
+#[test]
+fn a_lead_the_record_says_was_killed_moves_to_the_first_investigator_playing() {
+    let page = after_a_start(|record| {
+        let mut daisy = record.investigator_entry(&daisy_walker::CODE);
+        daisy.fate = InvestigatorFate::Killed;
+        record.clone().with_investigator(daisy_walker::CODE, daisy)
+    });
+    let view = page.view();
+    assert_eq!(view.lead, Some(roland_banks::CODE));
+    assert_eq!(view.investigators[0].fate, InvestigatorFate::Killed);
+    assert_eq!(
+        roster(&page.start(TAL).expect("Roland and Agnes are ready"))
+            .into_iter()
+            .map(|(investigator, _)| investigator)
+            .collect::<Vec<_>>(),
+        [roland_banks::CODE, agnes_baker::CODE],
+        "Daisy isn't seated"
+    );
+}
+
+#[test]
+fn after_end_campaign_every_command_is_refused_as_ended() {
+    let mut page = used();
+    assert!(!page.view().ended);
+    page.end_campaign(TAL)
+        .expect("Tal may end it after a Start");
+    assert!(page.view().ended);
+    assert_eq!(
+        page.set_ready(SAM, &daisy_walker::CODE, false, &[], |_| 0),
+        Err(CampaignPageRefusal::Ended)
+    );
+    assert_eq!(page.start(TAL), Err(CampaignPageRefusal::Ended));
+}
+
+/// [`after_a_start`] with the investigators `killed` killed.
+fn with_killed(killed: &[CardCode]) -> CampaignPage {
+    after_a_start(|record| {
+        killed.iter().fold(record.clone(), |record, investigator| {
+            let mut entry = record.investigator_entry(investigator);
+            entry.fate = InvestigatorFate::Killed;
+            record.with_investigator(investigator.clone(), entry)
+        })
+    })
+}
+
+/// With Daisy, Roland and Agnes killed, nobody at all can play
+/// once they are every investigator there is, and the page has ended. While
+/// Wendy is still unused, or one of them alive, it hasn't.
+#[test]
+fn a_campaign_nobody_can_play_has_ended() {
+    let all_three = [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE];
+    let ended = |page: CampaignPage, playable: &[CardCode]| {
+        page.with_ended(false, || playable.to_vec()).view().ended
+    };
+    assert!(ended(with_killed(&all_three), &all_three));
+    let with_wendy = [all_three.as_slice(), &[wendy_adams::CODE]].concat();
+    assert!(
+        !ended(with_killed(&all_three), &with_wendy),
+        "Wendy can still be added"
+    );
+    assert!(
+        !ended(with_killed(&all_three[..2]), &all_three),
+        "Agnes is alive"
+    );
+    assert!(
+        !ended(used(), &[]),
+        "an investigator alive plays on, whatever the corpus"
+    );
+}
+
+#[test]
+fn a_campaign_its_players_ended_has_ended_whoever_can_play() {
+    assert!(used().with_ended(true, Vec::new).view().ended);
 }

@@ -5,14 +5,21 @@
 //! The helpers, fixtures and card codes the lobby's tests share live here;
 //! each lobby command's tests get a file of their own.
 
+mod adding;
 mod begin;
 mod delete;
+mod end_campaign;
 mod import;
 mod leave;
+mod members;
 mod notes;
+mod offers;
+pub(crate) use offers::decline_every_offer;
 mod picks;
+mod ready;
 mod reassign;
 mod seating;
+mod sitting_out;
 mod start;
 
 use std::net::SocketAddr;
@@ -38,6 +45,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::common::arkham_build::{starter, starter_of, FakeArkhamBuild};
+use crate::common::finishing;
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -106,12 +114,142 @@ pub(crate) async fn recv_page(ws: &mut Client) -> (AccountId, CampaignPageView, 
     }
 }
 
-/// Tal presses Begin campaign, and both sockets are sent the campaign page.
-/// Returns the view Sam's socket was sent.
+/// Every pick's holder marks it ready, then Tal presses Begin campaign, and
+/// both sockets are sent the campaign page. Returns the view Sam's socket was
+/// sent.
 pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPageView {
+    ready_everyone(members).await;
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
     let _ = recv_page(&mut members.tal_ws).await;
     recv_page(&mut members.sam_ws).await.1
+}
+
+/// `command` is sent on the socket of `members` that `by_tal` names, Tal's
+/// or Sam's, and both sockets read the page it brings. Returns the view the
+/// other socket was sent.
+pub(crate) async fn page_seen_by_both(
+    members: &mut TwoMembers,
+    by_tal: bool,
+    command: impl AsyncFnOnce(&mut Client),
+) -> CampaignPageView {
+    let (ws, other) = if by_tal {
+        (&mut members.tal_ws, &mut members.sam_ws)
+    } else {
+        (&mut members.sam_ws, &mut members.tal_ws)
+    };
+    command(ws).await;
+    let _ = recv_page(ws).await;
+    recv_page(other).await.1
+}
+
+/// The page as a new connection of Tal's reads it.
+pub(crate) async fn page_now(members: &TwoMembers) -> CampaignPageView {
+    let mut ws = common::connect(members.addr, &members.campaign_id).await;
+    recv_page(&mut ws).await.1
+}
+
+/// The page a new socket of Tal's is sent by a server started afresh, with
+/// the finishing scenario's registries, on the database of `members`: what
+/// was stored. Returns that socket too.
+pub(crate) async fn after_a_restart(members: &TwoMembers) -> (CampaignPageView, Client) {
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+    let mut ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, view, _) = recv_page(&mut ws).await;
+    (view, ws)
+}
+
+/// One investigator's row of a campaign page, as a test compares it: who
+/// they are, who holds them, and whether they sit out and are ready.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) investigator: CardCode,
+    pub(crate) holder: AccountId,
+    pub(crate) sitting_out: bool,
+    pub(crate) ready: bool,
+}
+
+impl Row {
+    /// `investigator`, held by `holder`, playing and unready.
+    pub(crate) fn of(investigator: CardCode, holder: AccountId) -> Self {
+        Self {
+            investigator,
+            holder,
+            sitting_out: false,
+            ready: false,
+        }
+    }
+
+    /// The same row, marked ready.
+    pub(crate) fn marked_ready(self) -> Self {
+        Self {
+            ready: true,
+            ..self
+        }
+    }
+
+    /// The same row, sitting out.
+    pub(crate) fn sat_out(self) -> Self {
+        Self {
+            sitting_out: true,
+            ..self
+        }
+    }
+}
+
+/// Each investigator of `view`'s row, in seating order.
+pub(crate) fn rows(view: &CampaignPageView) -> Vec<Row> {
+    view.investigators
+        .iter()
+        .map(|seated| Row {
+            investigator: seated.investigator.clone(),
+            holder: seated.holder,
+            sitting_out: seated.sitting_out,
+            ready: seated.ready,
+        })
+        .collect()
+}
+
+/// Every investigator's holder, Tal or Sam, marks them ready from their own
+/// socket, in the lobby or on the campaign page, and both sockets read the
+/// `Lobby` or `CampaignPage` each mark brings. One sitting out isn't marked:
+/// only those playing are. Who holds whom is read from the database: a socket
+/// that last saw a finished game's board was sent no view of the page it is
+/// back on.
+pub(crate) async fn ready_everyone(members: &mut TwoMembers) {
+    let held: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT investigator, holder FROM campaign_investigators \
+         WHERE campaign_id = ? AND sitting_out = 0 ORDER BY position",
+    )
+    .bind(&members.campaign_id)
+    .fetch_all(&members.pool)
+    .await
+    .expect("read the campaign's investigators");
+    for (investigator, holder) in held {
+        let (ws, other) = if AccountId(holder) == members.tal {
+            (&mut members.tal_ws, &mut members.sam_ws)
+        } else if AccountId(holder) == members.sam {
+            (&mut members.sam_ws, &mut members.tal_ws)
+        } else {
+            panic!("{investigator} is held by neither Tal nor Sam");
+        };
+        set_ready(ws, &CardCode::new(investigator), true).await;
+        let _ = common::recv_within(ws).await;
+        let _ = common::recv_within(other).await;
+    }
+}
+
+/// Send a `SetReady` of `investigator` on `ws`, marking them ready or taking
+/// the mark back.
+pub(crate) async fn set_ready(ws: &mut Client, investigator: &CardCode, ready: bool) {
+    common::send(
+        ws,
+        &ClientMessage::SetReady {
+            investigator: investigator.clone(),
+            ready,
+        },
+    )
+    .await;
 }
 
 /// The members a view lists, by display name, in the order it lists them.
@@ -446,6 +584,28 @@ async fn set_lead(ws: &mut Client, investigator: &CardCode) {
     .await;
 }
 
+/// Send a `SitOut` of `investigator` on `ws`.
+pub(crate) async fn sit_out(ws: &mut Client, investigator: &CardCode) {
+    common::send(
+        ws,
+        &ClientMessage::SitOut {
+            investigator: investigator.clone(),
+        },
+    )
+    .await;
+}
+
+/// Send a `ReturnToPlay` of `investigator` on `ws`.
+pub(crate) async fn return_to_play(ws: &mut Client, investigator: &CardCode) {
+    common::send(
+        ws,
+        &ClientMessage::ReturnToPlay {
+            investigator: investigator.clone(),
+        },
+    )
+    .await;
+}
+
 /// The next frame on `ws`, which must be a `LobbyRefused`: its reason.
 async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
     match common::recv_within(ws).await {
@@ -455,7 +615,7 @@ async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
 }
 
 /// The next frame on `ws`, which must be a `CampaignPageRefused`: its reason.
-async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
+pub(crate) async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
     match common::recv_within(ws).await {
         ServerMessage::CampaignPageRefused { reason } => reason,
         other => panic!("expected a CampaignPageRefused, got {other:?}"),

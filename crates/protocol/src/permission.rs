@@ -20,10 +20,12 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::state::investigator::InvestigatorId;
+use game_core::state::InvestigatorFate;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
 use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
 use crate::membership::Membership;
+use crate::offer::{AskedOffer, OfferAnswer};
 use crate::{AccountId, Assignment, ReassignRefusal};
 
 /// What the check reads of a campaign: its creator and members, and its stage
@@ -49,6 +51,15 @@ pub enum Stage<'a> {
     CampaignPage {
         /// The investigators, the first in position 1.
         investigators: &'a [CampaignInvestigator],
+        /// The last finished scenario's offers the page asks, with their
+        /// answers so far.
+        offers: &'a [AskedOffer],
+        /// Whether this build has the next scenario's module, so Start can
+        /// play it.
+        scenario_built: bool,
+        /// Whether the campaign has ended: its players ended it, or nobody
+        /// at all can play it. Every command is refused.
+        ended: bool,
     },
     /// Playing a game.
     Playing {
@@ -92,6 +103,13 @@ pub enum LobbyCommand<'a> {
         /// The pick whose replace box it was imported into, if any.
         replaces: Option<&'a CardCode>,
     },
+    /// Mark the sender's pick of `investigator` ready, or take the mark back.
+    SetReady {
+        /// The picked investigator.
+        investigator: &'a CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
     /// Begin the campaign.
     BeginCampaign,
     /// The sender leaves.
@@ -109,8 +127,48 @@ pub enum CampaignPageCommand<'a> {
     MoveInSeating(&'a CardCode, Direction),
     /// Make the investigator the lead.
     SetLead(&'a CardCode),
+    /// Mark the sender's investigator `investigator` ready, or take the mark
+    /// back.
+    SetReady {
+        /// The investigator.
+        investigator: &'a CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
+    /// Sit the used, living investigator out of the next scenario.
+    SitOut(&'a CardCode),
+    /// Bring the investigator back from sitting out.
+    ReturnToPlay(&'a CardCode),
+    /// Add the investigator an imported deck plays, held by the sender, at
+    /// the end of the seating.
+    AddInvestigator(&'a CardCode),
+    /// Remove the investigator, not yet used, from the campaign.
+    RemoveInvestigator(&'a CardCode),
+    /// Answer the offer at position `offer` among the last result's offers,
+    /// or change its answer.
+    AnswerOffer {
+        /// The offer's position ([`AskedOffer::offer`]).
+        offer: usize,
+        /// The answer.
+        answer: &'a OfferAnswer,
+    },
+    /// Hand `investigator` to the member `to`, who holds them from then on.
+    HandOver {
+        /// The investigator who changes hands.
+        investigator: &'a CardCode,
+        /// The member who would hold them.
+        to: AccountId,
+    },
+    /// The sender leaves the campaign.
+    Leave,
+    /// Remove the member from the campaign.
+    RemoveMember(AccountId),
+    /// Hand the creator's role to the member.
+    HandOverCreator(AccountId),
     /// Start the next scenario.
     Start,
+    /// End the campaign: no command is taken from then on.
+    EndCampaign,
 }
 
 /// Why [`check`] or [`delete`] refused a command, as its sender is told.
@@ -230,7 +288,36 @@ pub fn check_campaign_page(
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
     let investigators = campaign_page_gate(standing, account)?;
-    campaign_page(standing.membership, investigators, account, command)
+    let (offers, scenario_built) = match standing.stage {
+        Stage::CampaignPage {
+            offers,
+            scenario_built,
+            ..
+        } => (offers, scenario_built),
+        Stage::Lobby { .. } | Stage::Playing { .. } => (&[][..], false),
+    };
+    campaign_page(
+        &OnThePage {
+            membership: standing.membership,
+            investigators,
+            offers,
+            scenario_built,
+        },
+        account,
+        command,
+    )
+}
+
+/// What [`campaign_page`] reads of a campaign on its page.
+struct OnThePage<'a> {
+    /// Its creator and members.
+    membership: &'a Membership,
+    /// Its investigators, in seating order.
+    investigators: &'a [CampaignInvestigator],
+    /// The last finished scenario's offers it asks.
+    offers: &'a [AskedOffer],
+    /// Whether this build has its next scenario's module.
+    scenario_built: bool,
 }
 
 /// The gate every lobby command passes first, whichever it is.
@@ -260,7 +347,8 @@ pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick],
 /// # Errors
 ///
 /// [`CampaignPageRefusal::SenderNotAMember`] for anyone but a member,
-/// [`CampaignPageRefusal::NotBegun`] in the lobby and
+/// [`CampaignPageRefusal::NotBegun`] in the lobby,
+/// [`CampaignPageRefusal::Ended`] once the campaign has ended and
 /// [`CampaignPageRefusal::Started`] once a game is being played.
 pub fn campaign_page_gate(
     standing: Standing<'_>,
@@ -270,7 +358,8 @@ pub fn campaign_page_gate(
         return Err(CampaignPageRefusal::SenderNotAMember);
     }
     match standing.stage {
-        Stage::CampaignPage { investigators } => Ok(investigators),
+        Stage::CampaignPage { ended: true, .. } => Err(CampaignPageRefusal::Ended),
+        Stage::CampaignPage { investigators, .. } => Ok(investigators),
         Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
         Stage::Playing { .. } => Err(CampaignPageRefusal::Started),
     }
@@ -341,14 +430,12 @@ fn lobby(
                 })
             }
         }
-        LobbyCommand::GiveUp(investigator) => own_pick(investigator),
+        LobbyCommand::GiveUp(investigator) | LobbyCommand::SetReady { investigator, .. } => {
+            own_pick(investigator)
+        }
         LobbyCommand::BeginCampaign => {
             creator_only()?;
-            if picks.is_empty() {
-                Err(LobbyRefusal::NoPicks)
-            } else {
-                Ok(())
-            }
+            begin_waits(picks).into_iter().next().map_or(Ok(()), Err)
         }
         // The creator never departs, so the lobby always has someone to
         // press Begin campaign.
@@ -388,17 +475,91 @@ fn free(picks: &[Pick], investigator: &CardCode) -> Result<(), LobbyRefusal> {
     Ok(())
 }
 
-/// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,
-/// on a campaign of `membership` with `investigators` in seating order.
-fn campaign_page(
-    membership: &Membership,
+/// Everything Begin campaign waits for in a lobby with `picks`.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them: a
+/// pick, then every pick marked ready. Empty when Begin campaign is the
+/// creator's to press. The client lists them beside Begin campaign.
+#[must_use]
+pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
+    if picks.is_empty() {
+        return vec![LobbyRefusal::NoPicks];
+    }
+    let not_ready: Vec<CardCode> = picks
+        .iter()
+        .filter(|pick| !pick.ready)
+        .map(|pick| pick.investigator.clone())
+        .collect();
+    if not_ready.is_empty() {
+        Vec::new()
+    } else {
+        vec![LobbyRefusal::NotReady {
+            investigators: not_ready,
+        }]
+    }
+}
+
+/// Everything Start waits for on a campaign page with `investigators`,
+/// asking `offers`, whose next scenario is `scenario_built` or not.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them:
+/// someone playing, every investigator playing marked ready, every offer
+/// answered, then the scenario built. Empty when Start is the creator's to
+/// press. The client lists them beside Start.
+#[must_use]
+pub fn start_waits(
     investigators: &[CampaignInvestigator],
+    offers: &[AskedOffer],
+    scenario_built: bool,
+) -> Vec<CampaignPageRefusal> {
+    let playing: Vec<&CampaignInvestigator> = investigators
+        .iter()
+        .filter(|seated| seated.is_playing())
+        .collect();
+    let not_ready: Vec<CardCode> = playing
+        .iter()
+        .filter(|seated| !seated.ready)
+        .map(|seated| seated.investigator.clone())
+        .collect();
+    let mut waits = Vec::new();
+    if playing.is_empty() {
+        waits.push(CampaignPageRefusal::NobodyPlaying);
+    }
+    if !not_ready.is_empty() {
+        waits.push(CampaignPageRefusal::NotReady {
+            investigators: not_ready,
+        });
+    }
+    waits.extend(
+        offers
+            .iter()
+            .filter(|offer| offer.answer.is_none())
+            .map(|offer| CampaignPageRefusal::OfferUnanswered {
+                card: offer.card.clone(),
+                investigator: offer.investigator.clone(),
+            }),
+    );
+    if !scenario_built {
+        waits.push(CampaignPageRefusal::NotBuilt);
+    }
+    waits
+}
+
+/// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,
+/// on the campaign `page` describes.
+fn campaign_page(
+    page: &OnThePage<'_>,
     account: AccountId,
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
-    if account != membership.creator {
-        return Err(CampaignPageRefusal::NotCreator);
-    }
+    let (membership, investigators) = (page.membership, page.investigators);
+    let creator_only = || {
+        if account == membership.creator {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotCreator)
+        }
+    };
     let position = |investigator: &CardCode| {
         investigators
             .iter()
@@ -407,8 +568,10 @@ fn campaign_page(
                 investigator: investigator.clone(),
             })
     };
+    let holder_or_creator = |seated| holder_or_creator(membership, account, seated);
     match command {
         CampaignPageCommand::MoveInSeating(investigator, direction) => {
+            creator_only()?;
             let position = position(investigator)?;
             let has_neighbour = match direction {
                 Direction::Earlier => position > 0,
@@ -422,8 +585,307 @@ fn campaign_page(
                 })
             }
         }
-        CampaignPageCommand::SetLead(investigator) => position(investigator).map(|_| ()),
-        CampaignPageCommand::Start => Ok(()),
+        CampaignPageCommand::SetLead(investigator) => {
+            creator_only()?;
+            playing(&investigators[position(investigator)?])
+        }
+        CampaignPageCommand::SetReady { investigator, .. } => {
+            let seated = &investigators[position(investigator)?];
+            if seated.holder != account {
+                return Err(CampaignPageRefusal::NotHolder {
+                    investigator: investigator.clone(),
+                });
+            }
+            playing(seated)
+        }
+        CampaignPageCommand::SitOut(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            alive(seated)?;
+            if !seated.is_used() {
+                return Err(CampaignPageRefusal::NotUsed {
+                    investigator: investigator.clone(),
+                });
+            }
+            playing(seated)
+        }
+        CampaignPageCommand::ReturnToPlay(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            alive(seated)?;
+            if !seated.sitting_out {
+                return Err(CampaignPageRefusal::AlreadyPlaying {
+                    investigator: investigator.clone(),
+                });
+            }
+            if !membership.is_member(seated.holder) {
+                return Err(CampaignPageRefusal::HolderLeft {
+                    investigator: investigator.clone(),
+                });
+            }
+            room_to_play(investigators)
+        }
+        CampaignPageCommand::AddInvestigator(investigator) => addable(investigators, investigator),
+        CampaignPageCommand::RemoveInvestigator(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            unused(seated)
+        }
+        CampaignPageCommand::AnswerOffer { offer, answer } => {
+            answerable(page, account, offer, answer)
+        }
+        CampaignPageCommand::HandOver { investigator, to } => hand_over(
+            membership,
+            account,
+            &investigators[position(investigator)?],
+            to,
+        ),
+        CampaignPageCommand::Leave
+        | CampaignPageCommand::RemoveMember(_)
+        | CampaignPageCommand::HandOverCreator(_) => members(membership, account, command),
+        CampaignPageCommand::Start => {
+            creator_only()?;
+            startable(page)
+        }
+        CampaignPageCommand::EndCampaign => {
+            creator_only()?;
+            started(investigators)
+        }
+    }
+}
+
+/// Refuses Start on the campaign `page` describes with the first thing it
+/// waits for ([`start_waits`]).
+fn startable(page: &OnThePage<'_>) -> Result<(), CampaignPageRefusal> {
+    start_waits(page.investigators, page.offers, page.scenario_built)
+        .into_iter()
+        .next()
+        .map_or(Ok(()), Err)
+}
+
+/// Refuses a campaign with `investigators` until its first Start, which used
+/// those it seated.
+fn started(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRefusal> {
+    if investigators.iter().any(CampaignInvestigator::is_used) {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotStartedYet)
+    }
+}
+
+/// Refuses `account`'s `answer` to the offer at position `offer` on the
+/// campaign `page` describes, unless the page asks it and it is theirs.
+///
+/// An offer naming an investigator is their holder's, who accepts it for
+/// them or declines it. One naming nobody is the creator's, who gives it to
+/// an investigator not yet used or declines it: The Gathering's Resolution 3
+/// prints *"choose an investigator to earn the Lita Chantler card"* after
+/// *"Each investigator who has not resigned is killed."*, and nothing in The
+/// Gathering prints Resign, so those not yet used are the ones left.
+fn answerable(
+    page: &OnThePage<'_>,
+    account: AccountId,
+    offer: usize,
+    answer: &OfferAnswer,
+) -> Result<(), CampaignPageRefusal> {
+    let seated = |investigator: &CardCode| {
+        page.investigators
+            .iter()
+            .find(|seated| seated.investigator == *investigator)
+            .ok_or_else(|| CampaignPageRefusal::NotSeated {
+                investigator: investigator.clone(),
+            })
+    };
+    let asked = page
+        .offers
+        .iter()
+        .find(|asked| asked.offer == offer)
+        .ok_or(CampaignPageRefusal::NoSuchOffer { offer })?;
+    let Some(named) = &asked.investigator else {
+        if account != page.membership.creator {
+            return Err(CampaignPageRefusal::NotCreator);
+        }
+        return match answer {
+            OfferAnswer::Accepted { investigator } => unused(seated(investigator)?),
+            OfferAnswer::Declined => Ok(()),
+        };
+    };
+    if seated(named)?.holder != account {
+        return Err(CampaignPageRefusal::NotHolder {
+            investigator: named.clone(),
+        });
+    }
+    match answer {
+        OfferAnswer::Accepted { investigator } if investigator != named => {
+            Err(CampaignPageRefusal::NotOffered {
+                investigator: investigator.clone(),
+            })
+        }
+        OfferAnswer::Accepted { .. } | OfferAnswer::Declined => Ok(()),
+    }
+}
+
+/// [`campaign_page`] of a command that changes `membership`: leaving,
+/// removing a member and handing the creator's role on. The creator never
+/// departs, so a campaign never loses its creator: they hand the role on
+/// first.
+fn members(
+    membership: &Membership,
+    account: AccountId,
+    command: CampaignPageCommand<'_>,
+) -> Result<(), CampaignPageRefusal> {
+    let creator = membership.creator;
+    let creator_only = || {
+        if account == creator {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotCreator)
+        }
+    };
+    match command {
+        CampaignPageCommand::Leave => {
+            if account == creator {
+                Err(CampaignPageRefusal::CreatorStays)
+            } else {
+                Ok(())
+            }
+        }
+        CampaignPageCommand::RemoveMember(removed) => {
+            creator_only()?;
+            if removed == creator {
+                return Err(CampaignPageRefusal::CreatorStays);
+            }
+            member(membership, removed)
+        }
+        CampaignPageCommand::HandOverCreator(to) => {
+            creator_only()?;
+            member(membership, to)?;
+            if to == creator {
+                Err(CampaignPageRefusal::AlreadyCreator)
+            } else {
+                Ok(())
+            }
+        }
+        // Every other command leaves the membership alone, and
+        // `campaign_page` checks it.
+        _ => Ok(()),
+    }
+}
+
+/// Refuses `account` unless they hold `seated` or are the creator of
+/// `membership`.
+fn holder_or_creator(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+) -> Result<(), CampaignPageRefusal> {
+    if account == seated.holder || account == membership.creator {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotHolder {
+            investigator: seated.investigator.clone(),
+        })
+    }
+}
+
+/// [`campaign_page`] of `account` handing `seated` to `to`, as a
+/// reassignment during a game: the creator or the holder, to any other
+/// member (GLOSSARY **Reassignment**). Any investigator, used or not, playing
+/// or not: the creator hands on one whose holder has left.
+fn hand_over(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+    to: AccountId,
+) -> Result<(), CampaignPageRefusal> {
+    holder_or_creator(membership, account, seated)?;
+    member(membership, to)?;
+    if to == seated.holder {
+        Err(CampaignPageRefusal::AlreadyHolds {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses `account` unless they are a member of `membership`.
+fn member(membership: &Membership, account: AccountId) -> Result<(), CampaignPageRefusal> {
+    if membership.is_member(account) {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotAMember)
+    }
+}
+
+/// Refuses adding `investigator` to a campaign page with `investigators`: one
+/// used, then one held, since used is the reason that lasts, then a fifth
+/// playing.
+fn addable(
+    investigators: &[CampaignInvestigator],
+    investigator: &CardCode,
+) -> Result<(), CampaignPageRefusal> {
+    if let Some(seated) = investigators
+        .iter()
+        .find(|seated| seated.investigator == *investigator)
+    {
+        unused(seated)?;
+        return Err(CampaignPageRefusal::Taken {
+            investigator: investigator.clone(),
+            by: seated.holder,
+        });
+    }
+    room_to_play(investigators)
+}
+
+/// Refuses another investigator playing alongside `investigators` once
+/// [`MAX_PICKS`] play, the most a scenario seats.
+fn room_to_play(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRefusal> {
+    let playing = investigators
+        .iter()
+        .filter(|seated| seated.is_playing())
+        .count();
+    if playing >= MAX_PICKS {
+        Err(CampaignPageRefusal::Full)
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses `seated` once a Start has seated them (GLOSSARY **Used
+/// investigator**): `glossary/Campaign_Play.md`, *"he or she must choose an
+/// investigator not previously used during this campaign."*
+fn unused(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    if seated.is_used() {
+        Err(CampaignPageRefusal::Used {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses `seated` unless they are alive: a killed or insane investigator
+/// plays no more of the campaign.
+fn alive(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    let investigator = seated.investigator.clone();
+    match seated.fate {
+        InvestigatorFate::Alive => Ok(()),
+        InvestigatorFate::Killed => Err(CampaignPageRefusal::Killed { investigator }),
+        InvestigatorFate::Insane => Err(CampaignPageRefusal::Insane { investigator }),
+    }
+}
+
+/// Refuses `seated` unless they play the next scenario: alive, and not
+/// sitting out.
+fn playing(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    alive(seated)?;
+    if seated.sitting_out {
+        Err(CampaignPageRefusal::SittingOut {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
     }
 }
 

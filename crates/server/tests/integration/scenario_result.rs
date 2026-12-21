@@ -8,16 +8,24 @@
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
+use cards::impls::{
+    agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte,
+};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, InputRequest, Responder};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
-use game_core::state::{CampaignRecord, GameState, InvestigatorRecord};
+use game_core::state::{
+    AdjustmentSource, CampaignRecord, EarnedExperience, ExperienceLine, GameState,
+    InvestigatorFate, InvestigatorRecord,
+};
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
 use protocol::{
     Applied, Assignment, CampaignEntryState, ClientMessage, GameId, LogPosition, ServerMessage,
     CLOSE_CAMPAIGN_DELETED,
 };
 use reqwest::StatusCode;
+use scenarios::campaign::Campaign;
 use serde_json::{json, Value};
 use server::session::GameSession;
 use sqlx::SqlitePool;
@@ -34,11 +42,11 @@ use crate::your_games;
 const RESIGN: &str = "Parlor: Resign";
 
 /// Where a game being played stands, as Tal's socket was last sent it.
-struct Board {
+pub(crate) struct Board {
     assigned: Assignment,
     prompt: LogPosition,
-    state: Box<GameState>,
-    outcome: EngineOutcome,
+    pub(crate) state: Box<GameState>,
+    pub(crate) outcome: EngineOutcome,
 }
 
 impl Board {
@@ -54,8 +62,12 @@ impl Board {
 /// Tal's Roland, picked first so he leads, and Sam's Daisy, in a lobby of the
 /// finishing campaign that Tal has begun. Both sockets have read the page.
 async fn begun() -> TwoMembers {
-    let mut members =
-        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    begun_of(&FINISHING_CAMPAIGN).await
+}
+
+/// [`begun`], in a lobby of `campaign`, which plays the finishing scenario.
+pub(crate) async fn begun_of(campaign: &Campaign) -> TwoMembers {
+    let mut members = lobby::tal_and_sam_at(finishing::finishing_registries(), campaign).await;
     lobby::pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
@@ -72,8 +84,10 @@ async fn begun() -> TwoMembers {
     members
 }
 
-/// Tal presses Start, and both sockets are sent the board. Returns Tal's.
-async fn start(members: &mut TwoMembers) -> Board {
+/// Tal and Sam mark every investigator playing ready, Tal presses Start, and
+/// both sockets are sent the board. Returns Tal's.
+pub(crate) async fn start(members: &mut TwoMembers) -> Board {
+    lobby::ready_everyone(members).await;
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_board(&mut members.sam_ws).await;
     recv_board(&mut members.tal_ws).await
@@ -179,7 +193,11 @@ async fn step(members: &mut TwoMembers, board: Board) -> (Board, bool) {
 
 /// Play `board` until `resignations` investigators have resigned, and return
 /// the board the last one left.
-async fn resign(members: &mut TwoMembers, mut board: Board, resignations: usize) -> Board {
+pub(crate) async fn resign(
+    members: &mut TwoMembers,
+    mut board: Board,
+    resignations: usize,
+) -> Board {
     let mut resigned = 0;
     while resigned < resignations {
         let (next, was_resignation) = step(members, board).await;
@@ -191,7 +209,7 @@ async fn resign(members: &mut TwoMembers, mut board: Board, resignations: usize)
 
 /// Start, and have Roland and Daisy both resign: the scenario finishes with no
 /// resolution reached. Returns the final board Tal's socket was sent.
-async fn finish(members: &mut TwoMembers) -> Board {
+pub(crate) async fn finish(members: &mut TwoMembers) -> Board {
     let board = start(members).await;
     let board = resign(members, board, 2).await;
     assert!(
@@ -217,7 +235,7 @@ async fn results_of(pool: &SqlitePool, campaign_id: &str) -> Vec<String> {
 }
 
 /// The id of the game the campaign `campaign_id` started last.
-async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
+pub(crate) async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
     let (game_id,): (String,) = sqlx::query_as(
         "SELECT game_id FROM games WHERE campaign_id = ? ORDER BY created_at DESC, rowid DESC",
     )
@@ -229,7 +247,7 @@ async fn last_game(pool: &SqlitePool, campaign_id: &str) -> String {
 }
 
 /// `record` with the investigator `code`'s entry changed by `change`.
-fn with_entry(
+pub(crate) fn with_entry(
     record: &CampaignRecord,
     code: &CardCode,
     change: impl FnOnce(&mut InvestigatorRecord),
@@ -381,7 +399,8 @@ async fn an_unfinished_game_changes_nothing_in_the_record_after_answers_and_a_re
 /// Agnes Baker has a record in the campaign but no seat in it, as an
 /// investigator sitting a scenario out will once one can sit out: one is
 /// stored by hand, with a mental trauma and a basic weakness. Roland holds the
-/// pool's other weakness, and Daisy none.
+/// pool's other weakness, and Daisy Paranoia 01097, from outside the pool: a
+/// weakness she holds, so her ready mark draws none.
 fn with_agnes_sitting_out(record: &CampaignRecord) -> CampaignRecord {
     let agnes = InvestigatorRecord {
         mental_trauma: 1,
@@ -392,7 +411,7 @@ fn with_agnes_sitting_out(record: &CampaignRecord) -> CampaignRecord {
         roland.basic_weaknesses = vec![silver_twilight_acolyte::CODE];
     });
     with_entry(&record, &daisy_walker::CODE, |daisy| {
-        daisy.basic_weaknesses.clear();
+        daisy.basic_weaknesses = vec![paranoia::CODE];
     })
     .with_investigator(agnes_baker::CODE, agnes)
 }
@@ -537,6 +556,8 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
 ) {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
+    lobby::ready_everyone(&mut members).await;
     let finished_game = last_game(&members.pool, &members.campaign_id).await;
     common::set_format_version(&members.pool, &finished_game, 3).await;
 
@@ -581,8 +602,89 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
     );
 }
 
-/// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of
-/// `scenario_results` binding the campaign id once, on its result row, and
+/// A finished scenario takes back every investigator's mark, so the next
+/// Start waits for each holder to mark theirs again.
+#[tokio::test]
+async fn a_finished_scenario_takes_every_ready_mark_back() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+
+    let mut tal_ws = common::connect(members.addr, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert!(
+        view.investigators.iter().all(|seated| !seated.ready),
+        "{:?}",
+        view.investigators
+    );
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    assert_eq!(
+        lobby::recv_page_refusal(&mut tal_ws).await,
+        CampaignPageRefusal::NotReady {
+            investigators: vec![roland_banks::CODE, daisy_walker::CODE]
+        }
+    );
+}
+
+/// The following scenario isn't built in the build the server restarts on,
+/// so the page names it with Start waiting for it, everyone ready. A later
+/// deploy that builds it lets the campaign go on.
+#[tokio::test]
+async fn a_next_scenario_not_built_yet_waits_for_a_deploy_that_builds_it() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
+    lobby::ready_everyone(&mut members).await;
+
+    let unbuilt = common::spawn_server_on(
+        members.pool.clone(),
+        finishing::finishing_registries_first_only(),
+    )
+    .await;
+    let mut tal_ws = common::connect(unbuilt, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert_eq!(view.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
+    assert!(!view.scenario_built);
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    assert_eq!(
+        lobby::recv_page_refusal(&mut tal_ws).await,
+        CampaignPageRefusal::NotBuilt
+    );
+
+    let built =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+    let mut tal_ws = common::connect(built, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert!(view.scenario_built);
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    let board = recv_board(&mut tal_ws).await;
+    assert_eq!(
+        board.state.scenario_id.as_ref().map(ScenarioId::as_str),
+        Some(FOLLOWING_SCENARIO_ID)
+    );
+}
+
+/// "Your campaigns", served by a build that doesn't build the following
+/// scenario, lists a campaign waiting for it on its campaign page: it waits
+/// for a deploy, and isn't listed as ended.
+#[tokio::test]
+async fn a_campaign_whose_next_scenario_is_not_built_yet_is_not_listed_as_ended() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+
+    let unbuilt = common::spawn_server_on(
+        members.pool.clone(),
+        finishing::finishing_registries_first_only(),
+    )
+    .await;
+    let listing = your_games::listing_for(unbuilt, OTHER_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign, got {listing:?}");
+    };
+    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
+}
+
+/// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of its
+/// result row or its campaign's row binding the campaign id once, and
 /// restart the server over the same database. Returns the restarted server.
 async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, SocketAddr) {
     let mut members = begun().await;
@@ -638,6 +740,16 @@ async fn a_result_whose_result_doesnt_parse_leaves_the_campaign_unresumable_list
     lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
 
+#[tokio::test]
+async fn offer_answers_that_dont_parse_leave_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE campaigns SET offer_answers = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
 /// After its last scenario the sequence names none, and a finished campaign
 /// has no page yet, so the campaign is listed as unresumable, before and
 /// after a restart, and its creator deletes it. TODO(#1671): a finished
@@ -646,6 +758,7 @@ async fn a_result_whose_result_doesnt_parse_leaves_the_campaign_unresumable_list
 async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable() {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
 
     let _ = finish(&mut members).await;
 
@@ -685,4 +798,134 @@ async fn the_creator_deletes_a_campaign_that_finished_a_scenario() {
         .await
         .is_empty());
     common::assert_closed_with(&mut members.tal_ws, CLOSE_CAMPAIGN_DELETED).await;
+}
+
+/// What happened in the finishing scenario, which every investigator resigned
+/// from with no resolution reached: the note, and Daisy, who led last, taking
+/// `daisys_trauma` mental trauma and earning the bonus.
+fn what_happened_with(daisys_trauma: u8) -> WhatHappened {
+    WhatHappened {
+        scenario: ScenarioId::new(FINISHING_SCENARIO_ID),
+        ending: ScenarioEnding::NoResolution,
+        notes: vec![EVERYONE_RESIGNED],
+        investigators: vec![
+            WhatHappenedTo {
+                investigator: roland_banks::CODE,
+                physical_trauma: 0,
+                mental_trauma: 0,
+                experience: None,
+                fate: InvestigatorFate::Alive,
+            },
+            WhatHappenedTo {
+                investigator: daisy_walker::CODE,
+                physical_trauma: 0,
+                mental_trauma: daisys_trauma,
+                experience: Some(EarnedExperience {
+                    lines: vec![ExperienceLine::Adjustment {
+                        source: AdjustmentSource::Resolution,
+                        amount: LEADS_BONUS,
+                    }],
+                    total: 2,
+                }),
+                fate: InvestigatorFate::Alive,
+            },
+        ],
+    }
+}
+
+/// The page a new connection of Tal's to `addr` is sent.
+async fn page_at(addr: SocketAddr, campaign_id: &str) -> CampaignPageView {
+    let mut tal_ws = common::connect(addr, campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    view
+}
+
+#[tokio::test]
+async fn before_the_first_start_the_page_has_no_what_happened() {
+    let mut members =
+        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    lobby::pick_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
+
+    let view = lobby::begin_seen_by_both(&mut members).await;
+
+    assert_eq!(view.what_happened, None);
+}
+
+#[tokio::test]
+async fn after_the_first_scenario_the_page_shows_what_happened_and_each_investigators_trauma() {
+    let mut members = begun().await;
+
+    let _ = finish(&mut members).await;
+
+    let view = page_at(members.addr, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+    let trauma: Vec<(&CardCode, u8, InvestigatorFate)> = view
+        .records
+        .iter()
+        .map(|(code, entry)| (code, entry.mental_trauma, entry.fate))
+        .collect();
+    assert_eq!(
+        trauma,
+        [
+            (&roland_banks::CODE, 0, InvestigatorFate::Alive),
+            (&daisy_walker::CODE, 1, InvestigatorFate::Alive)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn what_happened_still_reads_when_the_finished_game_no_longer_loads() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    let finished_game = last_game(&members.pool, &members.campaign_id).await;
+    common::set_format_version(&members.pool, &finished_game, 3).await;
+
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+
+    let view = page_at(restarted, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+}
+
+#[tokio::test]
+async fn trauma_taken_before_the_start_is_not_what_happened() {
+    let (mut members, _) = begun_with_record(|record| {
+        with_entry(record, &daisy_walker::CODE, |daisy| daisy.mental_trauma = 1)
+    })
+    .await;
+
+    let _ = finish(&mut members).await;
+
+    let view = page_at(members.addr, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+    assert_eq!(view.records[&daisy_walker::CODE].mental_trauma, 2);
+}
+
+/// A result stored before the record at Start was kept is compared with an
+/// empty record.
+#[tokio::test]
+async fn a_result_with_no_record_at_start_shows_what_its_record_holds() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET record_at_start = NULL WHERE campaign_id = ?",
+    )
+    .await;
+
+    let view = page_at(restarted, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+}
+
+#[tokio::test]
+async fn a_result_whose_record_at_start_doesnt_parse_leaves_the_campaign_unresumable_listed_and_deletable(
+) {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET record_at_start = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }

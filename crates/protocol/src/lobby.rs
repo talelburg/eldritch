@@ -17,7 +17,7 @@ use card_dsl::card_data::CardCode;
 use cards::decklist::{Decklist, ImportRefusal};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::scenario::ScenarioId;
-use game_core::state::CampaignRecord;
+use game_core::state::{CampaignRecord, InvestigatorFate};
 use serde::{Deserialize, Serialize};
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPage};
@@ -65,6 +65,12 @@ impl Lobby {
         &self.membership
     }
 
+    /// The scenario the campaign begins with.
+    #[must_use]
+    pub fn scenario_id(&self) -> &ScenarioId {
+        &self.scenario_id
+    }
+
     /// Add `member` at the end of the members, unless their account is one
     /// already. Returns whether it was added.
     pub fn join(&mut self, member: Member) -> bool {
@@ -88,7 +94,8 @@ impl Lobby {
     /// `account` imports `deck`. With no investigator it `replaces`, the
     /// deck's investigator is picked, after every pick already taken. With
     /// one, the deck replaces the deck of the sender's pick of them, which
-    /// keeps its place.
+    /// keeps its place. Either way the pick isn't ready: a new deck is not yet
+    /// settled.
     ///
     /// # Errors
     ///
@@ -111,6 +118,7 @@ impl Lobby {
             investigator,
             account,
             deck,
+            ready: false,
         };
         match self
             .picks
@@ -135,6 +143,35 @@ impl Lobby {
     ) -> Result<(), LobbyRefusal> {
         self.allow(account, LobbyCommand::GiveUp(investigator))?;
         self.picks.retain(|pick| pick.investigator != *investigator);
+        Ok(())
+    }
+
+    /// `account` marks its pick of `investigator` ready, or takes the mark
+    /// back, as `ready` says.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`LobbyCommand::SetReady`].
+    pub fn set_ready(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+        ready: bool,
+    ) -> Result<(), LobbyRefusal> {
+        self.allow(
+            account,
+            LobbyCommand::SetReady {
+                investigator,
+                ready,
+            },
+        )?;
+        if let Some(pick) = self
+            .picks
+            .iter_mut()
+            .find(|pick| pick.investigator == *investigator)
+        {
+            pick.ready = ready;
+        }
         Ok(())
     }
 
@@ -169,10 +206,11 @@ impl Lobby {
         self.picks.retain(|pick| pick.account != account);
     }
 
-    /// `account` presses **Begin campaign**: the campaign page it opens onto.
+    /// `account` presses **Begin campaign**: the campaign page it opens onto,
+    /// whose first scenario is `scenario_built` or not.
     /// The picks, in the order they were taken, become the campaign's
     /// investigators in seating order, each held by the member who took it
-    /// with its imported decklist, and the first leads (Appendix III step 3:
+    /// with its imported decklist and still ready, and the first leads (Appendix III step 3:
     /// *"Choose one of those investigators to be the lead investigator for
     /// this game."*, which the creator changes on the page). `record` is the
     /// campaign record it begins with, to which each investigator is added
@@ -183,13 +221,14 @@ impl Lobby {
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`];
-    /// [`LobbyRefusal::NoPicks`] if nobody has picked an investigator; and
+    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`],
+    /// which waits for a pick and for every pick to be ready; and
     /// [`LobbyRefusal::WeaknessPoolShortfall`] if `pool` has too few cards for
     /// the random basic weaknesses.
     pub fn begin(
         &self,
         account: AccountId,
+        scenario_built: bool,
         mut record: CampaignRecord,
         pool: &[CardCode],
         next_index: impl FnMut(usize) -> usize,
@@ -209,6 +248,10 @@ impl Lobby {
                 investigator: pick.investigator.clone(),
                 holder: pick.account,
                 decklist: pick.deck.decklist.clone(),
+                ready: pick.ready,
+                sitting_out: false,
+                first_seated_for: None,
+                fate: InvestigatorFate::Alive,
             })
             .collect();
         let lead = investigators
@@ -217,9 +260,10 @@ impl Lobby {
             .ok_or(LobbyRefusal::NoPicks)?;
         Ok(CampaignPage::new(
             self.scenario_id.clone(),
+            scenario_built,
             self.membership.clone(),
             investigators,
-            lead,
+            Some(lead),
             record,
         ))
     }
@@ -266,12 +310,17 @@ pub enum LobbyRefusal {
     /// The account sending the command isn't a member of the campaign: most
     /// likely it was removed, or left, while its command waited.
     SenderNotAMember,
-    /// The campaign has begun, and its investigators are fixed.
-    /// TODO(#1664): investigators sit out, return and are added between
-    /// scenarios.
+    /// The campaign has begun: its investigators are the campaign page's to
+    /// add, remove, sit out and return.
     Begun,
     /// Begin campaign needs at least one pick.
     NoPicks,
+    /// Begin campaign waits for every pick to be marked ready, and these
+    /// aren't, in the order they were picked.
+    NotReady {
+        /// The picks not marked ready.
+        investigators: Vec<CardCode>,
+    },
     /// Begin campaign deals each investigator a basic weakness, and the
     /// weakness pool holds too few cards for the random ones.
     WeaknessPoolShortfall(PoolShortfall),
@@ -337,6 +386,7 @@ impl LobbyRefusal {
             | Self::NotAMember
             | Self::Begun
             | Self::NoPicks
+            | Self::NotReady { .. }
             | Self::WeaknessPoolShortfall(_)
             | Self::DeckRefused { .. }
             | Self::Failed => RefusalKind::NotNow,
@@ -374,6 +424,9 @@ pub struct Pick {
     pub account: AccountId,
     /// The deck its member imported for them.
     pub deck: ImportedDeck,
+    /// Whether its member has marked it ready: their deck is settled for the
+    /// first scenario. An import, into either box, takes the mark back.
+    pub ready: bool,
 }
 
 /// A deck a member imported from arkham.build for their pick: the
@@ -553,6 +606,38 @@ mod tests {
                 investigator: wendy_adams::CODE
             })
         );
+    }
+
+    #[test]
+    fn a_holder_marks_their_pick_ready_and_takes_the_mark_back() {
+        let mut lobby = three_picked();
+        lobby
+            .set_ready(AccountId(2), &daisy_walker::CODE, true)
+            .expect("Sam holds Daisy");
+        let ready = |lobby: &Lobby| -> Vec<bool> {
+            lobby.view().picks.iter().map(|pick| pick.ready).collect()
+        };
+        assert_eq!(ready(&lobby), [true, false, false]);
+        lobby
+            .set_ready(AccountId(2), &daisy_walker::CODE, false)
+            .expect("Sam holds Daisy");
+        assert_eq!(ready(&lobby), [false, false, false]);
+    }
+
+    #[test]
+    fn importing_into_a_picks_replace_box_takes_its_ready_mark_back() {
+        let mut lobby = three_picked();
+        lobby
+            .set_ready(AccountId(2), &daisy_walker::CODE, true)
+            .expect("Sam holds Daisy");
+        lobby
+            .import(
+                AccountId(2),
+                Some(&daisy_walker::CODE),
+                fixtures::deck(daisy_walker::CODE),
+            )
+            .expect("Sam replaces Daisy's deck");
+        assert!(!lobby.view().picks[0].ready);
     }
 
     #[test]

@@ -37,12 +37,19 @@ async fn recv_hello_members(ws: &mut common::Client) -> (Vec<String>, Option<Sce
 
 #[tokio::test]
 async fn a_campaign_of_a_mock_scenario_is_created_and_started() {
+    let mut members = lobby::tal_and_sam_at(mock_scenario_with_real_cards(), &TEST_CAMPAIGN).await;
+    pick_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &daisy_walker::CODE,
+    )
+    .await;
+    lobby::ready_everyone(&mut members).await;
     let TwoMembers {
         mut tal_ws,
         mut sam_ws,
         ..
-    } = lobby::tal_and_sam_at(mock_scenario_with_real_cards(), &TEST_CAMPAIGN).await;
-    pick_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
+    } = members;
     common::send(&mut tal_ws, &ClientMessage::BeginCampaign).await;
     let _ = recv_page(&mut tal_ws).await;
     let _ = recv_page(&mut sam_ws).await;

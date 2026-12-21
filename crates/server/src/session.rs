@@ -149,6 +149,10 @@ pub enum UnresumableReason {
     /// reason.
     #[error("the campaign record doesn't parse: {0}")]
     Record(String),
+    /// The answers the campaign stores to its last scenario's offers don't
+    /// parse, for this reason.
+    #[error("the answers to the last scenario's offers don't parse: {0}")]
+    OfferAnswers(String),
     /// A scenario result the campaign stores is in this format version, which
     /// this build doesn't read
     /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
@@ -214,6 +218,7 @@ impl UnresumableReason {
             Self::UnknownCampaign(_)
             | Self::RecordVersion { .. }
             | Self::Record(_)
+            | Self::OfferAnswers(_)
             | Self::ResultVersion { .. }
             | Self::Result { .. }
             | Self::Version { .. } => UnresumableCause::Version,
@@ -237,6 +242,9 @@ pub struct GameSession {
     campaign_id: CampaignId,
     /// The game as it is being played.
     live: LiveGame,
+    /// The campaign record the game was created with, which its result is
+    /// stored beside when it finishes.
+    record_at_start: CampaignRecord,
     /// Connection pool for persistence.
     db: SqlitePool,
 }
@@ -249,6 +257,8 @@ pub struct NewGame {
     /// The game at its first mulligan, with the events Start emitted.
     opened: ApplyResult,
     assignment: Assignment,
+    /// The campaign record the game is created with.
+    record_at_start: CampaignRecord,
     registries: Registries,
 }
 
@@ -308,6 +318,7 @@ impl NewGame {
                 membership,
                 self.registries,
             ),
+            record_at_start: self.record_at_start,
             db,
         }
     }
@@ -437,6 +448,7 @@ impl GameSession {
             row,
             opened,
             assignment,
+            record_at_start: inputs.campaign_record,
             registries,
         })
     }
@@ -523,6 +535,7 @@ impl GameSession {
                 &self.game_id,
                 &self.campaign_id,
                 ending,
+                &self.record_at_start,
                 accepted.state(),
             )
             .await?;
@@ -747,6 +760,7 @@ impl GameSession {
             game_id,
             campaign_id,
             live,
+            record_at_start: inputs.campaign_record,
             db,
         })
     }

@@ -1,95 +1,37 @@
 //! What a finished scenario stores (ADR 0027): its **scenario result**, the
-//! campaign record its game left, and that record merged back into the
-//! campaign's, written in the transaction of the answer that finished it.
+//! campaign record as it stood at the game's Start and the record the game
+//! left, and that record merged back into the campaign's, written in the
+//! transaction of the answer that finished it.
 //!
-//! The record and the result are stored in the engine's serde forms, under the
-//! campaign record's format version ([`RECORD_FORMAT_VERSION`]). The engine
-//! keys the result by investigator id, a seat that means nothing outside its
-//! game, so the stored result keys it by investigator card code, as the
-//! record is keyed.
+//! The records and the result are stored in the engine's serde forms, under
+//! the campaign record's format version ([`RECORD_FORMAT_VERSION`]). The
+//! engine keys the result by investigator id, a seat that means nothing
+//! outside its game, so the stored result
+//! ([`StoredResult`](protocol::scenario_result::StoredResult)) keys it by
+//! investigator card code, as the record is keyed.
 //!
 //! The results are read back as the **scenarios played**, in the order they
 //! finished, which the campaign's sequence names the next scenario from
-//! ([`campaign::next_scenario`]). A result row this build can't read makes its
-//! campaign unresumable, as an unreadable record does.
+//! ([`campaign::next_scenario`]), and the last of which the campaign page says
+//! what happened in. A result row this build can't read makes its campaign
+//! unresumable, as an unreadable record does.
 
-use std::collections::BTreeMap;
-
-use card_dsl::card_data::CardCode;
 use game_core::scenario::{ScenarioEnding, ScenarioId};
-use game_core::state::{CampaignRecord, EarnedExperience, GameState, InvestigatorId};
+use game_core::state::{CampaignRecord, GameState};
+use protocol::scenario_result::{FinishedScenario, StoredResult};
 use protocol::{CampaignId, GameId};
 use scenarios::campaign::PlayedScenario;
-use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::campaign::{self, RECORD_FORMAT_VERSION};
 use crate::db;
 use crate::session::{SessionError, UnresumableReason};
 
-/// A scenario result as it is stored: the engine's
-/// [`ScenarioResult`](game_core::state::ScenarioResult), each investigator
-/// named by their investigator card's code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct StoredResult {
-    /// What each investigator's experience was counted from, and its total.
-    /// An investigator with no line has no entry.
-    pub(crate) experience: BTreeMap<CardCode, EarnedExperience>,
-    /// The cards the resolution offered, in the order it offered them.
-    pub(crate) offers: Vec<StoredOffer>,
-}
-
-/// An [`Offer`](game_core::state::Offer) as it is stored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct StoredOffer {
-    /// The card offered.
-    pub(crate) card: CardCode,
-    /// The investigator who may add it, or `None` when the group chooses.
-    pub(crate) investigator: Option<CardCode>,
-}
-
-impl StoredResult {
-    /// The scenario result `state` holds, each investigator named by their
-    /// card code.
-    ///
-    /// # Panics
-    ///
-    /// If the result names an investigator nobody is seated as: the engine
-    /// writes it only of seated investigators, and never unseats one.
-    #[must_use]
-    pub(crate) fn of(state: &GameState) -> Self {
-        let code = |id: InvestigatorId| -> CardCode {
-            state
-                .investigators
-                .get(&id)
-                .unwrap_or_else(|| panic!("StoredResult::of: {id:?} is in the result, not seated"))
-                .investigator_card
-                .code
-                .clone()
-        };
-        let result = state.scenario_result();
-        Self {
-            experience: result
-                .experience()
-                .iter()
-                .map(|(id, earned)| (code(*id), earned.clone()))
-                .collect(),
-            offers: result
-                .offers()
-                .iter()
-                .map(|offer| StoredOffer {
-                    card: offer.card.clone(),
-                    investigator: offer.investigator.map(code),
-                })
-                .collect(),
-        }
-    }
-}
-
 /// Store what the game `game_id` of the campaign `campaign_id` leaves on
 /// finishing at `state` with `ending`, on `db`, the transaction storing the
-/// answer that finished it: its result row, the campaign's record merged with
-/// the one the game left, and no current game for the campaign (ADR 0026).
+/// answer that finished it: its result row, with `record_at_start`, the
+/// record the game was created with, the campaign's record merged with the
+/// one the game left, and no current game for the campaign (ADR 0026).
 ///
 /// # Errors
 ///
@@ -105,6 +47,7 @@ pub(crate) async fn store(
     game_id: &GameId,
     campaign_id: &CampaignId,
     ending: ScenarioEnding,
+    record_at_start: &CampaignRecord,
     state: &GameState,
 ) -> Result<(), SessionError> {
     let scenario = state
@@ -114,13 +57,15 @@ pub(crate) async fn store(
     let played = state.campaign_record().clone();
     sqlx::query(
         "INSERT INTO scenario_results \
-         (game_id, campaign_id, scenario, ending, record, result, format_version, finished_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         (game_id, campaign_id, scenario, ending, record_at_start, record, result, \
+         format_version, finished_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(game_id.as_str())
     .bind(campaign_id.as_str())
     .bind(scenario.as_str())
     .bind(serde_json::to_string(&ending)?)
+    .bind(serde_json::to_string(record_at_start)?)
     .bind(serde_json::to_string(&played)?)
     .bind(serde_json::to_string(&StoredResult::of(state))?)
     .bind(RECORD_FORMAT_VERSION)
@@ -138,10 +83,15 @@ pub(crate) struct StoredResults(Vec<ResultColumns>);
 /// A `scenario_results` row's columns as [`stored_results`] selects them.
 #[derive(sqlx::FromRow)]
 struct ResultColumns {
+    /// The game it was played in.
+    game_id: String,
     /// The scenario finished.
     scenario: String,
     /// Its ending's JSON.
     ending: String,
+    /// The JSON of the campaign record its game was created with, or `None`
+    /// for a row stored before it was kept.
+    record_at_start: Option<String>,
     /// The JSON of the campaign record its game left.
     record: String,
     /// The JSON of its [`StoredResult`].
@@ -151,15 +101,15 @@ struct ResultColumns {
 }
 
 impl StoredResults {
-    /// The scenarios the campaign has played, in the order they finished.
+    /// The scenarios the campaign has finished, in the order they finished.
     ///
     /// # Errors
     ///
     /// [`UnresumableReason::ResultVersion`] if a row was written in a format
     /// this build doesn't read, and [`UnresumableReason::Result`] if its
-    /// ending, record or result doesn't parse: the campaign is unresumable,
-    /// and stays listed and deletable.
-    pub(crate) fn read(&self) -> Result<Vec<PlayedScenario>, UnresumableReason> {
+    /// ending, either record or its result doesn't parse: the campaign is
+    /// unresumable, and stays listed and deletable.
+    pub(crate) fn read(&self) -> Result<Vec<FinishedScenario>, UnresumableReason> {
         self.0
             .iter()
             .map(|row| {
@@ -175,14 +125,39 @@ impl StoredResults {
                 };
                 let ending: ScenarioEnding =
                     serde_json::from_str(&row.ending).map_err(|error| unparsed("ending", error))?;
-                serde_json::from_str::<CampaignRecord>(&row.record)
-                    .map_err(|error| unparsed("record", error))?;
-                serde_json::from_str::<StoredResult>(&row.result)
-                    .map_err(|error| unparsed("result", error))?;
-                Ok(PlayedScenario { scenario, ending })
+                let record_at_start = row
+                    .record_at_start
+                    .as_deref()
+                    .map(serde_json::from_str)
+                    .transpose()
+                    .map_err(|error| unparsed("record_at_start", error))?;
+                let record =
+                    serde_json::from_str(&row.record).map_err(|error| unparsed("record", error))?;
+                let result =
+                    serde_json::from_str(&row.result).map_err(|error| unparsed("result", error))?;
+                Ok(FinishedScenario {
+                    game: GameId::new(row.game_id.clone()),
+                    scenario: scenario.clone(),
+                    ending,
+                    record_at_start,
+                    record,
+                    result,
+                })
             })
             .collect()
     }
+}
+
+/// The scenarios `finished` names, each with how it ended, in their order:
+/// what the campaign's sequence reads.
+pub(crate) fn played(finished: &[FinishedScenario]) -> Vec<PlayedScenario> {
+    finished
+        .iter()
+        .map(|finished| PlayedScenario {
+            scenario: finished.scenario.clone(),
+            ending: finished.ending,
+        })
+        .collect()
 }
 
 /// The campaign `campaign_id`'s stored results, in the order they finished.
@@ -195,8 +170,8 @@ pub(crate) async fn stored_results(
     campaign_id: &CampaignId,
 ) -> Result<StoredResults, sqlx::Error> {
     let rows = sqlx::query_as(
-        "SELECT scenario, ending, record, result, format_version FROM scenario_results \
-         WHERE campaign_id = ? ORDER BY result_id",
+        "SELECT game_id, scenario, ending, record_at_start, record, result, format_version \
+         FROM scenario_results WHERE campaign_id = ? ORDER BY result_id",
     )
     .bind(campaign_id.as_str())
     .fetch_all(db)

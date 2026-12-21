@@ -75,10 +75,10 @@
 //! thread.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Mutex, PoisonError};
 
-use card_dsl::card_data::{CardCode, CardMetadata};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
 use card_dsl::dsl::{Ability, CardFilter};
 
 use crate::engine::evaluator::EvalContext;
@@ -538,6 +538,33 @@ impl CardRegistry {
         }
     }
 
+    /// Every investigator a deck can be imported for and seated with, by code:
+    /// each investigator card a layer in the chain holds a record for, and
+    /// this layer's [`is_playable`](Self::is_playable) accepts. A parallel
+    /// investigator or a reprint has no record of its own, so is not one:
+    /// an import maps a reprint to its original.
+    #[must_use]
+    pub fn investigators(&self) -> Vec<CardCode> {
+        let mut found = BTreeSet::new();
+        let mut layer = Some(self);
+        while let Some(this) = layer {
+            found.extend(
+                this.records
+                    .iter()
+                    .map(|record| &record.code)
+                    .filter(|code| {
+                        self.is_playable(code)
+                            && self.metadata_for(code).is_some_and(|meta| {
+                                matches!(meta.kind, CardKind::Investigator { .. })
+                            })
+                    })
+                    .cloned(),
+            );
+            layer = this.base;
+        }
+        found.into_iter().collect()
+    }
+
     /// The **weakness pool**: the codes a random basic weakness is drawn
     /// from, one entry per physical copy. This layer's own; it does not fall
     /// through to the base.
@@ -593,7 +620,7 @@ pub fn card_matches(cards: &CardRegistry, code: &CardCode, filter: &CardFilter) 
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::card_data::{CardKind, CardType, Class, SkillIcons};
+    use card_dsl::card_data::{CardType, Class, SkillIcons};
     use card_dsl::dsl::{self, ModifierScope, Stat};
 
     use super::*;

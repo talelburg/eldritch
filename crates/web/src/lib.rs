@@ -30,6 +30,7 @@ pub mod map;
 pub mod modified_stats;
 pub mod more_menu;
 pub mod names;
+pub mod offer_panel;
 pub mod option_home;
 pub mod pile;
 pub mod popover;

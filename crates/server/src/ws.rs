@@ -332,19 +332,19 @@ enum Outbound {
 /// built for its account, or its close.
 fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
     let message = match event {
+        RoomEvent::Departed {
+            account: departing, ..
+        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
+        // Every other connection is sent the lobby or the page without the
+        // departed.
+        RoomEvent::Departed { left, .. } => return outbound(*left, account),
         RoomEvent::Applied(committed) => ServerMessage::Applied(committed.applied_for(account)),
         RoomEvent::Started { live, online } => live.hello_for(account, (*online).clone()),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
         RoomEvent::Deleted => return Outbound::Close(Close::CAMPAIGN_DELETED),
-        RoomEvent::Departed {
-            account: departing, ..
-        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
-        // Every other connection is sent the lobby without the departed.
-        RoomEvent::Lobby(view) | RoomEvent::Departed { view, .. } => {
-            room::lobby_message(account, (*view).clone(), false)
-        }
+        RoomEvent::Lobby(view) => room::lobby_message(account, (*view).clone(), false),
         RoomEvent::CampaignPage(view) => room::page_message(account, (*view).clone(), false),
     };
     Outbound::Send(Box::new(message))
@@ -451,20 +451,9 @@ enum Disposition {
 }
 
 /// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, on the server `state` describes. An answer is submitted through
-/// [`CampaignRoom::submit`], which broadcasts an accepted one's commit to the
-/// whole room (returning `None` here — the sender receives its `Applied` via
-/// its own subscription), and so is an accepted lobby or campaign page
-/// command's lobby or page; rejections, refusals and malformed frames reply to
-/// the sender only.
-///
-/// Each lobby command is one arm, mapping it to its
-/// [`Lobby`](protocol::lobby::Lobby) function through
-/// [`CampaignRoom::change_lobby`], and each campaign page command to its
-/// [`CampaignPage`](protocol::campaign_page::CampaignPage) function through
-/// [`CampaignRoom::change_page`]. An accepted command's lobby or page is
-/// broadcast to the whole room, the sender's connection included, so nothing
-/// is replied; a refusal goes to the sender only.
+/// `room`, on the server `state` describes: a text frame is a
+/// [`ClientMessage`], served by [`serve_command`], and one that doesn't parse
+/// is refused as malformed to the sender only.
 async fn handle_client_message(
     state: &AppState,
     room: &CampaignRoom,
@@ -473,56 +462,7 @@ async fn handle_client_message(
 ) -> Option<Disposition> {
     match message {
         Message::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
-            Ok(ClientMessage::Submit { prompt, action }) => room
-                .submit(account, prompt, action)
-                .await
-                .err()
-                .map(|refusal| Disposition::Reply(Box::new(ServerMessage::Rejected(refusal)))),
-            Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
-            Ok(ClientMessage::Import { pasted, replaces }) => room
-                .import(&state.arkham_build, account, replaces, &pasted)
-                .await
-                .err()
-                .map(lobby_refused),
-            Ok(ClientMessage::GiveUp { investigator }) => room
-                .change_lobby(account, |lobby| lobby.give_up(account, &investigator))
-                .await
-                .err()
-                .map(lobby_refused),
-            Ok(ClientMessage::BeginCampaign) => room.begin(account).await.err().map(lobby_refused),
-            Ok(ClientMessage::Start) => room.start(account).await.err().map(page_refused),
-            Ok(ClientMessage::Reassign { investigator, to }) => room
-                .reassign(account, investigator, to)
-                .await
-                .err()
-                .map(|refusal| Disposition::Reply(Box::new(ServerMessage::Rejected(refusal)))),
-            Ok(ClientMessage::MoveInSeating {
-                investigator,
-                direction,
-            }) => room
-                .change_page(account, |page| {
-                    page.move_in_seating(account, &investigator, direction)
-                })
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::SetLead { investigator }) => room
-                .change_page(account, |page| page.set_lead(account, &investigator))
-                .await
-                .err()
-                .map(page_refused),
-            // Accepted, the departing account's own connections close, this
-            // one among them, through the room's `Departed`.
-            Ok(ClientMessage::Leave) => room
-                .depart(account, account, |lobby| lobby.leave(account))
-                .await
-                .err()
-                .map(lobby_refused),
-            Ok(ClientMessage::Remove { member }) => room
-                .depart(account, member, |lobby| lobby.remove(account, member))
-                .await
-                .err()
-                .map(lobby_refused),
+            Ok(command) => serve_command(state, room, account, command).await,
             Err(_) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
                 Refusal::Malformed,
             )))),
@@ -534,15 +474,156 @@ async fn handle_client_message(
     }
 }
 
-/// The reply refusing a lobby command for `reason`, to its sender alone.
-fn lobby_refused(reason: LobbyRefusal) -> Disposition {
-    Disposition::Reply(Box::new(ServerMessage::LobbyRefused { reason }))
+/// Serve `command`, from a connection signed in as `account`, on `room`. An
+/// answer is submitted through [`CampaignRoom::submit`], which broadcasts an
+/// accepted one's commit to the whole room (returning `None` here — the
+/// sender receives its `Applied` via its own subscription), and so is an
+/// accepted lobby or campaign page command's lobby or page; rejections and
+/// refusals reply to the sender only ([`reply`]).
+///
+/// Each lobby command is one arm, mapping it to its
+/// [`Lobby`](protocol::lobby::Lobby) function through
+/// [`CampaignRoom::change_lobby`], and each campaign page command to its
+/// [`CampaignPage`](protocol::campaign_page::CampaignPage) function through
+/// [`CampaignRoom::change_page`]. A command that makes an account no longer
+/// a member goes through [`CampaignRoom::depart`] or
+/// [`CampaignRoom::depart_page`] instead, and once accepted the departing
+/// account's own connections close, the sender's among them if it left,
+/// through the room's `Departed`.
+async fn serve_command(
+    state: &AppState,
+    room: &CampaignRoom,
+    account: AccountId,
+    command: ClientMessage,
+) -> Option<Disposition> {
+    match command {
+        ClientMessage::Submit { prompt, action } => {
+            reply(room.submit(account, prompt, action).await)
+        }
+        ClientMessage::Ping => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
+        ClientMessage::Import { pasted, replaces } => reply(
+            room.import(&state.arkham_build, account, replaces, &pasted)
+                .await,
+        ),
+        ClientMessage::GiveUp { investigator } => reply(
+            room.change_lobby(account, |lobby| lobby.give_up(account, &investigator))
+                .await,
+        ),
+        ClientMessage::SetReady {
+            investigator,
+            ready,
+        } => {
+            if room.in_lobby().await {
+                reply(
+                    room.change_lobby(account, |lobby| {
+                        lobby.set_ready(account, &investigator, ready)
+                    })
+                    .await,
+                )
+            } else {
+                reply(room.set_ready_on_page(account, &investigator, ready).await)
+            }
+        }
+        ClientMessage::BeginCampaign => reply(room.begin(account).await),
+        ClientMessage::Start => reply(room.start(account).await),
+        ClientMessage::EndCampaign => reply(room.end_campaign(account).await),
+        ClientMessage::Reassign { investigator, to } => {
+            reply(room.reassign(account, investigator, to).await)
+        }
+        ClientMessage::MoveInSeating {
+            investigator,
+            direction,
+        } => reply(
+            room.change_page(account, |page| {
+                page.move_in_seating(account, &investigator, direction)
+            })
+            .await,
+        ),
+        ClientMessage::SetLead { investigator } => reply(
+            room.change_page(account, |page| page.set_lead(account, &investigator))
+                .await,
+        ),
+        ClientMessage::AddInvestigator { pasted } => reply(
+            room.add_investigator(&state.arkham_build, account, &pasted)
+                .await,
+        ),
+        ClientMessage::RemoveInvestigator { investigator } => reply(
+            room.change_page(account, |page| {
+                page.remove_investigator(account, &investigator)
+            })
+            .await,
+        ),
+        ClientMessage::SitOut { investigator } => reply(
+            room.change_page(account, |page| page.sit_out(account, &investigator))
+                .await,
+        ),
+        ClientMessage::ReturnToPlay { investigator } => reply(
+            room.change_page(account, |page| page.return_to_play(account, &investigator))
+                .await,
+        ),
+        ClientMessage::HandOver { investigator, to } => reply(
+            room.change_page(account, |page| page.hand_over(account, &investigator, to))
+                .await,
+        ),
+        ClientMessage::HandOverCreator { to } => reply(
+            room.change_page(account, |page| page.hand_over_creator(account, to))
+                .await,
+        ),
+        ClientMessage::AnswerOffer { offer, answer } => reply(
+            room.change_page(account, |page| page.answer_offer(account, offer, answer))
+                .await,
+        ),
+        ClientMessage::LeaveCampaign => reply(
+            room.depart_page(account, account, |page| page.leave(account))
+                .await,
+        ),
+        ClientMessage::RemoveMember { member } => reply(
+            room.depart_page(account, member, |page| page.remove_member(account, member))
+                .await,
+        ),
+        ClientMessage::Leave => reply(
+            room.depart(account, account, |lobby| lobby.leave(account))
+                .await,
+        ),
+        ClientMessage::Remove { member } => reply(
+            room.depart(account, member, |lobby| lobby.remove(account, member))
+                .await,
+        ),
+    }
 }
 
-/// The reply refusing a campaign page command for `reason`, to its sender
-/// alone.
-fn page_refused(reason: CampaignPageRefusal) -> Disposition {
-    Disposition::Reply(Box::new(ServerMessage::CampaignPageRefused { reason }))
+/// The reply to a command that came to `outcome`: none if it was accepted,
+/// since the room broadcasts what changed, and its refusal, to its sender
+/// alone, if not.
+fn reply(outcome: Result<(), impl Refused>) -> Option<Disposition> {
+    outcome
+        .err()
+        .map(|refusal| Disposition::Reply(Box::new(refusal.into_message())))
+}
+
+/// A refusal of a command from the client, and the message that tells its
+/// sender.
+trait Refused {
+    /// The message refusing the command for this reason.
+    fn into_message(self) -> ServerMessage;
+}
+
+impl Refused for Refusal {
+    fn into_message(self) -> ServerMessage {
+        ServerMessage::Rejected(self)
+    }
+}
+
+impl Refused for LobbyRefusal {
+    fn into_message(self) -> ServerMessage {
+        ServerMessage::LobbyRefused { reason: self }
+    }
+}
+
+impl Refused for CampaignPageRefusal {
+    fn into_message(self) -> ServerMessage {
+        ServerMessage::CampaignPageRefused { reason: self }
+    }
 }
 
 /// A send to the client that failed or didn't complete within

@@ -132,11 +132,15 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
 /// The campaigns every test server serves: [`TEST_CAMPAIGN`], Night of the
 /// Zealot for a test that plays The Gathering, and the
 /// [finishing campaign](finishing::FINISHING_CAMPAIGN) for a test that finishes
-/// a scenario.
+/// a scenario, the [unending one](finishing::UNENDING_CAMPAIGN) for a test
+/// that plays three, and the [killing one](finishing::KILLING_CAMPAIGN) for a
+/// test after an ending that kills everyone.
 pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[
     TEST_CAMPAIGN,
     night_of_the_zealot::CAMPAIGN,
     finishing::FINISHING_CAMPAIGN,
+    finishing::UNENDING_CAMPAIGN,
+    finishing::KILLING_CAMPAIGN,
 ]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.

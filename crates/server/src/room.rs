@@ -12,11 +12,13 @@ use card_dsl::card_data::CardCode;
 use cards::decklist;
 use game_core::action::PlayerAction;
 use game_core::engine::Registries;
+use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
+use protocol::offer::OfferAnswers;
 use protocol::permission::{self, Command, Standing};
 use protocol::{
     AccountId, CampaignId, GameId, LogPosition, Refusal, ServerMessage, UnresumableCause,
@@ -31,7 +33,7 @@ use crate::arkham_build::{ArkhamBuild, FetchedDeck};
 use crate::session::{
     ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
 };
-use crate::{campaign, id};
+use crate::{campaign, db, id};
 
 /// Per-campaign broadcast buffer depth. Generous for the low message rate
 /// of a single scenario. A slow connection that overruns it gets a
@@ -48,9 +50,6 @@ pub(crate) struct CampaignRoom {
     /// record from. `None` for one this build doesn't know, whose room holds
     /// [`RoomStage::Unresumable`].
     campaign: Option<Campaign>,
-    /// The campaign's creator: the one account that may delete it, whatever
-    /// the room holds.
-    creator: AccountId,
     /// The lobby, the campaign page or the current game, and who is
     /// connected to it, behind a mutex so changes serialize across
     /// connections.
@@ -70,6 +69,10 @@ pub(crate) struct CampaignRoom {
 pub(crate) struct RoomState {
     /// The stage the campaign is at.
     pub(crate) stage: RoomStage,
+    /// The campaign's creator: the one account that may delete it, whatever
+    /// the stage. Kept here, under the lock, since the campaign page hands
+    /// the role on.
+    creator: AccountId,
     /// How many live connections each account has attached, holding only
     /// accounts with at least one: the accounts **online**. Session state,
     /// never stored, so a room loaded afresh starts with nobody online.
@@ -77,10 +80,12 @@ pub(crate) struct RoomState {
 }
 
 impl RoomState {
-    /// A room's state holding `stage`, with nobody connected.
-    fn new(stage: RoomStage) -> Self {
+    /// A room's state holding `stage` of a campaign `creator` created, with
+    /// nobody connected.
+    fn new(stage: RoomStage, creator: AccountId) -> Self {
         Self {
             stage,
+            creator,
             connections: BTreeMap::new(),
         }
     }
@@ -231,17 +236,32 @@ pub(crate) enum RoomEvent {
     /// An account of the started game came online or went offline, and these
     /// are the accounts online now.
     Presence(Arc<BTreeSet<AccountId>>),
-    /// `account` left the lobby or was removed from it, which now reads like
-    /// `view`. Every connection of `account`'s closes, and every other one is
-    /// sent the lobby.
+    /// `account` left the lobby or the campaign page, or was removed from
+    /// it, and `left` is what is left. Every connection of `account`'s
+    /// closes, and every other one is sent `left`, a [`RoomEvent::Lobby`] or
+    /// a [`RoomEvent::CampaignPage`].
     Departed {
         /// The account that is no longer a member.
         account: AccountId,
-        /// The lobby without it.
-        view: Arc<LobbyView>,
+        /// The lobby or the page without it.
+        left: Box<RoomEvent>,
     },
     /// The creator deleted the campaign. Every connection closes.
     Deleted,
+}
+
+impl RoomEvent {
+    /// This event, as [`RoomEvent::Departed`] if `departing` is an account
+    /// that is no longer a member.
+    fn departing(self, departing: Option<AccountId>) -> Self {
+        match departing {
+            Some(account) => Self::Departed {
+                account,
+                left: Box::new(self),
+            },
+            None => self,
+        }
+    }
 }
 
 /// Why [`CampaignRoom::attach`] attached no connection.
@@ -366,8 +386,7 @@ impl CampaignRoom {
         Self {
             campaign_id,
             campaign,
-            creator,
-            state: Mutex::new(RoomState::new(stage)),
+            state: Mutex::new(RoomState::new(stage, creator)),
             tx,
             db,
             registries,
@@ -533,6 +552,13 @@ impl CampaignRoom {
         self.apply_to_lobby(sender, None, command).await
     }
 
+    /// Whether the room's campaign is in its lobby now: where a command both
+    /// the lobby and the campaign page take goes. Begin campaign may land
+    /// before the command does, which the lobby then refuses as begun.
+    pub(crate) async fn in_lobby(&self) -> bool {
+        matches!(self.state.lock().await.stage, RoomStage::Lobby(_))
+    }
+
     /// Import the deck `pasted` names as `sender` asks, in place of the deck
     /// of their pick of `replaces`, or picking its investigator: read it
     /// through `arkham_build` ([`ArkhamBuild::read`]), map and check it
@@ -637,11 +663,7 @@ impl CampaignRoom {
             )
         })?;
         *lobby = changed;
-        let view = Arc::new(view);
-        let event = match departing {
-            Some(account) => RoomEvent::Departed { account, view },
-            None => RoomEvent::Lobby(view),
-        };
+        let event = RoomEvent::Lobby(Arc::new(view)).departing(departing);
         // Sent under the room's lock, which a connection attaching also holds
         // while it subscribes. A send fails only when no connection is
         // subscribed, and the one that sent this command is.
@@ -688,8 +710,10 @@ impl CampaignRoom {
         // TODO(#862): the difficulty the lobby sets.
         // Drawn with randomness of its own, not a game's seed: the stored
         // record holds the result, so no Start or reload draws again.
+        let built = campaign::is_built(*self.registries.scenarios, lobby.scenario_id());
         let page = lobby.begin(
             account,
+            built,
             campaign.new_standard_record(),
             self.registries.cards.weakness_pool(),
             id::random_index,
@@ -727,10 +751,11 @@ impl CampaignRoom {
     }
 
     /// Apply one campaign page command, `command`, to the room's page: store
-    /// the seating and lead it left and broadcast the page to every
-    /// connection. As [`change_lobby`](Self::change_lobby) applies a lobby
-    /// command: on a copy, which replaces the page only once it is stored,
-    /// refused by [`permission::check`] under the lock.
+    /// the investigators, seating, ready marks and lead it left, and the
+    /// record if it changed, and broadcast the page to every connection. As
+    /// [`change_lobby`](Self::change_lobby) applies a lobby command: on a copy,
+    /// which replaces the page only once it is stored, refused by
+    /// [`permission::check`] under the lock.
     ///
     /// # Errors
     ///
@@ -742,6 +767,117 @@ impl CampaignRoom {
         sender: AccountId,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
+        self.apply_to_page(sender, None, None, command).await
+    }
+
+    /// Apply `command`, which makes `departing` no longer a member of the
+    /// campaign, to the room's page, as [`change_page`](Self::change_page)
+    /// applies a command. The membership's row goes in the transaction that
+    /// stores the page, and the room broadcasts [`RoomEvent::Departed`], which
+    /// closes every connection of `departing`'s and sends everyone else the
+    /// new page.
+    ///
+    /// # Errors
+    ///
+    /// As [`change_page`](Self::change_page).
+    pub(crate) async fn depart_page(
+        &self,
+        sender: AccountId,
+        departing: AccountId,
+        command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.apply_to_page(sender, None, Some(departing), command)
+            .await
+    }
+
+    /// The holder `sender` marks `investigator` ready on the room's page, or
+    /// takes the mark back, as `ready` says, applied as
+    /// [`change_page`](Self::change_page) applies a command. A late joiner's
+    /// first mark draws their basic weakness from the registry's weakness
+    /// pool ([`CampaignPage::set_ready`]), with randomness of its own as
+    /// Begin campaign's draw, and the record holding it is stored with the
+    /// mark.
+    ///
+    /// # Errors
+    ///
+    /// As [`change_page`](Self::change_page).
+    pub(crate) async fn set_ready_on_page(
+        &self,
+        sender: AccountId,
+        investigator: &CardCode,
+        ready: bool,
+    ) -> Result<(), CampaignPageRefusal> {
+        let pool = self.registries.cards.weakness_pool();
+        self.change_page(sender, |page| {
+            page.set_ready(sender, investigator, ready, pool, id::random_index)
+        })
+        .await
+    }
+
+    /// Add the investigator of the deck `pasted` names to the room's page,
+    /// held by `sender`: read and import it as [`import`](Self::import) does
+    /// for the lobby, outside the room's lock and after a brief check of the
+    /// page's gate ([`permission::campaign_page_gate`]), then apply
+    /// [`CampaignPage::add_investigator`] as
+    /// [`change_page`](Self::change_page) applies a command, storing the
+    /// investigator's row with its deck.
+    ///
+    /// # Errors
+    ///
+    /// The gate's refusal; [`CampaignPageRefusal::DeckRefused`] for a deck
+    /// that couldn't be read or imported; and otherwise as
+    /// [`change_page`](Self::change_page).
+    pub(crate) async fn add_investigator(
+        &self,
+        arkham_build: &ArkhamBuild,
+        sender: AccountId,
+        pasted: &str,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.page_gate(sender).await?;
+        let FetchedDeck { deck, name, link } = arkham_build
+            .read(pasted)
+            .await
+            .map_err(CampaignPageRefusal::DeckRefused)?;
+        let decklist = decklist::import(&deck, self.registries.cards)
+            .map_err(|refusal| CampaignPageRefusal::DeckRefused(DeckRefusal::Import(refusal)))?;
+        let added = ImportedDeck {
+            name,
+            link,
+            decklist,
+        };
+        self.apply_to_page(sender, Some(&added), None, |page| {
+            page.add_investigator(sender, added.decklist.clone())
+        })
+        .await
+    }
+
+    /// Whether `sender` may give a campaign page command now, as
+    /// [`permission::campaign_page_gate`] says of the room as it stands:
+    /// refused as [`change_page`](Self::change_page) would refuse any
+    /// command.
+    async fn page_gate(&self, sender: AccountId) -> Result<(), CampaignPageRefusal> {
+        let state = self.state.lock().await;
+        match &state.stage {
+            RoomStage::CampaignPage(page) => {
+                permission::campaign_page_gate(page.standing(), sender).map(|_| ())
+            }
+            off_its_page => Err(off_its_page.refuse_page(sender)),
+        }
+    }
+
+    /// Apply `command` to a copy of the room's page, store it, with the row
+    /// of the investigator whose deck `added` is if it added one, and
+    /// dropping `departing`'s membership if there is one, then replace the
+    /// page and broadcast it: as [`RoomEvent::Departed`] if an account
+    /// departed, and as [`RoomEvent::CampaignPage`] otherwise. The room's
+    /// creator follows the page's, which a handover of the role changes.
+    async fn apply_to_page(
+        &self,
+        sender: AccountId,
+        added: Option<&ImportedDeck>,
+        departing: Option<AccountId>,
+        command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
+    ) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
         let RoomStage::CampaignPage(page) = &mut state.stage else {
             return Err(state.stage.refuse_page(sender));
@@ -749,16 +885,63 @@ impl CampaignRoom {
         let mut changed = page.clone();
         command(&mut changed)?;
         let view = changed.view();
-        self.store_seating(&view).await.map_err(|error| {
-            self.failed(
-                CampaignPageRefusal::Failed,
-                None,
-                "a campaign page change",
-                "it couldn't be stored",
-                &error,
-            )
-        })?;
+        let record = (changed.record() != page.record()).then(|| changed.record());
+        let answers = changed
+            .offer_answers()
+            .filter(|answers| Some(answers) != page.offer_answers().as_ref());
+        self.store_page(&view, record, answers.as_ref(), added, departing)
+            .await
+            .map_err(|error| {
+                self.failed(
+                    CampaignPageRefusal::Failed,
+                    None,
+                    "a campaign page change",
+                    "it couldn't be stored",
+                    &error,
+                )
+            })?;
+        let creator = changed.membership().creator;
         *page = changed;
+        state.creator = creator;
+        // Sent under the room's lock, as every change is. A send fails only
+        // when no connection is subscribed, and the one that sent this
+        // command is.
+        let _ = self
+            .tx
+            .send(RoomEvent::CampaignPage(Arc::new(view)).departing(departing));
+        Ok(())
+    }
+
+    /// **End campaign** as `account` asks, which the creator confirmed: store
+    /// when the players ended it, then broadcast the ended page to every
+    /// connection. Every page command is refused from then on. A refused End
+    /// campaign, or one that couldn't be stored, changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`CampaignPage::end_campaign`]'s refusal; off the campaign page,
+    /// [`RoomStage::refuse_page`]'s for `account`;
+    /// [`CampaignPageRefusal::Failed`] if it couldn't be stored.
+    pub(crate) async fn end_campaign(&self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+        let mut state = self.state.lock().await;
+        let RoomStage::CampaignPage(page) = &mut state.stage else {
+            return Err(state.stage.refuse_page(account));
+        };
+        let mut ended = page.clone();
+        ended.end_campaign(account)?;
+        let view = ended.view();
+        campaign::end(&self.db, &self.campaign_id, db::unix_millis())
+            .await
+            .map_err(|error| {
+                self.failed(
+                    CampaignPageRefusal::Failed,
+                    None,
+                    "End campaign",
+                    "it couldn't be stored",
+                    &error,
+                )
+            })?;
+        *page = ended;
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent this
         // command is.
@@ -766,11 +949,42 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `view`'s seating and lead in one transaction.
-    async fn store_seating(&self, view: &CampaignPageView) -> Result<(), sqlx::Error> {
+    /// Store `view`'s investigators, seating, holders, ready marks, lead and
+    /// creator, with the row of the investigator whose deck `added` is if one
+    /// was added, `record` if it changed and `answers` to the offers if they
+    /// changed, and drop `departing`'s membership if there is one, in one
+    /// transaction.
+    async fn store_page(
+        &self,
+        view: &CampaignPageView,
+        record: Option<&CampaignRecord>,
+        answers: Option<&OfferAnswers>,
+        added: Option<&ImportedDeck>,
+        departing: Option<AccountId>,
+    ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
-        campaign::save_seating(&mut tx, &self.campaign_id, view).await?;
-        tx.commit().await
+        if let Some(deck) = added {
+            let (position, seated) = view
+                .investigators
+                .iter()
+                .enumerate()
+                .find(|(_, seated)| seated.investigator == deck.decklist.investigator)
+                .expect("store_page: the page has the investigator it added");
+            campaign::add_investigator(&mut tx, &self.campaign_id, position, seated.holder, deck)
+                .await?;
+        }
+        campaign::save_page(&mut tx, &self.campaign_id, view).await?;
+        if let Some(record) = record {
+            campaign::save_record(&mut tx, &self.campaign_id, record).await?;
+        }
+        if let Some(answers) = answers {
+            campaign::save_offer_answers(&mut tx, &self.campaign_id, answers).await?;
+        }
+        if let Some(account) = departing {
+            campaign::remove_member(&mut tx, &self.campaign_id, account).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Start the next scenario from the room's campaign page as `account`
@@ -798,27 +1012,36 @@ impl CampaignRoom {
             return Err(state.stage.refuse_page(account));
         };
         let start = page.start(account)?;
-        let record = page.record().clone();
-        let new_game = GameSession::set_up(self.registries, id::random_game_id(), start, record)
-            .map_err(|error| match error {
-                SessionError::Seating(reason) => CampaignPageRefusal::Seating(reason),
-                error => self.failed(
+        let seated: Vec<CardCode> = start
+            .roster
+            .iter()
+            .map(|entry| entry.investigator.clone())
+            .collect();
+        let scenario_id = start.scenario_id.clone();
+        let (record, answers) = page.record_at_start();
+        let new_game =
+            GameSession::set_up(self.registries, id::random_game_id(), start, record.clone())
+                .map_err(|error| match error {
+                    SessionError::Seating(reason) => CampaignPageRefusal::Seating(reason),
+                    error => self.failed(
+                        CampaignPageRefusal::Failed,
+                        None,
+                        "a start",
+                        "the game couldn't be set up",
+                        &error,
+                    ),
+                })?;
+        self.store_start(&new_game, &seated, &scenario_id, &record, answers.as_ref())
+            .await
+            .map_err(|error| {
+                self.failed(
                     CampaignPageRefusal::Failed,
-                    None,
+                    Some(new_game.game_id()),
                     "a start",
-                    "the game couldn't be set up",
+                    "the started game couldn't be stored",
                     &error,
-                ),
+                )
             })?;
-        self.store_start(&new_game).await.map_err(|error| {
-            self.failed(
-                CampaignPageRefusal::Failed,
-                Some(new_game.game_id()),
-                "a start",
-                "the started game couldn't be stored",
-                &error,
-            )
-        })?;
         let session = new_game.into_session(
             self.db.clone(),
             self.campaign_id.clone(),
@@ -908,7 +1131,7 @@ impl CampaignRoom {
         // is stored either way.
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
         if finished {
-            match self.stage_after_a_finish().await {
+            match self.stage_after_a_finish(state.creator).await {
                 Ok(after) => state.stage = after,
                 Err(error) => tracing::error!(
                     campaign_id = self.campaign_id.as_str(),
@@ -926,16 +1149,22 @@ impl CampaignRoom {
     /// next scenario is the one the sequence names after the stored results,
     /// with the merged record's log. A record or a result this build can't
     /// read, or no next scenario, leaves the campaign unresumable instead, as
-    /// a load would.
-    async fn stage_after_a_finish(&self) -> Result<RoomStage, SessionError> {
+    /// a load would. `creator` is the room's.
+    async fn stage_after_a_finish(&self, creator: AccountId) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
             .as_ref()
             .expect("stage_after_a_finish: a room playing a game knows its campaign");
         let stored = campaign::stored_record(&self.db, &self.campaign_id).await?;
-        let page =
-            campaign::read_page(&self.db, &self.campaign_id, campaign, self.creator, &stored)
-                .await?;
+        let page = campaign::read_page(
+            &self.db,
+            &self.campaign_id,
+            campaign,
+            self.registries,
+            creator,
+            &stored,
+        )
+        .await?;
         Ok(match page {
             Ok(page) => RoomStage::CampaignPage(Box::new(page)),
             Err(reason) => RoomStage::Unresumable {
@@ -1018,7 +1247,7 @@ impl CampaignRoom {
         if matches!(state.stage, RoomStage::Deleted) {
             return Err(DeleteError::Deleted);
         }
-        if permission::delete(self.creator, account).is_err() {
+        if permission::delete(state.creator, account).is_err() {
             return Err(DeleteError::NotCreator);
         }
         campaign::delete(&self.db, &self.campaign_id)
@@ -1031,12 +1260,28 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `new_game` under the campaign and make it the campaign's current
-    /// game, in one transaction.
-    async fn store_start(&self, new_game: &NewGame) -> Result<(), SessionError> {
+    /// Store `new_game` under the campaign, make it the campaign's current
+    /// game, record `scenario_id` as the scenario each investigator it
+    /// `seated` was first seated for, where none is, and store `record`, the
+    /// record it started from, with `answers`, the offers' answers it
+    /// applied, if any, in one transaction. The record is stored whole, so an
+    /// accepted card stays earned by an investigator the game doesn't seat.
+    async fn store_start(
+        &self,
+        new_game: &NewGame,
+        seated: &[CardCode],
+        scenario_id: &ScenarioId,
+        record: &CampaignRecord,
+        answers: Option<&OfferAnswers>,
+    ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         new_game.store(&mut tx, &self.campaign_id).await?;
+        campaign::save_record(&mut tx, &self.campaign_id, record).await?;
+        if let Some(answers) = answers {
+            campaign::save_offer_answers(&mut tx, &self.campaign_id, answers).await?;
+        }
         campaign::set_current_game(&mut tx, &self.campaign_id, new_game.game_id()).await?;
+        campaign::mark_used(&mut tx, &self.campaign_id, seated, scenario_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -1201,6 +1446,7 @@ mod tests {
         import_roland(&room, tal)
             .await
             .expect("Tal imports Roland's deck");
+        ready_roland(&room, tal).await;
         room.begin(tal).await.expect("Tal begins the campaign");
         room.start(tal).await.expect("Tal starts the game");
 
@@ -1249,6 +1495,15 @@ mod tests {
             .await
     }
 
+    /// `account` marks its pick of Roland ready.
+    async fn ready_roland(room: &CampaignRoom, account: AccountId) {
+        room.change_lobby(account, |lobby| {
+            lobby.set_ready(account, &roland_banks::CODE, true)
+        })
+        .await
+        .expect("Roland's holder marks him ready");
+    }
+
     /// Sam's import, waiting on the room's lock while Tal removes Sam, applies
     /// after the removal: it is refused, and Sam holds nothing.
     #[tokio::test]
@@ -1279,6 +1534,7 @@ mod tests {
         import_roland(&room, tal)
             .await
             .expect("Tal imports Roland's deck");
+        ready_roland(&room, tal).await;
 
         assert_eq!(
             room.start(jo).await,

@@ -141,9 +141,9 @@ pub struct ClientState {
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
     /// Why the last deck this client imported wasn't, shown under the import
-    /// box that sent it rather than in the toast. Set by a `LobbyRefused`
-    /// refusing a deck, and by the box itself for pasted text that isn't
-    /// JSON; cleared by the next import any box sends.
+    /// box that sent it rather than in the toast. Set by a `LobbyRefused` or
+    /// a `CampaignPageRefused` refusing a deck, and by the box itself for
+    /// pasted text that isn't JSON; cleared by the next import any box sends.
     pub deck_refusal: Option<DeckRefused>,
     /// The roster Start seated, for the one-off strip on the board: set by the
     /// `Hello` that ends the campaign page this client was showing, and so
@@ -709,9 +709,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
         }
-        ServerMessage::CampaignPageRefused { reason } => {
-            state.toast = Some(page_refusal_text(reason));
-        }
+        ServerMessage::CampaignPageRefused { reason } => page_refused(state, reason),
         // An answer to a position before the current one is already in this
         // state: a socket attaching can be sent an `Applied` its `Hello`
         // already includes.
@@ -832,6 +830,15 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
         LobbyRefusal::NoPicks => "Nobody has picked an investigator yet.".into(),
+        LobbyRefusal::NotReady { investigators } => not_ready_lines(investigators, |investigator| {
+            let lobby = lobby?;
+            let pick = lobby
+                .picks
+                .iter()
+                .find(|pick| pick.investigator == *investigator)?;
+            lobby.membership.member_name(pick.account)
+        })
+        .join(" "),
         LobbyRefusal::WeaknessPoolShortfall(PoolShortfall { needed, available }) => format!(
             "The weakness pool has too few cards: {needed} random basic weaknesses needed, {available} left."
         ),
@@ -846,6 +853,99 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
         | LobbyRefusal::CreatorStays
         | LobbyRefusal::SenderNotAMember => return None,
     })
+}
+
+/// One line per investigator of `investigators` saying they aren't ready,
+/// naming their holder as `holder` gives them: "Daisy Walker isn't ready
+/// (Sam)." A line for each, so a checklist can list them.
+fn not_ready_lines<'a>(
+    investigators: &[CardCode],
+    holder: impl Fn(&CardCode) -> Option<&'a str>,
+) -> Vec<String> {
+    investigators
+        .iter()
+        .map(|investigator| {
+            let name = names::card_name(&cards::REGISTRY, investigator);
+            match holder(investigator) {
+                Some(holder) => format!("{name} isn't ready ({holder})."),
+                None => format!("{name} isn't ready."),
+            }
+        })
+        .collect()
+}
+
+/// What Begin campaign waits for in `lobby`, one line each, as its checklist
+/// lists them: [`permission::begin_waits`], with a line per investigator not
+/// ready. Empty once it can be pressed.
+#[must_use]
+pub fn begin_checklist(lobby: &LobbyView) -> Vec<String> {
+    permission::begin_waits(&lobby.picks)
+        .iter()
+        .flat_map(|wait| match wait {
+            LobbyRefusal::NotReady { investigators } => {
+                not_ready_lines(investigators, |investigator| {
+                    let pick = lobby
+                        .picks
+                        .iter()
+                        .find(|pick| pick.investigator == *investigator)?;
+                    lobby.membership.member_name(pick.account)
+                })
+            }
+            wait => not_now_reason(Some(lobby), wait).into_iter().collect(),
+        })
+        .collect()
+}
+
+/// What Start waits for on `page`, one line each, as its checklist lists
+/// them: [`permission::start_waits`], with a line per investigator not ready.
+/// Empty once it can be pressed.
+#[must_use]
+pub fn start_checklist(page: &CampaignPageView) -> Vec<String> {
+    permission::start_waits(&page.investigators, &page.offers, page.scenario_built)
+        .iter()
+        .flat_map(|wait| match wait {
+            CampaignPageRefusal::NotReady { investigators } => {
+                not_ready_lines(investigators, |investigator| {
+                    page_holder(page, investigator)
+                })
+            }
+            wait => page_not_now_reason(Some(page), wait).into_iter().collect(),
+        })
+        .collect()
+}
+
+/// The checklist's line for the unanswered offer of `card` on `page`.
+///
+/// It names who answers the offer: the holder of `investigator`, whom it
+/// names, or the creator for an offer naming nobody. A holder who has left
+/// can't answer, so the line says so: handing the investigator to a member
+/// lets them.
+#[must_use]
+pub fn offer_unanswered_line(
+    page: &CampaignPageView,
+    card: &CardCode,
+    investigator: Option<&CardCode>,
+) -> String {
+    let answerer = match investigator {
+        Some(investigator) => page_holder(page, investigator).unwrap_or("holder has left"),
+        None => page
+            .membership
+            .member_name(page.membership.creator)
+            .unwrap_or_default(),
+    };
+    format!(
+        "{}'s offer is unanswered ({answerer}).",
+        names::card_name(&cards::REGISTRY, card)
+    )
+}
+
+/// The display name of the holder of `page`'s `investigator`.
+fn page_holder<'a>(page: &'a CampaignPageView, investigator: &CardCode) -> Option<&'a str> {
+    let seated = page
+        .investigators
+        .iter()
+        .find(|seated| seated.investigator == *investigator)?;
+    page.membership.member_name(seated.holder)
 }
 
 /// A deck an import box sent that wasn't imported: which box, and why.
@@ -938,31 +1038,116 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
 
 /// Why `refusal`, of a campaign page command not possible now, is so.
 ///
-/// It is what a toast says of it, and the title of a disabled control. `None`
-/// for a refusal of the other kind, whose control a client leaves out, and for
-/// a store failure, which says nothing of the page.
+/// In words that name members and the next scenario from `page`: what a toast
+/// says of it, and the title of a disabled control. `None` for a refusal of
+/// the other kind, whose control a client leaves out, and for a store failure,
+/// which says nothing of the page.
 #[must_use]
-pub fn page_not_now_reason(refusal: &CampaignPageRefusal) -> Option<String> {
+pub fn page_not_now_reason(
+    page: Option<&CampaignPageView>,
+    refusal: &CampaignPageRefusal,
+) -> Option<String> {
     let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
     Some(match refusal {
+        CampaignPageRefusal::NotReady { investigators } => {
+            not_ready_lines(investigators, |investigator| {
+                page_holder(page?, investigator)
+            })
+            .join(" ")
+        }
+        CampaignPageRefusal::OfferUnanswered { card, investigator } => match page {
+            Some(page) => offer_unanswered_line(page, card, investigator.as_ref()),
+            None => format!("{}'s offer is unanswered.", name(card)),
+        },
+        CampaignPageRefusal::NoSuchOffer { .. } => "That offer isn't asked any more.".into(),
+        CampaignPageRefusal::NotOffered { investigator } => {
+            format!("The offer isn't to {}.", name(investigator))
+        }
+        CampaignPageRefusal::NotBuilt => match page {
+            Some(page) => format!(
+                "{} isn't built yet.",
+                names::scenario_name(&page.scenario_id)
+            ),
+            None => "The next scenario isn't built yet.".into(),
+        },
         CampaignPageRefusal::NoNeighbour { investigator } => format!(
             "{} is already at that end of the seating.",
             name(investigator)
         ),
+        CampaignPageRefusal::NobodyPlaying => "Nobody is playing.".into(),
+        CampaignPageRefusal::NotUsed { investigator } => {
+            format!("{} hasn't played a scenario yet.", name(investigator))
+        }
+        CampaignPageRefusal::Killed { investigator } => {
+            format!("{} was killed.", name(investigator))
+        }
+        CampaignPageRefusal::Insane { investigator } => {
+            format!("{} went insane.", name(investigator))
+        }
+        CampaignPageRefusal::SittingOut { investigator } => {
+            format!("{} is sitting out.", name(investigator))
+        }
+        CampaignPageRefusal::AlreadyPlaying { investigator } => {
+            format!("{} is already playing.", name(investigator))
+        }
+        CampaignPageRefusal::HolderLeft { investigator } => {
+            format!("{}'s holder has left the campaign.", name(investigator))
+        }
+        CampaignPageRefusal::Full => "Four investigators are playing already.".into(),
+        CampaignPageRefusal::Used { investigator } => format!(
+            "{} has played in this campaign already, so can't be added again.",
+            name(investigator)
+        ),
+        CampaignPageRefusal::Taken { investigator, by } => {
+            let holder = page
+                .and_then(|page| page.membership.member_name(*by))
+                .unwrap_or("another member");
+            format!("{} is in the campaign already, held by {holder}.", name(investigator))
+        }
+        CampaignPageRefusal::WeaknessPoolShortfall(PoolShortfall { needed, available }) => format!(
+            "The weakness pool has too few cards: {needed} random basic weakness needed, {available} left."
+        ),
+        CampaignPageRefusal::NotAMember => "That member has already left.".into(),
+        CampaignPageRefusal::AlreadyHolds { investigator } => {
+            format!("{} is theirs already.", name(investigator))
+        }
         CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
         CampaignPageRefusal::Started => "The game has started.".into(),
-        // The page offers only its own investigators, and only once begun.
-        CampaignPageRefusal::NotSeated { .. }
+        CampaignPageRefusal::Ended => "The campaign has ended.".into(),
+        CampaignPageRefusal::NotStartedYet => "No scenario has been played yet.".into(),
+        // A refused deck is shown under the add box. The page offers only its
+        // own investigators, and only once begun, and hands the creator's
+        // role only to another member.
+        CampaignPageRefusal::DeckRefused(_)
+        | CampaignPageRefusal::AlreadyCreator
+        | CampaignPageRefusal::CreatorStays
+        | CampaignPageRefusal::NotSeated { .. }
         | CampaignPageRefusal::NotBegun
         | CampaignPageRefusal::Failed
         | CampaignPageRefusal::NotCreator
+        | CampaignPageRefusal::NotHolder { .. }
         | CampaignPageRefusal::SenderNotAMember => return None,
     })
 }
 
-/// What the toast says of a `CampaignPageRefused` for `reason`.
-fn page_refusal_text(reason: CampaignPageRefusal) -> String {
-    if let Some(text) = page_not_now_reason(&reason) {
+/// Fold a `CampaignPageRefused` for `reason` into `state`: a refused deck under
+/// the add box that sent it, and anything else in the toast.
+fn page_refused(state: &mut ClientState, reason: CampaignPageRefusal) {
+    match reason {
+        CampaignPageRefusal::DeckRefused(reason) => {
+            state.deck_refusal = Some(DeckRefused {
+                replaces: None,
+                reason,
+            });
+        }
+        reason => state.toast = Some(page_refusal_text(state.campaign_page.as_ref(), reason)),
+    }
+}
+
+/// What the toast says of a `CampaignPageRefused` for `reason`, naming
+/// members from `page`, the page the refused command was sent to.
+fn page_refusal_text(page: Option<&CampaignPageView>, reason: CampaignPageRefusal) -> String {
+    if let Some(text) = page_not_now_reason(page, &reason) {
         return text;
     }
     match reason {

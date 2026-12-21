@@ -11,12 +11,9 @@ use protocol::{AccountId, Assignment, ClientMessage, LogPosition, ServerMessage}
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, Screen};
 
-use super::{mount_page, tals_page_with};
+use super::{mount_page, tals_page_with, PICKS};
 use crate::common::{self, YOU};
-use crate::lobby::{click, mount_lobby, sent, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
-
-/// Sam's Daisy, then Tal's Roland: Daisy leads.
-const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
+use crate::lobby::{click, mount_lobby, sent, tals_lobby_with_picks, texts, SAM};
 
 #[wasm_bindgen_test]
 async fn the_page_names_the_next_scenario_and_the_creator_starts_it() {

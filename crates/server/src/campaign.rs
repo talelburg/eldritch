@@ -12,15 +12,19 @@
 //! [`protocol::lobby::Lobby`]'s and [`protocol::campaign_page::CampaignPage`]'s;
 //! this module only moves their rows in and out.
 
+use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
-use game_core::scenario::ScenarioId;
-use game_core::state::{CampaignLog, CampaignRecord};
+use game_core::engine::Registries;
+use game_core::scenario::{ScenarioId, ScenarioRegistry};
+use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
+use protocol::offer::OfferAnswers;
+use protocol::scenario_result::FinishedScenario;
 use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::{Campaign, PlayedScenario};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
@@ -49,6 +53,9 @@ pub(crate) struct CampaignRow {
     /// When it was created, in unix millis: its last activity until a game is
     /// started.
     pub(crate) created_at: i64,
+    /// When its players ended it, in unix millis, or `None` while they
+    /// haven't.
+    pub(crate) ended_at: Option<i64>,
 }
 
 /// A campaign record as its row stores it, not yet read.
@@ -148,7 +155,10 @@ pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, Unresuma
 
 /// The campaign page of the campaign `campaign_id`, of `campaign` and created
 /// by `creator`, whose row stores `stored` as its record: read from the
-/// database, with the record read, and the scenario [`page_scenario`] names.
+/// database, with the record read, and the scenario [`page_scenario`] names,
+/// built if `registries` has its module. It has ended if its players ended
+/// it, or if nobody at all can play it among the investigators `registries`
+/// can play ([`CampaignPage::with_ended`]).
 ///
 /// # Errors
 ///
@@ -159,6 +169,7 @@ pub(crate) async fn read_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     campaign: &Campaign,
+    registries: Registries,
     creator: AccountId,
     stored: &StoredRecord,
 ) -> Result<Result<CampaignPage, UnresumableReason>, sqlx::Error> {
@@ -166,18 +177,66 @@ pub(crate) async fn read_page(
         Ok(record) => record,
         Err(reason) => return Ok(Err(reason)),
     };
-    let scenario_id = match page_scenario(db, campaign_id, campaign, &record).await? {
-        Ok(scenario_id) => scenario_id,
+    let (scenario_id, last_scenario) =
+        match page_scenario(db, campaign_id, campaign, &record).await? {
+            Ok(page_scenario) => page_scenario,
+            Err(reason) => return Ok(Err(reason)),
+        };
+    let answers = match offer_answers(db, campaign_id).await? {
+        Ok(answers) => answers,
         Err(reason) => return Ok(Err(reason)),
     };
-    campaign_page(db, campaign_id, scenario_id, creator, record)
+    campaign_page(db, campaign_id, scenario_id, registries, creator, record)
         .await
-        .map(Ok)
+        .map(|page| Ok(page.with_last_scenario(last_scenario, answers)))
+}
+
+/// The answers the campaign `campaign_id` stores to its last scenario's
+/// offers, or `None` while none is answered.
+///
+/// # Errors
+///
+/// The outer error if the database failed. The inner one if they don't
+/// parse: the campaign is unresumable, and stays listed and deletable.
+async fn offer_answers(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Result<Option<OfferAnswers>, UnresumableReason>, sqlx::Error> {
+    let (json,): (Option<String>,) =
+        sqlx::query_as("SELECT offer_answers FROM campaigns WHERE campaign_id = ?")
+            .bind(campaign_id.as_str())
+            .fetch_one(db)
+            .await?;
+    Ok(json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|error| UnresumableReason::OfferAnswers(error.to_string())))
+}
+
+/// Store `answers` as the campaign `campaign_id`'s answers to its last
+/// scenario's offers, on `tx`.
+///
+/// # Errors
+///
+/// The database failed, or the answers failed to serialize.
+pub(crate) async fn save_offer_answers(
+    tx: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    answers: &OfferAnswers,
+) -> Result<(), SessionError> {
+    sqlx::query("UPDATE campaigns SET offer_answers = ? WHERE campaign_id = ?")
+        .bind(serde_json::to_string(answers)?)
+        .bind(campaign_id.as_str())
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
 }
 
 /// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
 /// campaign page, whose stored record is `record`: what its sequence names
-/// after its stored results, with the record's log.
+/// after its stored results, with the record's log. Beside it, the scenario
+/// it finished last, or `None` before its first Start.
 ///
 /// # Errors
 ///
@@ -189,11 +248,12 @@ async fn page_scenario(
     campaign_id: &CampaignId,
     campaign: &Campaign,
     record: &CampaignRecord,
-) -> Result<Result<ScenarioId, UnresumableReason>, sqlx::Error> {
+) -> Result<Result<(ScenarioId, Option<FinishedScenario>), UnresumableReason>, sqlx::Error> {
     let results = scenario_result::stored_results(db, campaign_id).await?;
-    Ok(results
-        .read()
-        .and_then(|played| next_scenario(campaign, &played, record.log())))
+    Ok(results.read().and_then(|mut finished| {
+        let next = next_scenario(campaign, &scenario_result::played(&finished), record.log())?;
+        Ok((next, finished.pop()))
+    }))
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by
@@ -234,7 +294,7 @@ pub(crate) async fn read(
     campaign_id: &CampaignId,
 ) -> Result<Option<CampaignRow>, sqlx::Error> {
     let row: Option<RowColumns> = sqlx::query_as(
-        "SELECT campaign, creator, record_format, record, current_game, created_at \
+        "SELECT campaign, creator, record_format, record, current_game, created_at, ended_at \
          FROM campaigns WHERE campaign_id = ?",
     )
     .bind(campaign_id.as_str())
@@ -244,8 +304,8 @@ pub(crate) async fn read(
 }
 
 /// A `campaigns` row's columns as [`read`] selects them: the campaign, the
-/// creator, the record's format and JSON, the current game and when it was
-/// created.
+/// creator, the record's format and JSON, the current game, when it was
+/// created and when its players ended it.
 type RowColumns = (
     String,
     i64,
@@ -253,11 +313,12 @@ type RowColumns = (
     Option<String>,
     Option<String>,
     i64,
+    Option<i64>,
 );
 
 /// The row `columns` hold.
 fn campaign_row(
-    (campaign, creator, record_format, record, current_game, created_at): RowColumns,
+    (campaign, creator, record_format, record, current_game, created_at, ended_at): RowColumns,
 ) -> CampaignRow {
     CampaignRow {
         campaign,
@@ -267,6 +328,7 @@ fn campaign_row(
             .map(|(format, json)| StoredRecord { format, json }),
         current_game: current_game.map(GameId::new),
         created_at,
+        ended_at,
     }
 }
 
@@ -288,38 +350,54 @@ pub(crate) async fn lobby(
     Ok(Lobby::new(scenario_id, membership).with_picks(picks))
 }
 
+/// Whether `scenarios` has the module of `scenario_id`, so Start can play it:
+/// worked out whenever a page is read, so a deploy that builds the scenario
+/// lets the campaign go on.
+pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) -> bool {
+    (scenarios.module_for)(scenario_id).is_some()
+}
+
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
-/// `scenario_id`, created by `creator`: its members with their display names,
-/// its investigators in seating order and its lead.
+/// built if `scenarios` has its module, created by `creator`:
+/// its members with their display names, its investigators in seating order
+/// with their ready marks and whether they sit out, its lead, if any, and
+/// whether its players ended it. It reads neither the record nor the stored
+/// results, so each investigator's fate is the default and it holds no
+/// investigator's record, no What happened and no offers, and it doesn't
+/// work out whether nobody can play: [`read_page`]'s page, through
+/// [`CampaignPage::new`], renders those.
 ///
 /// # Errors
 ///
-/// The database failed, an investigator's stored deck doesn't read, or no
-/// lead is stored.
+/// The database failed, or an investigator's stored deck doesn't read.
 pub(crate) async fn page_view(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
+    scenarios: &ScenarioRegistry,
     creator: AccountId,
 ) -> Result<CampaignPageView, sqlx::Error> {
-    let (lead,): (Option<String>,) =
-        sqlx::query_as("SELECT lead FROM campaigns WHERE campaign_id = ?")
+    let (lead, ended_at): (Option<String>, Option<i64>) =
+        sqlx::query_as("SELECT lead, ended_at FROM campaigns WHERE campaign_id = ?")
             .bind(campaign_id.as_str())
             .fetch_one(db)
             .await?;
-    let lead = lead.ok_or_else(|| {
-        sqlx::Error::Decode("campaigns.lead is NULL on a campaign that has begun".into())
-    })?;
     Ok(CampaignPageView {
+        scenario_built: is_built(*scenarios, &scenario_id),
         scenario_id,
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
-        lead: CardCode::new(lead),
+        lead: lead.map(CardCode::new),
+        records: BTreeMap::new(),
+        what_happened: None,
+        offers: Vec::new(),
+        ended: ended_at.is_some(),
     })
 }
 
 /// The campaign page of the campaign `campaign_id`, as [`page_view`] reads
-/// it, with `record`.
+/// it against `registries`' scenarios, with `record`, ended if its players
+/// ended it or nobody at all can play it among `registries`' investigators.
 ///
 /// # Errors
 ///
@@ -328,17 +406,20 @@ async fn campaign_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
+    registries: Registries,
     creator: AccountId,
     record: CampaignRecord,
 ) -> Result<CampaignPage, sqlx::Error> {
-    let view = page_view(db, campaign_id, scenario_id, creator).await?;
+    let view = page_view(db, campaign_id, scenario_id, registries.scenarios, creator).await?;
     Ok(CampaignPage::new(
         view.scenario_id,
+        view.scenario_built,
         view.membership,
         view.investigators,
         view.lead,
         record,
-    ))
+    )
+    .with_ended(view.ended, || registries.cards.investigators()))
 }
 
 /// The campaign `campaign_id`'s investigators, in seating order.
@@ -350,18 +431,23 @@ pub(crate) async fn investigators(
     db: &SqlitePool,
     campaign_id: &CampaignId,
 ) -> Result<Vec<CampaignInvestigator>, sqlx::Error> {
-    Ok(picks(db, campaign_id)
+    Ok(investigator_rows(db, campaign_id)
         .await?
         .into_iter()
-        .map(|pick| CampaignInvestigator {
-            investigator: pick.investigator,
-            holder: pick.account,
-            decklist: pick.deck.decklist,
+        .map(|row| CampaignInvestigator {
+            investigator: row.pick.investigator,
+            holder: row.pick.account,
+            decklist: row.pick.deck.decklist,
+            ready: row.pick.ready,
+            sitting_out: row.sitting_out,
+            first_seated_for: row.first_seated_for.map(ScenarioId::new),
+            fate: InvestigatorFate::default(),
         })
         .collect())
 }
 
-/// A `campaign_investigators` row's columns as [`picks`] selects them.
+/// A `campaign_investigators` row's columns as [`investigator_rows`] selects
+/// them.
 type PickColumns = (
     String,
     i64,
@@ -371,7 +457,18 @@ type PickColumns = (
     String,
     String,
     String,
+    bool,
+    bool,
+    Option<String>,
 );
+
+/// A `campaign_investigators` row: the pick it stores, and what only the
+/// campaign page reads.
+struct InvestigatorRow {
+    pick: Pick,
+    sitting_out: bool,
+    first_seated_for: Option<String>,
+}
 
 /// The columns that store a pick's imported deck.
 struct DeckColumns {
@@ -384,15 +481,32 @@ struct DeckColumns {
 }
 
 /// The campaign `campaign_id`'s investigators as picks, in seating order: each
-/// held by its holder, with its imported deck.
+/// held by its holder, with its imported deck and its ready mark.
 ///
 /// # Errors
 ///
 /// The database failed, or an investigator's stored decklist, taboo, notes
 /// or warnings don't read.
 async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
+    Ok(investigator_rows(db, campaign_id)
+        .await?
+        .into_iter()
+        .map(|row| row.pick)
+        .collect())
+}
+
+/// The campaign `campaign_id`'s investigators' rows, in seating order.
+///
+/// # Errors
+///
+/// As [`picks`].
+async fn investigator_rows(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Vec<InvestigatorRow>, sqlx::Error> {
     let rows: Vec<PickColumns> = sqlx::query_as(
-        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings \
+        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings, ready, \
+         sitting_out, first_seated_for \
          FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
@@ -400,7 +514,19 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
     .await?;
     rows.into_iter()
         .map(
-            |(investigator, holder, decklist, taboo, link, deck_name, notes, warnings)| {
+            |(
+                investigator,
+                holder,
+                decklist,
+                taboo,
+                link,
+                deck_name,
+                notes,
+                warnings,
+                ready,
+                sitting_out,
+                first_seated_for,
+            )| {
                 let investigator = CardCode::new(investigator);
                 let deck = DeckColumns {
                     decklist,
@@ -410,10 +536,15 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
                     notes,
                     warnings,
                 };
-                Ok(Pick {
-                    deck: imported_deck(investigator.clone(), deck)?,
-                    investigator,
-                    account: AccountId(holder),
+                Ok(InvestigatorRow {
+                    pick: Pick {
+                        deck: imported_deck(investigator.clone(), deck)?,
+                        investigator,
+                        account: AccountId(holder),
+                        ready,
+                    },
+                    sitting_out,
+                    first_seated_for,
                 })
             },
         )
@@ -527,6 +658,25 @@ pub(crate) async fn begin(
     view: &CampaignPageView,
     record: &CampaignRecord,
 ) -> Result<(), SessionError> {
+    save_record(db, campaign_id, record).await?;
+    save_page(db, campaign_id, view).await?;
+    Ok(())
+}
+
+/// Store `record` as the campaign `campaign_id`'s, with its format version,
+/// on `db`: what Begin campaign writes, and a campaign page command that
+/// changes the record, such as the ready mark that draws a late joiner's
+/// weakness.
+///
+/// # Errors
+///
+/// The database failed, the record doesn't serialize, or no campaign
+/// `campaign_id` is stored.
+pub(crate) async fn save_record(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    record: &CampaignRecord,
+) -> Result<(), SessionError> {
     let json = serde_json::to_string(record)?;
     let updated =
         sqlx::query("UPDATE campaigns SET record = ?, record_format = ? WHERE campaign_id = ?")
@@ -535,37 +685,58 @@ pub(crate) async fn begin(
             .bind(campaign_id.as_str())
             .execute(&mut *db)
             .await?;
-    if updated.rows_affected() != 1 {
-        return Err(sqlx::Error::RowNotFound.into());
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound.into())
     }
-    save_seating(db, campaign_id, view).await?;
-    Ok(())
 }
 
-/// Store `view`'s seating and lead as the campaign `campaign_id`'s, on `db`.
-/// Each investigator keeps its holder and deck.
+/// Store `view`'s investigators, seating, holders, ready marks, who sits out,
+/// the lead and the creator as the campaign `campaign_id`'s, on `db`. An
+/// investigator the view no longer has is deleted, and each one it has keeps
+/// its deck and the scenario it was first seated for. One it adds is stored
+/// first, with [`add_investigator`].
 ///
 /// # Errors
 ///
 /// The database failed.
-pub(crate) async fn save_seating(
+pub(crate) async fn save_page(
     db: &mut SqliteConnection,
     campaign_id: &CampaignId,
     view: &CampaignPageView,
 ) -> Result<(), sqlx::Error> {
+    let kept: Vec<&str> = view
+        .investigators
+        .iter()
+        .map(|seated| seated.investigator.as_str())
+        .collect();
+    let kept = serde_json::to_string(&kept).map_err(|error| sqlx::Error::Encode(error.into()))?;
+    sqlx::query(
+        "DELETE FROM campaign_investigators WHERE campaign_id = ? \
+         AND investigator NOT IN (SELECT value FROM json_each(?))",
+    )
+    .bind(campaign_id.as_str())
+    .bind(kept)
+    .execute(&mut *db)
+    .await?;
     for (position, seated) in (0_i64..).zip(&view.investigators) {
         sqlx::query(
-            "UPDATE campaign_investigators SET position = ? \
-             WHERE campaign_id = ? AND investigator = ?",
+            "UPDATE campaign_investigators SET position = ?, holder = ?, ready = ?, \
+             sitting_out = ? WHERE campaign_id = ? AND investigator = ?",
         )
         .bind(position)
+        .bind(seated.holder.0)
+        .bind(seated.ready)
+        .bind(seated.sitting_out)
         .bind(campaign_id.as_str())
         .bind(seated.investigator.as_str())
         .execute(&mut *db)
         .await?;
     }
-    sqlx::query("UPDATE campaigns SET lead = ? WHERE campaign_id = ?")
-        .bind(view.lead.as_str())
+    sqlx::query("UPDATE campaigns SET lead = ?, creator = ? WHERE campaign_id = ?")
+        .bind(view.lead.as_ref().map(CardCode::as_str))
+        .bind(view.membership.creator.0)
         .bind(campaign_id.as_str())
         .execute(&mut *db)
         .await?;
@@ -591,30 +762,73 @@ pub(crate) async fn save_picks(
         .execute(&mut *db)
         .await?;
     for (position, pick) in (0_i64..).zip(&view.picks) {
-        let deck = &pick.deck;
-        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
-        let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
-        let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
-        let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
-        sqlx::query(
-            "INSERT INTO campaign_investigators \
-             (campaign_id, investigator, holder, position, \
-              decklist, taboo, link, deck_name, notes, warnings) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(campaign_id.as_str())
-        .bind(pick.investigator.as_str())
-        .bind(pick.account.0)
-        .bind(position)
-        .bind(decklist)
-        .bind(deck.decklist.taboo.map(i64::from))
-        .bind(deck.link.as_deref())
-        .bind(deck.name.as_str())
-        .bind(notes)
-        .bind(warnings)
-        .execute(&mut *db)
-        .await?;
+        insert_investigator(db, campaign_id, position, pick).await?;
     }
+    Ok(())
+}
+
+/// Store the investigator `added` on the campaign `campaign_id`'s page, held by
+/// `holder`, with the deck the add box imported, unready and playing, at
+/// `position` in the seating, on `db`. [`save_page`] then stores the rest of
+/// the page.
+///
+/// # Errors
+///
+/// The database failed, the campaign has the investigator already, or the
+/// decklist doesn't serialize.
+pub(crate) async fn add_investigator(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    position: usize,
+    holder: AccountId,
+    added: &ImportedDeck,
+) -> Result<(), sqlx::Error> {
+    let pick = Pick {
+        investigator: added.decklist.investigator.clone(),
+        account: holder,
+        deck: added.clone(),
+        ready: false,
+    };
+    let position = i64::try_from(position).map_err(|error| sqlx::Error::Encode(error.into()))?;
+    insert_investigator(db, campaign_id, position, &pick).await
+}
+
+/// Insert `pick` as the campaign `campaign_id`'s investigator at `position`,
+/// on `db`: playing, and not yet used.
+///
+/// # Errors
+///
+/// As [`add_investigator`].
+async fn insert_investigator(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    position: i64,
+    pick: &Pick,
+) -> Result<(), sqlx::Error> {
+    let deck = &pick.deck;
+    let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
+    let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
+    let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
+    let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
+    sqlx::query(
+        "INSERT INTO campaign_investigators \
+         (campaign_id, investigator, holder, position, \
+          decklist, taboo, link, deck_name, notes, warnings, ready) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(campaign_id.as_str())
+    .bind(pick.investigator.as_str())
+    .bind(pick.account.0)
+    .bind(position)
+    .bind(decklist)
+    .bind(deck.decklist.taboo.map(i64::from))
+    .bind(deck.link.as_deref())
+    .bind(deck.name.as_str())
+    .bind(notes)
+    .bind(warnings)
+    .bind(pick.ready)
+    .execute(&mut *db)
+    .await?;
     Ok(())
 }
 
@@ -651,6 +865,58 @@ pub(crate) async fn set_holder(
     .bind(investigator.as_str())
     .execute(db)
     .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound)
+    }
+}
+
+/// Record `scenario_id` as the scenario each of the campaign `campaign_id`'s
+/// investigators `seated` was first seated for, unless one is recorded
+/// already, on `db`: what Start does in the transaction that stores the game.
+/// They are used from then on, whether or not the game finishes.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn mark_used(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    seated: &[CardCode],
+    scenario_id: &ScenarioId,
+) -> Result<(), sqlx::Error> {
+    for investigator in seated {
+        sqlx::query(
+            "UPDATE campaign_investigators SET first_seated_for = ? \
+             WHERE campaign_id = ? AND investigator = ? AND first_seated_for IS NULL",
+        )
+        .bind(scenario_id.as_str())
+        .bind(campaign_id.as_str())
+        .bind(investigator.as_str())
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Store that the campaign `campaign_id`'s players ended it at `ended_at`
+/// (unix millis): what End campaign stores. Nothing else is kept of how it
+/// ended.
+///
+/// # Errors
+///
+/// The database failed, or no campaign `campaign_id` is stored.
+pub(crate) async fn end(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    ended_at: i64,
+) -> Result<(), sqlx::Error> {
+    let updated = sqlx::query("UPDATE campaigns SET ended_at = ? WHERE campaign_id = ?")
+        .bind(ended_at)
+        .bind(campaign_id.as_str())
+        .execute(db)
+        .await?;
     if updated.rows_affected() == 1 {
         Ok(())
     } else {
@@ -722,9 +988,10 @@ pub(crate) async fn stored_record(
 }
 
 /// Store `record` as the campaign `campaign_id`'s, with its format version,
-/// and let go of its current game, on `db`: what the transaction of the
-/// answer that finished the game writes. The campaign is back on its campaign
-/// page (ADR 0026).
+/// let go of its current game, and take back every investigator's ready mark,
+/// on `db`: what the transaction of the answer that finished the game writes.
+/// The campaign is back on its campaign page (ADR 0026), where each holder
+/// marks their investigator ready for the next scenario.
 ///
 /// # Errors
 ///
@@ -742,13 +1009,16 @@ pub(crate) async fn finish(
     .bind(serde_json::to_string(record)?)
     .bind(RECORD_FORMAT_VERSION)
     .bind(campaign_id.as_str())
-    .execute(db)
+    .execute(&mut *db)
     .await?;
-    if updated.rows_affected() == 1 {
-        Ok(())
-    } else {
-        Err(sqlx::Error::RowNotFound.into())
+    if updated.rows_affected() != 1 {
+        return Err(sqlx::Error::RowNotFound.into());
     }
+    sqlx::query("UPDATE campaign_investigators SET ready = 0 WHERE campaign_id = ?")
+        .bind(campaign_id.as_str())
+        .execute(&mut *db)
+        .await?;
+    Ok(())
 }
 
 /// Make `account` no longer a member of the campaign `campaign_id`, on `db`.

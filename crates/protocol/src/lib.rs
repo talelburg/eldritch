@@ -30,7 +30,9 @@ pub mod live;
 pub mod lobby;
 pub mod logged_answer;
 pub mod membership;
+pub mod offer;
 pub mod permission;
+pub mod scenario_result;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use crate::event_log::{Answered, LogBatch};
@@ -38,6 +40,7 @@ use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
 use crate::membership::Membership;
+use crate::offer::OfferAnswer;
 use crate::permission::RefusalKind;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
@@ -93,6 +96,16 @@ pub enum ClientMessage {
         /// deck's investigator.
         replaces: Option<CardCode>,
     },
+    /// The holder of an investigator marks them ready, or takes the mark back:
+    /// [`Lobby::set_ready`](lobby::Lobby::set_ready) in the lobby, and
+    /// [`CampaignPage::set_ready`](campaign_page::CampaignPage::set_ready) on
+    /// the campaign page.
+    SetReady {
+        /// The investigator's card code.
+        investigator: CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
     /// The creator begins the campaign in its lobby:
     /// [`Lobby::begin`](lobby::Lobby::begin). Every connected member is then
     /// sent the [`ServerMessage::CampaignPage`].
@@ -112,10 +125,82 @@ pub enum ClientMessage {
         /// The investigator's card code.
         investigator: CardCode,
     },
+    /// The holder or the creator sits an investigator out of the next
+    /// scenario:
+    /// [`CampaignPage::sit_out`](campaign_page::CampaignPage::sit_out).
+    SitOut {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
+    /// The holder or the creator brings an investigator back from sitting
+    /// out:
+    /// [`CampaignPage::return_to_play`](campaign_page::CampaignPage::return_to_play).
+    ReturnToPlay {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
+    /// Import the deck `pasted` names on the campaign page, adding its
+    /// investigator, held by the sender:
+    /// [`CampaignPage::add_investigator`](campaign_page::CampaignPage::add_investigator).
+    /// `pasted` is read as the lobby's [`Import`](Self::Import) reads it.
+    AddInvestigator {
+        /// What was pasted into the add box: an arkham.build deck's link, or
+        /// its exported JSON.
+        pasted: String,
+    },
+    /// The holder or the creator removes an investigator not yet used from
+    /// the campaign:
+    /// [`CampaignPage::remove_investigator`](campaign_page::CampaignPage::remove_investigator).
+    RemoveInvestigator {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
+    /// Answer an offer of the last finished scenario, or change the answer:
+    /// [`CampaignPage::answer_offer`](campaign_page::CampaignPage::answer_offer).
+    AnswerOffer {
+        /// The offer's position among the result's offers
+        /// ([`AskedOffer::offer`](offer::AskedOffer::offer)).
+        offer: usize,
+        /// The answer.
+        answer: OfferAnswer,
+    },
+    /// The holder or the creator hands an investigator to another member on
+    /// the campaign page:
+    /// [`CampaignPage::hand_over`](campaign_page::CampaignPage::hand_over).
+    HandOver {
+        /// The investigator's card code.
+        investigator: CardCode,
+        /// The member who holds them from now on.
+        to: AccountId,
+    },
+    /// Leave the campaign from its page:
+    /// [`CampaignPage::leave`](campaign_page::CampaignPage::leave). Every
+    /// socket of the sender's to the campaign is then closed with
+    /// [`CLOSE_NO_LONGER_A_MEMBER`].
+    LeaveCampaign,
+    /// The creator removes a member from the campaign on its page:
+    /// [`CampaignPage::remove_member`](campaign_page::CampaignPage::remove_member).
+    /// Every socket of the removed account's to the campaign is then closed
+    /// with [`CLOSE_NO_LONGER_A_MEMBER`].
+    RemoveMember {
+        /// The member removed.
+        member: AccountId,
+    },
+    /// The creator hands the creator's role to another member on the
+    /// campaign page:
+    /// [`CampaignPage::hand_over_creator`](campaign_page::CampaignPage::hand_over_creator).
+    HandOverCreator {
+        /// The member who is the creator from now on.
+        to: AccountId,
+    },
     /// Start the next scenario from the campaign page:
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
     /// connected member is then sent a `Hello`.
     Start,
+    /// The creator ends the campaign, which they confirmed:
+    /// [`CampaignPage::end_campaign`](campaign_page::CampaignPage::end_campaign).
+    /// Every connected member is then sent the ended page.
+    EndCampaign,
     /// Leave the lobby: [`Lobby::leave`](lobby::Lobby::leave). Every socket
     /// of the sender's to the game is then closed with
     /// [`CLOSE_NO_LONGER_A_MEMBER`].
@@ -610,7 +695,8 @@ impl CampaignEntry {
 
     /// The entry for the campaign page `view` of the campaign `campaign_id`,
     /// created at `created_at` (unix millis): its investigators in seating
-    /// order, and its next scenario. No game has moved since it was created.
+    /// order, and its next scenario, or that it has ended. No game has moved
+    /// since it was created.
     #[must_use]
     pub fn of_campaign_page(
         campaign_id: CampaignId,
@@ -623,7 +709,7 @@ impl CampaignEntry {
             .map(|seated| EntryInvestigator {
                 investigator: seated.investigator.clone(),
                 holder: Some(seated.holder),
-                lead: view.lead == seated.investigator,
+                lead: view.lead.as_ref() == Some(&seated.investigator),
             })
             .collect();
         let names = mentioned_names(&view.membership, &investigators, &[]);
@@ -634,7 +720,11 @@ impl CampaignEntry {
             investigators,
             names,
             last_activity: created_at,
-            state: CampaignEntryState::CampaignPage,
+            state: if view.ended {
+                CampaignEntryState::Ended
+            } else {
+                CampaignEntryState::CampaignPage
+            },
         }
     }
 
@@ -738,6 +828,9 @@ pub enum CampaignEntryState {
     /// On its campaign page, between Begin campaign and Start: its next
     /// scenario is the entry's.
     CampaignPage,
+    /// Ended, by its players or because nobody at all can play it: it takes
+    /// no command.
+    Ended,
     /// Started, and loaded by this build: who it waits on, summarised for the
     /// account listing it.
     Live(LiveSummary),
@@ -979,8 +1072,9 @@ mod id_tests {
 
 #[cfg(test)]
 mod tests {
-    use cards::impls::roland_banks;
-    use game_core::state::GameStateBuilder;
+    use cards::impls::{lita_chantler, roland_banks};
+    use game_core::scenario::ScenarioEnding;
+    use game_core::state::{GameStateBuilder, InvestigatorFate, InvestigatorRecord};
     use game_core::test_support;
 
     use super::*;
@@ -1191,13 +1285,46 @@ mod tests {
     fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
         let view = CampaignPageView {
             scenario_id: ScenarioId::new("the-gathering"),
+            scenario_built: true,
             membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
             investigators: vec![campaign_page::CampaignInvestigator {
                 investigator: roland_banks::CODE,
                 holder: AccountId(1),
                 decklist: fixtures::decklist(roland_banks::CODE),
+                ready: true,
+                sitting_out: false,
+                first_seated_for: Some(ScenarioId::new("the-gathering")),
+                fate: InvestigatorFate::Alive,
             }],
-            lead: roland_banks::CODE,
+            lead: Some(roland_banks::CODE),
+            records: BTreeMap::from([(
+                roland_banks::CODE,
+                InvestigatorRecord {
+                    mental_trauma: 1,
+                    ..InvestigatorRecord::default()
+                },
+            )]),
+            what_happened: Some(scenario_result::WhatHappened {
+                scenario: ScenarioId::new("the-gathering"),
+                ending: ScenarioEnding::NoResolution,
+                notes: Vec::new(),
+                investigators: vec![scenario_result::WhatHappenedTo {
+                    investigator: roland_banks::CODE,
+                    physical_trauma: 0,
+                    mental_trauma: 1,
+                    experience: None,
+                    fate: InvestigatorFate::Alive,
+                }],
+            }),
+            offers: vec![offer::AskedOffer {
+                offer: 0,
+                card: lita_chantler::CODE,
+                investigator: Some(roland_banks::CODE),
+                answer: Some(OfferAnswer::Accepted {
+                    investigator: roland_banks::CODE,
+                }),
+            }],
+            ended: true,
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),
