@@ -351,3 +351,34 @@ fn dodge_lapses_as_out_of_scope_once_its_holder_leaves_the_attacked_location() {
     );
     assert_no_event!(resurfaced.events(), Event::PlayCommenced { .. });
 }
+
+/// A second Dodge has nothing left to answer once the first cancels the
+/// attack: it lapses, and the open window doesn't take it back as a play it
+/// could add.
+#[test]
+fn a_second_dodge_is_not_offered_once_the_attack_is_cancelled() {
+    let offered = dodge_board(
+        holding_dodge().hand([dodge::CODE, dodge::CODE]),
+        attacker(ATTACKER, 2, 1),
+    )
+    .session()
+    .take(&TurnAction::EndTurn);
+    assert_eq!(offered.offered_at(&dodge_in_hand_of(INV)), 1);
+
+    let session = offered.pick(dodge_in_hand_of(INV));
+
+    assert_eq!(
+        session.offered_at(&dodge_in_hand_of(INV)),
+        0,
+        "{:?}",
+        session.prompt()
+    );
+    assert_event!(
+        session.events(),
+        Event::ReactionOptionLapsed { code, reason: LapseReason::ConditionPrevented, .. }
+            if *code == dodge::CODE
+    );
+    let inv = &session.state().investigators[&INV];
+    assert_eq!(inv.damage(), 0);
+    assert!(inv.hand.contains(&dodge::CODE), "the second stays in hand");
+}
