@@ -422,6 +422,11 @@ fn play_not_banned(
 /// asset the play would discard to make room still counts, because it leaves
 /// play *"simultaneously with the new asset entering the slot"*
 /// (`glossary/Slots.md`).
+///
+/// Only a play is checked. Not modelled: a unique card an effect puts into play
+/// rather than plays, and the entry's other clause, *"If a unique encounter card
+/// that shares a title with a unique player card would enter play, discard the
+/// player card simultaneously as the encounter card enters play."*
 fn no_copy_in_play(
     state: &GameState,
     reg: &CardRegistry,

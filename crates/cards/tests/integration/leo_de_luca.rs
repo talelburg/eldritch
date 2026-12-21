@@ -238,7 +238,8 @@ fn a_second_leo_is_not_offered_while_the_first_is_in_play() {
         source: PlaySource::Hand(0),
     };
     assert!(!menu(&session).contains(&second_leo));
-    session.assert_rejects(|s| s.submit_off_menu(&second_leo));
+    let reason = session.assert_rejects(|s| s.submit_off_menu(&second_leo));
+    assert!(reason.contains("is unique"), "{reason}");
 }
 
 /// Committing a card doesn't bring it into play, so a second Leo commits his

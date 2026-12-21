@@ -156,6 +156,7 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         .with_abilities(UNIQUE_EVENT, || {
             vec![reaction(live()), dsl::on_play(live())]
         })
+        .with_abilities(SAME_TITLE_ASSET, || vec![reaction(live())])
         .with_abilities(EVENT_BAN, || {
             vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
                 CardType::Event,
@@ -796,8 +797,10 @@ fn a_unique_card_is_not_played_while_another_code_with_its_title_is_in_play() {
     );
 }
 
-/// `glossary/In_Play_and_Out_of_Play.md` counts a card *"at a location"* as in
-/// play, though nobody controls it.
+/// `glossary/In_Play_and_Out_of_Play.md`: *"each encounter card in a
+/// investigator's threat area or at a location, are all considered in play."*
+/// A player card put into play at a location is in play there too, though
+/// nobody controls it.
 #[test]
 fn a_copy_at_a_location_holds_back_a_unique_card() {
     let mut state = state();
@@ -817,7 +820,7 @@ fn a_copy_at_a_location_holds_back_a_unique_card() {
 fn a_card_that_is_not_unique_is_played_beside_its_copy() {
     let mut state = state();
     put_in_play(&mut state, same_title_asset());
-    assert_eq!(play(&state, SAME_TITLE_ASSET), Ok(()));
+    assert_eq!(both_forms(&state, SAME_TITLE_ASSET), [Ok(()), Ok(())]);
 }
 
 // ---- investigator status --------------------------------------------------
