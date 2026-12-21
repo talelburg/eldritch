@@ -503,15 +503,11 @@ async fn handle_client_message(
                 }
             }
             Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
-            // Fetched before the room's lock is taken: a slow arkham.build
-            // holds up only this socket, never the room.
-            Ok(ClientMessage::Import { pasted, replaces }) => {
-                let fetched = state.arkham_build.read(&pasted).await;
-                room.import(account, replaces, fetched)
-                    .await
-                    .err()
-                    .map(lobby_refused)
-            }
+            Ok(ClientMessage::Import { pasted, replaces }) => room
+                .import(&state.arkham_build, account, replaces, &pasted)
+                .await
+                .err()
+                .map(lobby_refused),
             Ok(ClientMessage::GiveUp { investigator }) => room
                 .change_lobby(account, |lobby| lobby.give_up(account, &investigator))
                 .await

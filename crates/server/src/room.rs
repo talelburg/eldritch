@@ -26,7 +26,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
-use crate::arkham_build::FetchedDeck;
+use crate::arkham_build::{ArkhamBuild, FetchedDeck};
 use crate::session::{GameSession, NewGame, ReassignError, SessionError, UnresumableReason};
 use crate::{campaign, id};
 
@@ -530,28 +530,38 @@ impl CampaignRoom {
         self.apply_to_lobby(sender, None, command).await
     }
 
-    /// Import the deck `fetched` as `sender` asks, in place of the deck of
-    /// their pick of `replaces`, or picking its investigator: map and check
-    /// it against the room's card registry ([`decklist::import`]), then
-    /// apply [`Lobby::import`] as [`change_lobby`](Self::change_lobby)
-    /// applies a command. `fetched` is what reading the paste gave, which the
-    /// caller does before the room's lock is taken.
+    /// Import the deck `pasted` names as `sender` asks, in place of the deck
+    /// of their pick of `replaces`, or picking its investigator: read it
+    /// through `arkham_build` ([`ArkhamBuild::read`]), map and check it
+    /// against the room's card registry ([`decklist::import`]), then apply
+    /// [`Lobby::import`] as [`change_lobby`](Self::change_lobby) applies a
+    /// command.
+    ///
+    /// The read, which may fetch, runs outside the room's lock, so a slow
+    /// arkham.build holds up only the sender. Before it, the lobby's gate
+    /// ([`permission::lobby_gate`]) is checked under a brief lock, so a
+    /// non-member, or anyone once the campaign has begun, makes no fetch;
+    /// `change_lobby` checks it again, since the lobby may change while the
+    /// fetch runs.
     ///
     /// # Errors
     ///
-    /// [`LobbyRefusal::DeckRefused`] for a deck that couldn't be read or
-    /// imported, and otherwise as [`change_lobby`](Self::change_lobby).
+    /// The gate's refusal; [`LobbyRefusal::DeckRefused`] for a deck that
+    /// couldn't be read or imported; and otherwise as
+    /// [`change_lobby`](Self::change_lobby).
     pub(crate) async fn import(
         &self,
+        arkham_build: &ArkhamBuild,
         sender: AccountId,
         replaces: Option<CardCode>,
-        fetched: Result<FetchedDeck, DeckRefusal>,
+        pasted: &str,
     ) -> Result<(), LobbyRefusal> {
+        self.lobby_gate(sender).await?;
         let refused = |reason: DeckRefusal| LobbyRefusal::DeckRefused {
             replaces: replaces.clone(),
             reason,
         };
-        let FetchedDeck { deck, name, link } = fetched.map_err(refused)?;
+        let FetchedDeck { deck, name, link } = arkham_build.read(pasted).await.map_err(refused)?;
         let decklist = decklist::import(&deck, self.registries.cards)
             .map_err(|refusal| refused(refusal.into()))?;
         let deck = ImportedDeck {
@@ -563,6 +573,17 @@ impl CampaignRoom {
             lobby.import(sender, replaces.as_ref(), deck)
         })
         .await
+    }
+
+    /// Whether `sender` may give a lobby command now, as
+    /// [`permission::lobby_gate`] says of the room as it stands: refused as
+    /// [`change_lobby`](Self::change_lobby) would refuse any command.
+    async fn lobby_gate(&self, sender: AccountId) -> Result<(), LobbyRefusal> {
+        let state = self.state.lock().await;
+        match &state.stage {
+            RoomStage::Lobby(lobby) => permission::lobby_gate(lobby.standing(), sender).map(|_| ()),
+            stage => Err(stage.refuse_lobby(sender)),
+        }
     }
 
     /// Apply `command`, which makes `departing` no longer a member of the
@@ -924,7 +945,6 @@ mod tests {
 
     use super::*;
     use crate::accounts;
-    use crate::arkham_build::ArkhamBuild;
     use crate::db::MIGRATOR;
 
     /// A migrated single-connection in-memory pool.
@@ -1091,13 +1111,13 @@ mod tests {
     }
 
     /// Roland Banks' starter deck as arkham.build exports it, pasted.
-    const ROLAND_STARTER: &str = include_str!("../tests/fixtures/arkham_build/2624931.json");
+    const ROLAND_STARTER_JSON: &str = include_str!("../tests/fixtures/arkham_build/2624931.json");
 
     /// `account` pastes Roland's starter deck into the box that picks a new
     /// investigator.
     async fn import_roland(room: &CampaignRoom, account: AccountId) -> Result<(), LobbyRefusal> {
-        let fetched = ArkhamBuild::default().read(ROLAND_STARTER).await;
-        room.import(account, None, fetched).await
+        room.import(&ArkhamBuild::default(), account, None, ROLAND_STARTER_JSON)
+            .await
     }
 
     /// Sam's import, waiting on the room's lock while Tal removes Sam, applies

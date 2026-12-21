@@ -7,6 +7,7 @@
 //! starter edited in the test, never a deck saved from a player.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query, State};
@@ -114,7 +115,15 @@ pub(crate) enum Answer {
 #[derive(Debug, Clone)]
 pub(crate) struct FakeArkhamBuild {
     base: Url,
+    fake: Fake,
+}
+
+/// What the fake's routes share: the answers, and how many requests it has
+/// had.
+#[derive(Debug, Clone, Default)]
+struct Fake {
     answers: Arc<Mutex<HashMap<(Endpoint, String), Answer>>>,
+    requests: Arc<AtomicUsize>,
 }
 
 impl FakeArkhamBuild {
@@ -130,16 +139,19 @@ impl FakeArkhamBuild {
                 )
             })
             .collect();
-        let answers = Arc::new(Mutex::new(answers));
+        let fake = Fake {
+            answers: Arc::new(Mutex::new(answers)),
+            requests: Arc::default(),
+        };
         let app = Router::new()
             .route("/v1/public/share/{id}", routing::get(share))
             .route("/v1/public/share_history/{id}", routing::get(share_history))
-            .with_state(answers.clone());
+            .with_state(fake.clone());
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let base = Url::parse(&format!("http://{}", listener.local_addr().expect("addr")))
             .expect("a loopback URL");
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
-        Self { base, answers }
+        Self { base, fake }
     }
 
     /// The base URL the server is pointed at.
@@ -149,10 +161,16 @@ impl FakeArkhamBuild {
 
     /// Answer `endpoint`'s request for `id` with `answer` from now on.
     pub(crate) fn answer(&self, endpoint: Endpoint, id: &str, answer: Answer) {
-        self.answers
+        self.fake
+            .answers
             .lock()
             .expect("the answers' lock")
             .insert((endpoint, id.to_string()), answer);
+    }
+
+    /// How many requests the fake has had, answered or not.
+    pub(crate) fn requests(&self) -> usize {
+        self.fake.requests.load(Ordering::SeqCst)
     }
 
     /// Serve `versions`, newest first, as the arkham.build deck `id`'s
@@ -162,8 +180,6 @@ impl FakeArkhamBuild {
     }
 }
 
-type Answers = Arc<Mutex<HashMap<(Endpoint, String), Answer>>>;
-
 /// `share`'s query: `type=decklist` for a published decklist.
 #[derive(Deserialize)]
 struct ShareQuery {
@@ -172,7 +188,7 @@ struct ShareQuery {
 }
 
 async fn share(
-    State(answers): State<Answers>,
+    State(fake): State<Fake>,
     Path(id): Path<String>,
     Query(query): Query<ShareQuery>,
 ) -> Response {
@@ -180,16 +196,19 @@ async fn share(
         Some("decklist") => Endpoint::Decklist,
         _ => Endpoint::Deck,
     };
-    respond(&answers, endpoint, id)
+    respond(&fake, endpoint, id)
 }
 
-async fn share_history(State(answers): State<Answers>, Path(id): Path<String>) -> Response {
-    respond(&answers, Endpoint::History, id)
+async fn share_history(State(fake): State<Fake>, Path(id): Path<String>) -> Response {
+    respond(&fake, Endpoint::History, id)
 }
 
-/// The answer registered for `endpoint` and `id`, or arkham.build's 404.
-fn respond(answers: &Answers, endpoint: Endpoint, id: String) -> Response {
-    let answer = answers
+/// Count the request, and answer it with the answer registered for
+/// `endpoint` and `id`, or arkham.build's 404.
+fn respond(fake: &Fake, endpoint: Endpoint, id: String) -> Response {
+    fake.requests.fetch_add(1, Ordering::SeqCst);
+    let answer = fake
+        .answers
         .lock()
         .expect("the answers' lock")
         .get(&(endpoint, id))

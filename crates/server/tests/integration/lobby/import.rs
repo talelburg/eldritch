@@ -579,6 +579,30 @@ async fn a_missing_deck_an_outage_and_something_not_a_deck_are_each_refused_sayi
     assert!(lobby_now(&members).await.picks.is_empty());
 }
 
+/// A link pasted once the campaign has begun is refused as begun before it is
+/// fetched, so it costs nothing of arkham.build's rate limit.
+#[tokio::test]
+async fn a_link_pasted_after_begin_campaign_is_refused_as_begun_without_a_fetch() {
+    let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
+    import_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &deck_link(ROLAND_STARTER),
+    )
+    .await;
+    begin_seen_by_both(&mut members).await;
+    let fetched = members.arkham_build.requests();
+
+    import(&mut members.sam_ws, &deck_link(DAISY_STARTER), None).await;
+
+    assert_eq!(recv_refusal(&mut members.sam_ws).await, LobbyRefusal::Begun);
+    assert_eq!(
+        members.arkham_build.requests(),
+        fetched,
+        "nothing was fetched"
+    );
+}
+
 #[tokio::test]
 async fn a_restart_mid_lobby_keeps_the_imported_deck() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
