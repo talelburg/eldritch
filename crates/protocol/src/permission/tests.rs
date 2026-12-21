@@ -93,6 +93,7 @@ fn on_the_page<'a>(
             investigators,
             offers: &[],
             scenario_built: true,
+            ended: false,
         },
     }
 }
@@ -468,6 +469,7 @@ fn tal_starts(
                 investigators,
                 offers: &[],
                 scenario_built,
+                ended: false,
             },
         },
         TAL,
@@ -1181,6 +1183,7 @@ fn offering<'a>(
             investigators,
             offers,
             scenario_built: true,
+            ended: false,
         },
     }
 }
@@ -1330,4 +1333,70 @@ fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
         Some(accepted(daisy_walker::CODE)),
     )];
     assert_eq!(start_waits(&ready, &answered, true), []);
+}
+
+#[test]
+fn only_the_creator_may_end_the_campaign() {
+    assert_eq!(
+        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
+        creator_only_on_the_page()
+    );
+}
+
+#[test]
+fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::EndCampaign
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotStartedYet)
+    );
+}
+
+#[test]
+fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
+    let membership = membership();
+    let investigators = used(investigators());
+    let ended = Standing {
+        membership: &membership,
+        stage: Stage::CampaignPage {
+            investigators: &investigators,
+            offers: &[],
+            scenario_built: true,
+            ended: true,
+        },
+    };
+    let ended_for_every_member = [
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ];
+    for command in [
+        CampaignPageCommand::MoveInSeating(&daisy_walker::CODE, Direction::Later),
+        CampaignPageCommand::SetLead(&roland_banks::CODE),
+        CampaignPageCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: false,
+        },
+        CampaignPageCommand::SitOut(&daisy_walker::CODE),
+        CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+        CampaignPageCommand::AddInvestigator(&wendy_adams::CODE),
+        CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE),
+        CampaignPageCommand::Start,
+        CampaignPageCommand::AnswerOffer {
+            offer: 0,
+            answer: &OfferAnswer::Declined,
+        },
+        CampaignPageCommand::EndCampaign,
+    ] {
+        assert_eq!(
+            verdicts(ended, Command::CampaignPage(command)),
+            ended_for_every_member,
+            "{command:?}"
+        );
+    }
 }

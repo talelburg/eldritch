@@ -17,6 +17,7 @@ use std::fmt::Display;
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
+use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
@@ -52,6 +53,9 @@ pub(crate) struct CampaignRow {
     /// When it was created, in unix millis: its last activity until a game is
     /// started.
     pub(crate) created_at: i64,
+    /// When its players ended it, in unix millis, or `None` while they
+    /// haven't.
+    pub(crate) ended_at: Option<i64>,
 }
 
 /// A campaign record as its row stores it, not yet read.
@@ -152,7 +156,9 @@ pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, Unresuma
 /// The campaign page of the campaign `campaign_id`, of `campaign` and created
 /// by `creator`, whose row stores `stored` as its record: read from the
 /// database, with the record read, and the scenario [`page_scenario`] names,
-/// built if `scenarios` has its module.
+/// built if `registries` has its module. It has ended if its players ended
+/// it, or if nobody at all can play it among the investigators `registries`
+/// can play ([`CampaignPage::with_ended`]).
 ///
 /// # Errors
 ///
@@ -163,7 +169,7 @@ pub(crate) async fn read_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     campaign: &Campaign,
-    scenarios: &ScenarioRegistry,
+    registries: Registries,
     creator: AccountId,
     stored: &StoredRecord,
 ) -> Result<Result<CampaignPage, UnresumableReason>, sqlx::Error> {
@@ -180,7 +186,7 @@ pub(crate) async fn read_page(
         Ok(answers) => answers,
         Err(reason) => return Ok(Err(reason)),
     };
-    campaign_page(db, campaign_id, scenario_id, scenarios, creator, record)
+    campaign_page(db, campaign_id, scenario_id, registries, creator, record)
         .await
         .map(|page| Ok(page.with_last_scenario(last_scenario, answers)))
 }
@@ -288,7 +294,7 @@ pub(crate) async fn read(
     campaign_id: &CampaignId,
 ) -> Result<Option<CampaignRow>, sqlx::Error> {
     let row: Option<RowColumns> = sqlx::query_as(
-        "SELECT campaign, creator, record_format, record, current_game, created_at \
+        "SELECT campaign, creator, record_format, record, current_game, created_at, ended_at \
          FROM campaigns WHERE campaign_id = ?",
     )
     .bind(campaign_id.as_str())
@@ -298,8 +304,8 @@ pub(crate) async fn read(
 }
 
 /// A `campaigns` row's columns as [`read`] selects them: the campaign, the
-/// creator, the record's format and JSON, the current game and when it was
-/// created.
+/// creator, the record's format and JSON, the current game, when it was
+/// created and when its players ended it.
 type RowColumns = (
     String,
     i64,
@@ -307,11 +313,12 @@ type RowColumns = (
     Option<String>,
     Option<String>,
     i64,
+    Option<i64>,
 );
 
 /// The row `columns` hold.
 fn campaign_row(
-    (campaign, creator, record_format, record, current_game, created_at): RowColumns,
+    (campaign, creator, record_format, record, current_game, created_at, ended_at): RowColumns,
 ) -> CampaignRow {
     CampaignRow {
         campaign,
@@ -321,6 +328,7 @@ fn campaign_row(
             .map(|(format, json)| StoredRecord { format, json }),
         current_game: current_game.map(GameId::new),
         created_at,
+        ended_at,
     }
 }
 
@@ -350,12 +358,13 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 }
 
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
-/// `scenario_id`, built if `scenarios` has its module, created by `creator`:
+/// built if `scenarios` has its module, created by `creator`:
 /// its members with their display names, its investigators in seating order
-/// with their ready marks and whether they sit out, and its lead, if any. It
-/// reads neither the record nor the stored results, so each investigator's
-/// fate is the default and it holds no investigator's record, no What
-/// happened and no offers: [`read_page`]'s page, through
+/// with their ready marks and whether they sit out, its lead, if any, and
+/// whether its players ended it. It reads neither the record nor the stored
+/// results, so each investigator's fate is the default and it holds no
+/// investigator's record, no What happened and no offers, and it doesn't
+/// work out whether nobody can play: [`read_page`]'s page, through
 /// [`CampaignPage::new`], renders those.
 ///
 /// # Errors
@@ -368,8 +377,8 @@ pub(crate) async fn page_view(
     scenarios: &ScenarioRegistry,
     creator: AccountId,
 ) -> Result<CampaignPageView, sqlx::Error> {
-    let (lead,): (Option<String>,) =
-        sqlx::query_as("SELECT lead FROM campaigns WHERE campaign_id = ?")
+    let (lead, ended_at): (Option<String>, Option<i64>) =
+        sqlx::query_as("SELECT lead, ended_at FROM campaigns WHERE campaign_id = ?")
             .bind(campaign_id.as_str())
             .fetch_one(db)
             .await?;
@@ -382,11 +391,13 @@ pub(crate) async fn page_view(
         records: BTreeMap::new(),
         what_happened: None,
         offers: Vec::new(),
+        ended: ended_at.is_some(),
     })
 }
 
 /// The campaign page of the campaign `campaign_id`, as [`page_view`] reads
-/// it, with `record`.
+/// it against `registries`' scenarios, with `record`, ended if its players
+/// ended it or nobody at all can play it among `registries`' investigators.
 ///
 /// # Errors
 ///
@@ -395,11 +406,11 @@ async fn campaign_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
-    scenarios: &ScenarioRegistry,
+    registries: Registries,
     creator: AccountId,
     record: CampaignRecord,
 ) -> Result<CampaignPage, sqlx::Error> {
-    let view = page_view(db, campaign_id, scenario_id, scenarios, creator).await?;
+    let view = page_view(db, campaign_id, scenario_id, registries.scenarios, creator).await?;
     Ok(CampaignPage::new(
         view.scenario_id,
         view.scenario_built,
@@ -407,7 +418,8 @@ async fn campaign_page(
         view.investigators,
         view.lead,
         record,
-    ))
+    )
+    .with_ended(view.ended, || registries.cards.investigators()))
 }
 
 /// The campaign `campaign_id`'s investigators, in seating order.
@@ -884,6 +896,30 @@ pub(crate) async fn mark_used(
         .await?;
     }
     Ok(())
+}
+
+/// Store that the campaign `campaign_id`'s players ended it at `ended_at`
+/// (unix millis): what End campaign stores. Nothing else is kept of how it
+/// ended.
+///
+/// # Errors
+///
+/// The database failed, or no campaign `campaign_id` is stored.
+pub(crate) async fn end(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    ended_at: i64,
+) -> Result<(), sqlx::Error> {
+    let updated = sqlx::query("UPDATE campaigns SET ended_at = ? WHERE campaign_id = ?")
+        .bind(ended_at)
+        .bind(campaign_id.as_str())
+        .execute(db)
+        .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound)
+    }
 }
 
 /// Make `game_id` the campaign `campaign_id`'s current game, on `db`: what

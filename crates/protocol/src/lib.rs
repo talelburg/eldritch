@@ -168,6 +168,10 @@ pub enum ClientMessage {
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
     /// connected member is then sent a `Hello`.
     Start,
+    /// The creator ends the campaign, which they confirmed:
+    /// [`CampaignPage::end_campaign`](campaign_page::CampaignPage::end_campaign).
+    /// Every connected member is then sent the ended page.
+    EndCampaign,
     /// Leave the lobby: [`Lobby::leave`](lobby::Lobby::leave). Every socket
     /// of the sender's to the game is then closed with
     /// [`CLOSE_NO_LONGER_A_MEMBER`].
@@ -662,7 +666,8 @@ impl CampaignEntry {
 
     /// The entry for the campaign page `view` of the campaign `campaign_id`,
     /// created at `created_at` (unix millis): its investigators in seating
-    /// order, and its next scenario. No game has moved since it was created.
+    /// order, and its next scenario, or that it has ended. No game has moved
+    /// since it was created.
     #[must_use]
     pub fn of_campaign_page(
         campaign_id: CampaignId,
@@ -686,7 +691,11 @@ impl CampaignEntry {
             investigators,
             names,
             last_activity: created_at,
-            state: CampaignEntryState::CampaignPage,
+            state: if view.ended {
+                CampaignEntryState::Ended
+            } else {
+                CampaignEntryState::CampaignPage
+            },
         }
     }
 
@@ -790,6 +799,9 @@ pub enum CampaignEntryState {
     /// On its campaign page, between Begin campaign and Start: its next
     /// scenario is the entry's.
     CampaignPage,
+    /// Ended, by its players or because nobody at all can play it: it takes
+    /// no command.
+    Ended,
     /// Started, and loaded by this build: who it waits on, summarised for the
     /// account listing it.
     Live(LiveSummary),
@@ -1282,6 +1294,7 @@ mod tests {
                     investigator: roland_banks::CODE,
                 }),
             }],
+            ended: true,
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

@@ -1109,6 +1109,8 @@ pub fn page_not_now_reason(
         ),
         CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
         CampaignPageRefusal::Started => "The game has started.".into(),
+        CampaignPageRefusal::Ended => "The campaign has ended.".into(),
+        CampaignPageRefusal::NotStartedYet => "No scenario has been played yet.".into(),
         // A refused deck is shown under the add box. The page offers only its
         // own investigators, and only once begun.
         CampaignPageRefusal::DeckRefused(_)

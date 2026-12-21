@@ -21,7 +21,7 @@ const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
 
 /// The page of [`PICKS`] after its first Start, both used, read back with
 /// the record `edit` makes of the one Begin campaign dealt.
-fn used_page(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
+pub(crate) fn used_page(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
     let begun = tals_begun_page(&PICKS);
     let view = begun.view();
     CampaignPage::new(

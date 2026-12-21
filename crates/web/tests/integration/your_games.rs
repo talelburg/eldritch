@@ -247,6 +247,22 @@ async fn a_campaign_between_scenarios_is_in_progress_saying_which_scenario_is_ne
     );
 }
 
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn an_ended_campaign_is_listed_under_finished_saying_it_ended() {
+    let mut ended = between_scenarios("g-ended", 2_000);
+    ended.state = CampaignEntryState::Ended;
+    let handle = mount_page(Some(vec![ended, between_scenarios("g-between", 1_000)])).await;
+
+    assert_eq!(
+        texts(&handle, ".games-group-title"),
+        ["In progress", "Finished"]
+    );
+    assert_eq!(
+        texts(&handle, ".games-group:last-of-type .row-status"),
+        ["Ended"]
+    );
+}
+
 /// Thursday's game, finished at `ending`, its last action at `at`.
 fn finished(campaign_id: &str, at: i64, ending: ScenarioEnding) -> CampaignEntry {
     let mut entry = thursday(campaign_id, at, &[]);

@@ -33,7 +33,7 @@ use crate::arkham_build::{ArkhamBuild, FetchedDeck};
 use crate::session::{
     ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
 };
-use crate::{campaign, id};
+use crate::{campaign, db, id};
 
 /// Per-campaign broadcast buffer depth. Generous for the low message rate
 /// of a single scenario. A slow connection that overruns it gets a
@@ -871,6 +871,43 @@ impl CampaignRoom {
         Ok(())
     }
 
+    /// **End campaign** as `account` asks, which the creator confirmed: store
+    /// when the players ended it, then broadcast the ended page to every
+    /// connection. Every page command is refused from then on. A refused End
+    /// campaign, or one that couldn't be stored, changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`CampaignPage::end_campaign`]'s refusal; off the campaign page,
+    /// [`RoomStage::refuse_page`]'s for `account`;
+    /// [`CampaignPageRefusal::Failed`] if it couldn't be stored.
+    pub(crate) async fn end(&self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+        let mut state = self.state.lock().await;
+        let RoomStage::CampaignPage(page) = &mut state.stage else {
+            return Err(state.stage.refuse_page(account));
+        };
+        let mut ended = page.clone();
+        ended.end_campaign(account)?;
+        let view = ended.view();
+        campaign::end(&self.db, &self.campaign_id, db::unix_millis())
+            .await
+            .map_err(|error| {
+                self.failed(
+                    CampaignPageRefusal::Failed,
+                    None,
+                    "End campaign",
+                    "it couldn't be stored",
+                    &error,
+                )
+            })?;
+        *page = ended;
+        // Sent under the room's lock, as every change is. A send fails only
+        // when no connection is subscribed, and the one that sent this
+        // command is.
+        let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
+        Ok(())
+    }
+
     /// Store `view`'s investigators, seating, ready marks and lead, with the
     /// row of the investigator whose deck `added` is if one was added,
     /// `record` if it changed and `answers` to the offers if they changed,
@@ -1077,7 +1114,7 @@ impl CampaignRoom {
             &self.db,
             &self.campaign_id,
             campaign,
-            self.registries.scenarios,
+            self.registries,
             self.creator,
             &stored,
         )

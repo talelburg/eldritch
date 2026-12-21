@@ -94,7 +94,7 @@ impl Loader for StoredCampaigns {
                     &self.db,
                     campaign_id,
                     &campaign,
-                    self.registries.scenarios,
+                    self.registries,
                     row.creator,
                     record,
                 )
