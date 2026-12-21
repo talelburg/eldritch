@@ -10,24 +10,24 @@
 //! [`LoggedAnswer`] with the RNG checkpoint after it, before committing it. It
 //! also stores the **setup fingerprint**, what Start decided with the game and
 //! what the scenario's setup decided with the answer that finishes it. [`GameSession::load`] starts the game again from
-//! the inputs and replays the log, checking each answer and both
-//! [parts](FingerprintPart) of the fingerprint, reproducing state
+//! the inputs and replays the log through [`LiveGame::replay`], the live
+//! game's own fold, which checks each answer; it checks both
+//! [parts](FingerprintPart) of the fingerprint itself, reproducing state
 //! bit-for-bit. A stored game that fails a check is an **unresumable game**:
 //! the load fails with [`SessionError::Unresumable`] and its rows are kept.
 
 use card_dsl::card_data::CardCode;
 use cards::weakness_pool;
-use game_core::action::{Action, PlayerAction};
+use game_core::action::PlayerAction;
 use game_core::creation::{CreationInputs, StartRefusal};
-use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
+use game_core::engine::{self, ApplyResult, Registries};
 use game_core::scenario::ScenarioId;
-use game_core::state::game_state::GameState;
 use game_core::state::{CampaignRecord, InvestigatorId};
 use protocol::campaign_page::{CampaignInvestigator, Start};
-use protocol::event_log::{Answered, LogBatch};
+use protocol::event_log::LogBatch;
 use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::Member;
-use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
+use protocol::logged_answer::{LoggedAnswer, ReplayFailure};
 use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
@@ -506,8 +506,9 @@ impl GameSession {
 
     /// Rebuild a stored game against `registries`: start it again from its
     /// creation inputs, check what Start decided against its part of the
-    /// stored setup fingerprint, and replay its action log, running the replay
-    /// checks on each logged answer. The answer that finishes the scenario's
+    /// stored setup fingerprint, and replay its action log through
+    /// [`LiveGame::replay`], which runs the replay checks on each logged
+    /// answer. The answer that finishes the scenario's
     /// setup has what setup decided checked against the other part. Returns
     /// `None` if no game with `game_id` exists. It is `read` followed by
     /// `rebuild`: every read happens before the game starts, and every check
@@ -636,9 +637,6 @@ impl GameSession {
             return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
         }
 
-        let mut log = vec![LogBatch::start(opened.events)];
-        let mut state = opened.state;
-        let mut outcome = opened.outcome;
         // Positions are counted in `u32`, as "Your campaigns" reports them: a
         // log too long for one is refused here, so the count never overflows.
         u32::try_from(actions.len()).map_err(|_| {
@@ -647,28 +645,30 @@ impl GameSession {
                 actions.len()
             ))
         })?;
+        let mut live = LiveGame::new(
+            opened.state,
+            opened.outcome,
+            vec![LogBatch::start(opened.events)],
+            LogPosition::default(),
+            assignment,
+            membership,
+            registries,
+        );
         let mut seq: u32 = 0;
         let mut setup_finished = false;
         for action in actions {
             let answer: LoggedAnswer = serde_json::from_str(&action.answer)?;
-            let draws = from_sql_integer(action.draws);
-            // Decided before the step, which consumes `state`: the header
-            // reads the game and the prompt the answer was given to, as
-            // `LiveGame::commit` does.
-            let what = Answered::of(&state, &outcome, &answer.response);
             // A failed check means the log does not reproduce the session it
             // recorded. Stop loudly rather than serving the prefix that did
             // replay.
-            let result = replay_step(state, &outcome, &answer, draws, registries)
+            live = live
+                .replay(&answer, from_sql_integer(action.draws))
                 .map_err(|reason| unresumable(UnresumableReason::Replay { seq, reason }))?;
-            log.push(LogBatch::answer(answer.investigator, what, result.events));
-            state = result.state;
-            outcome = result.outcome;
             seq += 1;
             if setup_finished {
                 continue;
             }
-            if let Some(now) = FingerprintPart::setup(&state) {
+            if let Some(now) = FingerprintPart::setup(live.state()) {
                 setup_finished = true;
                 let stored = stored_setup.as_ref().ok_or_else(|| {
                     <serde_json::Error as serde::de::Error>::custom(
@@ -687,15 +687,7 @@ impl GameSession {
         Ok(Self {
             game_id,
             campaign_id,
-            live: LiveGame::new(
-                state,
-                outcome,
-                log,
-                LogPosition(i64::from(seq)),
-                assignment,
-                membership,
-                registries,
-            ),
+            live,
             db,
         })
     }
@@ -722,41 +714,6 @@ fn assignment_of(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Assignment::in_seating_order(holders))
-}
-
-/// Replay one logged answer against `state`, whose last apply left `outcome`,
-/// running the four replay checks in order: the prompt is the one it answered,
-/// each pick finds its option, the engine accepts it without panicking (its
-/// responder check included, against the logged investigator), and the RNG
-/// stands at the `draws` logged after it.
-fn replay_step(
-    state: GameState,
-    outcome: &EngineOutcome,
-    answer: &LoggedAnswer,
-    draws: u64,
-    registries: Registries,
-) -> Result<ApplyResult, ReplayFailure> {
-    let EngineOutcome::AwaitingInput { request, .. } = outcome else {
-        return Err(ReplayFailure::PromptChanged {
-            recorded: answer.prompt.clone(),
-            now: None,
-        });
-    };
-    let action = logged_answer::replay(request, answer)?;
-    // A panic fails the load as a rejection does. `state` is moved in, and
-    // nothing of it survives a panic: the load stops here.
-    let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
-        .map_err(ReplayFailure::Panicked)?;
-    if let EngineOutcome::Rejected { reason } = &result.outcome {
-        return Err(ReplayFailure::Rejected(reason.to_string()));
-    }
-    if result.state.rng.draws != draws {
-        return Err(ReplayFailure::Draws {
-            recorded: draws,
-            now: result.state.rng.draws,
-        });
-    }
-    Ok(result)
 }
 
 /// `bits` as `SQLite`'s signed 64-bit integer, for a `u64` column: the same
