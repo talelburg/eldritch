@@ -19,6 +19,8 @@ use game_core::state::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::GameId;
+
 /// A scenario result as it is stored: the engine's
 /// [`ScenarioResult`](game_core::state::ScenarioResult), each investigator
 /// named by their investigator card's code.
@@ -83,6 +85,9 @@ impl StoredResult {
 /// it, and its [`StoredResult`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FinishedScenario {
+    /// The game it was played in: what the answers to its offers are keyed
+    /// to ([`OfferAnswers`](crate::offer::OfferAnswers)).
+    pub game: GameId,
     /// The scenario finished.
     pub scenario: ScenarioId,
     /// How it ended.

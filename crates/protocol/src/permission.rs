@@ -25,6 +25,7 @@ use game_core::state::InvestigatorFate;
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
 use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
 use crate::membership::Membership;
+use crate::offer::{AskedOffer, OfferAnswer};
 use crate::{AccountId, Assignment, ReassignRefusal};
 
 /// What the check reads of a campaign: its creator and members, and its stage
@@ -50,6 +51,9 @@ pub enum Stage<'a> {
     CampaignPage {
         /// The investigators, the first in position 1.
         investigators: &'a [CampaignInvestigator],
+        /// The last finished scenario's offers the page asks, with their
+        /// answers so far.
+        offers: &'a [AskedOffer],
         /// Whether this build has the next scenario's module, so Start can
         /// play it.
         scenario_built: bool,
@@ -137,6 +141,14 @@ pub enum CampaignPageCommand<'a> {
     AddInvestigator(&'a CardCode),
     /// Remove the investigator, not yet used, from the campaign.
     RemoveInvestigator(&'a CardCode),
+    /// Answer the offer at position `offer` among the last result's offers,
+    /// or change its answer.
+    AnswerOffer {
+        /// The offer's position ([`AskedOffer::offer`]).
+        offer: usize,
+        /// The answer.
+        answer: &'a OfferAnswer,
+    },
     /// Start the next scenario.
     Start,
 }
@@ -258,20 +270,36 @@ pub fn check_campaign_page(
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
     let investigators = campaign_page_gate(standing, account)?;
-    let scenario_built = matches!(
-        standing.stage,
+    let (offers, scenario_built) = match standing.stage {
         Stage::CampaignPage {
-            scenario_built: true,
+            offers,
+            scenario_built,
             ..
-        }
-    );
+        } => (offers, scenario_built),
+        Stage::Lobby { .. } | Stage::Playing { .. } => (&[][..], false),
+    };
     campaign_page(
-        standing.membership,
-        investigators,
-        scenario_built,
+        &OnThePage {
+            membership: standing.membership,
+            investigators,
+            offers,
+            scenario_built,
+        },
         account,
         command,
     )
+}
+
+/// What [`campaign_page`] reads of a campaign on its page.
+struct OnThePage<'a> {
+    /// Its creator and members.
+    membership: &'a Membership,
+    /// Its investigators, in seating order.
+    investigators: &'a [CampaignInvestigator],
+    /// The last finished scenario's offers it asks.
+    offers: &'a [AskedOffer],
+    /// Whether this build has its next scenario's module.
+    scenario_built: bool,
 }
 
 /// The gate every lobby command passes first, whichever it is.
@@ -451,16 +479,17 @@ pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
     }
 }
 
-/// Everything Start waits for on a campaign page with `investigators`, whose
-/// next scenario is `scenario_built` or not.
+/// Everything Start waits for on a campaign page with `investigators`,
+/// asking `offers`, whose next scenario is `scenario_built` or not.
 ///
 /// Each is the refusal it gives, in the order [`check`] refuses with them:
-/// someone playing, every investigator playing marked ready, then the
-/// scenario built. Empty when Start is the creator's to press. The client
-/// lists them beside Start.
+/// someone playing, every investigator playing marked ready, every offer
+/// answered, then the scenario built. Empty when Start is the creator's to
+/// press. The client lists them beside Start.
 #[must_use]
 pub fn start_waits(
     investigators: &[CampaignInvestigator],
+    offers: &[AskedOffer],
     scenario_built: bool,
 ) -> Vec<CampaignPageRefusal> {
     let playing: Vec<&CampaignInvestigator> = investigators
@@ -481,6 +510,15 @@ pub fn start_waits(
             investigators: not_ready,
         });
     }
+    waits.extend(
+        offers
+            .iter()
+            .filter(|offer| offer.answer.is_none())
+            .map(|offer| CampaignPageRefusal::OfferUnanswered {
+                card: offer.card.clone(),
+                investigator: offer.investigator.clone(),
+            }),
+    );
     if !scenario_built {
         waits.push(CampaignPageRefusal::NotBuilt);
     }
@@ -488,15 +526,13 @@ pub fn start_waits(
 }
 
 /// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,
-/// on a campaign of `membership` with `investigators` in seating order, whose
-/// next scenario is `scenario_built` or not.
+/// on the campaign `page` describes.
 fn campaign_page(
-    membership: &Membership,
-    investigators: &[CampaignInvestigator],
-    scenario_built: bool,
+    page: &OnThePage<'_>,
     account: AccountId,
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
+    let (membership, investigators) = (page.membership, page.investigators);
     let creator_only = || {
         if account == membership.creator {
             Ok(())
@@ -583,13 +619,68 @@ fn campaign_page(
             holder_or_creator(seated)?;
             unused(seated)
         }
+        CampaignPageCommand::AnswerOffer { offer, answer } => {
+            answerable(page, account, offer, answer)
+        }
         CampaignPageCommand::Start => {
             creator_only()?;
-            start_waits(investigators, scenario_built)
+            start_waits(investigators, page.offers, page.scenario_built)
                 .into_iter()
                 .next()
                 .map_or(Ok(()), Err)
         }
+    }
+}
+
+/// Refuses `account`'s `answer` to the offer at position `offer` on the
+/// campaign `page` describes, unless the page asks it and it is theirs.
+///
+/// An offer naming an investigator is their holder's, who accepts it for
+/// them or declines it. One naming nobody is the creator's, who gives it to
+/// an investigator not yet used or declines it: The Gathering's Resolution 3
+/// prints *"choose an investigator to earn the Lita Chantler card"* after
+/// *"Each investigator who has not resigned is killed."*, and nothing in The
+/// Gathering prints Resign, so those not yet used are the ones left.
+fn answerable(
+    page: &OnThePage<'_>,
+    account: AccountId,
+    offer: usize,
+    answer: &OfferAnswer,
+) -> Result<(), CampaignPageRefusal> {
+    let seated = |investigator: &CardCode| {
+        page.investigators
+            .iter()
+            .find(|seated| seated.investigator == *investigator)
+            .ok_or_else(|| CampaignPageRefusal::NotSeated {
+                investigator: investigator.clone(),
+            })
+    };
+    let asked = page
+        .offers
+        .iter()
+        .find(|asked| asked.offer == offer)
+        .ok_or(CampaignPageRefusal::NoSuchOffer { offer })?;
+    let Some(named) = &asked.investigator else {
+        if account != page.membership.creator {
+            return Err(CampaignPageRefusal::NotCreator);
+        }
+        return match answer {
+            OfferAnswer::Accepted { investigator } => unused(seated(investigator)?),
+            OfferAnswer::Declined => Ok(()),
+        };
+    };
+    if seated(named)?.holder != account {
+        return Err(CampaignPageRefusal::NotHolder {
+            investigator: named.clone(),
+        });
+    }
+    match answer {
+        OfferAnswer::Accepted { investigator } if investigator != named => {
+            Err(CampaignPageRefusal::NotOffered {
+                investigator: investigator.clone(),
+            })
+        }
+        OfferAnswer::Accepted { .. } | OfferAnswer::Declined => Ok(()),
     }
 }
 

@@ -227,7 +227,7 @@ What a finished scenario leaves beside the campaign record: its ending, what eac
 _Avoid_: The bare "result", which is a skill test's.
 
 **Offer**:
-A card a resolution lets an investigator add to their deck, not yet accepted or declined. It names the investigator, or nobody: The Gathering's Resolution 3 prints *"choose an investigator to earn the Lita Chantler card."* Offers are kept in the **scenario result**.
+A card a resolution lets an investigator add to their deck, not yet accepted or declined. It names the investigator, or nobody: The Gathering's Resolution 3 prints *"choose an investigator to earn the Lita Chantler card."* Offers are kept in the **scenario result**. The campaign page asks them: the holder of the investigator an offer names answers yes or no, and the creator answers one naming nobody with an investigator not yet **used**, or nobody. An offer naming an investigator killed or insane isn't asked, and counts as declined. Start waits for every answer, writes an accepted card into that investigator's earned cards, and marks the answers applied, so they are never asked again.
 _Avoid_: "Earned card" until it is accepted, though the **Campaign guide** prints *"earns"*.
 
 **Campaign log**:
@@ -317,7 +317,7 @@ An investigator's holder saying their deck is settled for the next scenario. It 
 _Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
 
 **Used investigator**:
-An investigator who has been seated by a Start in this campaign, from that Start on, whether or not the game finished. `glossary/Campaign_Play.md`: *"he or she must choose an investigator not previously used during this campaign."* Removing one who isn't used yet costs nothing; a used one who stops playing **sits out** instead, keeping their record, and can return unless killed or insane. A used investigator can never be added again. The Gathering's Resolution 3 offers Lita to one who isn't used yet. Comes with #1664.
+An investigator who has been seated by a Start in this campaign, from that Start on, whether or not the game finished. `glossary/Campaign_Play.md`: *"he or she must choose an investigator not previously used during this campaign."* Removing one who isn't used yet costs nothing; a used one who stops playing **sits out** instead, keeping their record, and can return unless killed or insane. A used investigator can never be added again. The Gathering's Resolution 3 offers Lita to one who isn't used yet.
 _Avoid_: "Joined" for used: an investigator added on the campaign page has joined, and isn't used until a Start seats them.
 
 **Sitting out**:

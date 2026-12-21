@@ -30,6 +30,7 @@ pub mod live;
 pub mod lobby;
 pub mod logged_answer;
 pub mod membership;
+pub mod offer;
 pub mod permission;
 pub mod scenario_result;
 
@@ -39,6 +40,7 @@ use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
 use crate::membership::Membership;
+use crate::offer::OfferAnswer;
 use crate::permission::RefusalKind;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
@@ -152,6 +154,15 @@ pub enum ClientMessage {
     RemoveInvestigator {
         /// The investigator's card code.
         investigator: CardCode,
+    },
+    /// Answer an offer of the last finished scenario, or change the answer:
+    /// [`CampaignPage::answer_offer`](campaign_page::CampaignPage::answer_offer).
+    AnswerOffer {
+        /// The offer's position among the result's offers
+        /// ([`AskedOffer::offer`](offer::AskedOffer::offer)).
+        offer: usize,
+        /// The answer.
+        answer: OfferAnswer,
     },
     /// Start the next scenario from the campaign page:
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
@@ -1263,6 +1274,14 @@ mod tests {
                     fate: game_core::state::InvestigatorFate::Alive,
                 }],
             }),
+            offers: vec![offer::AskedOffer {
+                offer: 0,
+                card: cards::impls::lita_chantler::CODE,
+                investigator: Some(roland_banks::CODE),
+                answer: Some(OfferAnswer::Accepted {
+                    investigator: roland_banks::CODE,
+                }),
+            }],
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

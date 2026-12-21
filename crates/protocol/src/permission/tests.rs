@@ -6,7 +6,9 @@
 //! they are picks, on the campaign page its investigators, Daisy first, and
 //! in a game the assignment.
 
-use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
+use cards::impls::{
+    agnes_baker, daisy_walker, lita_chantler, roland_banks, skids_otoole, wendy_adams,
+};
 
 use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorFate;
@@ -89,6 +91,7 @@ fn on_the_page<'a>(
         membership,
         stage: Stage::CampaignPage {
             investigators,
+            offers: &[],
             scenario_built: true,
         },
     }
@@ -463,6 +466,7 @@ fn tal_starts(
             membership: &membership,
             stage: Stage::CampaignPage {
                 investigators,
+                offers: &[],
                 scenario_built,
             },
         },
@@ -497,7 +501,7 @@ fn starting_a_scenario_not_built_yet_is_not_possible_now() {
 #[test]
 fn start_waits_for_everyone_to_be_ready_and_for_the_scenario_to_be_built() {
     assert_eq!(
-        start_waits(&seated(unready_picks()), false),
+        start_waits(&seated(unready_picks()), &[], false),
         [
             CampaignPageRefusal::NotReady {
                 investigators: vec![daisy_walker::CODE, roland_banks::CODE]
@@ -505,7 +509,7 @@ fn start_waits_for_everyone_to_be_ready_and_for_the_scenario_to_be_built() {
             CampaignPageRefusal::NotBuilt
         ]
     );
-    assert_eq!(start_waits(&investigators(), true), []);
+    assert_eq!(start_waits(&investigators(), &[], true), []);
 }
 
 #[test]
@@ -1009,16 +1013,16 @@ fn start_waits_only_for_the_investigators_playing() {
     let mut investigators = used(seated(unready_picks()));
     investigators[0].sitting_out = true;
     assert_eq!(
-        start_waits(&investigators, true),
+        start_waits(&investigators, &[], true),
         [CampaignPageRefusal::NotReady {
             investigators: vec![roland_banks::CODE]
         }]
     );
     investigators[1].ready = true;
-    assert_eq!(start_waits(&investigators, true), []);
+    assert_eq!(start_waits(&investigators, &[], true), []);
     investigators[1].fate = InvestigatorFate::Insane;
     assert_eq!(
-        start_waits(&investigators, false),
+        start_waits(&investigators, &[], false),
         [
             CampaignPageRefusal::NobodyPlaying,
             CampaignPageRefusal::NotBuilt
@@ -1151,4 +1155,179 @@ fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() 
             investigator: wendy_adams::CODE
         })
     );
+}
+
+/// Lita Chantler offered to `investigator`, or to nobody, at position 0, with
+/// `answer`.
+fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> AskedOffer {
+    AskedOffer {
+        offer: 0,
+        card: lita_chantler::CODE,
+        investigator,
+        answer,
+    }
+}
+
+/// On the campaign page, with `investigators`, `offers` and a next scenario
+/// that is built.
+fn offering<'a>(
+    membership: &'a Membership,
+    investigators: &'a [CampaignInvestigator],
+    offers: &'a [AskedOffer],
+) -> Standing<'a> {
+    Standing {
+        membership,
+        stage: Stage::CampaignPage {
+            investigators,
+            offers,
+            scenario_built: true,
+        },
+    }
+}
+
+/// The verdicts of answering offer 0 with `answer`, on the page of
+/// `investigators` asking `offers`.
+fn answering(
+    investigators: &[CampaignInvestigator],
+    offers: &[AskedOffer],
+    answer: &OfferAnswer,
+) -> Vec<Result<(), (Refused, RefusalKind)>> {
+    let membership = membership();
+    verdicts(
+        offering(&membership, investigators, offers),
+        Command::CampaignPage(CampaignPageCommand::AnswerOffer { offer: 0, answer }),
+    )
+}
+
+fn accepted(investigator: CardCode) -> OfferAnswer {
+    OfferAnswer::Accepted { investigator }
+}
+
+/// [`investigators`], used, and Alex's Wendy, added since and not used.
+fn with_wendy_added() -> Vec<CampaignInvestigator> {
+    let mut investigators = used(investigators());
+    investigators.extend(seated(vec![fixtures::pick(wendy_adams::CODE, ALEX)]));
+    investigators
+}
+
+/// The guide's no resolution and Resolution 1: *"The lead investigator earns
+/// the Lita Chantler card and may include it in his or her deck."* The
+/// investigator's holder answers, not the creator.
+#[test]
+fn only_the_holder_of_the_investigator_named_answers_their_offer() {
+    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    let not_holder = || {
+        page_refusal(
+            CampaignPageRefusal::NotHolder {
+                investigator: daisy_walker::CODE,
+            },
+            RefusalKind::NotYours,
+        )
+    };
+    for answer in [accepted(daisy_walker::CODE), OfferAnswer::Declined] {
+        assert_eq!(
+            answering(&used(investigators()), &offers, &answer),
+            [
+                not_holder(),
+                Ok(()),
+                not_holder(),
+                page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+            ]
+        );
+    }
+}
+
+/// The guide's Resolution 3: *"If the lead investigator was killed, choose an
+/// investigator to earn the Lita Chantler card."* The creator enters the
+/// choice: an investigator not yet used, or nobody.
+#[test]
+fn only_the_creator_answers_an_offer_naming_nobody() {
+    let offers = [lita_offered(None, None)];
+    for answer in [accepted(wendy_adams::CODE), OfferAnswer::Declined] {
+        assert_eq!(
+            answering(&with_wendy_added(), &offers, &answer),
+            creator_only_on_the_page()
+        );
+    }
+}
+
+#[test]
+fn an_offer_naming_nobody_goes_only_to_an_investigator_not_yet_used() {
+    let offers = [lita_offered(None, None)];
+    let tal = |answer| answering(&with_wendy_added(), &offers, &answer)[0].clone();
+    assert_eq!(
+        tal(accepted(daisy_walker::CODE)),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal(accepted(agnes_baker::CODE)),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: agnes_baker::CODE
+        })
+    );
+}
+
+#[test]
+fn accepting_an_offer_for_another_investigator_or_answering_none_is_not_possible_now() {
+    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    assert_eq!(
+        answering(
+            &used(investigators()),
+            &offers,
+            &accepted(roland_banks::CODE)
+        )[1],
+        not_now_on_the_page(CampaignPageRefusal::NotOffered {
+            investigator: roland_banks::CODE
+        })
+    );
+    assert_eq!(
+        answering(&used(investigators()), &[], &OfferAnswer::Declined)[1],
+        not_now_on_the_page(CampaignPageRefusal::NoSuchOffer { offer: 0 }),
+        "an offer not asked, or no offer at all"
+    );
+}
+
+#[test]
+fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
+    let unready = used(seated(unready_picks()));
+    let offers = [
+        lita_offered(Some(daisy_walker::CODE), None),
+        AskedOffer {
+            offer: 1,
+            ..lita_offered(None, Some(OfferAnswer::Declined))
+        },
+    ];
+    assert_eq!(
+        start_waits(&unready, &offers, false),
+        [
+            CampaignPageRefusal::NotReady {
+                investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+            },
+            CampaignPageRefusal::OfferUnanswered {
+                card: lita_chantler::CODE,
+                investigator: Some(daisy_walker::CODE),
+            },
+            CampaignPageRefusal::NotBuilt
+        ]
+    );
+    let membership = membership();
+    let ready = used(investigators());
+    assert_eq!(
+        with_kind(check(
+            offering(&membership, &ready, &offers),
+            TAL,
+            Command::CampaignPage(CampaignPageCommand::Start),
+        )),
+        not_now_on_the_page(CampaignPageRefusal::OfferUnanswered {
+            card: lita_chantler::CODE,
+            investigator: Some(daisy_walker::CODE),
+        })
+    );
+    let answered = [lita_offered(
+        Some(daisy_walker::CODE),
+        Some(accepted(daisy_walker::CODE)),
+    )];
+    assert_eq!(start_waits(&ready, &answered, true), []);
 }

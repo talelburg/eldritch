@@ -556,6 +556,7 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
 ) {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
     lobby::ready_everyone(&mut members).await;
     let finished_game = last_game(&members.pool, &members.campaign_id).await;
     common::set_format_version(&members.pool, &finished_game, 3).await;
@@ -631,6 +632,7 @@ async fn a_finished_scenario_takes_every_ready_mark_back() {
 async fn a_next_scenario_not_built_yet_waits_for_a_deploy_that_builds_it() {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
     lobby::ready_everyone(&mut members).await;
 
     let unbuilt = common::spawn_server_on(
@@ -661,8 +663,8 @@ async fn a_next_scenario_not_built_yet_waits_for_a_deploy_that_builds_it() {
     );
 }
 
-/// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of
-/// `scenario_results` binding the campaign id once, on its result row, and
+/// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of its
+/// result row or its campaign's row binding the campaign id once, and
 /// restart the server over the same database. Returns the restarted server.
 async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, SocketAddr) {
     let mut members = begun().await;
@@ -718,6 +720,16 @@ async fn a_result_whose_result_doesnt_parse_leaves_the_campaign_unresumable_list
     lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
 
+#[tokio::test]
+async fn offer_answers_that_dont_parse_leave_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE campaigns SET offer_answers = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
 /// After its last scenario the sequence names none, and a finished campaign
 /// has no page yet, so the campaign is listed as unresumable, before and
 /// after a restart, and its creator deletes it. TODO(#1671): a finished
@@ -726,6 +738,7 @@ async fn a_result_whose_result_doesnt_parse_leaves_the_campaign_unresumable_list
 async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable() {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
 
     let _ = finish(&mut members).await;
 

@@ -15,8 +15,8 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::ClientMessage;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, recv_page, recv_page_refusal, return_to_play, sit_out,
-    store_record, stored_record, tal_and_sam, TwoMembers,
+    begin_seen_by_both, daisy_roland_agnes, decline_every_offer, recv_page, recv_page_refusal,
+    return_to_play, sit_out, store_record, stored_record, tal_and_sam, TwoMembers,
 };
 use crate::common;
 use crate::common::finishing::{
@@ -92,6 +92,7 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
         ]
     );
 
+    decline_every_offer(&mut members).await;
     let board = scenario_result::start(&mut members).await;
     assert_eq!(seated(&board), [roland_banks::CODE], "Daisy sits it out");
     let board = scenario_result::resign(&mut members, board, 1).await;
@@ -110,6 +111,7 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
         "Daisy is back in her place, unready"
     );
 
+    decline_every_offer(&mut members).await;
     let board = scenario_result::start(&mut members).await;
     assert_eq!(seated(&board), [roland_banks::CODE, daisy_walker::CODE]);
     let game_id = scenario_result::last_game(&members.pool, &members.campaign_id).await;
@@ -153,6 +155,7 @@ async fn start_records_the_scenario_each_investigator_was_first_seated_for() {
         [first.clone(), first.clone()]
     );
 
+    decline_every_offer(&mut members).await;
     let board = scenario_result::finish(&mut members).await;
     assert_eq!(
         board.state.scenario_id.as_ref().map(ScenarioId::as_str),

@@ -11,12 +11,14 @@
 //!
 //! [`FINISHING_CAMPAIGN`] plays [`FINISHING_SCENARIO_ID`], then
 //! [`FOLLOWING_SCENARIO_ID`] on the same board, and is over after both.
+//! [`KILLING_CAMPAIGN`] plays [`KILLING_SCENARIO_ID`] first instead, whose
+//! ending has The Gathering's Resolution 3's shape.
 
 use cards::impls::{lita_chantler, parlor};
 use game_core::engine::{EngineOutcome, Registries, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
-use game_core::state::{CampaignLog, CampaignNote};
+use game_core::state::{CampaignLog, CampaignNote, InvestigatorId};
 use scenarios::campaign::{Campaign, PlayedScenario};
 use scenarios::night_of_the_zealot;
 
@@ -28,6 +30,10 @@ pub(crate) const FINISHING_SCENARIO_ID: &str = "finishing-scenario";
 /// The scenario [`FINISHING_CAMPAIGN`] plays once [`FINISHING_SCENARIO_ID`]
 /// has finished. Its board and its resolution are the finishing scenario's.
 pub(crate) const FOLLOWING_SCENARIO_ID: &str = "following-scenario";
+
+/// The scenario whose ending kills everyone, on the finishing scenario's
+/// board.
+pub(crate) const KILLING_SCENARIO_ID: &str = "killing-scenario";
 
 /// The note [`FINISHING_MODULE`]'s "no resolution" records.
 pub(crate) const EVERYONE_RESIGNED: CampaignNote =
@@ -61,6 +67,33 @@ fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     EngineOutcome::Done
 }
 
+/// "No resolution" with the shape of The Gathering's Resolution 3: *"Each
+/// investigator who has not resigned is killed."* and *"If the lead
+/// investigator was killed, choose an investigator to earn the Lita Chantler
+/// card."* Here every investigator is killed, resigned or not, since
+/// resigning is the only way the board ends, and Lita is offered to nobody:
+/// R3's shape, reached by play, not R3's rule.
+fn killing_resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
+    if ending != ScenarioEnding::NoResolution {
+        return EngineOutcome::Rejected {
+            reason: format!("the killing scenario reaches no {ending:?}").into(),
+        };
+    }
+    let everyone: Vec<InvestigatorId> = cx.state().investigators.keys().copied().collect();
+    for investigator in everyone {
+        cx.kill_investigator(investigator);
+    }
+    cx.offer_card(lita_chantler::CODE, None);
+    EngineOutcome::Done
+}
+
+/// The scenario at [`KILLING_SCENARIO_ID`]: the finishing scenario's board,
+/// ending in [`killing_resolution`].
+static KILLING_MODULE: ScenarioModule = ScenarioModule {
+    resolution: killing_resolution,
+    ..FINISHING_MODULE
+};
+
 /// The scenario at [`FINISHING_SCENARIO_ID`] and at [`FOLLOWING_SCENARIO_ID`].
 static FINISHING_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
@@ -71,6 +104,9 @@ static FINISHING_MODULE: ScenarioModule = ScenarioModule {
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    if id.as_str() == KILLING_SCENARIO_ID {
+        return Some(&KILLING_MODULE);
+    }
     [FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID]
         .contains(&id.as_str())
         .then_some(&FINISHING_MODULE)
@@ -124,6 +160,22 @@ pub(crate) const UNENDING_CAMPAIGN: Campaign = Campaign {
         } else {
             FOLLOWING_SCENARIO_ID
         }))
+    },
+    ..FINISHING_CAMPAIGN
+};
+
+/// A campaign of [`KILLING_SCENARIO_ID`], then [`FOLLOWING_SCENARIO_ID`],
+/// then nothing: after its first scenario every investigator who played is
+/// killed, and Lita is offered to nobody. Every investigator's basic weakness
+/// returns to the pool when they are killed, so the two of
+/// [`finishing_registries`] are there for the investigators added after it.
+pub(crate) const KILLING_CAMPAIGN: Campaign = Campaign {
+    id: "killing-campaign",
+    name: "Killing Campaign",
+    next_scenario: |played, _| match played.len() {
+        0 => Some(ScenarioId::new(KILLING_SCENARIO_ID)),
+        1 => Some(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
+        _ => None,
     },
     ..FINISHING_CAMPAIGN
 };

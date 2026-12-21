@@ -149,6 +149,10 @@ pub enum UnresumableReason {
     /// reason.
     #[error("the campaign record doesn't parse: {0}")]
     Record(String),
+    /// The answers the campaign stores to its last scenario's offers don't
+    /// parse, for this reason.
+    #[error("the answers to the last scenario's offers don't parse: {0}")]
+    OfferAnswers(String),
     /// A scenario result the campaign stores is in this format version, which
     /// this build doesn't read
     /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
@@ -214,6 +218,7 @@ impl UnresumableReason {
             Self::UnknownCampaign(_)
             | Self::RecordVersion { .. }
             | Self::Record(_)
+            | Self::OfferAnswers(_)
             | Self::ResultVersion { .. }
             | Self::Result { .. }
             | Self::Version { .. } => UnresumableCause::Version,

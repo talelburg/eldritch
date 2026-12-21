@@ -15,7 +15,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
-use protocol::campaign_page::CampaignPageRefusal;
+use protocol::campaign_page::{CampaignPage, CampaignPageRefusal};
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
@@ -517,40 +517,41 @@ async fn handle_client_message(
             Ok(ClientMessage::MoveInSeating {
                 investigator,
                 direction,
-            }) => room
-                .change_page(account, |page| {
+            }) => {
+                on_page(room, account, |page| {
                     page.move_in_seating(account, &investigator, direction)
                 })
                 .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::SetLead { investigator }) => room
-                .change_page(account, |page| page.set_lead(account, &investigator))
+            }
+            Ok(ClientMessage::SetLead { investigator }) => {
+                on_page(room, account, |page| page.set_lead(account, &investigator)).await
+            }
+            Ok(ClientMessage::SitOut { investigator }) => {
+                on_page(room, account, |page| page.sit_out(account, &investigator)).await
+            }
+            Ok(ClientMessage::ReturnToPlay { investigator }) => {
+                on_page(room, account, |page| {
+                    page.return_to_play(account, &investigator)
+                })
                 .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::SitOut { investigator }) => room
-                .change_page(account, |page| page.sit_out(account, &investigator))
-                .await
-                .err()
-                .map(page_refused),
-            Ok(ClientMessage::ReturnToPlay { investigator }) => room
-                .change_page(account, |page| page.return_to_play(account, &investigator))
-                .await
-                .err()
-                .map(page_refused),
+            }
             Ok(ClientMessage::AddInvestigator { pasted }) => room
                 .add_investigator(&state.arkham_build, account, &pasted)
                 .await
                 .err()
                 .map(page_refused),
-            Ok(ClientMessage::RemoveInvestigator { investigator }) => room
-                .change_page(account, |page| {
+            Ok(ClientMessage::RemoveInvestigator { investigator }) => {
+                on_page(room, account, |page| {
                     page.remove_investigator(account, &investigator)
                 })
                 .await
-                .err()
-                .map(page_refused),
+            }
+            Ok(ClientMessage::AnswerOffer { offer, answer }) => {
+                on_page(room, account, |page| {
+                    page.answer_offer(account, offer, answer)
+                })
+                .await
+            }
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
             Ok(ClientMessage::Leave) => room
@@ -572,6 +573,20 @@ async fn handle_client_message(
         // protocol; ignore them. They still reset the silence deadline.
         _ => None,
     }
+}
+
+/// Apply `command` to `room`'s campaign page for `account`, through
+/// [`CampaignRoom::change_page`]: nothing to reply once accepted, and the
+/// refusal to the sender alone otherwise.
+async fn on_page(
+    room: &CampaignRoom,
+    account: AccountId,
+    command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
+) -> Option<Disposition> {
+    room.change_page(account, command)
+        .await
+        .err()
+        .map(page_refused)
 }
 
 /// The reply refusing a lobby command for `reason`, to its sender alone.

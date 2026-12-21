@@ -52,6 +52,7 @@ fn rolands_experience() -> EarnedExperience {
 /// Roland's experience counted.
 fn finished(before: Option<CampaignRecord>, after: CampaignRecord) -> FinishedScenario {
     FinishedScenario {
+        game: GameId::new("the-gathering-game"),
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
         record_at_start: before,

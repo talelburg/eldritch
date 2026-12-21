@@ -63,7 +63,8 @@ pub struct InvestigatorRecord {
     /// All the experience they have earned, spent or not.
     pub experience_earned: u32,
     /// The story assets and weaknesses they have earned, in the order earned.
-    /// TODO(#1664): grant a card here when its offer is accepted.
+    /// A card offered at a scenario's end is written here by the Start after
+    /// its offer is accepted.
     pub earned_cards: Vec<CardCode>,
     /// The basic weaknesses drawn for them at Begin campaign, which every
     /// Start seats in their deck. A record stored before they

@@ -22,6 +22,7 @@ use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
+use protocol::offer::OfferAnswers;
 use protocol::scenario_result::FinishedScenario;
 use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::{Campaign, PlayedScenario};
@@ -175,9 +176,55 @@ pub(crate) async fn read_page(
             Ok(page_scenario) => page_scenario,
             Err(reason) => return Ok(Err(reason)),
         };
+    let answers = match offer_answers(db, campaign_id).await? {
+        Ok(answers) => answers,
+        Err(reason) => return Ok(Err(reason)),
+    };
     campaign_page(db, campaign_id, scenario_id, scenarios, creator, record)
         .await
-        .map(|page| Ok(page.with_last_scenario(last_scenario)))
+        .map(|page| Ok(page.with_last_scenario(last_scenario, answers)))
+}
+
+/// The answers the campaign `campaign_id` stores to its last scenario's
+/// offers, or `None` while none is answered.
+///
+/// # Errors
+///
+/// The outer error if the database failed. The inner one if they don't
+/// parse: the campaign is unresumable, and stays listed and deletable.
+async fn offer_answers(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Result<Option<OfferAnswers>, UnresumableReason>, sqlx::Error> {
+    let (json,): (Option<String>,) =
+        sqlx::query_as("SELECT offer_answers FROM campaigns WHERE campaign_id = ?")
+            .bind(campaign_id.as_str())
+            .fetch_one(db)
+            .await?;
+    Ok(json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|error| UnresumableReason::OfferAnswers(error.to_string())))
+}
+
+/// Store `answers` as the campaign `campaign_id`'s answers to its last
+/// scenario's offers, on `tx`.
+///
+/// # Errors
+///
+/// The database failed, or the answers failed to serialize.
+pub(crate) async fn save_offer_answers(
+    tx: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    answers: &OfferAnswers,
+) -> Result<(), SessionError> {
+    sqlx::query("UPDATE campaigns SET offer_answers = ? WHERE campaign_id = ?")
+        .bind(serde_json::to_string(answers)?)
+        .bind(campaign_id.as_str())
+        .execute(&mut *tx)
+        .await?;
+    Ok(())
 }
 
 /// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
@@ -307,9 +354,9 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 /// its members with their display names, its investigators in seating order
 /// with their ready marks and whether they sit out, and its lead, if any. It
 /// reads neither the record nor the stored results, so each investigator's
-/// fate is the default and it holds no investigator's record and no What
-/// happened: [`read_page`]'s page, through [`CampaignPage::new`], renders
-/// those.
+/// fate is the default and it holds no investigator's record, no What
+/// happened and no offers: [`read_page`]'s page, through
+/// [`CampaignPage::new`], renders those.
 ///
 /// # Errors
 ///
@@ -334,6 +381,7 @@ pub(crate) async fn page_view(
         lead: lead.map(CardCode::new),
         records: BTreeMap::new(),
         what_happened: None,
+        offers: Vec::new(),
     })
 }
 

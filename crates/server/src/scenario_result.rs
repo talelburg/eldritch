@@ -83,6 +83,8 @@ pub(crate) struct StoredResults(Vec<ResultColumns>);
 /// A `scenario_results` row's columns as [`stored_results`] selects them.
 #[derive(sqlx::FromRow)]
 struct ResultColumns {
+    /// The game it was played in.
+    game_id: String,
     /// The scenario finished.
     scenario: String,
     /// Its ending's JSON.
@@ -134,6 +136,7 @@ impl StoredResults {
                 let result =
                     serde_json::from_str(&row.result).map_err(|error| unparsed("result", error))?;
                 Ok(FinishedScenario {
+                    game: GameId::new(row.game_id.clone()),
                     scenario: scenario.clone(),
                     ending,
                     record_at_start,
@@ -167,7 +170,7 @@ pub(crate) async fn stored_results(
     campaign_id: &CampaignId,
 ) -> Result<StoredResults, sqlx::Error> {
     let rows = sqlx::query_as(
-        "SELECT scenario, ending, record_at_start, record, result, format_version \
+        "SELECT game_id, scenario, ending, record_at_start, record, result, format_version \
          FROM scenario_results WHERE campaign_id = ? ORDER BY result_id",
     )
     .bind(campaign_id.as_str())

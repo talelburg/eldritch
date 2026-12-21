@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lobby::{DeckRefusal, Direction, Member};
 use crate::membership::Membership;
+use crate::offer::{self, AskedOffer, OfferAnswer, OfferAnswers};
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
 use crate::scenario_result::{FinishedScenario, WhatHappened};
 use crate::{AccountId, Assignment};
@@ -53,6 +54,9 @@ pub struct CampaignPage {
     /// The scenario the campaign finished last, or `None` before its first
     /// Start.
     last_scenario: Option<FinishedScenario>,
+    /// The last scenario's offers the page asks, with their answers so far:
+    /// none once a Start has applied them.
+    offers: Vec<AskedOffer>,
 }
 
 impl CampaignPage {
@@ -88,6 +92,7 @@ impl CampaignPage {
             lead,
             record,
             last_scenario: None,
+            offers: Vec::new(),
         };
         page.keep_a_lead_playing();
         page
@@ -120,11 +125,89 @@ impl CampaignPage {
     }
 
     /// This page with `last_scenario` as the scenario the campaign finished
-    /// last, whose [`WhatHappened`] the page shows.
+    /// last, whose [`WhatHappened`] the page shows, and whose offers it asks
+    /// with `answers`, the answers the campaign stores.
+    ///
+    /// Stored answers count only for the game whose result they answer, and
+    /// once a Start has applied them the page asks nothing. An offer naming
+    /// an investigator the page holds killed or insane, or doesn't hold, isn't
+    /// asked: it counts as declined.
     #[must_use]
-    pub fn with_last_scenario(mut self, last_scenario: Option<FinishedScenario>) -> Self {
+    pub fn with_last_scenario(
+        mut self,
+        last_scenario: Option<FinishedScenario>,
+        answers: Option<OfferAnswers>,
+    ) -> Self {
+        let answers = answers.filter(|answers| {
+            last_scenario
+                .as_ref()
+                .is_some_and(|last| last.game == answers.game)
+        });
+        let applied = answers.as_ref().is_some_and(|answers| answers.applied);
+        self.offers = match &last_scenario {
+            Some(last) if !applied => last
+                .result
+                .offers
+                .iter()
+                .enumerate()
+                .filter(|(_, offer)| {
+                    offer.investigator.as_ref().is_none_or(|named| {
+                        self.investigators.iter().any(|seated| {
+                            seated.investigator == *named && seated.fate == InvestigatorFate::Alive
+                        })
+                    })
+                })
+                .map(|(position, offer)| AskedOffer {
+                    offer: position,
+                    card: offer.card.clone(),
+                    investigator: offer.investigator.clone(),
+                    answer: answers
+                        .as_ref()
+                        .and_then(|answers| answers.answers.get(&position).cloned()),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         self.last_scenario = last_scenario;
         self
+    }
+
+    /// The answers the campaign stores for the offers the page asks, not yet
+    /// applied, or `None` while it asks none.
+    #[must_use]
+    pub fn offer_answers(&self) -> Option<OfferAnswers> {
+        self.answers_marked(false)
+    }
+
+    /// The offers' answers, keyed to the last scenario's game and marked
+    /// `applied` or not, or `None` while the page asks no offer.
+    fn answers_marked(&self, applied: bool) -> Option<OfferAnswers> {
+        let last = self.last_scenario.as_ref()?;
+        if self.offers.is_empty() {
+            return None;
+        }
+        Some(OfferAnswers {
+            game: last.game.clone(),
+            answers: self
+                .offers
+                .iter()
+                .filter_map(|asked| Some((asked.offer, asked.answer.clone()?)))
+                .collect(),
+            applied,
+        })
+    }
+
+    /// The campaign record a Start copies into the game and stores, and the
+    /// answers it stores with it: the page's record with every accepted
+    /// offer's card in that investigator's earned cards, and the answers
+    /// marked applied, so they are never asked or applied again. `None` for
+    /// the answers while the page asks no offer.
+    #[must_use]
+    pub fn record_at_start(&self) -> (CampaignRecord, Option<OfferAnswers>) {
+        (
+            offer::apply(&self.offers, &self.record),
+            self.answers_marked(true),
+        )
     }
 
     /// The campaign's creator and members.
@@ -154,6 +237,7 @@ impl CampaignPage {
             membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
+                offers: &self.offers,
                 scenario_built: self.scenario_built,
             },
         }
@@ -319,7 +403,43 @@ impl CampaignPage {
         )?;
         self.investigators
             .retain(|seated| seated.investigator != *investigator);
+        for asked in &mut self.offers {
+            if asked.accepted_for(investigator) {
+                asked.answer = None;
+            }
+        }
         self.keep_a_lead_playing();
+        Ok(())
+    }
+
+    /// `account` answers the offer at position `offer` among the last
+    /// scenario's offers with `answer`, in place of any answer it had: Start
+    /// applies it ([`record_at_start`](Self::record_at_start)), and until
+    /// then it can change. An offer naming an investigator is their holder's
+    /// to answer; one naming nobody is the creator's, who names an
+    /// investigator not yet used or declines. Removing the investigator named
+    /// resets the answer.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::AnswerOffer`].
+    pub fn answer_offer(
+        &mut self,
+        account: AccountId,
+        offer: usize,
+        answer: OfferAnswer,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(
+            account,
+            CampaignPageCommand::AnswerOffer {
+                offer,
+                answer: &answer,
+            },
+        )?;
+        if let Some(asked) = self.offers.iter_mut().find(|asked| asked.offer == offer) {
+            asked.answer = Some(answer);
+        }
         Ok(())
     }
 
@@ -371,18 +491,20 @@ impl CampaignPage {
     /// investigators playing, in seating order, become the roster, each with its
     /// imported decklist ([`Decklist::seated`]) and what the campaign record
     /// keeps for them: the basic weakness Begin campaign dealt, so every Start
-    /// seats the same one, and the cards they have earned. The lead is the lead's position
-    /// among them; and each investigator's holder holds them in the game.
-    /// Those sitting out, killed or insane keep their places on the page and
-    /// aren't seated.
+    /// seats the same one, and the cards they have earned, a card accepted
+    /// from the last scenario's offers among them
+    /// ([`record_at_start`](Self::record_at_start)). The lead is the lead's
+    /// position among them; and each investigator's holder holds them in the
+    /// game. Those sitting out, killed or insane keep their places on the
+    /// page and aren't seated.
     /// The page itself is unchanged: the room replaces it with the game once
     /// the game is stored.
     ///
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`],
-    /// which waits for someone to be playing, everyone playing to be ready
-    /// and the scenario to be built.
+    /// which waits for someone to be playing, everyone playing to be ready,
+    /// every offer to be answered and the scenario to be built.
     ///
     /// # Panics
     ///
@@ -391,6 +513,7 @@ impl CampaignPage {
     /// nobody does.
     pub fn start(&self, account: AccountId) -> Result<Start, CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::Start)?;
+        let (record_at_start, _) = self.record_at_start();
         let playing: Vec<&CampaignInvestigator> = self
             .investigators
             .iter()
@@ -399,7 +522,7 @@ impl CampaignPage {
         let roster = playing
             .iter()
             .map(|seated| {
-                let record = self.record.investigator_entry(&seated.investigator);
+                let record = record_at_start.investigator_entry(&seated.investigator);
                 seated.decklist.seated(&record)
             })
             .collect();
@@ -436,6 +559,7 @@ impl CampaignPage {
                 .last_scenario
                 .as_ref()
                 .map(FinishedScenario::what_happened),
+            offers: self.offers.clone(),
         }
     }
 }
@@ -513,9 +637,9 @@ pub enum CampaignPageRefusal {
     NotCreator,
     /// The account sending the command isn't a member of the campaign.
     SenderNotAMember,
-    /// The command is the investigator's holder's alone, marking them ready,
-    /// or their holder's and the creator's, sitting them out and returning
-    /// them.
+    /// The command is the investigator's holder's alone, marking them ready
+    /// and answering an offer naming them, or their holder's and the
+    /// creator's, sitting them out and returning them.
     NotHolder {
         /// The investigator named.
         investigator: CardCode,
@@ -525,6 +649,28 @@ pub enum CampaignPageRefusal {
     NotReady {
         /// The investigators not marked ready.
         investigators: Vec<CardCode>,
+    },
+    /// Start waits for every offer of the last scenario to be answered, and
+    /// this one isn't.
+    OfferUnanswered {
+        /// The card offered.
+        card: CardCode,
+        /// The investigator it is offered to, whose holder answers, or `None`
+        /// when the creator chooses.
+        investigator: Option<CardCode>,
+    },
+    /// The page asks no offer at this position: the last scenario made none
+    /// there, it names an investigator killed or insane, or a Start applied
+    /// its answers.
+    NoSuchOffer {
+        /// The position named.
+        offer: usize,
+    },
+    /// The offer names another investigator, so can't be accepted for this
+    /// one.
+    NotOffered {
+        /// The investigator the answer named.
+        investigator: CardCode,
     },
     /// Start waits for the next scenario to be built: this build has no
     /// module for it.
@@ -626,6 +772,9 @@ impl CampaignPageRefusal {
                 RefusalKind::NotYours
             }
             Self::NotReady { .. }
+            | Self::OfferUnanswered { .. }
+            | Self::NoSuchOffer { .. }
+            | Self::NotOffered { .. }
             | Self::NotBuilt
             | Self::NobodyPlaying
             | Self::NotUsed { .. }
@@ -674,6 +823,9 @@ pub struct CampaignPageView {
     /// What happened in the scenario the campaign finished last, or `None`
     /// before its first Start.
     pub what_happened: Option<WhatHappened>,
+    /// The last scenario's offers the page asks, with their answers so far:
+    /// none before the first Start, or once a Start has applied them.
+    pub offers: Vec<AskedOffer>,
 }
 
 impl CampaignPageView {
@@ -684,6 +836,7 @@ impl CampaignPageView {
             membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
+                offers: &self.offers,
                 scenario_built: self.scenario_built,
             },
         }

@@ -18,6 +18,7 @@ use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
+use protocol::offer::OfferAnswers;
 use protocol::permission::{self, Command, Standing};
 use protocol::{
     AccountId, CampaignId, GameId, LogPosition, Refusal, ServerMessage, UnresumableCause,
@@ -848,7 +849,10 @@ impl CampaignRoom {
         command(&mut changed)?;
         let view = changed.view();
         let record = (changed.record() != page.record()).then(|| changed.record());
-        self.store_page(&view, record, added)
+        let answers = changed
+            .offer_answers()
+            .filter(|answers| Some(answers) != page.offer_answers().as_ref());
+        self.store_page(&view, record, answers.as_ref(), added)
             .await
             .map_err(|error| {
                 self.failed(
@@ -868,12 +872,14 @@ impl CampaignRoom {
     }
 
     /// Store `view`'s investigators, seating, ready marks and lead, with the
-    /// row of the investigator whose deck `added` is if one was added, and
-    /// `record` if it changed, in one transaction.
+    /// row of the investigator whose deck `added` is if one was added,
+    /// `record` if it changed and `answers` to the offers if they changed,
+    /// in one transaction.
     async fn store_page(
         &self,
         view: &CampaignPageView,
         record: Option<&CampaignRecord>,
+        answers: Option<&OfferAnswers>,
         added: Option<&ImportedDeck>,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
@@ -890,6 +896,9 @@ impl CampaignRoom {
         campaign::save_page(&mut tx, &self.campaign_id, view).await?;
         if let Some(record) = record {
             campaign::save_record(&mut tx, &self.campaign_id, record).await?;
+        }
+        if let Some(answers) = answers {
+            campaign::save_offer_answers(&mut tx, &self.campaign_id, answers).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -926,19 +935,20 @@ impl CampaignRoom {
             .map(|entry| entry.investigator.clone())
             .collect();
         let scenario_id = start.scenario_id.clone();
-        let record = page.record().clone();
-        let new_game = GameSession::set_up(self.registries, id::random_game_id(), start, record)
-            .map_err(|error| match error {
-                SessionError::Seating(reason) => CampaignPageRefusal::Seating(reason),
-                error => self.failed(
-                    CampaignPageRefusal::Failed,
-                    None,
-                    "a start",
-                    "the game couldn't be set up",
-                    &error,
-                ),
-            })?;
-        self.store_start(&new_game, &seated, &scenario_id)
+        let (record, answers) = page.record_at_start();
+        let new_game =
+            GameSession::set_up(self.registries, id::random_game_id(), start, record.clone())
+                .map_err(|error| match error {
+                    SessionError::Seating(reason) => CampaignPageRefusal::Seating(reason),
+                    error => self.failed(
+                        CampaignPageRefusal::Failed,
+                        None,
+                        "a start",
+                        "the game couldn't be set up",
+                        &error,
+                    ),
+                })?;
+        self.store_start(&new_game, &seated, &scenario_id, &record, answers.as_ref())
             .await
             .map_err(|error| {
                 self.failed(
@@ -1168,16 +1178,25 @@ impl CampaignRoom {
     }
 
     /// Store `new_game` under the campaign, make it the campaign's current
-    /// game, and record `scenario_id` as the scenario each investigator it
-    /// `seated` was first seated for, where none is, in one transaction.
+    /// game, record `scenario_id` as the scenario each investigator it
+    /// `seated` was first seated for, where none is, and store `record`, the
+    /// record it started from, with `answers`, the offers' answers it
+    /// applied, if any, in one transaction. The record is stored whole, so an
+    /// accepted card stays earned by an investigator the game doesn't seat.
     async fn store_start(
         &self,
         new_game: &NewGame,
         seated: &[CardCode],
         scenario_id: &ScenarioId,
+        record: &CampaignRecord,
+        answers: Option<&OfferAnswers>,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         new_game.store(&mut tx, &self.campaign_id).await?;
+        campaign::save_record(&mut tx, &self.campaign_id, record).await?;
+        if let Some(answers) = answers {
+            campaign::save_offer_answers(&mut tx, &self.campaign_id, answers).await?;
+        }
         campaign::set_current_game(&mut tx, &self.campaign_id, new_game.game_id()).await?;
         campaign::mark_used(&mut tx, &self.campaign_id, seated, scenario_id).await?;
         tx.commit().await?;
