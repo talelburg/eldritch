@@ -94,12 +94,10 @@ pub enum DeckWarning {
         /// The complaint, as arkham.build words it.
         problem: String,
     },
-    /// The deck is built on taboo list `list`, which isn't applied: Elusive
-    /// 01050 and Dr. Milan Christopher 01033 play as printed. TODO(#1063).
-    TabooNotApplied {
-        /// The taboo list's number.
-        list: u32,
-    },
+    /// The deck is built on a taboo list, its [`Decklist::taboo`], which
+    /// isn't applied: Elusive 01050 and Dr. Milan Christopher 01033 play as
+    /// printed. TODO(#1063): apply the taboo list, and drop this warning.
+    TabooNotApplied,
 }
 
 impl Decklist {
@@ -221,7 +219,7 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
         .map(|problem| DeckWarning::Problem {
             problem: problem.clone(),
         })
-        .chain(deck.taboo.map(|list| DeckWarning::TabooNotApplied { list }))
+        .chain(deck.taboo.map(|_| DeckWarning::TabooNotApplied))
         .collect();
     Ok(Decklist {
         investigator,

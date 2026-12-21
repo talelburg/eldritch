@@ -11,11 +11,11 @@ use protocol::{
     CampaignEntryState, ClientMessage, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE,
 };
 use reqwest::StatusCode;
-use sqlx::SqlitePool;
 
 use super::{
     begin_seen_by_both, daisy_roland_agnes, delete::delete_as, no_random_weakness, pick, recv_page,
-    recv_refusal, seating, set_lead, tal_and_sam, tal_and_sam_at_the_gathering, JO,
+    recv_refusal, seating, set_lead, store_record, store_record_json, tal_and_sam,
+    tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
@@ -162,25 +162,6 @@ async fn a_begin_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_sta
 /// is: a game that starts with it started from the stored record.
 fn elder_sign_record() -> CampaignRecord {
     CampaignRecord::new(Difficulty::Standard, ChaosBag::new([ChaosToken::ElderSign]))
-}
-
-/// Store `record` as the campaign `campaign_id`'s, in place of the one Begin
-/// campaign wrote.
-pub(super) async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
-    let json = serde_json::to_string(record).expect("a record serializes");
-    store_record_json(pool, campaign_id, &json).await;
-}
-
-/// Store `json` as the campaign `campaign_id`'s record, in place of the one
-/// Begin campaign wrote.
-async fn store_record_json(pool: &SqlitePool, campaign_id: &str, json: &str) {
-    let edited = sqlx::query("UPDATE campaigns SET record = ? WHERE campaign_id = ?")
-        .bind(json)
-        .bind(campaign_id)
-        .execute(pool)
-        .await
-        .expect("store the record");
-    assert_eq!(edited.rows_affected(), 1);
 }
 
 /// Begun, then a restart, then Start: the game starts from the page and the

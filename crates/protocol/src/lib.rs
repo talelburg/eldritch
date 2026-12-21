@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod campaign_page;
 pub mod card_area;
+pub mod deck_json;
 pub mod event_log;
 #[cfg(test)]
 mod fixtures;

@@ -31,8 +31,9 @@ fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
         DeckWarning::Problem {
             problem: "too_few_cards".to_string(),
         },
-        DeckWarning::TabooNotApplied { list: 9 },
+        DeckWarning::TabooNotApplied,
     ];
+    decklist.taboo = Some(9);
     view
 }
 

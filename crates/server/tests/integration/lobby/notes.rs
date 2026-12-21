@@ -10,8 +10,10 @@ use cards::impls::{lita_chantler, paranoia};
 use protocol::lobby::{ImportedDeck, LobbyView};
 use serde_json::{json, Value};
 
-use super::import::{edited, only_pick, serve_deck};
-use super::{deck_link, import, recv_lobby, tal_and_sam_at_the_gathering, TwoMembers};
+use super::{
+    deck_link, edited, import, only_pick, recv_lobby, serve_deck, tal_and_sam_at_the_gathering,
+    TwoMembers,
+};
 use crate::common;
 use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
 
@@ -69,10 +71,8 @@ async fn a_taboo_list_is_a_warning_that_it_isnt_applied_and_both_members_see_it(
     .await;
 
     for deck in seen {
-        assert_eq!(
-            deck.decklist.warnings,
-            [DeckWarning::TabooNotApplied { list: 9 }]
-        );
+        assert_eq!(deck.decklist.warnings, [DeckWarning::TabooNotApplied]);
+        assert_eq!(deck.decklist.taboo, Some(9));
         assert!(deck.decklist.notes.is_empty());
     }
 }
@@ -184,7 +184,7 @@ async fn a_restart_keeps_the_notes_and_warnings() {
             DeckWarning::Problem {
                 problem: "too_many_cards".to_string()
             },
-            DeckWarning::TabooNotApplied { list: 9 },
+            DeckWarning::TabooNotApplied,
         ]
     );
     assert_eq!(after, before);

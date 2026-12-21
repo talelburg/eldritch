@@ -65,8 +65,8 @@ async fn a_link_in_the_new_investigator_box_is_sent_as_an_import() {
     }
 }
 
-/// A long guide or `meta` would take the message past the socket's 64 KiB
-/// cap, so only what the server reads is sent.
+/// A long guide or `meta` would take the message past the server's cap on
+/// a message, so only what the server reads is sent.
 #[wasm_bindgen_test]
 async fn pasted_json_is_sent_with_only_the_fields_the_server_reads() {
     let mut handle = mount_lobby(tals_lobby_with_sam(), YOU, false).await;
@@ -94,9 +94,8 @@ async fn pasted_json_is_sent_with_only_the_fields_the_server_reads() {
             "investigator_code": "01002",
             "name": "Daisy",
             "slots": { "01002": 1, "01030": 2 },
-            "meta": r#"{"alternate_front":"01002"}"#,
+            "meta": { "alternate_front": "01002" },
             "taboo_id": 9,
-            "problem": null,
         })
     );
 }

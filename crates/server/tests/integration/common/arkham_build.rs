@@ -15,7 +15,9 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use axum::{routing, Json, Router};
 use card_dsl::card_data::CardCode;
-use cards::decklist::{self, ArkhamBuildDeck, Decklist};
+use cards::decklist::{self, Decklist};
+use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
+use protocol::deck_json::DeckJson;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::net::TcpListener;
@@ -40,6 +42,25 @@ pub(crate) const STARTERS: [&str; 5] = [
     AGNES_STARTER,
     WENDY_STARTER,
 ];
+
+/// The id of `investigator`'s starter deck on arkham.build, which the fake
+/// serves.
+///
+/// # Panics
+///
+/// If `investigator` isn't one of the five Core investigators.
+pub(crate) fn starter_of(investigator: &CardCode) -> &'static str {
+    [
+        (roland_banks::CODE, ROLAND_STARTER),
+        (daisy_walker::CODE, DAISY_STARTER),
+        (skids_otoole::CODE, SKIDS_STARTER),
+        (agnes_baker::CODE, AGNES_STARTER),
+        (wendy_adams::CODE, WENDY_STARTER),
+    ]
+    .into_iter()
+    .find_map(|(code, starter)| (code == *investigator).then_some(starter))
+    .unwrap_or_else(|| panic!("{investigator} has no starter deck"))
+}
 
 /// The starter deck `id`, as arkham.build serves it.
 ///
@@ -66,27 +87,8 @@ pub(crate) fn starter(id: &str) -> Value {
 ///
 /// If `id` isn't one of the [`STARTERS`].
 pub(crate) fn starter_decklist(id: &str) -> Decklist {
-    let json = starter(id);
-    let deck = ArkhamBuildDeck {
-        investigator: CardCode::new(
-            json["investigator_code"]
-                .as_str()
-                .expect("a starter names its investigator"),
-        ),
-        slots: json["slots"]
-            .as_object()
-            .expect("a starter has slots")
-            .iter()
-            .map(|(code, count)| {
-                let count = count.as_i64().expect("a slot's count is a number");
-                (CardCode::new(code.as_str()), count)
-            })
-            .collect(),
-        sides: Vec::new(),
-        taboo: None,
-        problem: None,
-    };
-    decklist::import(&deck, &cards::REGISTRY).expect("every starter imports")
+    let json: DeckJson = serde_json::from_value(starter(id)).expect("a starter is a deck");
+    decklist::import(&json.deck(), &cards::REGISTRY).expect("every starter imports")
 }
 
 /// Which of the API's two paths, and which kind of `share`, answers a request.

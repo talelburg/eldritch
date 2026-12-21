@@ -17,19 +17,19 @@ use cards::impls::{
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::CampaignRecord;
-use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Pick};
+use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView};
 use protocol::ClientMessage;
-use serde_json::{json, Value};
+use serde_json::json;
 use sqlx::SqlitePool;
 
-use super::begin::store_record;
 use super::{
-    assert_still_open, begin_seen_by_both, deck_link, import, import_seen_by_both,
-    pick_seen_by_both, recv_hello, recv_lobby, recv_refusal, tal_and_sam_at_the_gathering,
-    TwoMembers,
+    assert_still_open, begin_seen_by_both, deck_link, edited, import, import_seen_by_both,
+    only_pick, pick_seen_by_both, recv_hello, recv_lobby, recv_refusal, serve_deck, store_record,
+    tal_and_sam_at_the_gathering, TwoMembers,
 };
 use crate::common::arkham_build::{
-    starter, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS, WENDY_STARTER,
+    starter, starter_decklist, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS,
+    WENDY_STARTER,
 };
 use crate::common::{self, Client};
 
@@ -67,31 +67,15 @@ const DAISY_STARTER_CARDS: &[&str] = &[
     "01092", "01092",
 ];
 
-/// The starter deck `id`, edited by `edit`: how every variant a test serves
-/// is made.
-pub(super) fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
-    let mut deck = starter(id);
-    edit(&mut deck);
-    deck
-}
-
-/// Serve `deck` as the arkham.build deck `id`'s only version; return its link.
-pub(super) fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
-    members.arkham_build.history(id, vec![deck]);
-    deck_link(id)
-}
-
 /// The arkham.build link to the deck `id`, with the slug the site appends.
 fn slugged_link(id: &str) -> String {
     format!("{}/a-deck-name", deck_link(id))
 }
 
-/// The one pick of `view`.
-pub(super) fn only_pick(view: &LobbyView) -> &Pick {
-    let [pick] = view.picks.as_slice() else {
-        panic!("one pick: {:?}", view.picks);
-    };
-    pick
+/// Every card the starter deck `id` holds once imported, a copy at a time,
+/// in ascending code order.
+fn starter_cards(id: &str) -> Vec<CardCode> {
+    starter_decklist(id).cards().collect()
 }
 
 /// The imported cards of `view`'s one pick, a copy at a time.
@@ -168,24 +152,6 @@ async fn a_link_picks_its_investigator_with_its_deck_and_start_seats_it() {
     );
 }
 
-/// Every card a starter deck lists but its `01000`, a copy at a time, in
-/// ascending code order: what arkham.build's own fixture says it holds.
-fn listed_in_fixture(id: &str) -> Vec<CardCode> {
-    let deck = starter(id);
-    let mut cards: Vec<CardCode> = deck["slots"]
-        .as_object()
-        .expect("slots")
-        .iter()
-        .filter(|(code, _)| code.as_str() != "01000")
-        .flat_map(|(code, count)| {
-            let count = usize::try_from(count.as_u64().expect("a count")).expect("small");
-            std::iter::repeat_n(CardCode::new(code.clone()), count)
-        })
-        .collect();
-    cards.sort();
-    cards
-}
-
 #[tokio::test]
 async fn each_starter_deck_imports_from_a_link_and_from_pasted_json_and_start_seats_it() {
     for id in STARTERS {
@@ -202,7 +168,7 @@ async fn each_starter_deck_imports_from_a_link_and_from_pasted_json_and_start_se
 
             let roster = begin_and_start(&mut members).await;
 
-            let mut seated = listed_in_fixture(id);
+            let mut seated = starter_cards(id);
             seated.push(paranoia::CODE);
             assert_eq!(roster, [(investigator, seated)], "{id} from {pasted:.40}");
         }
@@ -394,7 +360,7 @@ async fn reprint_codes_import_as_the_cards_they_reprint() {
     let cards = imported_cards(&view);
     assert!(cards.contains(&automatic_45::CODE), "{cards:?}");
     assert!(!cards.contains(&REVISED_CORE_45_AUTOMATIC), "{cards:?}");
-    assert_eq!(cards, listed_in_fixture(ROLAND_STARTER));
+    assert_eq!(cards, starter_cards(ROLAND_STARTER));
 }
 
 #[tokio::test]
@@ -672,7 +638,7 @@ async fn an_investigator_who_earned_lita_is_seated_with_her_whatever_the_list_sa
     let roster = common::stored_inputs(&members.pool, game_id.as_str())
         .await
         .roster;
-    let mut seated = listed_in_fixture(ROLAND_STARTER);
+    let mut seated = starter_cards(ROLAND_STARTER);
     seated.push(paranoia::CODE);
     seated.push(lita_chantler::CODE);
     assert_eq!(

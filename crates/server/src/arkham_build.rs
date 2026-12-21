@@ -8,16 +8,16 @@
 //! fetched with `share/<id>`; any other is arkham.build's own, fetched with
 //! `share_history/<id>`, whose first element is the newest version, so an old
 //! link finds an upgrade. The endpoints are undocumented: the facts are in
-//! the phase 9 deck-sources research (#1630).
+//! the phase 9 deck-sources research.
 
 use std::time::Duration;
 
-use card_dsl::card_data::CardCode;
 use cards::decklist::ArkhamBuildDeck;
+use protocol::deck_json::DeckJson;
 use protocol::lobby::DeckRefusal;
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use url::Url;
 
 /// arkham.build's API, which production fetches decks from.
@@ -79,8 +79,8 @@ impl ArkhamBuild {
     pub(crate) async fn read(&self, pasted: &str) -> Result<FetchedDeck, DeckRefusal> {
         let pasted = pasted.trim();
         if pasted.starts_with('{') {
-            let json: Value = serde_json::from_str(pasted).map_err(|_| DeckRefusal::NotADeck)?;
-            return fetched(&json, None);
+            let json = serde_json::from_str(pasted).map_err(|_| DeckRefusal::NotADeck)?;
+            return Ok(fetched(json, None));
         }
         let link = DeckLink::parse(pasted).ok_or(DeckRefusal::NotALink)?;
         let body = self.fetch(&link).await?;
@@ -93,7 +93,8 @@ impl ArkhamBuild {
             (Endpoint::History, _) => return Err(DeckRefusal::NotADeck),
             (_, deck) => deck,
         };
-        fetched(&deck, Some(link.canonical()))
+        let json = serde_json::from_value(deck).map_err(|_| DeckRefusal::NotADeck)?;
+        Ok(fetched(json, Some(link.canonical())))
     }
 
     /// The body of the API's answer for `link`.
@@ -221,62 +222,12 @@ impl DeckLink {
     }
 }
 
-/// The deck `json` holds, as arkham.build serves or exports one, fetched from
-/// `link` if it was.
-///
-/// `investigator_code` and `slots` are needed; `name`, `taboo_id` and
-/// `problem` are read when set. `meta` is a string holding
-/// JSON, parsed a second time for its `alternate_front` and
-/// `alternate_back`; anything else it holds, and `sideSlots`, experience and
-/// `exile_string`, are ignored. A count that isn't a whole number is left
-/// out.
-fn fetched(json: &Value, link: Option<String>) -> Result<FetchedDeck, DeckRefusal> {
-    let deck = json.as_object().ok_or(DeckRefusal::NotADeck)?;
-    let investigator = deck
-        .get("investigator_code")
-        .and_then(Value::as_str)
-        .ok_or(DeckRefusal::NotADeck)?;
-    let slots = deck
-        .get("slots")
-        .and_then(Value::as_object)
-        .ok_or(DeckRefusal::NotADeck)?
-        .iter()
-        .filter_map(|(code, count)| Some((CardCode::new(code.clone()), count.as_i64()?)))
-        .collect();
-    let meta: Option<Map<String, Value>> = match deck.get("meta") {
-        Some(Value::String(meta)) => serde_json::from_str(meta).ok(),
-        Some(Value::Object(meta)) => Some(meta.clone()),
-        _ => None,
-    };
-    let sides = ["alternate_front", "alternate_back"]
-        .iter()
-        .filter_map(|side| meta.as_ref()?.get(*side)?.as_str())
-        .filter(|code| !code.is_empty())
-        .map(|code| CardCode::new(code.to_string()))
-        .collect();
-    let taboo = deck
-        .get("taboo_id")
-        .and_then(Value::as_u64)
-        .and_then(|taboo| u32::try_from(taboo).ok());
-    let problem = deck
-        .get("problem")
-        .and_then(Value::as_str)
-        .filter(|problem| !problem.is_empty())
-        .map(str::to_string);
-    let name = deck
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    Ok(FetchedDeck {
-        deck: ArkhamBuildDeck {
-            investigator: CardCode::new(investigator.to_string()),
-            slots,
-            sides,
-            taboo,
-            problem,
-        },
-        name,
+/// The deck `json` holds, fetched from `link` if it was. A deck with no
+/// name is named `""`.
+fn fetched(json: DeckJson, link: Option<String>) -> FetchedDeck {
+    FetchedDeck {
+        deck: json.deck(),
+        name: json.name.unwrap_or_default(),
         link,
-    })
+    }
 }

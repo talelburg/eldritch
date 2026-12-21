@@ -13,15 +13,15 @@
 //! [`LobbyView`](protocol::lobby::LobbyView).
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::{DeckNote, DeckWarning};
+use cards::decklist::{DeckNote, DeckWarning, Decklist};
 use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
 use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
+use protocol::deck_json::DeckJson;
 use protocol::lobby::{DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
 use protocol::permission::{self, Command, LobbyCommand, RefusalKind, Refused};
 use protocol::{CampaignId, ClientMessage};
-use serde_json::{Map, Value};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 
@@ -306,44 +306,18 @@ fn NewInvestigator() -> impl IntoView {
     }
 }
 
-/// What an import box sends of `pasted`: a link as it is, and JSON trimmed.
-///
-/// The JSON arkham.build exports keeps only the fields the server reads
-/// (`investigator_code`, `slots`, `meta`'s `alternate_front` and
-/// `alternate_back`, `name`, `taboo_id` and `problem`), so a deck with a long
-/// guide still fits the socket's 64 KiB cap on a message. `None` for text
-/// that starts as JSON does but isn't a JSON object.
+/// What an import box sends of `pasted`: a link as it is, and JSON trimmed
+/// to the fields the server reads ([`DeckJson`]), so a deck with a long
+/// guide still fits the server's cap on a message. `None` for text that
+/// starts as JSON does but isn't an arkham.build deck.
 #[must_use]
 pub fn import_text(pasted: &str) -> Option<String> {
-    const KEPT: [&str; 5] = ["investigator_code", "slots", "name", "taboo_id", "problem"];
-    const SIDES: [&str; 2] = ["alternate_front", "alternate_back"];
     let pasted = pasted.trim();
     if !pasted.starts_with('{') {
         return Some(pasted.to_string());
     }
-    let Ok(Value::Object(deck)) = serde_json::from_str::<Value>(pasted) else {
-        return None;
-    };
-    let mut kept: Map<String, Value> = KEPT
-        .iter()
-        .filter_map(|key| Some(((*key).to_string(), deck.get(*key)?.clone())))
-        .collect();
-    let meta: Option<Map<String, Value>> = match deck.get("meta") {
-        Some(Value::String(meta)) => serde_json::from_str(meta).ok(),
-        Some(Value::Object(meta)) => Some(meta.clone()),
-        _ => None,
-    };
-    if let Some(meta) = meta {
-        let sides: Map<String, Value> = meta
-            .into_iter()
-            .filter(|(key, _)| SIDES.contains(&key.as_str()))
-            .collect();
-        kept.insert(
-            "meta".into(),
-            Value::String(Value::Object(sides).to_string()),
-        );
-    }
-    Some(Value::Object(kept).to_string())
+    let deck: DeckJson = serde_json::from_str(pasted).ok()?;
+    serde_json::to_string(&deck).ok()
 }
 
 /// A box a deck's link or JSON is pasted into, with Import: into the
@@ -519,7 +493,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .decklist
         .warnings
         .iter()
-        .map(|warning| warning_text(cards, warning))
+        .map(|warning| warning_text(cards, &deck.decklist, warning))
         .collect();
     let notes: Vec<String> = deck
         .decklist
@@ -562,9 +536,9 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     }
 }
 
-/// `warning` about an imported deck, as every member is shown it, naming cards
-/// from `cards`.
-fn warning_text(cards: &CardRegistry, warning: &DeckWarning) -> String {
+/// `warning` about the imported `decklist`, as every member is shown it,
+/// naming cards from `cards`.
+fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(
@@ -572,8 +546,9 @@ fn warning_text(cards: &CardRegistry, warning: &DeckWarning) -> String {
                 problem.replace('_', " ")
             )
         }
-        DeckWarning::TabooNotApplied { list } => format!(
-            "Built on taboo list {list}, which isn't applied yet: {} and {} play as printed.",
+        DeckWarning::TabooNotApplied => format!(
+            "Built on taboo list {}, which isn't applied yet: {} and {} play as printed.",
+            decklist.taboo.unwrap_or_default(),
             names::card_name(cards, &elusive::CODE),
             names::card_name(cards, &dr_milan_christopher::CODE),
         ),

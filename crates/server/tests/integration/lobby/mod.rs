@@ -18,26 +18,22 @@ mod start;
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{
-    agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte, skids_otoole,
-    wendy_adams,
-};
+use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
+use game_core::state::CampaignRecord;
 use game_core::test_support;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
-use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
+use protocol::lobby::{Direction, LobbyRefusal, LobbyView, Pick};
 use protocol::{AccountId, Assignment, ClientMessage, LogPosition, Refusal, ServerMessage};
 use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::common::arkham_build::{
-    FakeArkhamBuild, AGNES_STARTER, DAISY_STARTER, ROLAND_STARTER, SKIDS_STARTER, WENDY_STARTER,
-};
+use crate::common::arkham_build::{starter, starter_of, FakeArkhamBuild};
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -288,23 +284,45 @@ pub(crate) async fn assert_still_open(ws: &mut Client) {
     }
 }
 
-/// The id of `investigator`'s starter deck on arkham.build, which the fake
-/// serves.
-///
-/// # Panics
-///
-/// If `investigator` isn't one of the five Core investigators.
-pub(crate) fn starter_of(investigator: &CardCode) -> &'static str {
-    [
-        (roland_banks::CODE, ROLAND_STARTER),
-        (daisy_walker::CODE, DAISY_STARTER),
-        (skids_otoole::CODE, SKIDS_STARTER),
-        (agnes_baker::CODE, AGNES_STARTER),
-        (wendy_adams::CODE, WENDY_STARTER),
-    ]
-    .into_iter()
-    .find_map(|(code, starter)| (code == *investigator).then_some(starter))
-    .unwrap_or_else(|| panic!("{investigator} has no starter deck"))
+/// The starter deck `id`, edited by `edit`: how every variant a test serves
+/// is made.
+pub(crate) fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut deck = starter(id);
+    edit(&mut deck);
+    deck
+}
+
+/// Serve `deck` as the arkham.build deck `id`'s only version; return its link.
+pub(crate) fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
+    members.arkham_build.history(id, vec![deck]);
+    deck_link(id)
+}
+
+/// The one pick of `view`.
+pub(crate) fn only_pick(view: &LobbyView) -> &Pick {
+    let [pick] = view.picks.as_slice() else {
+        panic!("one pick: {:?}", view.picks);
+    };
+    pick
+}
+
+/// Store `record` as the campaign `campaign_id`'s, in place of the one Begin
+/// campaign wrote.
+pub(crate) async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
+    let json = serde_json::to_string(record).expect("a record serializes");
+    store_record_json(pool, campaign_id, &json).await;
+}
+
+/// Store `json` as the campaign `campaign_id`'s record, in place of the one
+/// Begin campaign wrote.
+pub(crate) async fn store_record_json(pool: &SqlitePool, campaign_id: &str, json: &str) {
+    let edited = sqlx::query("UPDATE campaigns SET record = ? WHERE campaign_id = ?")
+        .bind(json)
+        .bind(campaign_id)
+        .execute(pool)
+        .await
+        .expect("store the record");
+    assert_eq!(edited.rows_affected(), 1);
 }
 
 /// Pick `investigator` on `ws`: send an `Import` of the link to their starter
