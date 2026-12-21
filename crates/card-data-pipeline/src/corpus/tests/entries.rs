@@ -86,8 +86,8 @@ fn the_subtype_says_whether_a_card_is_a_weakness() {
 
 #[test]
 fn the_unique_flag_says_whether_a_card_is_unique() {
-    // Both entries from the snapshot, which leaves the flag off a card that
-    // isn't unique.
+    // Both entries from the snapshot, less their flavor and illustrator. It
+    // leaves the flag off a card that isn't unique.
     let herman_collins = json!({
         "code": "01138",
         "encounter_code": "cultists",
