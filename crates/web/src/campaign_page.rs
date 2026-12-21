@@ -5,9 +5,11 @@
 //! it the banner, on the opening that made this account a member; then the
 //! top section, design D of the prototype (#1643): What happened in the last
 //! scenario, from its first finish on, beside the next scenario with Start, or
-//! the line naming whom the page waits on; then the investigators in seating
-//! order, each with their portrait, holder, the lead's ★, trauma and fate, and
-//! for the creator the controls that order the seating and choose the lead.
+//! the line naming whom the page waits on, and the checklist of what Start
+//! waits for; then the investigators in seating order, each with their
+//! portrait, holder, ready mark, the lead's ★, trauma and fate, for their
+//! holder the button that marks them ready, and for the creator the controls
+//! that order the seating and choose the lead.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
@@ -23,7 +25,7 @@ use protocol::scenario_result::WhatHappened;
 use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
-use crate::lobby::{CampaignHeader, JoinedBanner, Offer};
+use crate::lobby::{CampaignHeader, Checklist, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::MenuEntry;
 use crate::store::{self, ClientState, Screen, Store};
 use crate::{delete_campaign, names, registry, sender};
@@ -122,7 +124,7 @@ fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer {
     Offer::of(
         permission::check(page.standing(), you, Command::CampaignPage(command)),
         |refused| match refused {
-            Refused::CampaignPage(refusal) => store::page_not_now_reason(refusal),
+            Refused::CampaignPage(refusal) => store::page_not_now_reason(Some(page), refusal),
             _ => None,
         },
     )
@@ -248,7 +250,10 @@ fn fate_words(fate: InvestigatorFate) -> Option<&'static str> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Next {
     /// The creator's Start.
-    Start,
+    Start {
+        /// Why Start is disabled, while it is.
+        unavailable: Option<String>,
+    },
     /// Every other member's line, naming the creator.
     Waiting {
         /// The creator's display name.
@@ -256,11 +261,21 @@ enum Next {
     },
 }
 
-/// "Next: <scenario>", then Start for the creator, or for every other member
-/// the line naming whom the page waits on.
+/// "Next: <scenario>", then Start for the creator, disabled while
+/// [`permission::check`] says it isn't possible now, or for every other member
+/// the line naming whom the page waits on. Then, for every member, the
+/// [`Checklist`] of what Start waits for.
 #[component]
 fn NextScenario() -> impl IntoView {
     let store = store::use_store();
+    let checklist = Signal::derive(move || {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()
+                .map(store::start_checklist)
+                .unwrap_or_default()
+        })
+    });
     let scenario = Memo::new(move |_| {
         store.with(|s| {
             s.campaign_page
@@ -273,7 +288,10 @@ fn NextScenario() -> impl IntoView {
         store.with(|s| {
             let page = s.campaign_page.as_ref()?;
             Some(match offer(s, CampaignPageCommand::Start) {
-                Offer::Enabled | Offer::Disabled(_) => Next::Start,
+                Offer::Enabled => Next::Start { unavailable: None },
+                Offer::Disabled(reason) => Next::Start {
+                    unavailable: Some(reason),
+                },
                 Offer::LeftOut => Next::Waiting {
                     creator: page
                         .membership
@@ -289,18 +307,31 @@ fn NextScenario() -> impl IntoView {
         <p class="next-scenario">{move || format!("Next: {}", scenario.get())}</p>
         {move || {
             next.get().map(|next| match next {
-                Next::Start => view! {
-                    <button class="start" on:click=move |_| sender::send(ClientMessage::Start)>
-                        {format!("Start {}", scenario.get_untracked())}
-                    </button>
+                Next::Start { unavailable } => {
+                    // The checklist says why, where it lists the reason.
+                    let reason = unavailable
+                        .clone()
+                        .filter(|_| checklist.with(Vec::is_empty))
+                        .map(|reason| view! { <p class="control-reason">{reason}</p> });
+                    view! {
+                        <button
+                            class="start"
+                            disabled=unavailable.is_some()
+                            on:click=move |_| sender::send(ClientMessage::Start)
+                        >
+                            {format!("Start {}", scenario.get_untracked())}
+                        </button>
+                        {reason}
+                    }
+                    .into_any()
                 }
-                .into_any(),
                 Next::Waiting { creator } => view! {
                     <p class="waiting">{format!("Waiting for {creator} to start")}</p>
                 }
                 .into_any(),
             })
         }}
+        <Checklist lines=checklist/>
     }
 }
 
@@ -340,13 +371,40 @@ struct Seated {
 }
 
 /// One position of the seating, from 0: the investigator sitting there, with
-/// their portrait, named with their holder, the ★ if they lead, and their
-/// trauma and fate where they have any. The creator also gets the
-/// [`SeatingControls`].
+/// their portrait, named with their holder, their [`ReadyMark`], the ★ if they
+/// lead, and their trauma and fate where they have any. The creator also gets
+/// the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
     let store = store::use_store();
     let cards = registry::use_cards();
+    let investigator = Memo::new(move |_| {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()?
+                .investigators
+                .get(position)
+                .map(|seated| (seated.investigator.clone(), seated.ready))
+        })
+    });
+    let ready = Signal::derive(move || {
+        investigator.with(|seated| seated.as_ref().map(|(_, ready)| *ready))
+    });
+    let toggles = Signal::derive(move || {
+        investigator.with(|seated| {
+            seated.as_ref().is_some_and(|(investigator, ready)| {
+                store.with(|s| {
+                    offer(
+                        s,
+                        CampaignPageCommand::SetReady {
+                            investigator,
+                            ready: !ready,
+                        },
+                    ) == Offer::Enabled
+                })
+            })
+        })
+    });
     let seated = Memo::new(move |_| {
         store.with(|s| {
             let page = s.campaign_page.as_ref()?;
@@ -369,7 +427,8 @@ fn SeatingPosition(position: usize) -> impl IntoView {
         })
     });
     let leads = move || seated.with(|seated| seated.as_ref().is_some_and(|seated| seated.leads));
-    let portrait = Memo::new(move |_| seated.with(|s| s.as_ref().map(|s| s.investigator.clone())));
+    let portrait =
+        Memo::new(move |_| investigator.with(|s| s.as_ref().map(|(code, _)| code.clone())));
 
     view! {
         <li class="seating-position" class:lead=leads>
@@ -394,6 +453,13 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 seated
                     .with(|s| s.as_ref().and_then(|s| s.fate))
                     .map(|fate| view! { <span class="position-fate">{fate}</span> })
+            }}
+            {move || {
+                investigator
+                    .get()
+                    .map(|(investigator, _)| {
+                        view! { <ReadyMark investigator=investigator ready=ready toggles=toggles/> }
+                    })
             }}
             <SeatingControls position=position/>
         </li>

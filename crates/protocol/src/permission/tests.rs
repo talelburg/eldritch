@@ -27,33 +27,64 @@ fn membership() -> Membership {
     fixtures::membership(TAL, &[(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex")])
 }
 
-/// Sam's Daisy in position 1, then Tal's Roland.
+/// Sam's Daisy in position 1, then Tal's Roland, each marked ready.
 fn picks() -> Vec<Pick> {
     vec![
-        fixtures::pick(daisy_walker::CODE, SAM),
-        fixtures::pick(roland_banks::CODE, TAL),
+        ready(fixtures::pick(daisy_walker::CODE, SAM)),
+        ready(fixtures::pick(roland_banks::CODE, TAL)),
     ]
 }
 
-/// Sam's Daisy in position 1, then Tal's Roland, on the campaign page.
-fn investigators() -> Vec<CampaignInvestigator> {
+/// `pick`, marked ready.
+fn ready(pick: Pick) -> Pick {
+    Pick {
+        ready: true,
+        ..pick
+    }
+}
+
+/// [`picks`], with neither marked ready.
+fn unready_picks() -> Vec<Pick> {
     picks()
+        .into_iter()
+        .map(|pick| Pick {
+            ready: false,
+            ..pick
+        })
+        .collect()
+}
+
+/// `picks` as the campaign page's investigators, in the same order.
+fn seated(picks: Vec<Pick>) -> Vec<CampaignInvestigator> {
+    picks
         .into_iter()
         .map(|pick| CampaignInvestigator {
             investigator: pick.investigator,
             holder: pick.account,
             decklist: pick.deck.decklist,
+            ready: pick.ready,
         })
         .collect()
 }
 
+/// Sam's Daisy in position 1, then Tal's Roland, on the campaign page, each
+/// marked ready.
+fn investigators() -> Vec<CampaignInvestigator> {
+    seated(picks())
+}
+
+/// On the campaign page, with `investigators` and a next scenario that is
+/// built.
 fn on_the_page<'a>(
     membership: &'a Membership,
     investigators: &'a [CampaignInvestigator],
 ) -> Standing<'a> {
     Standing {
         membership,
-        stage: Stage::CampaignPage { investigators },
+        stage: Stage::CampaignPage {
+            investigators,
+            scenario_built: true,
+        },
     }
 }
 
@@ -158,6 +189,25 @@ fn only_its_holder_may_give_up_a_pick() {
 }
 
 #[test]
+fn only_its_holder_may_mark_a_pick_ready_or_take_the_mark_back() {
+    let not_your_pick = || {
+        not_yours(LobbyRefusal::NotYourPick {
+            investigator: daisy_walker::CODE,
+        })
+    };
+    for ready in [true, false] {
+        assert_eq!(
+            in_the_lobby(LobbyCommand::SetReady {
+                investigator: &daisy_walker::CODE,
+                ready
+            }),
+            [not_your_pick(), Ok(()), not_your_pick(), lobby_non_member()],
+            "ready: {ready}"
+        );
+    }
+}
+
+#[test]
 fn only_the_creator_may_begin_the_campaign() {
     assert_eq!(
         in_the_lobby(LobbyCommand::BeginCampaign),
@@ -217,6 +267,33 @@ fn only_the_creator_may_set_the_lead() {
         on_the_campaign_page(CampaignPageCommand::SetLead(&roland_banks::CODE)),
         creator_only_on_the_page()
     );
+}
+
+#[test]
+fn only_its_holder_may_mark_an_investigator_ready_or_take_the_mark_back() {
+    let not_holder = || {
+        page_refusal(
+            CampaignPageRefusal::NotHolder {
+                investigator: daisy_walker::CODE,
+            },
+            RefusalKind::NotYours,
+        )
+    };
+    for ready in [true, false] {
+        assert_eq!(
+            on_the_campaign_page(CampaignPageCommand::SetReady {
+                investigator: &daisy_walker::CODE,
+                ready
+            }),
+            [
+                not_holder(),
+                Ok(()),
+                not_holder(),
+                page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+            ],
+            "ready: {ready}"
+        );
+    }
 }
 
 #[test]
@@ -338,6 +415,109 @@ fn beginning_with_nobody_picked_is_not_possible_now() {
     );
 }
 
+#[test]
+fn beginning_before_every_pick_is_ready_is_not_possible_now_and_names_who_isnt() {
+    let mut picks = unready_picks();
+    assert_eq!(
+        tals(&picks, LobbyCommand::BeginCampaign),
+        not_now(LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+        })
+    );
+    picks[1].ready = true;
+    assert_eq!(
+        tals(&picks, LobbyCommand::BeginCampaign),
+        not_now(LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE]
+        })
+    );
+}
+
+#[test]
+fn begin_waits_for_a_pick_then_for_every_pick_to_be_ready() {
+    assert_eq!(begin_waits(&[]), [LobbyRefusal::NoPicks]);
+    assert_eq!(
+        begin_waits(&unready_picks()),
+        [LobbyRefusal::NotReady {
+            investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+        }]
+    );
+    assert_eq!(begin_waits(&picks()), []);
+}
+
+/// What the creator, Tal, is told of Start on a campaign page with
+/// `investigators` and a next scenario built or not.
+fn tal_starts(
+    investigators: &[CampaignInvestigator],
+    scenario_built: bool,
+) -> Result<(), (Refused, RefusalKind)> {
+    let membership = membership();
+    with_kind(check(
+        Standing {
+            membership: &membership,
+            stage: Stage::CampaignPage {
+                investigators,
+                scenario_built,
+            },
+        },
+        TAL,
+        Command::CampaignPage(CampaignPageCommand::Start),
+    ))
+}
+
+#[test]
+fn starting_before_everyone_is_ready_is_not_possible_now_and_names_who_isnt() {
+    let mut investigators = seated(unready_picks());
+    investigators[0].ready = true;
+    assert_eq!(
+        tal_starts(&investigators, true),
+        page_refusal(
+            CampaignPageRefusal::NotReady {
+                investigators: vec![roland_banks::CODE]
+            },
+            RefusalKind::NotNow
+        )
+    );
+}
+
+#[test]
+fn starting_a_scenario_not_built_yet_is_not_possible_now() {
+    assert_eq!(
+        tal_starts(&investigators(), false),
+        page_refusal(CampaignPageRefusal::NotBuilt, RefusalKind::NotNow)
+    );
+}
+
+#[test]
+fn start_waits_for_everyone_to_be_ready_and_for_the_scenario_to_be_built() {
+    assert_eq!(
+        start_waits(&seated(unready_picks()), false),
+        [
+            CampaignPageRefusal::NotReady {
+                investigators: vec![daisy_walker::CODE, roland_banks::CODE]
+            },
+            CampaignPageRefusal::NotBuilt
+        ]
+    );
+    assert_eq!(start_waits(&investigators(), true), []);
+}
+
+#[test]
+fn marking_an_investigator_the_campaign_lacks_ready_is_not_possible_now() {
+    assert_eq!(
+        tals_on_the_page(CampaignPageCommand::SetReady {
+            investigator: &wendy_adams::CODE,
+            ready: true
+        }),
+        page_refusal(
+            CampaignPageRefusal::NotSeated {
+                investigator: wendy_adams::CODE,
+            },
+            RefusalKind::NotNow
+        )
+    );
+}
+
 /// What the creator, Tal, is told of `command` sent to the campaign page of
 /// [`membership`] and [`investigators`].
 fn tals_on_the_page(command: CampaignPageCommand<'_>) -> Result<(), (Refused, RefusalKind)> {
@@ -428,6 +608,10 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
         LobbyCommand::Leave,
         LobbyCommand::Remove(ALEX),
         LobbyCommand::BeginCampaign,
+        LobbyCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: true,
+        },
     ] {
         assert_eq!(
             verdicts(

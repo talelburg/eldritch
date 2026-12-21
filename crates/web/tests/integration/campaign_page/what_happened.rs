@@ -137,7 +137,10 @@ async fn each_row_shows_trauma_and_fate_and_nothing_for_an_empty_field() {
 async fn a_killed_investigators_row_says_so() {
     let handle = mount_page(after_the_gathering(), SAM, false).await;
 
-    assert_eq!(texts(&handle, ".seating-position .position-fate"), ["Killed"]);
+    assert_eq!(
+        texts(&handle, ".seating-position .position-fate"),
+        ["Killed"]
+    );
 }
 
 #[wasm_bindgen_test]

@@ -307,12 +307,11 @@ async fn keeping_the_record_at_start_takes_it_from_each_readable_games_inputs() 
         .await
         .expect("migrate to the current schema");
 
-    let kept: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT game_id, record_at_start FROM scenario_results ORDER BY result_id",
-    )
-    .fetch_all(&pool)
-    .await
-    .expect("read the results");
+    let kept: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT game_id, record_at_start FROM scenario_results ORDER BY result_id")
+            .fetch_all(&pool)
+            .await
+            .expect("read the results");
     let kept: Vec<(&str, Option<CampaignRecord>)> = kept
         .iter()
         .map(|(game_id, record)| {

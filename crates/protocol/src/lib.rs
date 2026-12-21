@@ -94,6 +94,16 @@ pub enum ClientMessage {
         /// deck's investigator.
         replaces: Option<CardCode>,
     },
+    /// The holder of an investigator marks them ready, or takes the mark back:
+    /// [`Lobby::set_ready`](lobby::Lobby::set_ready) in the lobby, and
+    /// [`CampaignPage::set_ready`](campaign_page::CampaignPage::set_ready) on
+    /// the campaign page.
+    SetReady {
+        /// The investigator's card code.
+        investigator: CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
     /// The creator begins the campaign in its lobby:
     /// [`Lobby::begin`](lobby::Lobby::begin). Every connected member is then
     /// sent the [`ServerMessage::CampaignPage`].
@@ -1192,11 +1202,13 @@ mod tests {
     fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
         let view = CampaignPageView {
             scenario_id: ScenarioId::new("the-gathering"),
+            scenario_built: true,
             membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
             investigators: vec![campaign_page::CampaignInvestigator {
                 investigator: roland_banks::CODE,
                 holder: AccountId(1),
                 decklist: fixtures::decklist(roland_banks::CODE),
+                ready: true,
             }],
             lead: roland_banks::CODE,
             records: BTreeMap::from([(

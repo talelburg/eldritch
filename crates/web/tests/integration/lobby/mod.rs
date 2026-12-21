@@ -12,6 +12,7 @@ mod import;
 pub(crate) mod more_menu;
 mod notes;
 mod picks;
+mod ready;
 mod toast;
 
 use std::collections::BTreeMap;
@@ -84,6 +85,22 @@ pub(crate) fn tals_lobby(picks: &[(&str, AccountId)]) -> Lobby {
             .expect("each test pick is free");
     }
     lobby
+}
+
+/// [`tals_lobby`], with every pick marked ready by the member who took it.
+pub(crate) fn tals_ready_lobby(picks: &[(&str, AccountId)]) -> Lobby {
+    let mut lobby = tals_lobby(picks);
+    for (investigator, account) in picks {
+        lobby
+            .set_ready(*account, &CardCode::new(*investigator), true)
+            .expect("each test pick's member marks it ready");
+    }
+    lobby
+}
+
+/// [`tals_lobby_with_picks`], with every pick marked ready.
+pub(crate) fn tals_ready_lobby_with_picks(picks: &[(&str, AccountId)]) -> LobbyView {
+    tals_ready_lobby(picks).view()
 }
 
 /// A deck for `investigator` named `name`, imported from a link: Roland's .38

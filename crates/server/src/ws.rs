@@ -489,6 +489,26 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(lobby_refused),
+            Ok(ClientMessage::SetReady {
+                investigator,
+                ready,
+            }) => {
+                if room.in_lobby().await {
+                    room.change_lobby(account, |lobby| {
+                        lobby.set_ready(account, &investigator, ready)
+                    })
+                    .await
+                    .err()
+                    .map(lobby_refused)
+                } else {
+                    room.change_page(account, |page| {
+                        page.set_ready(account, &investigator, ready)
+                    })
+                    .await
+                    .err()
+                    .map(page_refused)
+                }
+            }
             Ok(ClientMessage::BeginCampaign) => room.begin(account).await.err().map(lobby_refused),
             Ok(ClientMessage::Start) => room.start(account).await.err().map(page_refused),
             Ok(ClientMessage::Reassign { investigator, to }) => room

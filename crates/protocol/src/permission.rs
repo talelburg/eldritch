@@ -49,6 +49,9 @@ pub enum Stage<'a> {
     CampaignPage {
         /// The investigators, the first in position 1.
         investigators: &'a [CampaignInvestigator],
+        /// Whether this build has the next scenario's module, so Start can
+        /// play it.
+        scenario_built: bool,
     },
     /// Playing a game.
     Playing {
@@ -92,6 +95,13 @@ pub enum LobbyCommand<'a> {
         /// The pick whose replace box it was imported into, if any.
         replaces: Option<&'a CardCode>,
     },
+    /// Mark the sender's pick of `investigator` ready, or take the mark back.
+    SetReady {
+        /// The picked investigator.
+        investigator: &'a CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
     /// Begin the campaign.
     BeginCampaign,
     /// The sender leaves.
@@ -109,6 +119,14 @@ pub enum CampaignPageCommand<'a> {
     MoveInSeating(&'a CardCode, Direction),
     /// Make the investigator the lead.
     SetLead(&'a CardCode),
+    /// Mark the sender's investigator `investigator` ready, or take the mark
+    /// back.
+    SetReady {
+        /// The investigator.
+        investigator: &'a CardCode,
+        /// Whether they are marked ready.
+        ready: bool,
+    },
     /// Start the next scenario.
     Start,
 }
@@ -230,7 +248,20 @@ pub fn check_campaign_page(
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
     let investigators = campaign_page_gate(standing, account)?;
-    campaign_page(standing.membership, investigators, account, command)
+    let scenario_built = matches!(
+        standing.stage,
+        Stage::CampaignPage {
+            scenario_built: true,
+            ..
+        }
+    );
+    campaign_page(
+        standing.membership,
+        investigators,
+        scenario_built,
+        account,
+        command,
+    )
 }
 
 /// The gate every lobby command passes first, whichever it is.
@@ -270,7 +301,7 @@ pub fn campaign_page_gate(
         return Err(CampaignPageRefusal::SenderNotAMember);
     }
     match standing.stage {
-        Stage::CampaignPage { investigators } => Ok(investigators),
+        Stage::CampaignPage { investigators, .. } => Ok(investigators),
         Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
         Stage::Playing { .. } => Err(CampaignPageRefusal::Started),
     }
@@ -341,14 +372,12 @@ fn lobby(
                 })
             }
         }
-        LobbyCommand::GiveUp(investigator) => own_pick(investigator),
+        LobbyCommand::GiveUp(investigator) | LobbyCommand::SetReady { investigator, .. } => {
+            own_pick(investigator)
+        }
         LobbyCommand::BeginCampaign => {
             creator_only()?;
-            if picks.is_empty() {
-                Err(LobbyRefusal::NoPicks)
-            } else {
-                Ok(())
-            }
+            begin_waits(picks).into_iter().next().map_or(Ok(()), Err)
         }
         // The creator never departs, so the lobby always has someone to
         // press Begin campaign.
@@ -388,17 +417,75 @@ fn free(picks: &[Pick], investigator: &CardCode) -> Result<(), LobbyRefusal> {
     Ok(())
 }
 
+/// Everything Begin campaign waits for in a lobby with `picks`.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them: a
+/// pick, then every pick marked ready. Empty when Begin campaign is the
+/// creator's to press. The client lists them beside Begin campaign.
+#[must_use]
+pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
+    if picks.is_empty() {
+        return vec![LobbyRefusal::NoPicks];
+    }
+    let not_ready: Vec<CardCode> = picks
+        .iter()
+        .filter(|pick| !pick.ready)
+        .map(|pick| pick.investigator.clone())
+        .collect();
+    if not_ready.is_empty() {
+        Vec::new()
+    } else {
+        vec![LobbyRefusal::NotReady {
+            investigators: not_ready,
+        }]
+    }
+}
+
+/// Everything Start waits for on a campaign page with `investigators`, whose
+/// next scenario is `scenario_built` or not.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them:
+/// every investigator marked ready, then the scenario built. Empty when Start
+/// is the creator's to press. The client lists them beside Start.
+#[must_use]
+pub fn start_waits(
+    investigators: &[CampaignInvestigator],
+    scenario_built: bool,
+) -> Vec<CampaignPageRefusal> {
+    let not_ready: Vec<CardCode> = investigators
+        .iter()
+        .filter(|seated| !seated.ready)
+        .map(|seated| seated.investigator.clone())
+        .collect();
+    let mut waits = Vec::new();
+    if !not_ready.is_empty() {
+        waits.push(CampaignPageRefusal::NotReady {
+            investigators: not_ready,
+        });
+    }
+    if !scenario_built {
+        waits.push(CampaignPageRefusal::NotBuilt);
+    }
+    waits
+}
+
 /// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,
-/// on a campaign of `membership` with `investigators` in seating order.
+/// on a campaign of `membership` with `investigators` in seating order, whose
+/// next scenario is `scenario_built` or not.
 fn campaign_page(
     membership: &Membership,
     investigators: &[CampaignInvestigator],
+    scenario_built: bool,
     account: AccountId,
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
-    if account != membership.creator {
-        return Err(CampaignPageRefusal::NotCreator);
-    }
+    let creator_only = || {
+        if account == membership.creator {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotCreator)
+        }
+    };
     let position = |investigator: &CardCode| {
         investigators
             .iter()
@@ -409,6 +496,7 @@ fn campaign_page(
     };
     match command {
         CampaignPageCommand::MoveInSeating(investigator, direction) => {
+            creator_only()?;
             let position = position(investigator)?;
             let has_neighbour = match direction {
                 Direction::Earlier => position > 0,
@@ -422,8 +510,27 @@ fn campaign_page(
                 })
             }
         }
-        CampaignPageCommand::SetLead(investigator) => position(investigator).map(|_| ()),
-        CampaignPageCommand::Start => Ok(()),
+        CampaignPageCommand::SetLead(investigator) => {
+            creator_only()?;
+            position(investigator).map(|_| ())
+        }
+        CampaignPageCommand::SetReady { investigator, .. } => {
+            let seated = &investigators[position(investigator)?];
+            if seated.holder == account {
+                Ok(())
+            } else {
+                Err(CampaignPageRefusal::NotHolder {
+                    investigator: investigator.clone(),
+                })
+            }
+        }
+        CampaignPageCommand::Start => {
+            creator_only()?;
+            start_waits(investigators, scenario_built)
+                .into_iter()
+                .next()
+                .map_or(Ok(()), Err)
+        }
     }
 }
 

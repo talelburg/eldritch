@@ -444,8 +444,8 @@ fn holding(s: &ClientState, investigator: &CardCode) -> Option<Holding> {
 }
 
 /// One pick, named, and marked with who holds it: yours (Give up, and a box
-/// to import a deck in place of theirs) or another member's (their name). Its
-/// imported deck is listed read-only.
+/// to import a deck in place of theirs) or another member's (their name), and
+/// with its [`ReadyMark`]. Its imported deck is listed read-only.
 #[component]
 fn PickEntry(investigator: CardCode) -> impl IntoView {
     let store = store::use_store();
@@ -453,10 +453,39 @@ fn PickEntry(investigator: CardCode) -> impl IntoView {
     let holding = Memo::new(move |_| store.with(|s| holding(s, &code)));
     let name = names::card_name(registry::use_cards(), &investigator);
     let data = investigator.as_str().to_string();
+    let code = investigator.clone();
+    let ready = Signal::derive(move || {
+        store.with(|s| {
+            s.lobby
+                .as_ref()?
+                .picks
+                .iter()
+                .find(|pick| pick.investigator == code)
+                .map(|pick| pick.ready)
+        })
+    });
+    let code = investigator.clone();
+    let toggles = Signal::derive(move || {
+        store.with(|s| {
+            let ready = s
+                .lobby
+                .as_ref()
+                .and_then(|lobby| lobby.picks.iter().find(|pick| pick.investigator == code))
+                .is_some_and(|pick| pick.ready);
+            offer(
+                s,
+                LobbyCommand::SetReady {
+                    investigator: &code,
+                    ready: !ready,
+                },
+            ) == Offer::Enabled
+        })
+    });
 
     view! {
         <div class="pool-entry" data-investigator=data>
             <span class="pool-name">{name}</span>
+            <ReadyMark investigator=investigator.clone() ready=ready toggles=toggles/>
             {move || match holding.get() {
                 Some(Holding::Yours(deck)) => {
                     let gives_up = investigator.clone();
@@ -481,6 +510,65 @@ fn PickEntry(investigator: CardCode) -> impl IntoView {
                 None => ().into_any(),
             }}
         </div>
+    }
+}
+
+/// An investigator's ready mark, "Ready" or "Not ready", while `ready` says
+/// which, and while `toggles` says this account may, the button that marks
+/// them ready or takes the mark back: their holder's alone.
+#[component]
+pub(crate) fn ReadyMark(
+    /// The investigator marked.
+    investigator: CardCode,
+    /// Their mark, or `None` while there is none to show.
+    ready: Signal<Option<bool>>,
+    /// Whether this account may change it.
+    toggles: Signal<bool>,
+) -> impl IntoView {
+    move || {
+        ready.get().map(|ready| {
+            let investigator = investigator.clone();
+            let button = toggles.get().then(|| {
+                view! {
+                    <button
+                        class="set-ready"
+                        on:click=move |_| {
+                            sender::send(ClientMessage::SetReady {
+                                investigator: investigator.clone(),
+                                ready: !ready,
+                            });
+                        }
+                    >
+                        {if ready { "Take ready back" } else { "Mark ready" }}
+                    </button>
+                }
+            });
+            view! {
+                <span class="ready-mark" class:ready=ready>
+                    {if ready { "Ready" } else { "Not ready" }}
+                </span>
+                {button}
+            }
+        })
+    }
+}
+
+/// What Start or Begin campaign still waits for, one item each, while
+/// `lines` names any: every member sees it, so they know whom to nudge.
+#[component]
+pub(crate) fn Checklist(
+    /// The lines, in the order the check refuses with them.
+    lines: Signal<Vec<String>>,
+) -> impl IntoView {
+    move || {
+        let lines = lines.get();
+        (!lines.is_empty()).then(|| {
+            view! {
+                <ul class="checklist">
+                    {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+                </ul>
+            }
+        })
     }
 }
 
@@ -590,11 +678,20 @@ enum Footer {
 
 /// The end of the lobby: **Begin campaign** for the creator, saying what
 /// pressing it commits to, and while [`permission::check`] says it isn't
-/// possible now, disabled with the reason under it instead. Every member it
-/// isn't for sees whom the lobby waits on in its place.
+/// possible now, disabled instead. Every member it isn't for sees whom the
+/// lobby waits on in its place. Every member sees the [`Checklist`] of what it
+/// waits for.
 #[component]
 fn BeginFooter() -> impl IntoView {
     let store = store::use_store();
+    let checklist = Signal::derive(move || {
+        store.with(|s| {
+            s.lobby
+                .as_ref()
+                .map(store::begin_checklist)
+                .unwrap_or_default()
+        })
+    });
     let footer = Memo::new(move |_| {
         store.with(|s| {
             let lobby = s.lobby.as_ref()?;
@@ -619,11 +716,13 @@ fn BeginFooter() -> impl IntoView {
         })
     });
 
-    move || {
+    let footer = move || {
         footer.get().map(|footer| match footer {
             Footer::Begin { picks, unavailable } => {
                 let disabled = unavailable.is_some();
+                // The checklist says why, where it lists the reason.
                 let line = match unavailable {
+                    Some(_) if !checklist.with(Vec::is_empty) => ().into_any(),
                     Some(reason) => view! { <p class="control-reason">{reason}</p> }.into_any(),
                     None => view! { <p class="commits-to">{begins_with(picks)}</p> }.into_any(),
                 };
@@ -644,6 +743,10 @@ fn BeginFooter() -> impl IntoView {
             }
             .into_any(),
         })
+    };
+    view! {
+        {footer}
+        <Checklist lines=checklist/>
     }
 }
 

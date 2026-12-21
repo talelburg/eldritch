@@ -43,12 +43,14 @@ pub(crate) fn deck(investigator: CardCode) -> ImportedDeck {
     }
 }
 
-/// `account`'s pick of `investigator`, with [`deck`] imported for them.
+/// `account`'s pick of `investigator`, with [`deck`] imported for them, not
+/// yet marked ready.
 pub(crate) fn pick(investigator: CardCode, account: AccountId) -> Pick {
     Pick {
         investigator: investigator.clone(),
         account,
         deck: deck(investigator),
+        ready: false,
     }
 }
 

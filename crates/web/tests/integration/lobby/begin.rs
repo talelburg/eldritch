@@ -8,13 +8,16 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{click, mount_lobby, sent, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
+use super::{
+    click, mount_lobby, sent, tals_lobby_with_picks, tals_ready_lobby_with_picks, texts, DAISY,
+    ROLAND, SAM,
+};
 use crate::common::{self, YOU};
 
 #[wasm_bindgen_test]
 async fn the_creator_begins_the_campaign_with_begin_campaign() {
     let picks = [(DAISY, SAM), (ROLAND, YOU)];
-    let mut handle = mount_lobby(tals_lobby_with_picks(&picks), YOU, false).await;
+    let mut handle = mount_lobby(tals_ready_lobby_with_picks(&picks), YOU, false).await;
 
     assert_eq!(
         texts(&handle, ".lobby button.begin-campaign"),
@@ -33,7 +36,7 @@ async fn the_creator_begins_the_campaign_with_begin_campaign() {
 
 #[wasm_bindgen_test]
 async fn begin_campaign_with_one_pick_names_one_investigator() {
-    let handle = mount_lobby(tals_lobby_with_picks(&[(ROLAND, YOU)]), YOU, false).await;
+    let handle = mount_lobby(tals_ready_lobby_with_picks(&[(ROLAND, YOU)]), YOU, false).await;
 
     assert_eq!(
         texts(&handle, ".lobby .commits-to"),
@@ -50,7 +53,7 @@ async fn begin_campaign_is_unavailable_until_there_is_a_pick() {
         .expect("a button");
     assert!(begin.disabled(), "a campaign with nobody can't begin");
     assert_eq!(
-        texts(&handle, ".lobby .control-reason"),
+        texts(&handle, ".lobby .checklist li"),
         ["Nobody has picked an investigator yet."]
     );
     assert!(texts(&handle, ".lobby .commits-to").is_empty());

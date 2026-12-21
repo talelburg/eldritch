@@ -76,6 +76,23 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
         .then_some(&FINISHING_MODULE)
 }
 
+/// The finishing scenario at [`FINISHING_SCENARIO_ID`] only:
+/// [`FOLLOWING_SCENARIO_ID`] isn't built yet.
+fn first_only(id: &ScenarioId) -> Option<&'static ScenarioModule> {
+    (id.as_str() == FINISHING_SCENARIO_ID).then_some(&FINISHING_MODULE)
+}
+
+/// [`finishing_registries`], but built before [`FOLLOWING_SCENARIO_ID`]: a
+/// deploy that has no module for it.
+pub(crate) fn finishing_registries_first_only() -> Registries {
+    Registries {
+        cards: TWO_WEAKNESSES.cards,
+        scenarios: &ScenarioRegistry {
+            module_for: first_only,
+        },
+    }
+}
+
 /// The real cards, with a weakness pool of Silver Twilight Acolyte 01102 and
 /// Amnesia 01096, and the finishing scenario: the Parlor and the starter decks
 /// the lobby imports are real cards.

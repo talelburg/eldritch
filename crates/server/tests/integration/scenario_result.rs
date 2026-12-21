@@ -16,7 +16,7 @@ use game_core::state::{
     AdjustmentSource, CampaignRecord, EarnedExperience, ExperienceLine, GameState,
     InvestigatorFate, InvestigatorRecord,
 };
-use protocol::campaign_page::CampaignPageView;
+use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
 use protocol::{
     Applied, Assignment, CampaignEntryState, ClientMessage, GameId, LogPosition, ServerMessage,
@@ -77,8 +77,10 @@ async fn begun() -> TwoMembers {
     members
 }
 
-/// Tal presses Start, and both sockets are sent the board. Returns Tal's.
+/// Tal and Sam mark every investigator ready, Tal presses Start, and both
+/// sockets are sent the board. Returns Tal's.
 async fn start(members: &mut TwoMembers) -> Board {
+    lobby::ready_everyone(members).await;
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_board(&mut members.sam_ws).await;
     recv_board(&mut members.tal_ws).await
@@ -542,6 +544,7 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
 ) {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
+    lobby::ready_everyone(&mut members).await;
     let finished_game = last_game(&members.pool, &members.campaign_id).await;
     common::set_format_version(&members.pool, &finished_game, 3).await;
 
@@ -583,6 +586,66 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
     assert_ne!(
         last_game(&members.pool, &members.campaign_id).await,
         finished_game
+    );
+}
+
+/// A finished scenario takes back every investigator's mark, so the next
+/// Start waits for each holder to mark theirs again.
+#[tokio::test]
+async fn a_finished_scenario_takes_every_ready_mark_back() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+
+    let mut tal_ws = common::connect(members.addr, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert!(
+        view.investigators.iter().all(|seated| !seated.ready),
+        "{:?}",
+        view.investigators
+    );
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    assert_eq!(
+        lobby::recv_page_refusal(&mut tal_ws).await,
+        CampaignPageRefusal::NotReady {
+            investigators: vec![roland_banks::CODE, daisy_walker::CODE]
+        }
+    );
+}
+
+/// The following scenario isn't built in the build the server restarts on,
+/// so the page names it with Start waiting for it, everyone ready. A later
+/// deploy that builds it lets the campaign go on.
+#[tokio::test]
+async fn a_next_scenario_not_built_yet_waits_for_a_deploy_that_builds_it() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    lobby::ready_everyone(&mut members).await;
+
+    let unbuilt = common::spawn_server_on(
+        members.pool.clone(),
+        finishing::finishing_registries_first_only(),
+    )
+    .await;
+    let mut tal_ws = common::connect(unbuilt, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert_eq!(view.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
+    assert!(!view.scenario_built);
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    assert_eq!(
+        lobby::recv_page_refusal(&mut tal_ws).await,
+        CampaignPageRefusal::NotBuilt
+    );
+
+    let built =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+    let mut tal_ws = common::connect(built, &members.campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    assert!(view.scenario_built);
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    let board = recv_board(&mut tal_ws).await;
+    assert_eq!(
+        board.state.scenario_id.as_ref().map(ScenarioId::as_str),
+        Some(FOLLOWING_SCENARIO_ID)
     );
 }
 
@@ -736,8 +799,12 @@ async fn page_at(addr: SocketAddr, campaign_id: &str) -> CampaignPageView {
 async fn before_the_first_start_the_page_has_no_what_happened() {
     let mut members =
         lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
-    lobby::pick_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &roland_banks::CODE)
-        .await;
+    lobby::pick_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
 
     let view = lobby::begin_seen_by_both(&mut members).await;
 
