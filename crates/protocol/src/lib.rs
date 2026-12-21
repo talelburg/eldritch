@@ -756,8 +756,9 @@ pub struct UnresumableSummary {
     pub reason: UnresumableCause,
     /// How many answers its log holds.
     pub logged_answers: u32,
-    /// The build the game was created on.
-    pub created_build: String,
+    /// The build the game was created on, or `None` for a campaign this
+    /// build can't read, which stores no build.
+    pub created_build: Option<String>,
     /// The build the server runs now.
     pub server_build: String,
 }

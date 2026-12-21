@@ -310,7 +310,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
                 cause: ReplayCause::Rejected,
             },
             logged_answers: 1,
-            created_build: "older-build".to_owned(),
+            created_build: Some("older-build".to_owned()),
             server_build: protocol::build_id().to_owned(),
         })
     );

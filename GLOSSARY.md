@@ -353,7 +353,7 @@ The record of what was decided before round 1, as card codes and counts, in two 
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what Start and setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
+A stored game whose load fails: an unknown format version, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. A campaign this build can't read, one naming a campaign it doesn't know or whose record is of another format, is listed and kept the same way. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
 _Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:

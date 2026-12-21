@@ -39,8 +39,9 @@ pub(crate) const BROADCAST_CAPACITY: usize = 256;
 pub(crate) struct GameRoom {
     campaign_id: CampaignId,
     /// Which campaign is played: what Begin campaign takes the campaign
-    /// record from.
-    campaign: Campaign,
+    /// record from. `None` for one this build doesn't know, whose room holds
+    /// [`RoomGame::Unresumable`].
+    campaign: Option<Campaign>,
     /// The campaign's creator: the one account that may delete it, whatever
     /// the room holds.
     creator: AccountId,
@@ -116,11 +117,13 @@ pub(crate) enum RoomGame {
     CampaignPage(Box<CampaignPage>),
     /// Its current game. Boxed: a live game dwarfs a lobby.
     Live(Box<GameSession>),
-    /// Its current game, which this build can't resume. The campaign is
-    /// still listed and can be deleted, but no connection attaches to it.
+    /// Its current game, which this build can't resume, or the campaign
+    /// itself, which it can't read. The campaign is still listed and can be
+    /// deleted, but no connection attaches to it.
     Unresumable {
-        /// The game that can't be resumed.
-        game_id: GameId,
+        /// The game that can't be resumed, or `None` for a campaign this
+        /// build can't read.
+        game_id: Option<GameId>,
         /// Why not.
         reason: Box<UnresumableReason>,
     },
@@ -177,11 +180,12 @@ pub(crate) enum RoomEvent {
 pub(crate) enum AttachError {
     /// The campaign was deleted while the connection was getting its room.
     Deleted,
-    /// The campaign's current game can't be resumed. Nothing is stored, so
-    /// opening its link makes nobody a member.
+    /// The campaign, or its current game, can't be resumed. Nothing is
+    /// stored, so opening its link makes nobody a member.
     Unresumable {
-        /// The game that can't be resumed.
-        game_id: GameId,
+        /// The game that can't be resumed, or `None` for a campaign this
+        /// build can't read.
+        game_id: Option<GameId>,
         /// Why not, in words, for the log.
         reason: String,
     },
@@ -254,14 +258,14 @@ impl Close {
 }
 
 impl GameRoom {
-    /// A room for the campaign `campaign_id`, a campaign of `campaign`
-    /// created by `creator`, holding `game`, storing in `db`, which starts a
+    /// A room for the campaign `campaign_id`, a campaign of `campaign` (or of
+    /// one this build doesn't know, with `None`) created by `creator`, holding `game`, storing in `db`, which starts a
     /// lobby against `registries` and holds up to `capacity` broadcast events
     /// a connection hasn't received yet ([`BROADCAST_CAPACITY`] in
     /// production).
     pub(crate) fn new(
         campaign_id: CampaignId,
-        campaign: Campaign,
+        campaign: Option<Campaign>,
         creator: AccountId,
         game: RoomGame,
         db: SqlitePool,
@@ -528,8 +532,11 @@ impl GameRoom {
             // A deleted room too, unseen, as `apply_to_lobby` says.
             return Err(LobbyRefusal::Begun);
         };
+        let campaign = self
+            .campaign
+            .expect("begin: a room holding a lobby knows its campaign");
         // TODO(#862): the difficulty the lobby sets.
-        let page = lobby.begin(account, self.campaign.new_standard_record())?;
+        let page = lobby.begin(account, campaign.new_standard_record())?;
         let view = page.view();
         self.store_begin(&view, page.record())
             .await
@@ -843,7 +850,15 @@ mod tests {
         let scenario_id = campaign::first_scenario(&notz);
         let game = RoomGame::Lobby(Lobby::new(scenario_id, tal_id, vec![tal, sam]));
         TalsLobby {
-            room: GameRoom::new(campaign_id, notz, tal_id, game, db, crate::REGISTRIES, 1),
+            room: GameRoom::new(
+                campaign_id,
+                Some(notz),
+                tal_id,
+                game,
+                db,
+                crate::REGISTRIES,
+                1,
+            ),
             tal: tal_id,
             sam: sam_id,
         }

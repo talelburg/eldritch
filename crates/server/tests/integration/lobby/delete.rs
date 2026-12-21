@@ -17,7 +17,11 @@ use crate::your_games;
 
 /// `DELETE /campaigns/{campaign_id}` at `addr`, signed in as the account named
 /// `name`, or signed out with `None`.
-async fn delete_as(addr: SocketAddr, campaign_id: &str, name: Option<&str>) -> StatusCode {
+pub(super) async fn delete_as(
+    addr: SocketAddr,
+    campaign_id: &str,
+    name: Option<&str>,
+) -> StatusCode {
     let cookie = match name {
         Some(name) => Some(common::sign_in_over_http(addr, name).await),
         None => None,

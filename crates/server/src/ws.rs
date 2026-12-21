@@ -19,7 +19,7 @@ use protocol::campaign_page::CampaignPageRefusal;
 use protocol::live::Refused;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
-    AccountId, CampaignId, ClientMessage, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
+    AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
     CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED,
 };
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
@@ -60,9 +60,9 @@ const MAX_INBOUND_SIZE: usize = 64 * 1024;
 /// close code 1006, which reads the same as a network drop.
 ///
 /// An unknown campaign id is closed with [`CLOSE_GAME_NOT_FOUND`] and a
-/// campaign whose game is unresumable with [`CLOSE_UNRESUMABLE`], the same
-/// way. Any other id, at any stage, makes the account a member of the
-/// campaign.
+/// campaign this build can't read, or whose game is unresumable, with
+/// [`CLOSE_UNRESUMABLE`], the same way. Any other id, at any stage, makes
+/// the account a member of the campaign.
 ///
 /// Before any of that, an upgrade opened by a page from another origin than
 /// the public one is refused with a bare `403`, and never upgraded: the
@@ -298,14 +298,14 @@ async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: Attac
         // Deleted since the room was got: the campaign is gone, as if never
         // found.
         AttachError::Deleted => close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await,
-        // The game is never served half-built. It can't be resumed until the
-        // build changes, so the close tells the client to stop retrying.
+        // The campaign is never served half-built. It can't be resumed until
+        // the build changes, so the close tells the client to stop retrying.
         AttachError::Unresumable { game_id, reason } => {
             tracing::error!(
                 campaign_id = campaign_id.as_str(),
-                game_id = game_id.as_str(),
+                game_id = game_id.as_ref().map(GameId::as_str),
                 reason,
-                "refusing to attach: this campaign's game is unresumable",
+                "refusing to attach: this campaign, or its game, is unresumable",
             );
             let Close { code, reason } = Close::UNRESUMABLE;
             close_with(socket, code, reason).await;

@@ -58,18 +58,6 @@ pub enum SessionError {
     /// No scenario module is registered for the requested id.
     #[error("unknown scenario: {}", .0.as_str())]
     UnknownScenario(ScenarioId),
-    /// A stored campaign plays a campaign this build doesn't know, by this
-    /// id. Read like a row that doesn't parse: the load fails, and the next
-    /// one tries again.
-    #[error("unknown campaign: {0}")]
-    UnknownCampaign(String),
-    /// A stored campaign record is in this format version, which this build
-    /// doesn't read
-    /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
-    /// Read like a row that doesn't parse: the load fails, and the next one
-    /// tries again.
-    #[error("campaign record stored in format version {0}, and this build reads only version {RECORD_FORMAT_VERSION}", RECORD_FORMAT_VERSION = campaign::RECORD_FORMAT_VERSION)]
-    RecordFormat(i64),
     /// The picks can't be seated at creation: the weakness pool holds too few
     /// cards for the random basic weaknesses they need, or the engine refused
     /// the roster ([`StartRefusal::Seating`]).
@@ -138,9 +126,24 @@ pub enum ReassignError {
     Session(#[from] SessionError),
 }
 
-/// Why a stored game is unresumable.
+/// Why a stored campaign, or its current game, is unresumable.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UnresumableReason {
+    /// The campaign plays one this build doesn't know, by this id.
+    #[error("the campaign plays {0}, which this build doesn't know")]
+    UnknownCampaign(String),
+    /// The campaign record Begin campaign stored is in this format version,
+    /// which this build doesn't read
+    /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
+    #[error("campaign record stored in format version {found}, and this build reads only version {RECORD_FORMAT_VERSION}", RECORD_FORMAT_VERSION = campaign::RECORD_FORMAT_VERSION)]
+    RecordVersion {
+        /// The version the record was stored in.
+        found: i64,
+    },
+    /// The campaign record Begin campaign stored doesn't parse, for this
+    /// reason.
+    #[error("the campaign record doesn't parse: {0}")]
+    Record(String),
     /// The game was stored in a format version this build doesn't load.
     #[error(
         "stored in format version {found}, and this build loads only version {FORMAT_VERSION}"
@@ -178,7 +181,12 @@ impl UnresumableReason {
     #[must_use]
     pub fn cause(&self) -> UnresumableCause {
         match self {
-            Self::Version { .. } => UnresumableCause::Version,
+            // A campaign this build can't read was stored by one that
+            // could, as a game of another format was.
+            Self::UnknownCampaign(_)
+            | Self::RecordVersion { .. }
+            | Self::Record(_)
+            | Self::Version { .. } => UnresumableCause::Version,
             Self::Start(message) => UnresumableCause::Start(message.clone()),
             Self::Fingerprint(_) | Self::SetupUnfinished => UnresumableCause::Fingerprint,
             Self::Replay { seq, reason } => UnresumableCause::Replay {

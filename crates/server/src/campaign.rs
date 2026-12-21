@@ -22,7 +22,8 @@ use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::Campaign;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 
-use crate::session::SessionError;
+use crate::session::{SessionError, UnresumableReason};
+use crate::Campaigns;
 
 /// The version of a stored campaign record's shape.
 ///
@@ -60,13 +61,53 @@ impl StoredRecord {
     ///
     /// # Errors
     ///
-    /// [`SessionError::RecordFormat`] if it was written in a format this build
-    /// doesn't read, and [`SessionError::Serde`] if its JSON doesn't parse.
-    pub(crate) fn read(&self) -> Result<CampaignRecord, SessionError> {
+    /// [`UnresumableReason::RecordVersion`] if it was written in a format
+    /// this build doesn't read, and [`UnresumableReason::Record`] if its JSON
+    /// doesn't parse: the campaign is unresumable, and stays listed and
+    /// deletable.
+    pub(crate) fn read(&self) -> Result<CampaignRecord, UnresumableReason> {
         if self.format != RECORD_FORMAT_VERSION {
-            return Err(SessionError::RecordFormat(self.format));
+            return Err(UnresumableReason::RecordVersion { found: self.format });
         }
-        Ok(serde_json::from_str(&self.json)?)
+        serde_json::from_str(&self.json)
+            .map_err(|error| UnresumableReason::Record(error.to_string()))
+    }
+}
+
+/// Which stage a campaign's row says it is at.
+pub(crate) enum RowStage<'a> {
+    /// Its lobby: Begin campaign hasn't written a record.
+    Lobby,
+    /// Its campaign page: Begin campaign wrote this record, and no game is
+    /// being played.
+    CampaignPage(&'a StoredRecord),
+    /// This game is being played.
+    Game(&'a GameId),
+}
+
+impl CampaignRow {
+    /// Which stage the row is at: the one place that reads it from the row.
+    pub(crate) fn stage(&self) -> RowStage<'_> {
+        match (&self.current_game, &self.record) {
+            (Some(game_id), _) => RowStage::Game(game_id),
+            (None, Some(record)) => RowStage::CampaignPage(record),
+            (None, None) => RowStage::Lobby,
+        }
+    }
+
+    /// The campaign it plays, of `campaigns`.
+    ///
+    /// # Errors
+    ///
+    /// [`UnresumableReason::UnknownCampaign`] if this build doesn't know it:
+    /// the campaign is unresumable, and stays listed and deletable.
+    pub(crate) fn find_campaign(
+        &self,
+        campaigns: Campaigns,
+    ) -> Result<Campaign, UnresumableReason> {
+        campaigns
+            .find(&self.campaign)
+            .ok_or_else(|| UnresumableReason::UnknownCampaign(self.campaign.clone()))
     }
 }
 

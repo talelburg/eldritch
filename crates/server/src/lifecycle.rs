@@ -9,11 +9,12 @@ use game_core::scenario::ScenarioId;
 use protocol::lobby::Member;
 use protocol::{
     AccountId, CampaignId, CreateCampaignRequest, CreateCampaignResponse, EntryInvestigator,
-    GameEntry, ListedGame, UnresumableCause, UnresumableSummary,
+    GameEntry, GameEntryState, ListedGame, UnresumableCause, UnresumableSummary,
 };
 use serde_json::Value;
 
 use crate::auth::SignedInAccount;
+use crate::campaign::RowStage;
 use crate::room::{DeleteError, RoomGame};
 use crate::rooms::LoadFailure;
 use crate::store::{self, StartedGame};
@@ -61,8 +62,8 @@ pub(crate) async fn create_campaign(
 /// `GET /campaigns`: the "Your campaigns" listing, one [`GameEntry`] per
 /// campaign the signed-in account is a member of, in no particular order.
 ///
-/// A campaign in its lobby or on its campaign page is listed from its rows.
-/// One with a current game is
+/// A campaign in its lobby or on its campaign page is listed from its rows,
+/// and one this build can't read as unresumable. One with a current game is
 /// loaded through the room registry, as a socket's attach loads it, and
 /// summarised from the live game: nothing derived from its state is stored
 /// (ADR 0022). A loaded room stays for its usual idle grace. A game this
@@ -82,26 +83,43 @@ pub(crate) async fn list_campaigns(
         .map_err(|error| auth::internal_error("listing campaigns", &error))?;
     let mut entries = Vec::new();
     for (campaign_id, row) in without_a_game {
-        let Some(campaign) = state.campaigns.find(&row.campaign) else {
-            tracing::error!(
-                campaign_id = campaign_id.as_str(),
-                campaign = row.campaign,
-                "leaving a campaign out of the listing: this build doesn't know it",
-            );
-            continue;
+        let campaign = row.find_campaign(state.campaigns);
+        let scenario_id = campaign.as_ref().map_or_else(
+            |_| ScenarioId::new(UNKNOWN_SCENARIO),
+            campaign::first_scenario,
+        );
+        let (mut entry, record) = match row.stage() {
+            RowStage::CampaignPage(record) => {
+                let page = campaign::page_view(&state.db, &campaign_id, scenario_id, row.creator)
+                    .await
+                    .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
+                let entry = GameEntry::of_campaign_page(campaign_id, &page, row.created_at);
+                (entry, Some(record))
+            }
+            RowStage::Lobby => {
+                let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
+                    .await
+                    .map_err(|error| auth::internal_error("reading a lobby", &error))?;
+                (
+                    GameEntry::of_lobby(campaign_id, &lobby.view(), row.created_at),
+                    None,
+                )
+            }
+            RowStage::Game(_) => {
+                unreachable!("list_campaigns: a campaign without a game has no current game")
+            }
         };
-        let scenario_id = campaign::first_scenario(&campaign);
-        let entry = if row.record.is_some() {
-            let page = campaign::page_view(&state.db, &campaign_id, scenario_id, row.creator)
-                .await
-                .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
-            GameEntry::of_campaign_page(campaign_id, &page, row.created_at)
-        } else {
-            let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
-                .await
-                .map_err(|error| auth::internal_error("reading a lobby", &error))?;
-            GameEntry::of_lobby(campaign_id, &lobby.view(), row.created_at)
-        };
+        let unreadable = campaign
+            .err()
+            .or_else(|| record.and_then(|record| record.read().err()));
+        if let Some(reason) = unreadable {
+            entry.state = GameEntryState::Unresumable(UnresumableSummary {
+                reason: reason.cause(),
+                logged_answers: 0,
+                created_build: None,
+                server_build: protocol::build_id().to_owned(),
+            });
+        }
         entries.push(entry);
     }
     for game in store::started_games_of(&state.db, account.id)
@@ -231,7 +249,7 @@ async fn unresumable_entry(
     let summary = UnresumableSummary {
         reason: cause,
         logged_answers: game.logged_answers,
-        created_build: game.created_build.clone(),
+        created_build: Some(game.created_build.clone()),
         server_build: protocol::build_id().to_owned(),
     };
     Ok(GameEntry::of_unresumable(

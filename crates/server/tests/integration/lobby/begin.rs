@@ -2,15 +2,18 @@
 //! member moves to the campaign page, which survives a restart and which
 //! Start starts the next scenario from.
 
+use std::net::SocketAddr;
+
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
 use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty};
 use protocol::lobby::LobbyRefusal;
-use protocol::{ClientMessage, GameEntryState, ServerMessage};
+use protocol::{ClientMessage, GameEntryState, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE};
+use reqwest::StatusCode;
 use sqlx::SqlitePool;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, recv_page, recv_refusal, seating, set_lead, take,
-    tal_and_sam, tal_and_sam_at_the_gathering, JO,
+    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, recv_page, recv_refusal, seating,
+    set_lead, take, tal_and_sam, tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
@@ -186,8 +189,33 @@ async fn after_a_restart_start_seats_the_stored_seating_and_lead_with_the_stored
     );
 }
 
+/// What every campaign this build can't read comes to, at `addr`: it is
+/// listed under Can't resume as stored by an older version, its link is
+/// closed as unresumable, and its creator deletes it.
+async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
+    let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign, got {listing:?}");
+    };
+    let GameEntryState::Unresumable(summary) = &entry.state else {
+        panic!("listed as unresumable, got {:?}", entry.state);
+    };
+    assert_eq!(summary.reason, UnresumableCause::Version);
+
+    let mut ws = common::connect(addr, campaign_id).await;
+    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
+
+    assert_eq!(
+        delete_as(addr, campaign_id, Some(TEST_ACCOUNT)).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(your_games::listing_for(addr, OTHER_ACCOUNT)
+        .await
+        .is_empty());
+}
+
 #[tokio::test]
-async fn a_campaign_whose_record_this_build_cant_read_fails_to_load() {
+async fn a_campaign_whose_record_this_build_cant_read_is_unresumable_and_deletable() {
     let mut members = tal_and_sam().await;
     daisy_roland_agnes(&mut members).await;
     begin_seen_by_both(&mut members).await;
@@ -198,9 +226,23 @@ async fn a_campaign_whose_record_this_build_cant_read_fails_to_load() {
         .expect("store another format");
 
     let restarted = common::spawn_server(members.pool.clone()).await;
-    let mut ws = common::connect(restarted, &members.campaign_id).await;
 
-    common::assert_ended(&mut ws).await;
+    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
+#[tokio::test]
+async fn a_campaign_this_build_doesnt_know_is_unresumable_and_deletable() {
+    let mut members = tal_and_sam().await;
+    daisy_roland_agnes(&mut members).await;
+    sqlx::query("UPDATE campaigns SET campaign = 'no-such-campaign' WHERE campaign_id = ?")
+        .bind(&members.campaign_id)
+        .execute(&members.pool)
+        .await
+        .expect("store a campaign this build doesn't know");
+
+    let restarted = common::spawn_server(members.pool.clone()).await;
+
+    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
 
 #[tokio::test]

@@ -7,7 +7,7 @@
 
 use leptos::prelude::*;
 use leptos::task;
-use protocol::{CampaignId, ReplayCause, UnresumableCause};
+use protocol::{CampaignId, GameEntryState, ReplayCause, UnresumableCause};
 use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus};
 
@@ -126,6 +126,33 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
             .expect("query")
             .is_some(),
         "the New campaign button stays"
+    );
+}
+
+/// A campaign this build can't read stores no build it was created on.
+#[wasm_bindgen_test]
+async fn an_unreadable_campaign_says_why_and_names_no_builds() {
+    let mut stale = your_games::stale("g-stale", 1_000, UnresumableCause::Version);
+    if let GameEntryState::Unresumable(summary) = &mut stale.state {
+        summary.created_build = None;
+    }
+    let client = ClientState {
+        status: ConnStatus::Unresumable,
+        campaign_id: Some(CampaignId::new("g-stale")),
+        games: Some(vec![stale]),
+        ..ClientState::default()
+    };
+    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
+    task::tick().await;
+
+    let text = card_text(&handle);
+    assert!(
+        text.contains("Stored by an older version of the server"),
+        "the card says why: {text}"
+    );
+    assert!(
+        !text.contains("It started on build"),
+        "no build to name: {text}"
     );
 }
 

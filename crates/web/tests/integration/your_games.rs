@@ -350,7 +350,7 @@ pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> Gam
     entry.state = GameEntryState::Unresumable(UnresumableSummary {
         reason,
         logged_answers: 340,
-        created_build: "older-build".to_string(),
+        created_build: Some("older-build".to_string()),
         server_build: "newer-build".to_string(),
     });
     entry

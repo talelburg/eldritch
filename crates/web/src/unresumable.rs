@@ -70,18 +70,19 @@ fn this_games_summary(state: &ClientState) -> Option<UnresumableSummary> {
     Some(summary.clone())
 }
 
-/// Where the game stopped and why, the two builds, and that the game is kept.
+/// Where the game stopped and why, the two builds when the game stores the
+/// one it started on, and that the game is kept.
 #[component]
 fn Detail(summary: UnresumableSummary) -> impl IntoView {
+    let builds = summary.created_build.as_ref().map(|created| {
+        format!(
+            "It started on build {created}, and the server runs build {}.",
+            summary.server_build,
+        )
+    });
     view! {
         <p class="ur-reason">{home::unresumable_status(&summary)}</p>
-        <p class="ur-builds">
-            {format!(
-                "It started on build {}, and the server runs build {}.",
-                summary.created_build,
-                summary.server_build,
-            )}
-        </p>
+        {builds.map(|builds| view! { <p class="ur-builds">{builds}</p> })}
         <p class="ur-kept">
             "The game is kept as it was: if the server rolls back to its build, it opens again."
         </p>
