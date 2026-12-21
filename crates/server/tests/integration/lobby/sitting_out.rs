@@ -1,4 +1,4 @@
-//! Sitting out and returning on the campaign page (#1738): the holder or the
+//! Sitting out and returning on the campaign page: the holder or the
 //! creator sits a used investigator out of the next scenario, Start seats only
 //! those playing, and the investigator returns later with their record, in
 //! their place in the seating. The lead moves to the first investigator
@@ -11,16 +11,17 @@ use card_dsl::card_data::CardCode;
 use cards::impls::{daisy_walker, roland_banks};
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate};
-use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::campaign_page::CampaignPageRefusal;
 use protocol::ClientMessage;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, decline_every_offer, recv_page, recv_page_refusal,
-    return_to_play, sit_out, store_record, stored_record, tal_and_sam, TwoMembers,
+    after_a_restart, begin_seen_by_both, daisy_roland_agnes, decline_every_offer, page_now,
+    page_seen_by_both, recv_page_refusal, return_to_play, rows, sit_out, store_record,
+    stored_record, tal_and_sam, Row, TwoMembers,
 };
 use crate::common;
 use crate::common::finishing::{
-    self, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID, UNENDING_CAMPAIGN,
+    FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID, UNENDING_CAMPAIGN,
 };
 use crate::scenario_result::{self, Board};
 
@@ -34,41 +35,7 @@ fn seated(board: &Board) -> Vec<CardCode> {
         .collect()
 }
 
-/// Each investigator of `view`, in seating order, with whether they sit out
-/// and whether they are ready.
-fn standing(view: &CampaignPageView) -> Vec<(CardCode, bool, bool)> {
-    view.investigators
-        .iter()
-        .map(|seated| {
-            (
-                seated.investigator.clone(),
-                seated.sitting_out,
-                seated.ready,
-            )
-        })
-        .collect()
-}
-
-/// Send `command` of `investigator` on the socket of `members` the sender
-/// names, Tal's or Sam's, and read the page it brings on both. Returns the
-/// view Sam's socket was sent.
-async fn seen_by_both(
-    members: &mut TwoMembers,
-    by_tal: bool,
-    command: impl AsyncFnOnce(&mut common::Client),
-) -> CampaignPageView {
-    let (ws, other) = if by_tal {
-        (&mut members.tal_ws, &mut members.sam_ws)
-    } else {
-        (&mut members.sam_ws, &mut members.tal_ws)
-    };
-    command(ws).await;
-    let (_, view, _) = recv_page(other).await;
-    let _ = recv_page(ws).await;
-    view
-}
-
-/// Story 28 and 29: Daisy sits the following scenario out, Start seats Roland
+/// Daisy sits the following scenario out, Start seats Roland
 /// alone, and she comes back for the third with the mental trauma The
 /// finishing scenario left her, unready, in her old place.
 #[tokio::test]
@@ -80,15 +47,15 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
         .investigator_entry(&daisy_walker::CODE);
     assert_eq!(traumatised.mental_trauma, 1, "Daisy led last, so took it");
 
-    let view = seen_by_both(&mut members, false, async |ws| {
+    let view = page_seen_by_both(&mut members, false, async |ws| {
         sit_out(ws, &daisy_walker::CODE).await;
     })
     .await;
     assert_eq!(
-        standing(&view),
+        rows(&view),
         [
-            (roland_banks::CODE, false, false),
-            (daisy_walker::CODE, true, false)
+            Row::of(roland_banks::CODE, members.tal),
+            Row::of(daisy_walker::CODE, members.sam).sat_out(),
         ]
     );
 
@@ -98,15 +65,15 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
     let board = scenario_result::resign(&mut members, board, 1).await;
     assert!(board.state.ending.is_some(), "Roland resigned alone");
 
-    let view = seen_by_both(&mut members, false, async |ws| {
+    let view = page_seen_by_both(&mut members, false, async |ws| {
         return_to_play(ws, &daisy_walker::CODE).await;
     })
     .await;
     assert_eq!(
-        standing(&view),
+        rows(&view),
         [
-            (roland_banks::CODE, false, false),
-            (daisy_walker::CODE, false, false)
+            Row::of(roland_banks::CODE, members.tal),
+            Row::of(daisy_walker::CODE, members.sam),
         ],
         "Daisy is back in her place, unready"
     );
@@ -129,9 +96,9 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
 /// The scenario each of the page's investigators was first seated for, as a
 /// new socket of Tal's is sent it.
 async fn first_seated_for(members: &TwoMembers) -> Vec<Option<String>> {
-    let mut ws = common::connect(members.addr, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut ws).await;
-    view.investigators
+    page_now(members)
+        .await
+        .investigators
         .into_iter()
         .map(|seated| seated.first_seated_for.map(|id| id.as_str().to_owned()))
         .collect()
@@ -164,41 +131,38 @@ async fn start_records_the_scenario_each_investigator_was_first_seated_for() {
     assert_eq!(first_seated_for(&members).await, [first.clone(), first]);
 }
 
-/// Story 33: Roland leads, and when Tal sits him out, Daisy, the first
+/// Roland leads, and when Tal sits him out, Daisy, the first
 /// investigator playing, leads. A restart keeps both.
 #[tokio::test]
 async fn the_lead_moves_to_the_first_investigator_playing_when_the_lead_sits_out() {
     let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
     let _ = scenario_result::finish(&mut members).await;
 
-    let view = seen_by_both(&mut members, true, async |ws| {
+    let view = page_seen_by_both(&mut members, true, async |ws| {
         sit_out(ws, &roland_banks::CODE).await;
     })
     .await;
     assert_eq!(view.lead, Some(daisy_walker::CODE));
 
-    let restarted =
-        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
-    let mut ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut ws).await;
+    let (view, _) = after_a_restart(&members).await;
     assert_eq!(view.lead, Some(daisy_walker::CODE));
     assert_eq!(
-        standing(&view),
+        rows(&view),
         [
-            (roland_banks::CODE, true, false),
-            (daisy_walker::CODE, false, false)
+            Row::of(roland_banks::CODE, members.tal).sat_out(),
+            Row::of(daisy_walker::CODE, members.sam),
         ]
     );
 }
 
-/// Story 34: with nobody playing there is no lead and Start is refused; the
+/// With nobody playing there is no lead and Start is refused; the
 /// first investigator to return leads.
 #[tokio::test]
 async fn start_is_refused_with_nobody_playing_and_the_first_to_return_leads() {
     let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
     let _ = scenario_result::finish(&mut members).await;
     for investigator in [roland_banks::CODE, daisy_walker::CODE] {
-        seen_by_both(&mut members, true, async |ws| {
+        page_seen_by_both(&mut members, true, async |ws| {
             sit_out(ws, &investigator).await;
         })
         .await;
@@ -210,7 +174,7 @@ async fn start_is_refused_with_nobody_playing_and_the_first_to_return_leads() {
         CampaignPageRefusal::NobodyPlaying
     );
 
-    let view = seen_by_both(&mut members, false, async |ws| {
+    let view = page_seen_by_both(&mut members, false, async |ws| {
         return_to_play(ws, &daisy_walker::CODE).await;
     })
     .await;
@@ -225,7 +189,7 @@ fn with_roland_killed(record: &CampaignRecord) -> CampaignRecord {
     })
 }
 
-/// Story 30 and 33's killed case: the record says Roland, the lead, was
+/// The record says Roland, the lead, was
 /// killed. When the page is read the lead is Daisy, Roland stays a row, and
 /// he can neither return nor sit out.
 #[tokio::test]
@@ -235,10 +199,7 @@ async fn a_killed_lead_moves_when_the_page_is_read_and_a_killed_investigator_can
     let killed = with_roland_killed(&stored_record(&members.pool, &members.campaign_id).await);
     store_record(&members.pool, &members.campaign_id, &killed).await;
 
-    let restarted =
-        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
-    let mut ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut ws).await;
+    let (view, mut ws) = after_a_restart(&members).await;
     assert_eq!(view.lead, Some(daisy_walker::CODE));
     assert_eq!(view.investigators[0].investigator, roland_banks::CODE);
     assert_eq!(view.investigators[0].fate, InvestigatorFate::Killed);
@@ -253,7 +214,7 @@ async fn a_killed_lead_moves_when_the_page_is_read_and_a_killed_investigator_can
 }
 
 /// Only an investigator a Start has seated sits out: one not used yet would
-/// be removed instead (#1739).
+/// be removed instead.
 #[tokio::test]
 async fn an_investigator_not_used_yet_cant_sit_out() {
     let mut members = tal_and_sam().await;

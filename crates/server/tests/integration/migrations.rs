@@ -344,7 +344,7 @@ async fn first_seated_for(pool: &SqlitePool, campaign_id: &str) -> Vec<(String, 
         .collect()
 }
 
-/// A database from before an investigator could sit out (#1738): before it,
+/// A database from before an investigator could sit out: before it,
 /// every Start seated every investigator, so each investigator of a campaign
 /// with a game is used since the campaign's first game's scenario. One whose
 /// campaign is still in its lobby isn't, and nobody sits out.

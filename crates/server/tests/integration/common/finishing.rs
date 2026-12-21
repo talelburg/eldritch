@@ -72,7 +72,7 @@ fn resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
 /// investigator was killed, choose an investigator to earn the Lita Chantler
 /// card."* Here every investigator is killed, resigned or not, since
 /// resigning is the only way the board ends, and Lita is offered to nobody:
-/// R3's shape, reached by play, not R3's rule.
+/// Resolution 3's outcome, reached by play rather than by its rule.
 fn killing_resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
     if ending != ScenarioEnding::NoResolution {
         return EngineOutcome::Rejected {

@@ -400,7 +400,7 @@ async fn an_unfinished_game_changes_nothing_in_the_record_after_answers_and_a_re
 /// investigator sitting a scenario out will once one can sit out: one is
 /// stored by hand, with a mental trauma and a basic weakness. Roland holds the
 /// pool's other weakness, and Daisy Paranoia 01097, from outside the pool: a
-/// weakness she holds, so her ready mark draws none (#1739).
+/// weakness she holds, so her ready mark draws none.
 fn with_agnes_sitting_out(record: &CampaignRecord) -> CampaignRecord {
     let agnes = InvestigatorRecord {
         mental_trauma: 1,
@@ -661,6 +661,26 @@ async fn a_next_scenario_not_built_yet_waits_for_a_deploy_that_builds_it() {
         board.state.scenario_id.as_ref().map(ScenarioId::as_str),
         Some(FOLLOWING_SCENARIO_ID)
     );
+}
+
+/// "Your campaigns", served by a build that doesn't build the following
+/// scenario, lists a campaign waiting for it on its campaign page: it waits
+/// for a deploy, and isn't listed as ended.
+#[tokio::test]
+async fn a_campaign_whose_next_scenario_is_not_built_yet_is_not_listed_as_ended() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+
+    let unbuilt = common::spawn_server_on(
+        members.pool.clone(),
+        finishing::finishing_registries_first_only(),
+    )
+    .await;
+    let listing = your_games::listing_for(unbuilt, OTHER_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign, got {listing:?}");
+    };
+    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
 }
 
 /// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of its

@@ -8,21 +8,25 @@
 use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 use game_core::state::InvestigatorFate;
-use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::campaign_page::CampaignPageRefusal;
 use protocol::lobby::Direction;
-use protocol::{CampaignEntryState, ClientMessage};
+use protocol::offer::OfferAnswer;
+use protocol::{AccountId, CampaignEntryState, ClientMessage};
 use sqlx::SqlitePool;
 
-use super::{deck_link, recv_page, recv_page_refusal, store_record, stored_record, TwoMembers};
+use super::{
+    after_a_restart, deck_link, recv_page, recv_page_refusal, store_record, stored_record,
+    TwoMembers,
+};
 use crate::common::arkham_build::WENDY_STARTER;
-use crate::common::finishing::{self, FINISHING_CAMPAIGN};
+use crate::common::finishing::FINISHING_CAMPAIGN;
 use crate::common::{self, Client, OTHER_ACCOUNT};
 use crate::scenario_result;
 use crate::your_games;
 
-/// Every page command a member might send about Roland or Daisy, End
-/// campaign among them.
-fn every_page_command() -> Vec<ClientMessage> {
+/// Every page command a member might send about Roland or Daisy, or about
+/// Sam, the member `sam`, End campaign among them.
+fn every_page_command(sam: AccountId) -> Vec<ClientMessage> {
     vec![
         ClientMessage::SetReady {
             investigator: daisy_walker::CODE,
@@ -47,15 +51,26 @@ fn every_page_command() -> Vec<ClientMessage> {
         ClientMessage::RemoveInvestigator {
             investigator: roland_banks::CODE,
         },
+        ClientMessage::AnswerOffer {
+            offer: 0,
+            answer: OfferAnswer::Declined,
+        },
+        ClientMessage::HandOver {
+            investigator: roland_banks::CODE,
+            to: sam,
+        },
+        ClientMessage::HandOverCreator { to: sam },
+        ClientMessage::LeaveCampaign,
+        ClientMessage::RemoveMember { member: sam },
         ClientMessage::Start,
         ClientMessage::EndCampaign,
     ]
 }
 
-/// Send each of [`every_page_command`] on `ws`, and assert each is refused
-/// as ended.
-async fn assert_every_command_refused_as_ended(ws: &mut Client) {
-    for command in every_page_command() {
+/// Send each of [`every_page_command`], about Sam, the member `sam`, on
+/// `ws`, and assert each is refused as ended.
+async fn assert_every_command_refused_as_ended(ws: &mut Client, sam: AccountId) {
+    for command in every_page_command(sam) {
         common::send(ws, &command).await;
         assert_eq!(
             recv_page_refusal(ws).await,
@@ -63,16 +78,6 @@ async fn assert_every_command_refused_as_ended(ws: &mut Client) {
             "{command:?}"
         );
     }
-}
-
-/// The page a new socket of Tal's is sent by a server restarted on the
-/// database of `members`, and that socket.
-async fn after_a_restart(members: &TwoMembers) -> (CampaignPageView, Client) {
-    let restarted =
-        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
-    let mut ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut ws).await;
-    (view, ws)
 }
 
 /// What Sam's "Your campaigns" says of the one campaign there is.
@@ -101,7 +106,7 @@ async fn end_campaign_is_refused_before_the_first_start_and_to_anyone_but_the_cr
     );
 }
 
-/// Story 55 and 56: Tal ends the campaign after The finishing scenario. Both
+/// Tal ends the campaign after The finishing scenario. Both
 /// members are sent the ended page, every command is refused, and a restart
 /// keeps it ended. "Your campaigns" lists it as ended.
 #[tokio::test]
@@ -117,13 +122,13 @@ async fn after_end_campaign_every_page_command_is_refused_across_a_restart() {
     let (_, seen_by_sam, _) = recv_page(&mut members.sam_ws).await;
     let (_, seen_by_tal, _) = recv_page(&mut members.tal_ws).await;
     assert!(seen_by_sam.ended && seen_by_tal.ended);
-    assert_every_command_refused_as_ended(&mut members.sam_ws).await;
-    assert_every_command_refused_as_ended(&mut members.tal_ws).await;
+    assert_every_command_refused_as_ended(&mut members.sam_ws, members.sam).await;
+    assert_every_command_refused_as_ended(&mut members.tal_ws, members.sam).await;
     assert_eq!(listed_state(&members).await, CampaignEntryState::Ended);
 
     let (view, mut ws) = after_a_restart(&members).await;
     assert!(view.ended);
-    assert_every_command_refused_as_ended(&mut ws).await;
+    assert_every_command_refused_as_ended(&mut ws, members.sam).await;
 }
 
 /// Store a used investigator `investigator` for the campaign `campaign_id`,
@@ -150,7 +155,7 @@ async fn store_used(pool: &SqlitePool, campaign_id: &str, investigator: &CardCod
     assert_eq!(stored.rows_affected(), 1);
 }
 
-/// Story 57: every investigator there is, the core set's five, has been used,
+/// Every investigator there is, the core set's five, has been used,
 /// and the record says each was killed. Nobody at all can play, so the page
 /// has ended without End campaign: it refuses every command, and "Your
 /// campaigns" lists it as ended.
@@ -177,7 +182,7 @@ async fn a_campaign_nobody_can_play_refuses_every_page_command_and_is_listed_as_
 
     let (view, mut ws) = after_a_restart(&members).await;
     assert!(view.ended);
-    assert_every_command_refused_as_ended(&mut ws).await;
+    assert_every_command_refused_as_ended(&mut ws, members.sam).await;
     assert_eq!(listed_state(&members).await, CampaignEntryState::Ended);
 }
 

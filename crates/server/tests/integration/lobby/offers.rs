@@ -1,4 +1,4 @@
-//! Lita's offer on the campaign page (#1740): the finished scenario's offers
+//! Lita's offer on the campaign page: the finished scenario's offers
 //! are asked there, Start waits until each is answered, and Start writes an
 //! accepted card into the record, so every later Start seats it.
 //!
@@ -17,13 +17,13 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::ClientMessage;
 
-use super::adding::{add_investigator, remove_investigator};
+use super::adding::{add_investigator, remove_investigator, sam_adds_wendy};
 use super::{
-    deck_link, ready_everyone, recv_hello, recv_page, recv_page_refusal, set_ready, stored_record,
-    TwoMembers,
+    after_a_restart, deck_link, page_now, page_seen_by_both, ready_everyone, recv_hello, recv_page,
+    recv_page_refusal, set_ready, stored_record, TwoMembers,
 };
-use crate::common::arkham_build::{DAISY_STARTER, WENDY_STARTER};
-use crate::common::finishing::{self, FINISHING_CAMPAIGN, KILLING_CAMPAIGN, UNENDING_CAMPAIGN};
+use crate::common::arkham_build::DAISY_STARTER;
+use crate::common::finishing::{FINISHING_CAMPAIGN, KILLING_CAMPAIGN, UNENDING_CAMPAIGN};
 use crate::common::{self, Client};
 use crate::scenario_result;
 
@@ -48,28 +48,18 @@ fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> 
     }
 }
 
-/// The page as a new connection of Tal's reads it.
-async fn page_now(members: &TwoMembers) -> CampaignPageView {
-    let mut ws = common::connect(members.addr, &members.campaign_id).await;
-    recv_page(&mut ws).await.1
-}
-
-/// `ws` sends `answer` to the offer at position 0, and both sockets of
-/// `members` read the page it brings. `by_tal` names the sender. Returns the
-/// view the other socket was sent.
+/// Tal, if `by_tal`, or Sam sends `answer` to the offer at position 0, and
+/// both sockets of `members` read the page it brings. Returns the view the
+/// other socket was sent.
 async fn answered_by(
     members: &mut TwoMembers,
     by_tal: bool,
     answer: OfferAnswer,
 ) -> CampaignPageView {
-    let (ws, other) = if by_tal {
-        (&mut members.tal_ws, &mut members.sam_ws)
-    } else {
-        (&mut members.sam_ws, &mut members.tal_ws)
-    };
-    answer_offer(ws, 0, answer).await;
-    let _ = recv_page(ws).await;
-    recv_page(other).await.1
+    page_seen_by_both(members, by_tal, async |ws| {
+        answer_offer(ws, 0, answer).await;
+    })
+    .await
 }
 
 /// Tal presses Start, and both sockets read their `Hello`.
@@ -108,7 +98,7 @@ async fn earned(members: &TwoMembers, investigator: &CardCode) -> Vec<CardCode> 
         .earned_cards
 }
 
-/// Story 36, 37, 40 and 42, after no resolution: *"The lead investigator
+/// After no resolution: *"The lead investigator
 /// earns the Lita Chantler card and may include it in his or her deck."* The
 /// offer names Daisy, so Sam, who holds her, answers, and Start waits for
 /// him. Accepting writes Lita into Daisy's earned cards at Start, and the
@@ -171,7 +161,7 @@ async fn after_no_resolution_start_waits_for_the_holders_answer_and_accepting_se
     assert_eq!(litas(&deck), 1, "every later Start seats her: {deck:?}");
 }
 
-/// Story 43: declined, Lita is left out. The Official FAQ: *"There is no rule
+/// Declined, Lita is left out. The Official FAQ: *"There is no rule
 /// which allows you to remove cards from your deck at will."*, nor to add
 /// one the campaign didn't give.
 #[tokio::test]
@@ -196,9 +186,8 @@ async fn declining_leaves_lita_out() {
     assert_eq!(litas(&deck), 0, "{deck:?}");
 }
 
-/// Story 41: an answer can change until Start, and then sticks. A game
-/// abandoned after that Start (#1665, seeded here by clearing the current
-/// game) leaves the campaign on its page with the same last result: its
+/// An answer can change until Start, and then sticks. A game abandoned after
+/// that Start (seeded here by clearing the current game) leaves the campaign on its page with the same last result: its
 /// offer isn't asked again, and Lita isn't granted twice.
 #[tokio::test]
 async fn an_answer_changes_until_start_and_then_sticks() {
@@ -224,10 +213,7 @@ async fn an_answer_changes_until_start_and_then_sticks() {
         .execute(&members.pool)
         .await
         .expect("abandon the game");
-    let restarted =
-        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
-    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut tal_ws).await;
+    let (view, mut tal_ws) = after_a_restart(&members).await;
     assert_eq!(view.offers, [], "applied answers aren't asked again");
     common::send(&mut tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut tal_ws).await;
@@ -241,15 +227,7 @@ async fn an_answer_changes_until_start_and_then_sticks() {
     assert_eq!(litas(&deck), 1, "granted once: {deck:?}");
 }
 
-/// Sam pastes Wendy's starter deck into the add box, and both sockets read
-/// the page it brings. Returns the view Tal's socket was sent.
-async fn sam_adds_wendy(members: &mut TwoMembers) -> CampaignPageView {
-    add_investigator(&mut members.sam_ws, &deck_link(WENDY_STARTER)).await;
-    let _ = recv_page(&mut members.sam_ws).await;
-    recv_page(&mut members.tal_ws).await.1
-}
-
-/// Story 38, 39 and 42, and the spec's end-to-end route through R3's shape:
+/// The whole route after an ending shaped like The Gathering's Resolution 3:
 /// finish, add an investigator, mark them ready (their weakness is drawn),
 /// answer the offer, Start. Nobody who played can play again, "nobody" is the
 /// only answer until Wendy is added, and the creator gives her Lita.
@@ -283,9 +261,10 @@ async fn after_everyone_is_killed_the_creator_gives_lita_to_an_investigator_adde
     );
 
     let _ = sam_adds_wendy(&mut members).await;
-    set_ready(&mut members.sam_ws, &wendy_adams::CODE, true).await;
-    let _ = recv_page(&mut members.tal_ws).await;
-    let (_, view, _) = recv_page(&mut members.sam_ws).await;
+    let view = page_seen_by_both(&mut members, false, async |ws| {
+        set_ready(ws, &wendy_adams::CODE, true).await;
+    })
+    .await;
     assert_eq!(
         view.records[&wendy_adams::CODE].basic_weaknesses.len(),
         1,
@@ -317,7 +296,7 @@ async fn after_everyone_is_killed_the_creator_gives_lita_to_an_investigator_adde
     }
 }
 
-/// Story 39: removing the investigator an offer naming nobody was given to
+/// Removing the investigator an offer naming nobody was given to
 /// resets its answer to unanswered, as stored.
 #[tokio::test]
 async fn removing_the_investigator_lita_was_given_to_resets_the_answer() {
@@ -331,14 +310,11 @@ async fn removing_the_investigator_lita_was_given_to_resets_the_answer() {
     let (_, view, _) = recv_page(&mut members.tal_ws).await;
     assert_eq!(view.offers, [lita_offered(None, None)]);
 
-    let restarted =
-        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
-    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut tal_ws).await;
+    let (view, _) = after_a_restart(&members).await;
     assert_eq!(view.offers, [lita_offered(None, None)], "as stored");
 }
 
-/// Story 39 and 46: a member who leaves holding the investigator Lita was
+/// A member who leaves holding the investigator Lita was
 /// given, not yet used, takes them out of the campaign, and the answer is
 /// unanswered again.
 #[tokio::test]
@@ -370,13 +346,9 @@ pub(crate) async fn decline_every_offer(members: &mut TwoMembers) {
                 .iter()
                 .any(|seated| seated.investigator == *named && seated.holder == members.tal)
         });
-        let (ws, other) = if by_tal {
-            (&mut members.tal_ws, &mut members.sam_ws)
-        } else {
-            (&mut members.sam_ws, &mut members.tal_ws)
-        };
-        answer_offer(ws, asked.offer, OfferAnswer::Declined).await;
-        let _ = recv_page(ws).await;
-        let _ = recv_page(other).await;
+        page_seen_by_both(members, by_tal, async |ws| {
+            answer_offer(ws, asked.offer, OfferAnswer::Declined).await;
+        })
+        .await;
     }
 }

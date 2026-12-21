@@ -1,4 +1,4 @@
-//! Adding and removing investigators on the campaign page (#1739): a member
+//! Adding and removing investigators on the campaign page: a member
 //! pastes a deck into the page's add box, and its investigator joins the
 //! campaign at the end of the seating, unready. Their first ready mark draws
 //! their random basic weakness, a late joiner's, from the pool less the
@@ -19,8 +19,8 @@ use protocol::lobby::DeckRefusal;
 use protocol::ClientMessage;
 
 use super::{
-    begin_seen_by_both, deck_link, pick_seen_by_both, recv_page, recv_page_refusal, set_ready,
-    tal_and_sam_at_the_gathering, TwoMembers,
+    begin_seen_by_both, deck_link, page_now, page_seen_by_both, pick_seen_by_both, recv_page,
+    recv_page_refusal, rows, set_ready, tal_and_sam_at_the_gathering, Row, TwoMembers,
 };
 use crate::common::arkham_build::{DAISY_STARTER, WENDY_STARTER};
 use crate::common::finishing::FINISHING_CAMPAIGN;
@@ -51,10 +51,11 @@ pub(crate) async fn remove_investigator(ws: &mut Client, investigator: &CardCode
 
 /// Sam pastes the link to Wendy's starter deck into the add box, and both
 /// sockets read the page it brings. Returns the view Tal's socket was sent.
-async fn sam_adds_wendy(members: &mut TwoMembers) -> CampaignPageView {
-    add_investigator(&mut members.sam_ws, &deck_link(WENDY_STARTER)).await;
-    let _ = recv_page(&mut members.sam_ws).await;
-    recv_page(&mut members.tal_ws).await.1
+pub(crate) async fn sam_adds_wendy(members: &mut TwoMembers) -> CampaignPageView {
+    page_seen_by_both(members, false, async |ws| {
+        add_investigator(ws, &deck_link(WENDY_STARTER)).await;
+    })
+    .await
 }
 
 /// Tal's Roland alone, begun on Night of the Zealot with the two-card pool:
@@ -69,15 +70,6 @@ async fn rolands_campaign() -> TwoMembers {
     .await;
     begin_seen_by_both(&mut members).await;
     members
-}
-
-/// The investigators of `view` in seating order, each with their holder and
-/// whether they are ready.
-fn seating(view: &CampaignPageView) -> Vec<(CardCode, protocol::AccountId, bool)> {
-    view.investigators
-        .iter()
-        .map(|seated| (seated.investigator.clone(), seated.holder, seated.ready))
-        .collect()
 }
 
 /// The basic weaknesses `view`'s record holds for `investigator`.
@@ -97,7 +89,7 @@ fn the_other_copy(view: &CampaignPageView) -> CardCode {
     }
 }
 
-/// Story 12 and `Campaign_Play.md`: *"That player begins as if it were his or
+/// `glossary/Campaign_Play.md`: *"That player begins as if it were his or
 /// her first scenario in the campaign, with no experience and no trauma."*
 /// After the finishing scenario, Wendy joins at the end of the seating,
 /// unready, held by Sam, with a blank record entry.
@@ -109,11 +101,11 @@ async fn an_investigator_added_after_a_scenario_is_unready_at_the_end_with_no_ex
 
     let view = sam_adds_wendy(&mut members).await;
     assert_eq!(
-        seating(&view),
+        rows(&view),
         [
-            (roland_banks::CODE, members.tal, false),
-            (daisy_walker::CODE, members.sam, false),
-            (wendy_adams::CODE, members.sam, false),
+            Row::of(roland_banks::CODE, members.tal),
+            Row::of(daisy_walker::CODE, members.sam),
+            Row::of(wendy_adams::CODE, members.sam),
         ]
     );
     assert_eq!(
@@ -124,7 +116,7 @@ async fn an_investigator_added_after_a_scenario_is_unready_at_the_end_with_no_ex
     assert_eq!(view.investigators[2].first_seated_for, None, "not used yet");
 }
 
-/// Story 14: a deck for an investigator a Start has seated is refused, and so
+/// A deck for an investigator a Start has seated is refused, and so
 /// is a deck for one another member holds. Neither changes the page.
 #[tokio::test]
 async fn a_deck_for_an_investigator_already_used_or_already_held_is_refused() {
@@ -163,7 +155,7 @@ async fn a_paste_that_isnt_a_deck_is_refused_as_the_lobby_refuses_it() {
     );
 }
 
-/// Stories 20 to 22: Wendy's first ready mark draws the one copy Roland
+/// Wendy's first ready mark draws the one copy Roland
 /// wasn't dealt. Removed and added again after a restart, she has it back, and
 /// her next mark draws nothing: the pool is empty, so a second draw would be
 /// refused.
@@ -185,8 +177,8 @@ async fn the_first_ready_mark_draws_a_weakness_and_removing_and_re_adding_keeps_
     let _ = recv_page(&mut members.sam_ws).await;
     let (_, view, _) = recv_page(&mut members.tal_ws).await;
     assert_eq!(
-        seating(&view),
-        [(roland_banks::CODE, members.tal, true)],
+        rows(&view),
+        [Row::of(roland_banks::CODE, members.tal).marked_ready()],
         "Wendy is gone"
     );
 
@@ -215,7 +207,7 @@ async fn the_first_ready_mark_draws_a_weakness_and_removing_and_re_adding_keeps_
     assert_eq!(weaknesses(&view, &wendy_adams::CODE), [left]);
 }
 
-/// Story 24: with both copies of the pool held by investigators alive, a late
+/// With both copies of the pool held by investigators alive, a late
 /// joiner's first mark is refused with the shortfall, and she stays unready.
 #[tokio::test]
 async fn a_first_ready_mark_with_nothing_left_in_the_pool_is_refused_with_the_shortfall() {
@@ -231,13 +223,12 @@ async fn a_first_ready_mark_with_nothing_left_in_the_pool_is_refused_with_the_sh
         })
     );
 
-    let mut ws = common::connect(members.addr, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut ws).await;
+    let view = page_now(&members).await;
     assert!(!view.investigators[2].ready);
     assert_eq!(weaknesses(&view, &wendy_adams::CODE), []);
 }
 
-/// Stories 33 and 34: removing the lead, before the first Start, leaves nobody
+/// Removing the lead, before the first Start, leaves nobody
 /// playing and no lead. The first investigator added then leads.
 #[tokio::test]
 async fn removing_the_lead_leaves_no_lead_and_the_first_added_leads() {
@@ -258,7 +249,7 @@ async fn removing_the_lead_leaves_no_lead_and_the_first_added_leads() {
     assert_eq!(view.lead, Some(wendy_adams::CODE));
 }
 
-/// Story 25: only an investigator not used yet is removed; one a Start seated
+/// Only an investigator not used yet is removed; one a Start seated
 /// is refused, and the creator may remove a holder's.
 #[tokio::test]
 async fn a_used_investigator_cant_be_removed_and_the_creator_may_remove_another_members() {
@@ -278,10 +269,10 @@ async fn a_used_investigator_cant_be_removed_and_the_creator_may_remove_another_
     let _ = recv_page(&mut members.tal_ws).await;
     let (_, view, _) = recv_page(&mut members.sam_ws).await;
     assert_eq!(
-        seating(&view),
+        rows(&view),
         [
-            (roland_banks::CODE, members.tal, false),
-            (daisy_walker::CODE, members.sam, false),
+            Row::of(roland_banks::CODE, members.tal),
+            Row::of(daisy_walker::CODE, members.sam),
         ]
     );
 }

@@ -12,9 +12,9 @@ use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
 use protocol::ClientMessage;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, deck_link, import, move_in_seating, recv_hello,
-    recv_lobby, recv_page, recv_page_refusal, recv_refusal, set_lead, set_ready, tal_and_sam,
-    tal_and_sam_at_the_gathering, TwoMembers,
+    begin_seen_by_both, daisy_roland_agnes, deck_link, import, move_in_seating, page_seen_by_both,
+    recv_hello, recv_lobby, recv_page, recv_page_refusal, recv_refusal, rows, set_lead, set_ready,
+    tal_and_sam, tal_and_sam_at_the_gathering, Row, TwoMembers,
 };
 use crate::common;
 use crate::common::arkham_build::starter_of;
@@ -25,14 +25,6 @@ fn pick_marks(view: &LobbyView) -> Vec<(CardCode, bool)> {
     view.picks
         .iter()
         .map(|pick| (pick.investigator.clone(), pick.ready))
-        .collect()
-}
-
-/// Each investigator with whether they are marked ready, in seating order.
-fn page_marks(view: &CampaignPageView) -> Vec<(CardCode, bool)> {
-    view.investigators
-        .iter()
-        .map(|seated| (seated.investigator.clone(), seated.ready))
         .collect()
 }
 
@@ -48,9 +40,10 @@ async fn sam_marks_daisy_in_the_lobby(members: &mut TwoMembers, ready: bool) -> 
 /// the `CampaignPage` it brings to both. Returns the view Tal's socket was
 /// sent.
 async fn sam_marks_daisy_on_the_page(members: &mut TwoMembers, ready: bool) -> CampaignPageView {
-    set_ready(&mut members.sam_ws, &daisy_walker::CODE, ready).await;
-    let _ = recv_page(&mut members.sam_ws).await;
-    recv_page(&mut members.tal_ws).await.1
+    page_seen_by_both(members, false, async |ws| {
+        set_ready(ws, &daisy_walker::CODE, ready).await;
+    })
+    .await
 }
 
 #[tokio::test]
@@ -147,11 +140,11 @@ async fn start_waits_for_everyone_to_be_ready_and_only_the_holder_may_mark_them(
     begin_seen_by_both(&mut members).await;
     let view = sam_marks_daisy_on_the_page(&mut members, false).await;
     assert_eq!(
-        page_marks(&view),
+        rows(&view),
         [
-            (daisy_walker::CODE, false),
-            (roland_banks::CODE, true),
-            (agnes_baker::CODE, true)
+            Row::of(daisy_walker::CODE, members.sam),
+            Row::of(roland_banks::CODE, members.tal).marked_ready(),
+            Row::of(agnes_baker::CODE, members.tal).marked_ready(),
         ]
     );
 
@@ -182,19 +175,19 @@ async fn seating_and_lead_changes_keep_the_marks_and_a_restart_keeps_them_too() 
     begin_seen_by_both(&mut members).await;
     sam_marks_daisy_on_the_page(&mut members, false).await;
     let expected = [
-        (roland_banks::CODE, true),
-        (daisy_walker::CODE, false),
-        (agnes_baker::CODE, true),
+        Row::of(roland_banks::CODE, members.tal).marked_ready(),
+        Row::of(daisy_walker::CODE, members.sam),
+        Row::of(agnes_baker::CODE, members.tal).marked_ready(),
     ];
 
     move_in_seating(&mut members.tal_ws, &daisy_walker::CODE, Direction::Later).await;
     let _ = recv_page(&mut members.tal_ws).await;
     set_lead(&mut members.tal_ws, &agnes_baker::CODE).await;
     let (_, view, _) = recv_page(&mut members.tal_ws).await;
-    assert_eq!(page_marks(&view), expected);
+    assert_eq!(rows(&view), expected);
 
     let restarted = common::spawn_server_on(members.pool.clone(), super::MOCK_REGISTRIES).await;
     let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
     let (_, view, _) = recv_page(&mut tal_ws).await;
-    assert_eq!(page_marks(&view), expected, "the marks are stored");
+    assert_eq!(rows(&view), expected, "the marks are stored");
 }

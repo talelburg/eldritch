@@ -45,6 +45,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::common::arkham_build::{starter, starter_of, FakeArkhamBuild};
+use crate::common::finishing;
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -121,6 +122,92 @@ pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPage
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
     let _ = recv_page(&mut members.tal_ws).await;
     recv_page(&mut members.sam_ws).await.1
+}
+
+/// `command` is sent on the socket of `members` that `by_tal` names, Tal's
+/// or Sam's, and both sockets read the page it brings. Returns the view the
+/// other socket was sent.
+pub(crate) async fn page_seen_by_both(
+    members: &mut TwoMembers,
+    by_tal: bool,
+    command: impl AsyncFnOnce(&mut Client),
+) -> CampaignPageView {
+    let (ws, other) = if by_tal {
+        (&mut members.tal_ws, &mut members.sam_ws)
+    } else {
+        (&mut members.sam_ws, &mut members.tal_ws)
+    };
+    command(ws).await;
+    let _ = recv_page(ws).await;
+    recv_page(other).await.1
+}
+
+/// The page as a new connection of Tal's reads it.
+pub(crate) async fn page_now(members: &TwoMembers) -> CampaignPageView {
+    let mut ws = common::connect(members.addr, &members.campaign_id).await;
+    recv_page(&mut ws).await.1
+}
+
+/// The page a new socket of Tal's is sent by a server started afresh, with
+/// the finishing scenario's registries, on the database of `members`: what
+/// was stored. Returns that socket too.
+pub(crate) async fn after_a_restart(members: &TwoMembers) -> (CampaignPageView, Client) {
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+    let mut ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, view, _) = recv_page(&mut ws).await;
+    (view, ws)
+}
+
+/// One investigator's row of a campaign page, as a test compares it: who
+/// they are, who holds them, and whether they sit out and are ready.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) investigator: CardCode,
+    pub(crate) holder: AccountId,
+    pub(crate) sitting_out: bool,
+    pub(crate) ready: bool,
+}
+
+impl Row {
+    /// `investigator`, held by `holder`, playing and unready.
+    pub(crate) fn of(investigator: CardCode, holder: AccountId) -> Self {
+        Self {
+            investigator,
+            holder,
+            sitting_out: false,
+            ready: false,
+        }
+    }
+
+    /// The same row, marked ready.
+    pub(crate) fn marked_ready(self) -> Self {
+        Self {
+            ready: true,
+            ..self
+        }
+    }
+
+    /// The same row, sitting out.
+    pub(crate) fn sat_out(self) -> Self {
+        Self {
+            sitting_out: true,
+            ..self
+        }
+    }
+}
+
+/// Each investigator of `view`'s row, in seating order.
+pub(crate) fn rows(view: &CampaignPageView) -> Vec<Row> {
+    view.investigators
+        .iter()
+        .map(|seated| Row {
+            investigator: seated.investigator.clone(),
+            holder: seated.holder,
+            sitting_out: seated.sitting_out,
+            ready: seated.ready,
+        })
+        .collect()
 }
 
 /// Every investigator's holder, Tal or Sam, marks them ready from their own
