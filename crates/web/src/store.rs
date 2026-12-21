@@ -846,7 +846,7 @@ fn lobby_refusal_text(lobby: Option<&LobbyView>, reason: LobbyRefusal) -> String
         }
         // A command that crossed this account's removal: the socket closes
         // with it.
-        LobbyRefusal::SenderNotAMember => "You're no longer a member of this campaign".into(),
+        LobbyRefusal::SenderNotAMember => crate::url::NO_LONGER_A_MEMBER.into(),
         // The lobby offers a control only where `permission::check` allows its
         // command, or refuses it as not possible now, and offers only the
         // pool's investigators.
@@ -893,9 +893,7 @@ fn page_refusal_text(reason: CampaignPageRefusal) -> String {
             leptos::logging::warn!("the server couldn't save a campaign page change");
             SAVE_ERROR.into()
         }
-        CampaignPageRefusal::SenderNotAMember => {
-            "You're no longer a member of this campaign".into()
-        }
+        CampaignPageRefusal::SenderNotAMember => crate::url::NO_LONGER_A_MEMBER.into(),
         // The page offers a control only where `permission::check` allows its
         // command, or refuses it as not possible now.
         reason => {

@@ -302,7 +302,7 @@ async fn connect_once(
             s.status = ConnStatus::Connecting;
         }
     });
-    let Ok(ws) = WebSocket::open(&url::current_ws_url(campaign_id.as_str())) else {
+    let Ok(ws) = WebSocket::open(&url::current_ws_url(campaign_id)) else {
         return ConnectOutcome::Unreachable;
     };
 

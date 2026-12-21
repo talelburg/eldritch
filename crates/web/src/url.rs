@@ -102,7 +102,7 @@ impl Ended {
     #[must_use]
     pub fn toast(self) -> &'static str {
         match self {
-            Ended::NoLongerMember => "You're no longer a member of this campaign",
+            Ended::NoLongerMember => NO_LONGER_A_MEMBER,
             Ended::Deleted => "This campaign was deleted",
         }
     }
@@ -145,16 +145,20 @@ pub fn sign_in_link(method_url: &str, page: &str) -> String {
     format!("{method_url}?{query}")
 }
 
+/// What an account is told once it is no longer a member of the campaign it
+/// had open: the toast its ending shows, and a command it sent too late.
+pub const NO_LONGER_A_MEMBER: &str = "You're no longer a member of this campaign";
+
 /// Build the same-origin WebSocket URL for a campaign. `location_protocol`
 /// is `window.location.protocol` (`"http:"` / `"https:"`); `host`
 /// includes the port. Upgrades to `wss` under TLS; otherwise `ws`.
-pub fn ws_url(location_protocol: &str, host: &str, campaign_id: &str) -> String {
+pub fn ws_url(location_protocol: &str, host: &str, campaign_id: &CampaignId) -> String {
     let scheme = if location_protocol == "https:" {
         "wss"
     } else {
         "ws"
     };
-    format!("{scheme}://{host}/ws/{campaign_id}")
+    format!("{scheme}://{host}/ws/{}", campaign_id.as_str())
 }
 
 /// The browser's `window.location`.
@@ -171,7 +175,7 @@ fn location() -> Location {
 /// Read `window.location` and build this campaign's WebSocket URL.
 #[cfg(target_arch = "wasm32")]
 #[must_use]
-pub fn current_ws_url(campaign_id: &str) -> String {
+pub fn current_ws_url(campaign_id: &CampaignId) -> String {
     let loc = location();
     let protocol = loc.protocol().unwrap_or_else(|_| "http:".to_string());
     let host = loc.host().unwrap_or_default();
@@ -229,7 +233,7 @@ mod tests {
     #[test]
     fn plain_http_uses_ws_and_keeps_port() {
         assert_eq!(
-            ws_url("http:", "localhost:3000", "abc"),
+            ws_url("http:", "localhost:3000", &CampaignId::new("abc")),
             "ws://localhost:3000/ws/abc"
         );
     }
@@ -237,8 +241,8 @@ mod tests {
     #[test]
     fn https_upgrades_to_wss() {
         assert_eq!(
-            ws_url("https:", "play.example.com", "g1"),
-            "wss://play.example.com/ws/g1"
+            ws_url("https:", "play.example.com", &CampaignId::new("c1")),
+            "wss://play.example.com/ws/c1"
         );
     }
 

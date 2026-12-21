@@ -290,7 +290,7 @@ pub(crate) async fn campaign_page(
 ///
 /// The database failed, or an investigator's stored weakness choice is
 /// neither one.
-async fn investigators(
+pub(crate) async fn investigators(
     db: &SqlitePool,
     campaign_id: &CampaignId,
 ) -> Result<Vec<CampaignInvestigator>, sqlx::Error> {
@@ -461,27 +461,17 @@ pub(crate) async fn save_picks(
     Ok(())
 }
 
-/// The holder of each of the campaign `campaign_id`'s investigators, by the
-/// investigator's card code, in seating order.
-///
-/// # Errors
-///
-/// The database failed.
-pub(crate) async fn holders(
-    db: &SqlitePool,
-    campaign_id: &CampaignId,
-) -> Result<Vec<(CardCode, AccountId)>, sqlx::Error> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT investigator, holder FROM campaign_investigators \
-         WHERE campaign_id = ? ORDER BY position",
-    )
-    .bind(campaign_id.as_str())
-    .fetch_all(db)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(investigator, holder)| (CardCode::new(investigator), AccountId(holder)))
-        .collect())
+/// The holder of the investigator `code` among a campaign's
+/// `investigators`, matched by card code, since the campaign's seating
+/// needn't be a game's; `None` if the campaign has no such investigator.
+pub(crate) fn holder_of(
+    investigators: &[CampaignInvestigator],
+    code: &CardCode,
+) -> Option<AccountId> {
+    investigators
+        .iter()
+        .find(|seated| seated.investigator == *code)
+        .map(|seated| seated.holder)
 }
 
 /// Store `holder` as the holder of the campaign `campaign_id`'s investigator

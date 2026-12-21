@@ -194,11 +194,19 @@ pub(crate) async fn store_game(
     .execute(&mut *tx)
     .await
     .expect("store the campaign");
-    for ((id, entry), position) in (1..).zip(&start.roster).zip(0_i64..) {
-        let holder = start
-            .assignment
-            .holder(InvestigatorId(id))
-            .unwrap_or_else(|| panic!("{game_id}'s Start gives investigator {id} no holder"));
+    assert_eq!(
+        start.assignment.iter().count(),
+        start.roster.len(),
+        "store_game: {game_id}'s Start gives every investigator a holder"
+    );
+    // The assignment lists its investigators in seating order, as the roster
+    // does.
+    for ((entry, (_, holder)), position) in start
+        .roster
+        .iter()
+        .zip(start.assignment.iter())
+        .zip(0_i64..)
+    {
         sqlx::query(
             "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
              VALUES (?, ?, ?, ?)",

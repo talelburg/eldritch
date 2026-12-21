@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
+use protocol::campaign_page::CampaignInvestigator;
 use protocol::lobby::Member;
 use protocol::membership::Membership;
 use protocol::{
@@ -235,7 +236,7 @@ async fn started_entry(
 ///
 /// # Errors
 ///
-/// `500` if its campaign's holders can't be read.
+/// `500` if its campaign's investigators can't be read.
 async fn unresumable_entry(
     state: &AppState,
     game: StartedGame,
@@ -243,10 +244,10 @@ async fn unresumable_entry(
     members: Vec<Member>,
     cause: UnresumableCause,
 ) -> Result<GameEntry, StatusCode> {
-    let holders = campaign::holders(&state.db, &game.campaign_id)
+    let campaign_investigators = campaign::investigators(&state.db, &game.campaign_id)
         .await
-        .map_err(|error| auth::internal_error("reading a campaign's holders", &error))?;
-    let investigators = inputs.investigators(&holders);
+        .map_err(|error| auth::internal_error("reading a campaign's investigators", &error))?;
+    let investigators = inputs.investigators(&campaign_investigators);
     let summary = UnresumableSummary {
         reason: cause,
         logged_answers: game.logged_answers,
@@ -315,17 +316,15 @@ impl ListedInputs {
         }
     }
 
-    /// The investigators as an entry lists them, each held by the account
-    /// `holders` names for its card code.
-    fn investigators(&self, holders: &[(CardCode, AccountId)]) -> Vec<EntryInvestigator> {
+    /// The investigators as an entry lists them, each held by the holder of
+    /// the campaign's investigator among `campaign` with its card code
+    /// ([`campaign::holder_of`]).
+    fn investigators(&self, campaign: &[CampaignInvestigator]) -> Vec<EntryInvestigator> {
         (0..)
             .zip(&self.investigators)
             .map(|(index, code)| EntryInvestigator {
                 investigator: code.clone(),
-                holder: holders
-                    .iter()
-                    .find(|(held, _)| held == code)
-                    .map(|(_, holder)| *holder),
+                holder: campaign::holder_of(campaign, code),
                 lead: self.lead == Some(index),
             })
             .collect()

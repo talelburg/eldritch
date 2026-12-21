@@ -320,6 +320,26 @@ impl Close {
 }
 
 impl GameRoom {
+    /// Log that the room refuses `command`, and why, with the `error` behind
+    /// it, then return `refusal`: a command the room failed to carry out,
+    /// with nothing changed.
+    fn failed<R>(
+        &self,
+        refusal: R,
+        game_id: Option<&GameId>,
+        command: &str,
+        why: &str,
+        error: &dyn std::fmt::Display,
+    ) -> R {
+        tracing::error!(
+            campaign_id = self.campaign_id.as_str(),
+            game_id = game_id.map(GameId::as_str),
+            %error,
+            "refusing {command}: {why}",
+        );
+        refusal
+    }
+
     /// A room for the campaign `campaign_id`, a campaign of `campaign` (or of
     /// one this build doesn't know, with `None`) created by `creator`, holding `game`, storing in `db`, which starts a
     /// lobby against `registries` and holds up to `capacity` broadcast events
@@ -544,12 +564,13 @@ impl GameRoom {
         command(&mut changed)?;
         let view = changed.view();
         self.store_lobby(&view, departing).await.map_err(|error| {
-            tracing::error!(
-                campaign_id = self.campaign_id.as_str(),
-                %error,
-                "refusing a lobby change: it couldn't be stored",
-            );
-            LobbyRefusal::Failed
+            self.failed(
+                LobbyRefusal::Failed,
+                None,
+                "a lobby change",
+                "it couldn't be stored",
+                &error,
+            )
         })?;
         *lobby = changed;
         let view = Arc::new(view);
@@ -605,12 +626,13 @@ impl GameRoom {
         self.store_begin(&view, page.record())
             .await
             .map_err(|error| {
-                tracing::error!(
-                    campaign_id = self.campaign_id.as_str(),
-                    %error,
-                    "refusing Begin campaign: it couldn't be stored",
-                );
-                LobbyRefusal::Failed
+                self.failed(
+                    LobbyRefusal::Failed,
+                    None,
+                    "Begin campaign",
+                    "it couldn't be stored",
+                    &error,
+                )
             })?;
         state.game = RoomGame::CampaignPage(Box::new(page));
         // Sent under the room's lock, as every change is. A send fails only
@@ -656,12 +678,13 @@ impl GameRoom {
         command(&mut changed)?;
         let view = changed.view();
         self.store_seating(&view).await.map_err(|error| {
-            tracing::error!(
-                campaign_id = self.campaign_id.as_str(),
-                %error,
-                "refusing a campaign page change: it couldn't be stored",
-            );
-            CampaignPageRefusal::Failed
+            self.failed(
+                CampaignPageRefusal::Failed,
+                None,
+                "a campaign page change",
+                "it couldn't be stored",
+                &error,
+            )
         })?;
         *page = changed;
         // Sent under the room's lock, as every change is. A send fails only
@@ -707,23 +730,22 @@ impl GameRoom {
         let new_game = GameSession::set_up(self.registries, id::random_game_id(), start, record)
             .map_err(|error| match error {
                 SessionError::Seating(reason) => CampaignPageRefusal::Seating(reason),
-                error => {
-                    tracing::error!(
-                        campaign_id = self.campaign_id.as_str(),
-                        %error,
-                        "refusing a start: the game couldn't be set up",
-                    );
-                    CampaignPageRefusal::Failed
-                }
+                error => self.failed(
+                    CampaignPageRefusal::Failed,
+                    None,
+                    "a start",
+                    "the game couldn't be set up",
+                    &error,
+                ),
             })?;
         self.store_start(&new_game).await.map_err(|error| {
-            tracing::error!(
-                campaign_id = self.campaign_id.as_str(),
-                game_id = new_game.game_id().as_str(),
-                %error,
-                "refusing a start: the started game couldn't be stored",
-            );
-            CampaignPageRefusal::Failed
+            self.failed(
+                CampaignPageRefusal::Failed,
+                Some(new_game.game_id()),
+                "a start",
+                "the started game couldn't be stored",
+                &error,
+            )
         })?;
         let session = new_game.into_session(
             self.db.clone(),
@@ -767,15 +789,13 @@ impl GameRoom {
                 .await
                 .map_err(|error| match error {
                     ReassignError::Refused(reason) => Refusal::Reassign(reason),
-                    ReassignError::Session(error) => {
-                        tracing::error!(
-                            campaign_id = self.campaign_id.as_str(),
-                            game_id = session.game_id.as_str(),
-                            %error,
-                            "refusing a reassignment: it couldn't be stored",
-                        );
-                        Refusal::Failed
-                    }
+                    ReassignError::Session(error) => self.failed(
+                        Refusal::Failed,
+                        Some(&session.game_id),
+                        "a reassignment",
+                        "it couldn't be stored",
+                        &error,
+                    ),
                 })?;
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that asked is.

@@ -23,7 +23,7 @@ use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
 use game_core::scenario::ScenarioId;
 use game_core::state::game_state::GameState;
 use game_core::state::{CampaignRecord, InvestigatorId};
-use protocol::campaign_page::Start;
+use protocol::campaign_page::{CampaignInvestigator, Start};
 use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::Member;
@@ -283,14 +283,14 @@ impl NewGame {
 }
 
 /// A stored game's rows as [`GameSession::read`] fetched them, before any
-/// check: its `games` row, its campaign's id, its campaign's investigators'
-/// holders by card code, its campaign's creator and members in the order they
+/// check: its `games` row, its campaign's id, its campaign's investigators
+/// with their holders, its campaign's creator and members in the order they
 /// joined, and its action rows in `seq` order.
 pub(crate) struct StoredGame {
     game_id: GameId,
     row: GameRow,
     campaign_id: CampaignId,
-    holders: Vec<(CardCode, AccountId)>,
+    investigators: Vec<CampaignInvestigator>,
     membership: Membership,
     actions: Vec<ActionRow>,
 }
@@ -569,14 +569,14 @@ impl GameSession {
         let creator = campaign::creator_of(db, &campaign_id)
             .await?
             .ok_or(sqlx::Error::RowNotFound)?;
-        let holders = campaign::holders(db, &campaign_id).await?;
+        let investigators = campaign::investigators(db, &campaign_id).await?;
         let membership = Membership::new(creator, campaign::named_members(db, &campaign_id).await?);
         let actions = store::load_actions(db, game_id).await?;
         Ok(Some(StoredGame {
             game_id: game_id.clone(),
             row,
             campaign_id,
-            holders,
+            investigators,
             membership,
             actions,
         }))
@@ -609,7 +609,7 @@ impl GameSession {
             game_id,
             row,
             campaign_id,
-            holders,
+            investigators,
             membership,
             actions,
         } = stored;
@@ -629,7 +629,7 @@ impl GameSession {
             .map(serde_json::from_str)
             .transpose()?;
         let inputs: CreationInputs = serde_json::from_str(&row.inputs)?;
-        let assignment = assignment_of(&inputs, &holders)?;
+        let assignment = assignment_of(&inputs, &investigators)?;
         let opened = open(registries, &inputs).map_err(|failure| {
             unresumable(UnresumableReason::Start(match failure {
                 OpenFailure::Refused(refusal) => refusal.to_string(),
@@ -708,28 +708,26 @@ impl GameSession {
 }
 
 /// The assignment of a game started from `inputs`: each seated investigator
-/// held by the account `holders` names for its card code. Matched by code, not
-/// by place, since the campaign's seating needn't be the game's.
+/// held by the holder of the campaign's investigator among `investigators`
+/// with its card code ([`campaign::holder_of`]).
 ///
 /// # Errors
 ///
-/// [`SessionError::NoHolder`] for a seated investigator `holders` doesn't
-/// name.
+/// [`SessionError::NoHolder`] for a seated investigator the campaign has
+/// none of.
 fn assignment_of(
     inputs: &CreationInputs,
-    holders: &[(CardCode, AccountId)],
+    investigators: &[CampaignInvestigator],
 ) -> Result<Assignment, SessionError> {
-    // Seating gives the roster entry at index `i` `InvestigatorId(i + 1)`.
-    (1..)
-        .zip(&inputs.roster)
-        .map(|(id, entry)| {
-            holders
-                .iter()
-                .find(|(code, _)| *code == entry.investigator)
-                .map(|(_, holder)| (InvestigatorId(id), *holder))
+    let holders = inputs
+        .roster
+        .iter()
+        .map(|entry| {
+            campaign::holder_of(investigators, &entry.investigator)
                 .ok_or_else(|| SessionError::NoHolder(entry.investigator.clone()))
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Assignment::in_seating_order(holders))
 }
 
 /// Replay one logged answer against `state`, whose last apply left `outcome`,
