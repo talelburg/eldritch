@@ -503,11 +503,6 @@ async fn handle_client_message(
                 }
             }
             Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
-            Ok(ClientMessage::Take { investigator }) => room
-                .change_lobby(account, |lobby| lobby.take(account, investigator))
-                .await
-                .err()
-                .map(lobby_refused),
             // Fetched before the room's lock is taken: a slow arkham.build
             // holds up only this socket, never the room.
             Ok(ClientMessage::Import { pasted, replaces }) => {
@@ -529,16 +524,6 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(|refusal| Disposition::Reply(Box::new(ServerMessage::Rejected(refusal)))),
-            Ok(ClientMessage::SetWeakness {
-                investigator,
-                choice,
-            }) => room
-                .change_lobby(account, |lobby| {
-                    lobby.set_weakness(account, &investigator, choice)
-                })
-                .await
-                .err()
-                .map(lobby_refused),
             Ok(ClientMessage::MoveInSeating {
                 investigator,
                 direction,

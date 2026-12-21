@@ -11,7 +11,6 @@ use cards::codes::{
     PARALLEL_ROLAND, REVISED_CORE_45_AUTOMATIC, REVISED_CORE_ROLAND, UNIMPLEMENTED_SHOTGUN,
 };
 use cards::decklist::UnplayableCard;
-use cards::decks::WeaknessChoice;
 use cards::impls::{
     automatic_45, daisy_walker, lita_chantler, paranoia, roland_banks, wendy_adams,
 };
@@ -25,8 +24,9 @@ use sqlx::SqlitePool;
 
 use super::begin::store_record;
 use super::{
-    assert_still_open, begin_seen_by_both, deck_link, import, import_seen_by_both, recv_hello,
-    recv_lobby, recv_refusal, take_seen_by_both, tal_and_sam_at_the_gathering, TwoMembers,
+    assert_still_open, begin_seen_by_both, deck_link, import, import_seen_by_both,
+    pick_seen_by_both, recv_hello, recv_lobby, recv_refusal, tal_and_sam_at_the_gathering,
+    TwoMembers,
 };
 use crate::common::arkham_build::{
     starter, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS, WENDY_STARTER,
@@ -96,13 +96,7 @@ fn only_pick(view: &LobbyView) -> &Pick {
 
 /// The imported cards of `view`'s one pick, a copy at a time.
 fn imported_cards(view: &LobbyView) -> Vec<CardCode> {
-    only_pick(view)
-        .deck
-        .as_ref()
-        .expect("the pick has its imported deck")
-        .decklist
-        .cards()
-        .collect()
+    only_pick(view).deck.decklist.cards().collect()
 }
 
 /// The next frame on `ws`, which must refuse a deck: the box it names and why.
@@ -151,7 +145,7 @@ async fn a_link_picks_its_investigator_with_its_deck_and_start_seats_it() {
     let pick = only_pick(&view);
     assert_eq!(pick.investigator, daisy_walker::CODE);
     assert_eq!(pick.account, members.sam);
-    let deck = pick.deck.as_ref().expect("the pick has its imported deck");
+    let deck = &pick.deck;
     assert_eq!(deck.name, "Daisy Walker Starter Deck");
     assert_eq!(
         deck.link.as_deref(),
@@ -224,7 +218,7 @@ async fn pasted_json_has_no_link_and_surrounding_whitespace_is_ignored() {
 
     let pick = only_pick(&view);
     assert_eq!(pick.investigator, wendy_adams::CODE);
-    let deck = pick.deck.as_ref().expect("imported");
+    let deck = &pick.deck;
     assert_eq!(deck.link, None);
     assert_eq!(deck.name, "Wendy Adams Starter Deck");
 }
@@ -242,12 +236,7 @@ async fn a_link_with_a_trailing_slug_or_no_scheme_imports() {
     .await;
     assert_eq!(only_pick(&view).investigator, daisy_walker::CODE);
     assert_eq!(
-        only_pick(&view)
-            .deck
-            .as_ref()
-            .expect("imported")
-            .link
-            .as_deref(),
+        only_pick(&view).deck.link.as_deref(),
         Some(link.as_str()),
         "stored without its slug"
     );
@@ -299,12 +288,7 @@ async fn arkhamdb_decks_and_decklists_and_old_shares_import() {
         [daisy_walker::CODE, roland_banks::CODE, wendy_adams::CODE]
     );
     assert_eq!(
-        view.picks[1]
-            .deck
-            .as_ref()
-            .expect("imported")
-            .link
-            .as_deref(),
+        view.picks[1].deck.link.as_deref(),
         Some("https://arkham.build/decklist/view/31415")
     );
 }
@@ -336,10 +320,7 @@ async fn an_old_link_to_an_upgraded_deck_imports_its_newest_version() {
     )
     .await;
 
-    assert_eq!(
-        only_pick(&view).deck.as_ref().expect("imported").name,
-        "Daisy, upgraded"
-    );
+    assert_eq!(only_pick(&view).deck.name, "Daisy, upgraded");
 }
 
 #[tokio::test]
@@ -386,7 +367,7 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
     assert_still_open(&mut members.tal_ws).await;
     let view = lobby_now(&members).await;
     assert_eq!(
-        only_pick(&view).deck.as_ref().expect("imported").name,
+        only_pick(&view).deck.name,
         "Roalnd Banks Starter Deck",
         "Sam keeps the deck they had"
     );
@@ -511,18 +492,15 @@ async fn a_deck_for_another_investigator_in_a_replace_box_is_refused_and_the_dec
     );
     let view = lobby_now(&members).await;
     assert_eq!(picked(&view), [daisy_walker::CODE]);
-    assert_eq!(
-        only_pick(&view).deck.as_ref().expect("imported").name,
-        "Daisy Walker Starter Deck"
-    );
+    assert_eq!(only_pick(&view).deck.name, "Daisy Walker Starter Deck");
 }
 
 /// A replace box swaps the deck and keeps the pick's place: Sam replaces the
-/// default deck Daisy was taken with by an imported one.
+/// starter deck Daisy was picked with by an upgraded one.
 #[tokio::test]
 async fn a_deck_in_a_replace_box_replaces_the_picks_deck_in_its_place() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
@@ -535,23 +513,19 @@ async fn a_deck_in_a_replace_box_replaces_the_picks_deck_in_its_place() {
     )
     .await;
 
-    import(
-        &mut members.sam_ws,
-        &deck_link(DAISY_STARTER),
-        Some(&daisy_walker::CODE),
-    )
-    .await;
+    let upgraded = edited(DAISY_STARTER, |deck| {
+        deck["name"] = json!("Daisy, upgraded")
+    });
+    let link = serve_deck(&members, "daisyUpgraded12", upgraded);
+
+    import(&mut members.sam_ws, &link, Some(&daisy_walker::CODE)).await;
     let _ = recv_lobby(&mut members.sam_ws).await;
     let view = recv_lobby(&mut members.tal_ws).await.1;
 
     assert_eq!(picked(&view), [daisy_walker::CODE, roland_banks::CODE]);
     let daisy = &view.picks[0];
     assert_eq!(daisy.account, members.sam);
-    assert_eq!(
-        daisy.deck.as_ref().expect("imported now").name,
-        "Daisy Walker Starter Deck"
-    );
-    assert_eq!(daisy.weakness, WeaknessChoice::Random);
+    assert_eq!(daisy.deck.name, "Daisy, upgraded");
 }
 
 /// Each way a fetch fails reaches the member who pasted the link, naming
@@ -605,35 +579,6 @@ async fn a_missing_deck_an_outage_and_something_not_a_deck_are_each_refused_sayi
     assert!(lobby_now(&members).await.picks.is_empty());
 }
 
-/// Until #1730, an imported deck's basic weakness is always drawn.
-#[tokio::test]
-async fn an_imported_picks_weakness_choice_cant_be_set() {
-    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    let view = import_seen_by_both(
-        &mut members.sam_ws,
-        &mut members.tal_ws,
-        &deck_link(DAISY_STARTER),
-    )
-    .await;
-    assert_eq!(only_pick(&view).weakness, WeaknessChoice::Random);
-
-    common::send(
-        &mut members.sam_ws,
-        &ClientMessage::SetWeakness {
-            investigator: daisy_walker::CODE,
-            choice: WeaknessChoice::Fixed,
-        },
-    )
-    .await;
-
-    assert_eq!(
-        recv_refusal(&mut members.sam_ws).await,
-        LobbyRefusal::ImportedDeckDrawsAtRandom {
-            investigator: daisy_walker::CODE
-        }
-    );
-}
-
 #[tokio::test]
 async fn a_restart_mid_lobby_keeps_the_imported_deck() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
@@ -649,15 +594,7 @@ async fn a_restart_mid_lobby_keeps_the_imported_deck() {
     let (_, after, _) = recv_lobby(&mut ws).await;
 
     assert_eq!(after.picks, before.picks);
-    assert_eq!(
-        only_pick(&after)
-            .deck
-            .as_ref()
-            .expect("imported")
-            .decklist
-            .taboo,
-        Some(9)
-    );
+    assert_eq!(only_pick(&after).deck.decklist.taboo, Some(9));
 }
 
 /// The campaign record `campaign_id` stores.

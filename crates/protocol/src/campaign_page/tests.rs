@@ -3,9 +3,8 @@
 //!
 //! Sam took Daisy, then Tal Roland and Agnes, and Tal pressed Begin campaign.
 
-use cards::impls::{
-    agnes_baker, amnesia, daisy_walker, haunted, paranoia, roland_banks, wendy_adams,
-};
+use cards::decks;
+use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{ChaosBag, ChaosToken, Difficulty};
 
@@ -18,10 +17,9 @@ const SAM: AccountId = AccountId(2);
 
 fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
     CampaignInvestigator {
+        decklist: fixtures::decklist(investigator.clone()),
         investigator,
         holder,
-        weakness: WeaknessChoice::Fixed,
-        decklist: None,
     }
 }
 
@@ -31,7 +29,7 @@ fn record() -> CampaignRecord {
 }
 
 /// Tal's lobby, which Sam joined, with Sam's Daisy, then Tal's Roland and
-/// Agnes, with Roland's weakness random.
+/// Agnes.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
@@ -44,12 +42,9 @@ fn lobby() -> Lobby {
         (TAL, agnes_baker::CODE),
     ] {
         lobby
-            .take(account, investigator)
+            .import(account, None, fixtures::deck(investigator))
             .expect("a free investigator");
     }
-    lobby
-        .set_weakness(TAL, &roland_banks::CODE, WeaknessChoice::Random)
-        .expect("Tal holds Roland");
     lobby
 }
 
@@ -75,19 +70,16 @@ fn begin_campaign_seats_the_picks_in_the_order_taken_and_the_first_leads() {
         view.investigators,
         [
             seated(daisy_walker::CODE, SAM),
-            CampaignInvestigator {
-                weakness: WeaknessChoice::Random,
-                ..seated(roland_banks::CODE, TAL)
-            },
+            seated(roland_banks::CODE, TAL),
             seated(agnes_baker::CODE, TAL),
         ]
     );
     assert_eq!(view.lead, daisy_walker::CODE);
 }
 
-/// Daisy and Agnes are dealt their fixed Paranoia 01097 and Haunted 01098.
-/// Roland's random draw is the first card the pool has left once those are
-/// out of it: the first of its two Amnesias 01096.
+/// Each draw is the first card the pool has left, in seating order: Daisy
+/// draws the first of its two Amnesias 01096, Roland the second, and Agnes
+/// the first of its two Paranoias 01097.
 #[test]
 fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
     let page = begun();
@@ -96,13 +88,13 @@ fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
             .basic_weaknesses
             .clone()
     };
-    assert_eq!(dealt(daisy_walker::CODE), [paranoia::CODE]);
+    assert_eq!(dealt(daisy_walker::CODE), [amnesia::CODE]);
     assert_eq!(dealt(roland_banks::CODE), [amnesia::CODE]);
-    assert_eq!(dealt(agnes_baker::CODE), [haunted::CODE]);
+    assert_eq!(dealt(agnes_baker::CODE), [paranoia::CODE]);
     assert_eq!(page.record().chaos_bag(), record().chaos_bag());
 }
 
-/// Roland's random basic weakness can't be dealt from an empty pool.
+/// The three random basic weaknesses can't be dealt from an empty pool.
 #[test]
 fn begin_campaign_is_refused_when_the_pool_is_too_small() {
     assert_eq!(
@@ -110,7 +102,7 @@ fn begin_campaign_is_refused_when_the_pool_is_too_small() {
             .begin(TAL, record(), &[], |_| 0)
             .map(|page| page.view()),
         Err(LobbyRefusal::WeaknessPoolShortfall {
-            needed: 1,
+            needed: 3,
             available: 0
         })
     );
@@ -158,16 +150,16 @@ fn start_seats_the_investigators_in_seating_order_each_with_the_weakness_begin_d
     assert_eq!(
         roster(&start),
         [
-            (daisy_walker::CODE, Some(paranoia::CODE)),
+            (daisy_walker::CODE, Some(amnesia::CODE)),
             (roland_banks::CODE, Some(amnesia::CODE)),
-            (agnes_baker::CODE, Some(haunted::CODE))
+            (agnes_baker::CODE, Some(paranoia::CODE))
         ],
         "each deck ends with the basic weakness the record keeps"
     );
     assert_eq!(
         start.roster[0].deck.len(),
-        33,
-        "Daisy's 30 cards, her two signatures and her basic weakness"
+        fixtures::DECKLIST_CARDS + 1,
+        "Daisy's decklist and her basic weakness"
     );
 }
 

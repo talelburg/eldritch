@@ -10,8 +10,8 @@
 //! real engine actions from the same seated table (see [`stage`]), and the
 //! driver plays, replays and round-trips from the staged state.
 //!
-//! Each seed chooses who sits down (distinct default-deck investigators, each
-//! with a random basic weakness), the game's own `rng` seed, and the driver's
+//! Each seed chooses who sits down (distinct investigators with their
+//! hand-built decks, each with a random basic weakness), the game's own `rng` seed, and the driver's
 //! answers, from separate streams. The registries are the production
 //! pair, as the server's, because `scenarios::TEST_REGISTRIES` has no weakness
 //! pool to draw a random basic weakness from.
@@ -68,7 +68,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use card_dsl::card_data::CardCode;
 use cards::codes::{GHOUL_PRIEST, HALLWAY, STUDY};
-use cards::decks::{self, BasicWeakness, DefaultDeck, DEFAULT_DECKS};
+use cards::decks;
 use cards::impls::{attic, cellar, emergency_cache, parlor, roland_banks};
 use game_core::action::{Action, InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
@@ -83,6 +83,7 @@ use game_core::test_support::{
 use scenarios::night_of_the_zealot;
 
 use crate::common;
+use crate::hand_built_decks::{HandBuiltDeck, HAND_BUILT_DECKS};
 
 /// The production registries: the real corpus, whose weakness pool the
 /// random basic weaknesses are drawn from, and the real scenario modules.
@@ -180,21 +181,18 @@ fn json_round_trip(state: &GameState) -> GameState {
     serde_json::from_str(&json).expect("a serialized state deserializes")
 }
 
-/// The creation inputs `seed` chooses at `seats` seats: distinct default-deck
-/// investigators, each dealt a random basic weakness as Begin campaign deals
+/// The creation inputs `seed` chooses at `seats` seats: distinct investigators
+/// with their hand-built decks, each dealt a random basic weakness as Begin campaign deals
 /// it, the first chosen leading, and the game's `rng` seeded.
 fn creation_inputs(seats: usize, seed: u64) -> CreationInputs {
-    let picked: Vec<&DefaultDeck> = pick_distinct(seed, seats, DEFAULT_DECKS.len())
+    let picked: Vec<&HandBuiltDeck> = pick_distinct(seed, seats, HAND_BUILT_DECKS.len())
         .into_iter()
-        .map(|i| &DEFAULT_DECKS[i])
+        .map(|i| &HAND_BUILT_DECKS[i])
         .collect();
     let pool = REGISTRIES.cards.weakness_pool();
-    let dealt = decks::deal_basic_weaknesses(
-        pool,
-        &vec![BasicWeakness::Random; picked.len()],
-        index_source(seed ^ WEAKNESS_STREAM),
-    )
-    .expect("the pool holds a weakness for every seat");
+    let dealt =
+        decks::deal_basic_weaknesses(pool, picked.len(), index_source(seed ^ WEAKNESS_STREAM))
+            .expect("the pool holds a weakness for every seat");
     let record = picked.iter().zip(dealt).fold(
         night_of_the_zealot::CAMPAIGN.new_standard_record(),
         |record, (deck, weakness)| {

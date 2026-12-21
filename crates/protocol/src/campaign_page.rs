@@ -15,7 +15,6 @@
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
-use cards::decks::{self, WeaknessChoice};
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
@@ -153,20 +152,16 @@ impl CampaignPage {
 
     /// `account` starts the next scenario: what it starts from. The
     /// investigators, in seating order, become the roster, each with its
-    /// imported decklist ([`Decklist::seated`]), or else its default deck
-    /// ([`DefaultDeck::seated`](decks::DefaultDeck::seated)), and what the
-    /// campaign record keeps for them: the basic weakness Begin campaign
-    /// dealt, so every Start seats the same one, and, with a decklist, the
-    /// cards they have earned. The lead is the lead's position
+    /// imported decklist ([`Decklist::seated`]) and what the campaign record
+    /// keeps for them: the basic weakness Begin campaign dealt, so every Start
+    /// seats the same one, and the cards they have earned. The lead is the lead's position
     /// in the seating; and each investigator's holder holds them in the game.
     /// The page itself is unchanged: the room replaces it with the game once
     /// the game is stored.
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`], and
-    /// [`CampaignPageRefusal::Seating`] for an investigator with no default
-    /// deck.
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`].
     ///
     /// # Panics
     ///
@@ -184,19 +179,9 @@ impl CampaignPage {
                     .get(&seated.investigator)
                     .cloned()
                     .unwrap_or_default();
-                if let Some(decklist) = &seated.decklist {
-                    return Ok(decklist.seated(&record));
-                }
-                decks::default_deck(&seated.investigator)
-                    .map(|deck| deck.seated(&record))
-                    .ok_or_else(|| {
-                        CampaignPageRefusal::Seating(format!(
-                            "{} has no default deck",
-                            seated.investigator.as_str()
-                        ))
-                    })
+                seated.decklist.seated(&record)
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect();
         let lead = self
             .investigators
             .iter()
@@ -241,8 +226,7 @@ pub struct Start {
 }
 
 /// One of a campaign's investigators from Begin campaign: who holds them, and
-/// how their default deck meets its *"1 random basic weakness"*, which is
-/// fixed.
+/// the deck their pick imported.
 ///
 /// TODO(#1664): investigators sit out, return and are added between
 /// scenarios.
@@ -252,12 +236,8 @@ pub struct CampaignInvestigator {
     pub investigator: CardCode,
     /// The member who answers for them.
     pub holder: AccountId,
-    /// The weakness choice their pick had at Begin campaign.
-    pub weakness: WeaknessChoice,
-    /// The deck their pick imported, or `None` for their default deck.
-    /// TODO(#1730): every investigator has one.
-    #[serde(default)]
-    pub decklist: Option<Decklist>,
+    /// The deck their pick imported.
+    pub decklist: Decklist,
 }
 
 /// Why a campaign page command was refused: the body of
@@ -287,8 +267,7 @@ pub enum CampaignPageRefusal {
     /// The game has started.
     Started,
     /// The investigators couldn't be seated, for this reason: the engine
-    /// refused them, or one has no default deck. The game was not started,
-    /// and the page is unchanged.
+    /// refused them. The game was not started, and the page is unchanged.
     Seating(String),
     /// The page accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;

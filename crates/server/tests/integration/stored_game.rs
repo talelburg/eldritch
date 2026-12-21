@@ -7,9 +7,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::decks;
 use cards::impls::{amnesia, daisy_walker, evidence, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries, Responder};
@@ -30,6 +28,7 @@ use server::session::{GameSession, SessionError, UnresumableReason};
 use sqlx::{Row as _, SqlitePool};
 
 use crate::common;
+use crate::common::arkham_build::{starter_decklist, DAISY_STARTER, ROLAND_STARTER};
 
 #[tokio::test]
 async fn a_played_game_resumes_at_the_same_state_and_outcome() {
@@ -87,8 +86,8 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
     );
 }
 
-/// Roland and Daisy start The Gathering in a campaign already under way,
-/// Roland holding his fixed Silver Twilight Acolyte 01102 and Daisy a random
+/// Roland and Daisy start The Gathering in a campaign already under way, with
+/// their starter decks, Roland dealt Silver Twilight Acolyte 01102 and Daisy
 /// Amnesia 01096. Everything the campaign brought is in the reloaded game,
 /// and the weaknesses left over are still stored.
 #[tokio::test]
@@ -117,12 +116,11 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         },
     )
     .with_note(note.clone());
-    let seated = |code: CardCode| {
-        decks::default_deck(&code)
-            .expect("a default deck")
-            .seated(&record.investigators()[&code])
+    let seated = |starter: &str| {
+        let decklist = starter_decklist(starter);
+        decklist.seated(&record.investigators()[&decklist.investigator])
     };
-    let roster = vec![seated(roland_banks::CODE), seated(daisy_walker::CODE)];
+    let roster = vec![seated(ROLAND_STARTER), seated(DAISY_STARTER)];
     let start = Start {
         scenario_id: ScenarioId::new(the_gathering::ID),
         assignment: common::assign_all(creator, &roster),

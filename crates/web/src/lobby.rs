@@ -3,8 +3,8 @@
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
 //! below it the banner, on the opening that made this account a member, and
 //! the campaign's difficulty; then the box a deck is imported into to pick a
-//! new investigator, the pool of five investigators, and Begin campaign after
-//! it.
+//! new investigator, the picks with their decks, and Begin campaign after
+//! them.
 //!
 //! The header and the banner are the campaign page's too
 //! ([`campaign_page`](crate::campaign_page)).
@@ -13,10 +13,9 @@
 //! [`LobbyView`](protocol::lobby::LobbyView).
 
 use card_dsl::card_data::CardCode;
-use cards::decks::{self, DefaultDeck, WeaknessChoice};
 use leptos::html;
 use leptos::prelude::*;
-use protocol::lobby::{DeckRefusal, ImportedDeck};
+use protocol::lobby::{DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
 use protocol::permission::{self, Command, LobbyCommand, RefusalKind, Refused};
 use protocol::{CampaignId, ClientMessage};
 use serde_json::{Map, Value};
@@ -49,7 +48,7 @@ pub fn LobbyScreen() -> impl IntoView {
                         <LobbyJoinedBanner/>
                         <p class="difficulty">"Difficulty: Standard"</p>
                         <NewInvestigator/>
-                        <Pool/>
+                        <Picks/>
                         <BeginFooter/>
                     </div>
                 </section>
@@ -253,24 +252,51 @@ pub(crate) fn JoinedBanner(
     }
 }
 
+/// What the box that picks a new investigator shows this account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NewPick {
+    /// The box.
+    Open,
+    /// Why no investigator can be picked: the lobby is full.
+    Full(String),
+}
+
 /// The box a member imports a deck into to pick its investigator, while the
-/// lobby is open to them.
+/// lobby is open to them, and in its place, once [`MAX_PICKS`] investigators
+/// are picked, the line saying so.
 #[component]
 fn NewInvestigator() -> impl IntoView {
     let store = store::use_store();
     let shown = Memo::new(move |_| {
         store.with(|s| {
             let (Some(lobby), Some(you)) = (&s.lobby, s.you) else {
-                return false;
+                return None;
             };
-            permission::lobby_gate(lobby.standing(), you).is_ok()
+            permission::lobby_gate(lobby.standing(), you).ok()?;
+            Some(if lobby.picks.len() >= MAX_PICKS {
+                NewPick::Full(
+                    store::not_now_reason(Some(lobby), &LobbyRefusal::LobbyFull)
+                        .unwrap_or_default(),
+                )
+            } else {
+                NewPick::Open
+            })
         })
     });
     move || {
-        shown.get().then(|| {
+        shown.get().map(|shown| {
             view! {
                 <div class="new-investigator">
-                    <ImportBox replaces=None label="Import a new investigator"/>
+                    {match shown {
+                        NewPick::Open => view! {
+                            <ImportBox replaces=None label="Import a new investigator"/>
+                        }
+                        .into_any(),
+                        NewPick::Full(reason) => view! {
+                            <p class="control-reason">{reason}</p>
+                        }
+                        .into_any(),
+                    }}
                 </div>
             }
         })
@@ -383,173 +409,100 @@ fn ImportBox(
     }
 }
 
-/// The pool: every default deck's investigator, side by side, in
-/// [`DEFAULT_DECKS`](decks::DEFAULT_DECKS) order.
+/// The picks, side by side, in the order they were made.
 #[component]
-fn Pool() -> impl IntoView {
+fn Picks() -> impl IntoView {
+    let store = store::use_store();
+    let investigators = Memo::new(move |_| {
+        store.with(|s| {
+            s.lobby
+                .iter()
+                .flat_map(|lobby| &lobby.picks)
+                .map(|pick| pick.investigator.clone())
+                .collect::<Vec<_>>()
+        })
+    });
     view! {
         <div class="lobby-pool">
-            {decks::DEFAULT_DECKS
-                .iter()
-                .map(|deck| view! { <PoolEntry deck=deck/> })
-                .collect_view()}
-        </div>
-    }
-}
-
-/// Who holds one investigator of the pool, as this account sees it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Holding {
-    /// Nobody: free, with how its Take shows.
-    Free(Offer),
-    /// This account, with the pick's weakness choice and its imported deck.
-    Yours(WeaknessChoice, Option<ImportedDeck>),
-    /// Another member, by display name, with the pick's weakness choice and
-    /// its imported deck.
-    Held(String, WeaknessChoice, Option<ImportedDeck>),
-}
-
-/// Who holds `investigator` in the store's lobby, as the store's signed-in
-/// account sees it.
-fn holding(s: &ClientState, investigator: &CardCode) -> Holding {
-    let Some(lobby) = &s.lobby else {
-        return Holding::Free(Offer::LeftOut);
-    };
-    let Some(pick) = lobby
-        .picks
-        .iter()
-        .find(|pick| pick.investigator == *investigator)
-    else {
-        return Holding::Free(offer(s, LobbyCommand::Take(investigator)));
-    };
-    if s.you == Some(pick.account) {
-        return Holding::Yours(pick.weakness, pick.deck.clone());
-    }
-    Holding::Held(
-        lobby
-            .membership
-            .member_name(pick.account)
-            .unwrap_or_default()
-            .to_string(),
-        pick.weakness,
-        pick.deck.clone(),
-    )
-}
-
-/// One investigator of the pool, named, and marked with who holds them: free
-/// (Take), yours (the weakness choice, Give up, and a box to import a deck in
-/// place of theirs), or another member's (their name). A pick's deck is listed
-/// read-only: its imported deck, or else its default deck with its weakness
-/// choice. An imported deck's basic weakness is always random, so it offers
-/// no weakness choice.
-#[component]
-fn PoolEntry(deck: &'static DefaultDeck) -> impl IntoView {
-    let store = store::use_store();
-    let holding = Memo::new(move |_| store.with(|s| holding(s, &deck.investigator)));
-    let investigator = move || deck.investigator.clone();
-    let name = names::card_name(registry::use_cards(), &investigator());
-
-    view! {
-        <div class="pool-entry" data-investigator=deck.investigator.as_str()>
-            <span class="pool-name">{name}</span>
-            {move || match holding.get() {
-                Holding::Free(take) => {
-                    let (shown, reason) = match take {
-                        Offer::Enabled => (true, None),
-                        Offer::Disabled(reason) => (true, Some(reason)),
-                        Offer::LeftOut => (false, None),
-                    };
-                    let disabled = reason.is_some();
-                    view! {
-                        <span class="pool-state">"Free"</span>
-                        {shown.then(|| view! {
-                            <button
-                                class="take"
-                                disabled=disabled
-                                on:click=move |_| sender::send(ClientMessage::Take { investigator: investigator() })
-                            >
-                                "Take"
-                            </button>
-                        })}
-                        {reason.map(|reason| view! { <p class="control-reason">{reason}</p> })}
-                    }
-                    .into_any()
-                }
-                Holding::Yours(weakness, imported) => view! {
-                    <span class="pool-state">"Yours"</span>
-                    {imported.is_none().then(|| view! {
-                        <label class="pool-weakness">
-                            <input
-                                type="checkbox"
-                                class="random-basic-weakness"
-                                prop:checked=weakness == WeaknessChoice::Random
-                                on:change=move |_| {
-                                    let choice = match weakness {
-                                        WeaknessChoice::Fixed => WeaknessChoice::Random,
-                                        WeaknessChoice::Random => WeaknessChoice::Fixed,
-                                    };
-                                    sender::send(ClientMessage::SetWeakness { investigator: investigator(), choice });
-                                }
-                            />
-                            " Random basic weakness"
-                        </label>
-                    })}
-                    <button
-                        class="give-up"
-                        on:click=move |_| sender::send(ClientMessage::GiveUp { investigator: investigator() })
-                    >
-                        "Give up"
-                    </button>
-                    {imported.map(|imported| view! { <ImportedDeckList deck=imported/> })}
-                    <ImportBox replaces=Some(investigator()) label="Replace this deck"/>
-                }
-                .into_any(),
-                Holding::Held(member, _, Some(imported)) => view! {
-                    <span class="pool-state">{member}</span>
-                    <ImportedDeckList deck=imported/>
-                }
-                .into_any(),
-                Holding::Held(member, weakness, None) => view! {
-                    <span class="pool-state">{member}</span>
-                    <DeckList deck=deck weakness=weakness/>
-                }
-                .into_any(),
+            {move || {
+                investigators
+                    .get()
+                    .into_iter()
+                    .map(|investigator| view! { <PickEntry investigator=investigator/> })
+                    .collect_view()
             }}
         </div>
     }
 }
 
-/// `deck`'s cards, read-only: the counted cards, then the signatures, a
-/// repeated card shown once with its count, then the basic weakness `weakness`
-/// chooses: the fixed one, or a random one drawn at Begin campaign.
-#[component]
-fn DeckList(deck: &'static DefaultDeck, weakness: WeaknessChoice) -> impl IntoView {
-    let cards = registry::use_cards();
-    let card_name = |code: &CardCode| names::card_name(cards, code);
-    let mut counted: Vec<(&CardCode, usize)> = Vec::new();
-    for code in deck.cards.iter().chain(deck.signatures) {
-        match counted.iter_mut().find(|(seen, _)| *seen == code) {
-            Some((_, count)) => *count += 1,
-            None => counted.push((code, 1)),
-        }
+/// Who holds one pick, as this account sees it, with its deck.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Holding {
+    /// This account.
+    Yours(ImportedDeck),
+    /// Another member, by display name.
+    Held(String, ImportedDeck),
+}
+
+/// Who holds `investigator` in the store's lobby, as the store's signed-in
+/// account sees it, or `None` while nobody has picked them.
+fn holding(s: &ClientState, investigator: &CardCode) -> Option<Holding> {
+    let lobby = s.lobby.as_ref()?;
+    let pick = lobby
+        .picks
+        .iter()
+        .find(|pick| pick.investigator == *investigator)?;
+    if s.you == Some(pick.account) {
+        return Some(Holding::Yours(pick.deck.clone()));
     }
+    Some(Holding::Held(
+        lobby
+            .membership
+            .member_name(pick.account)
+            .unwrap_or_default()
+            .to_string(),
+        pick.deck.clone(),
+    ))
+}
+
+/// One pick, named, and marked with who holds it: yours (Give up, and a box
+/// to import a deck in place of theirs) or another member's (their name). Its
+/// imported deck is listed read-only.
+#[component]
+fn PickEntry(investigator: CardCode) -> impl IntoView {
+    let store = store::use_store();
+    let code = investigator.clone();
+    let holding = Memo::new(move |_| store.with(|s| holding(s, &code)));
+    let name = names::card_name(registry::use_cards(), &investigator);
+    let data = investigator.as_str().to_string();
+
     view! {
-        <ul class="pool-deck">
-            {counted
-                .into_iter()
-                .map(|(code, count)| {
-                    let name = card_name(code);
-                    let line = if count > 1 { format!("{count}× {name}") } else { name };
-                    view! { <li>{line}</li> }
-                })
-                .collect_view()}
-            <li class="pool-weakness">
-                {match weakness {
-                    WeaknessChoice::Fixed => card_name(&deck.weakness),
-                    WeaknessChoice::Random => "Random basic weakness".to_string(),
-                }}
-            </li>
-        </ul>
+        <div class="pool-entry" data-investigator=data>
+            <span class="pool-name">{name}</span>
+            {move || match holding.get() {
+                Some(Holding::Yours(deck)) => {
+                    let gives_up = investigator.clone();
+                    view! {
+                        <span class="pool-state">"Yours"</span>
+                        <button
+                            class="give-up"
+                            on:click=move |_| sender::send(ClientMessage::GiveUp { investigator: gives_up.clone() })
+                        >
+                            "Give up"
+                        </button>
+                        <ImportedDeckList deck=deck/>
+                        <ImportBox replaces=Some(investigator.clone()) label="Replace this deck"/>
+                    }
+                    .into_any()
+                }
+                Some(Holding::Held(member, deck)) => view! {
+                    <span class="pool-state">{member}</span>
+                    <ImportedDeckList deck=deck/>
+                }
+                .into_any(),
+                None => ().into_any(),
+            }}
+        </div>
     }
 }
 
@@ -580,7 +533,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     }
 }
 
-/// What follows the pool for this account.
+/// What follows the picks for this account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Footer {
     /// The creator's Begin campaign, which begins with this many

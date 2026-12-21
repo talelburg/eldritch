@@ -829,18 +829,15 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
         LobbyRefusal::LobbyFull => {
             format!("The lobby is full: {MAX_PICKS} investigators are picked.")
         }
-        LobbyRefusal::NoPicks => "Nobody has taken an investigator yet.".into(),
+        LobbyRefusal::NoPicks => "Nobody has picked an investigator yet.".into(),
         LobbyRefusal::WeaknessPoolShortfall { needed, available } => format!(
             "The weakness pool has too few cards: {needed} random basic weaknesses needed, {available} left."
         ),
         LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
-        // The lobby offers only the pool's investigators, and no weakness
-        // choice on an imported deck. A refused deck is shown under its box.
-        LobbyRefusal::NotInPool { .. }
-        | LobbyRefusal::ImportedDeckDrawsAtRandom { .. }
-        | LobbyRefusal::DeckRefused { .. }
+        // A refused deck is shown under its box.
+        LobbyRefusal::DeckRefused { .. }
         | LobbyRefusal::Failed
         | LobbyRefusal::NotYourPick { .. }
         | LobbyRefusal::NotCreator

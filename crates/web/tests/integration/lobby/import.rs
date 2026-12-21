@@ -2,13 +2,10 @@
 //! each of your picks, a refused deck's reasons under the box that sent it,
 //! and an imported deck listed on its pick for every member.
 
-use std::collections::BTreeMap;
-
 use card_dsl::card_data::CardCode;
-use cards::decklist::{Decklist, UnplayableCard};
-use cards::decks::WeaknessChoice;
+use cards::decklist::UnplayableCard;
 use leptos::task;
-use protocol::lobby::{DeckRefusal, ImportedDeck, LobbyRefusal, LobbyView};
+use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView};
 use protocol::{ClientMessage, ServerMessage};
 use serde_json::{json, Value};
 use wasm_bindgen::JsCast as _;
@@ -16,8 +13,8 @@ use wasm_bindgen_test::*;
 use web_sys::HtmlInputElement;
 
 use super::{
-    click, entry, mount_lobby, sent, tals_lobby_with_picks, tals_lobby_with_sam, texts, DAISY,
-    ROLAND, SAM,
+    click, entry, imported, mount_lobby, sent, tals_lobby_with_picks, tals_lobby_with_sam, texts,
+    DAISY, ROLAND, SAM,
 };
 use crate::common::{self, arrives, BoardHandle, YOU};
 
@@ -36,24 +33,15 @@ async fn paste_and_import(handle: &BoardHandle, sel: impl Fn(&str) -> String, te
     task::tick().await;
 }
 
-/// `view` with `investigator`'s pick holding an imported deck named `name`
-/// of Roland's .38 Special 01006 and two Knives 01086.
+/// `view` with `investigator`'s pick holding the [`imported`] deck named
+/// `name`.
 fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
     let pick = view
         .picks
         .iter_mut()
         .find(|pick| pick.investigator.as_str() == investigator)
         .expect("the investigator is picked");
-    pick.weakness = WeaknessChoice::Random;
-    pick.deck = Some(ImportedDeck {
-        name: name.to_string(),
-        link: Some("https://arkham.build/deck/view/abc".to_string()),
-        decklist: Decklist {
-            investigator: CardCode::new(investigator),
-            cards: BTreeMap::from([(CardCode::new("01006"), 1), (CardCode::new("01086"), 2)]),
-            taboo: None,
-        },
-    });
+    pick.deck = imported(investigator, name);
     view
 }
 
@@ -210,10 +198,10 @@ async fn a_deck_pasted_into_your_picks_replace_box_is_sent_to_replace_its_deck()
     }
 }
 
-/// An imported deck's basic weakness is drawn at Begin campaign, so its pick
-/// offers no weakness choice.
+/// The deck's basic weakness is drawn at Begin campaign, so the list ends with
+/// a random one.
 #[wasm_bindgen_test]
-async fn your_imported_pick_lists_its_deck_and_offers_no_weakness_choice() {
+async fn your_pick_lists_its_deck_with_a_box_to_replace_it() {
     let view = with_imported(tals_lobby_with_picks(&[(ROLAND, YOU)]), ROLAND, "My Roland");
     let handle = mount_lobby(view, YOU, false).await;
 
@@ -222,12 +210,11 @@ async fn your_imported_pick_lists_its_deck_and_offers_no_weakness_choice() {
         texts(&handle, &entry(ROLAND, ".pool-deck li")),
         ["Roland's .38 Special", "2× Knife", "Random basic weakness"]
     );
-    assert!(texts(&handle, &entry(ROLAND, "input.random-basic-weakness")).is_empty());
     assert_eq!(texts(&handle, &entry(ROLAND, "button.import")), ["Import"]);
 }
 
 #[wasm_bindgen_test]
-async fn another_members_imported_pick_lists_its_deck_with_no_box() {
+async fn another_members_pick_lists_its_deck_with_no_box() {
     let view = with_imported(tals_lobby_with_picks(&[(DAISY, SAM)]), DAISY, "Sam's Daisy");
     let handle = mount_lobby(view, YOU, false).await;
 

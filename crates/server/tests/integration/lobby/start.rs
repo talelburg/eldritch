@@ -4,12 +4,12 @@
 //!
 //! These campaigns are of Night of the Zealot, whose first scenario is The
 //! Gathering, served the production registries, so
-//! Start seats real investigators with their default decks.
+//! Start seats real investigators with the starter decks their members
+//! imported.
 
 use card_dsl::card_data::CardCode;
 use cards::impls::{
-    agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte,
-    wendy_adams,
+    agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams,
 };
 use game_core::card_registry::MetadataSource;
 use game_core::engine::Registries;
@@ -21,14 +21,15 @@ use server::session::GameSession;
 
 use super::{
     assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand, move_in_seating,
-    no_random_weakness, random_weakness_seen_by_both, recv_hello, recv_page, recv_page_refusal,
-    recv_refusal, set_lead, started_by_tal_and_sam, take, take_seen_by_both,
-    tal_and_sam_at_the_gathering, TwoMembers, JO, TWO_WEAKNESSES,
+    no_random_weakness, pick, pick_seen_by_both, recv_hello, recv_page, recv_page_refusal,
+    recv_refusal, set_lead, started_by_tal_and_sam, tal_and_sam_at_the_gathering, JO,
+    TWO_WEAKNESSES,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 
 /// The production registries, but reading a card's metadata panics, as seating
-/// an investigator does.
+/// an investigator does, and as importing a deck does too: a server is
+/// restarted on them only once the campaign has begun.
 const SEATING_PANICS: Registries = Registries {
     cards: &cards::REGISTRY
         .with_metadata(MetadataSource::Lazy(|| panic!("the probe's corpus panics"))),
@@ -38,7 +39,7 @@ const SEATING_PANICS: Registries = Registries {
 #[tokio::test]
 async fn only_the_creator_may_start() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
@@ -116,32 +117,26 @@ async fn start_moves_every_member_to_the_board_seated_as_the_campaign_page_was()
     assert_eq!(inputs.lead, 2, "the stored lead indexes Agnes");
 
     // The investigators are fixed.
-    take(&mut members.sam_ws, &wendy_adams::CODE).await;
+    pick(&mut members.sam_ws, &wendy_adams::CODE).await;
     assert_eq!(recv_refusal(&mut members.sam_ws).await, LobbyRefusal::Begun);
 }
 
-/// Roland holds the pool's one Silver Twilight Acolyte 01102 as his fixed
-/// weakness, so the random one Daisy, picked first, is dealt at Begin campaign
-/// can only be Amnesia 01096. Start seats each from the campaign record.
+/// The pool holds two cards, Silver Twilight Acolyte 01102 and Amnesia 01096,
+/// so Begin campaign deals Daisy and Roland one each. Start seats each from
+/// the campaign record, after the cards of the deck their member imported.
 #[tokio::test]
 async fn start_seats_the_basic_weakness_begin_campaign_dealt_each_investigator() {
     let mut members = tal_and_sam_at_the_gathering(TWO_WEAKNESSES).await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
-    )
-    .await;
-    random_weakness_seen_by_both(
-        &mut members.sam_ws,
-        &mut members.tal_ws,
-        &daisy_walker::CODE,
     )
     .await;
     begin_seen_by_both(&mut members).await;
@@ -156,11 +151,13 @@ async fn start_seats_the_basic_weakness_begin_campaign_dealt_each_investigator()
             .basic_weaknesses
             .clone()
     };
-    assert_eq!(dealt(daisy_walker::CODE), [amnesia::CODE], "Daisy's draw");
+    let (daisys, rolands) = (dealt(daisy_walker::CODE), dealt(roland_banks::CODE));
+    let mut both = [daisys.clone(), rolands.clone()].concat();
+    both.sort();
     assert_eq!(
-        dealt(roland_banks::CODE),
-        [silver_twilight_acolyte::CODE],
-        "Roland's own"
+        both,
+        [amnesia::CODE, silver_twilight_acolyte::CODE],
+        "one each"
     );
     let game_id = common::current_game(&members.pool, &members.campaign_id)
         .await
@@ -173,20 +170,15 @@ async fn start_seats_the_basic_weakness_begin_campaign_dealt_each_investigator()
         deck.iter().filter(|&card| *card == code).count()
     };
     assert_eq!(roster.len(), 2);
-    assert_eq!(copies(0, amnesia::CODE), 1, "Daisy's draw");
-    assert_eq!(copies(0, silver_twilight_acolyte::CODE), 0);
-    assert_eq!(
-        copies(0, paranoia::CODE),
-        0,
-        "Paranoia 01097, her default deck's fixed weakness, is left out"
-    );
+    assert_eq!(roster[0].deck.last(), daisys.first(), "Daisy's draw");
+    assert_eq!(roster[1].deck.last(), rolands.first(), "Roland's draw");
+    assert_eq!(copies(0, rolands[0].clone()), 0, "none of Roland's");
+    assert_eq!(copies(1, daisys[0].clone()), 0, "none of Daisy's");
     assert_eq!(
         roster[0].deck.len(),
         33,
-        "her 30 cards, two signatures and the drawn weakness"
+        "her starter's 30 cards and two signatures, and the drawn weakness"
     );
-    assert_eq!(copies(1, silver_twilight_acolyte::CODE), 1, "Roland's own");
-    assert_eq!(copies(1, amnesia::CODE), 0, "Roland draws none");
 }
 
 /// Daisy's random basic weakness is dealt at Begin campaign, and the second
@@ -196,13 +188,7 @@ async fn start_seats_the_basic_weakness_begin_campaign_dealt_each_investigator()
 #[tokio::test]
 async fn every_start_seats_the_weakness_begin_campaign_drew_across_a_restart() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(
-        &mut members.sam_ws,
-        &mut members.tal_ws,
-        &daisy_walker::CODE,
-    )
-    .await;
-    random_weakness_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
@@ -248,27 +234,21 @@ async fn every_start_seats_the_weakness_begin_campaign_drew_across_a_restart() {
     assert_eq!(drawn.len(), 1, "one basic weakness: {drawn:?}");
 }
 
-/// Roland keeps his fixed Silver Twilight Acolyte 01102 and Daisy is dealt a
-/// random one, so the game starts with the Core Set's other eight.
+/// Daisy and Roland are each dealt a random basic weakness, so the game starts
+/// with the Core Set's other eight.
 #[tokio::test]
 async fn start_carries_the_weakness_pool_less_what_the_living_investigators_hold() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
-    )
-    .await;
-    random_weakness_seen_by_both(
-        &mut members.sam_ws,
-        &mut members.tal_ws,
-        &daisy_walker::CODE,
     )
     .await;
     begin_seen_by_both(&mut members).await;
@@ -280,12 +260,14 @@ async fn start_carries_the_weakness_pool_less_what_the_living_investigators_hold
         .await
         .expect("Start made a current game");
     let inputs = common::stored_inputs(&members.pool, game_id.as_str()).await;
-    let daisys = inputs.campaign_record.investigators()[&daisy_walker::CODE]
-        .basic_weaknesses
-        .clone();
-    let mut held = inputs.remaining_weakness_pool;
-    held.extend(daisys);
-    held.push(silver_twilight_acolyte::CODE);
+    let dealt = |code: CardCode| {
+        inputs.campaign_record.investigators()[&code]
+            .basic_weaknesses
+            .clone()
+    };
+    let mut held = inputs.remaining_weakness_pool.clone();
+    held.extend(dealt(daisy_walker::CODE));
+    held.extend(dealt(roland_banks::CODE));
     held.sort();
     let mut pool = cards::decks::weakness_pool().to_vec();
     pool.sort();
@@ -316,11 +298,11 @@ async fn after_start_sam_answers_for_daisy_and_is_refused_for_roland() {
     }
 }
 
-/// The campaign page is still there, as `before`: starring its lead again
-/// sends it unchanged.
-async fn assert_page_unchanged(members: &mut TwoMembers, before: &CampaignPageView) {
-    set_lead(&mut members.tal_ws, &before.lead).await;
-    let (_, after, _) = recv_page(&mut members.sam_ws).await;
+/// The campaign page is still there, as `before`: the creator starring its
+/// lead again on `ws` is sent it unchanged.
+async fn assert_page_unchanged(ws: &mut Client, before: &CampaignPageView) {
+    set_lead(ws, &before.lead).await;
+    let (_, after, _) = recv_page(ws).await;
     assert_eq!(&after, before);
 }
 
@@ -406,18 +388,21 @@ async fn opening_a_started_campaigns_link_again_as_a_member_sends_no_members() {
 
 #[tokio::test]
 async fn a_start_that_panics_is_refused_and_the_page_is_unchanged() {
-    let mut members = tal_and_sam_at_the_gathering(SEATING_PANICS).await;
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     daisy_roland_agnes(&mut members).await;
-    let before = begin_seen_by_both(&mut members).await;
+    begin_seen_by_both(&mut members).await;
+    let restarted = common::spawn_server_on(members.pool.clone(), SEATING_PANICS).await;
+    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, before, _) = recv_page(&mut tal_ws).await;
 
-    common::send(&mut members.tal_ws, &ClientMessage::Start).await;
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
 
     assert_eq!(
-        recv_page_refusal(&mut members.tal_ws).await,
+        recv_page_refusal(&mut tal_ws).await,
         CampaignPageRefusal::Failed
     );
     // Tal's socket survived the panic.
-    assert_still_open(&mut members.tal_ws).await;
+    assert_still_open(&mut tal_ws).await;
     assert!(
         common::current_game(&members.pool, &members.campaign_id)
             .await
@@ -425,5 +410,5 @@ async fn a_start_that_panics_is_refused_and_the_page_is_unchanged() {
         "no game was stored"
     );
 
-    assert_page_unchanged(&mut members, &before).await;
+    assert_page_unchanged(&mut tal_ws, &before).await;
 }

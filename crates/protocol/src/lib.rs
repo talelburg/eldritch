@@ -11,7 +11,6 @@ use std::time::Duration;
 use std::{fmt, iter};
 
 use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
 use game_core::action::PlayerAction;
 use game_core::engine;
 use game_core::engine::EngineOutcome;
@@ -74,24 +73,11 @@ pub enum ClientMessage {
     /// is alive. Sent every [`PING_INTERVAL`], and at once when the tab comes
     /// back to the front.
     Ping,
-    /// Take an investigator in the lobby: [`Lobby::take`](lobby::Lobby::take).
-    Take {
-        /// The investigator's card code.
-        investigator: CardCode,
-    },
     /// Give up one of the sender's picks in the lobby:
     /// [`Lobby::give_up`](lobby::Lobby::give_up).
     GiveUp {
         /// The picked investigator's card code.
         investigator: CardCode,
-    },
-    /// Set how one of the sender's picks meets its *"1 random basic
-    /// weakness"*: [`Lobby::set_weakness`](lobby::Lobby::set_weakness).
-    SetWeakness {
-        /// The picked investigator's card code.
-        investigator: CardCode,
-        /// The fixed weakness, or a random one.
-        choice: WeaknessChoice,
     },
     /// Import a deck in the lobby: what a member pasted, read by the server
     /// as an arkham.build link or the JSON the site exports, then
@@ -1208,8 +1194,7 @@ mod tests {
             investigators: vec![campaign_page::CampaignInvestigator {
                 investigator: roland_banks::CODE,
                 holder: AccountId(1),
-                weakness: WeaknessChoice::Fixed,
-                decklist: None,
+                decklist: fixtures::decklist(roland_banks::CODE),
             }],
             lead: roland_banks::CODE,
         };

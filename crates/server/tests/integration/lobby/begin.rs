@@ -14,15 +14,14 @@ use reqwest::StatusCode;
 use sqlx::SqlitePool;
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, no_random_weakness,
-    random_weakness_seen_by_both, recv_page, recv_refusal, seating, set_lead, take, tal_and_sam,
-    tal_and_sam_at_the_gathering, JO,
+    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, no_random_weakness, pick, recv_page,
+    recv_refusal, seating, set_lead, tal_and_sam, tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
 
 #[tokio::test]
-async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_order_taken() {
+async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_order_picked() {
     let mut members = tal_and_sam().await;
     daisy_roland_agnes(&mut members).await;
 
@@ -48,7 +47,7 @@ async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_or
                 (agnes_baker::CODE, members.tal)
             ]
         );
-        assert_eq!(view.lead, daisy_walker::CODE, "the first taken leads");
+        assert_eq!(view.lead, daisy_walker::CODE, "the first picked leads");
     }
 }
 
@@ -68,8 +67,8 @@ async fn only_the_creator_may_begin_and_only_once_somebody_has_an_investigator()
         recv_refusal(&mut members.sam_ws).await,
         LobbyRefusal::NotCreator
     );
-    // Still a lobby: a Take is applied.
-    take(&mut members.sam_ws, &wendy_adams::CODE).await;
+    // Still a lobby: an import is applied.
+    pick(&mut members.sam_ws, &wendy_adams::CODE).await;
     assert!(matches!(
         common::recv_within(&mut members.sam_ws).await,
         ServerMessage::Lobby { .. }
@@ -107,7 +106,7 @@ async fn a_lobby_command_after_begin_campaign_is_refused_and_changes_nothing() {
     daisy_roland_agnes(&mut members).await;
     let before = begin_seen_by_both(&mut members).await;
 
-    take(&mut members.sam_ws, &wendy_adams::CODE).await;
+    pick(&mut members.sam_ws, &wendy_adams::CODE).await;
     assert_eq!(recv_refusal(&mut members.sam_ws).await, LobbyRefusal::Begun);
     common::send(
         &mut members.sam_ws,
@@ -135,30 +134,24 @@ async fn a_lobby_command_after_begin_campaign_is_refused_and_changes_nothing() {
     assert_eq!(after, before);
 }
 
-/// Roland asks for a random basic weakness from an empty pool: Begin campaign
-/// is refused, and the lobby is still there.
+/// Daisy, Roland and Agnes each need a random basic weakness from an empty
+/// pool: Begin campaign is refused, and the lobby is still there.
 #[tokio::test]
 async fn a_begin_the_weakness_pool_is_too_small_for_is_refused_and_the_lobby_stays() {
     let mut members = tal_and_sam_at_the_gathering(no_random_weakness()).await;
     daisy_roland_agnes(&mut members).await;
-    random_weakness_seen_by_both(
-        &mut members.tal_ws,
-        &mut members.sam_ws,
-        &roland_banks::CODE,
-    )
-    .await;
 
     common::send(&mut members.tal_ws, &ClientMessage::BeginCampaign).await;
 
     assert_eq!(
         recv_refusal(&mut members.tal_ws).await,
         LobbyRefusal::WeaknessPoolShortfall {
-            needed: 1,
+            needed: 3,
             available: 0
         }
     );
-    // Still a lobby: a Take is applied.
-    take(&mut members.sam_ws, &wendy_adams::CODE).await;
+    // Still a lobby: an import is applied.
+    pick(&mut members.sam_ws, &wendy_adams::CODE).await;
     assert!(matches!(
         common::recv_within(&mut members.sam_ws).await,
         ServerMessage::Lobby { .. }

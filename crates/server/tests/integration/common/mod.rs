@@ -6,6 +6,7 @@
 
 pub(crate) mod arkham_build;
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -225,14 +226,22 @@ pub(crate) async fn store_game(
         .zip(start.assignment.iter())
         .zip(0_i64..)
     {
+        // The roster entry's deck stands in for the decklist its member
+        // imported.
+        let mut decklist: BTreeMap<&str, u32> = BTreeMap::new();
+        for code in &entry.deck {
+            *decklist.entry(code.as_str()).or_default() += 1;
+        }
         sqlx::query(
-            "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
-             VALUES (?, ?, ?, ?)",
+            "INSERT INTO campaign_investigators \
+             (campaign_id, investigator, holder, position, decklist, deck_name) \
+             VALUES (?, ?, ?, ?, ?, 'A test deck')",
         )
         .bind(campaign_id.as_str())
         .bind(entry.investigator.as_str())
         .bind(holder.0)
         .bind(position)
+        .bind(serde_json::to_string(&decklist).expect("a decklist serializes"))
         .execute(&mut *tx)
         .await
         .expect("store the campaign's investigator");

@@ -19,7 +19,6 @@
 //! Submitting an answer is not a command here: the live game decides it.
 
 use card_dsl::card_data::CardCode;
-use cards::decks;
 use game_core::state::investigator::InvestigatorId;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
@@ -83,12 +82,8 @@ pub enum Command<'a> {
 /// [`Lobby`](crate::lobby::Lobby) function of the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LobbyCommand<'a> {
-    /// Take the investigator.
-    Take(&'a CardCode),
     /// Give up the sender's pick of the investigator.
     GiveUp(&'a CardCode),
-    /// Set the weakness choice of the sender's pick of the investigator.
-    SetWeakness(&'a CardCode),
     /// Import a deck for `investigator`: in place of the deck of the sender's
     /// pick of `replaces`, or picking them.
     Import {
@@ -324,17 +319,6 @@ fn lobby(
         }
     };
     match command {
-        // Appendix III step 1: *"Each player chooses a different
-        // investigator"*. Start seats each pick with its default deck, so an
-        // investigator without one isn't in the pool.
-        LobbyCommand::Take(investigator) => {
-            if decks::default_deck(investigator).is_none() {
-                return Err(LobbyRefusal::NotInPool {
-                    investigator: investigator.clone(),
-                });
-            }
-            free(picks, investigator)
-        }
         // An imported deck brings its own cards, so any investigator a
         // playable deck names can be picked.
         LobbyCommand::Import {
@@ -358,19 +342,6 @@ fn lobby(
             }
         }
         LobbyCommand::GiveUp(investigator) => own_pick(investigator),
-        LobbyCommand::SetWeakness(investigator) => {
-            own_pick(investigator)?;
-            if picks
-                .iter()
-                .any(|pick| pick.investigator == *investigator && pick.deck.is_some())
-            {
-                Err(LobbyRefusal::ImportedDeckDrawsAtRandom {
-                    investigator: investigator.clone(),
-                })
-            } else {
-                Ok(())
-            }
-        }
         LobbyCommand::BeginCampaign => {
             creator_only()?;
             if picks.is_empty() {

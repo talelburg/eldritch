@@ -2,8 +2,8 @@
 
 Fantasy Flight's *Learn to Play* booklet from the 2016 Core Set, pinned as
 published. It is vendored for **one thing only**: the *"Investigator Starter
-Decks"* sidebar on p. 4, which the default decks in `crates/cards/src/decks.rs`
-are inspired by. Read the verbatim transcription in
+Decks"* sidebar on p. 4, which the hand-built decks The Gathering's walks seat,
+in `crates/scenarios/tests/integration/hand_built_decks.rs`, are inspired by. Read the verbatim transcription in
 [`starter_decks.md`](starter_decks.md), not the PDF.
 
 Its rules are **not** a source. The Rules Reference supersedes the Learn to

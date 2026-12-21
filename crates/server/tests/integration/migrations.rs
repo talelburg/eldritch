@@ -186,3 +186,77 @@ async fn a_link_opening_a_campaign_deletes_every_game_and_lobby_and_keeps_the_ac
         common::assert_closed_with(&mut ws, CLOSE_GAME_NOT_FOUND).await;
     }
 }
+
+/// A database from before every pick was imported, holding a begun campaign
+/// with a game being played and a lobby with a pick that imported no deck and
+/// one that did: nothing is converted, every campaign goes with its game, and
+/// both accounts stay. The column of how a pick met its *"1 random basic
+/// weakness"* goes too.
+#[tokio::test]
+async fn every_pick_imported_deletes_every_campaign_and_keeps_the_accounts() {
+    let pool = migrated_to(14).await;
+    let tester = common::test_account(&pool).await;
+    let other = common::add_account(&pool, OTHER_ACCOUNT).await;
+    let rows = format!(
+        "INSERT INTO campaigns (campaign_id, campaign, creator, lead, record, record_format, \
+         created_at) VALUES ('begun', '{campaign}', {tester}, '{roland}', '{{}}', 1, 0), \
+         ('open', '{campaign}', {tester}, NULL, NULL, NULL, 0); \
+         INSERT INTO games (game_id, campaign_id, format_version, created_build, inputs, \
+         start_fingerprint, setup_fingerprint, created_at) \
+         VALUES ('played', 'begun', 4, 'an older build', '{{}}', '{{}}', NULL, 0); \
+         UPDATE campaigns SET current_game = 'played' WHERE campaign_id = 'begun'; \
+         INSERT INTO actions (game_id, seq, answer, draws, at) VALUES ('played', 0, '{{}}', 0, 0); \
+         INSERT INTO campaign_members (campaign_id, account_id) VALUES ('begun', {tester}), \
+         ('begun', {other}), ('open', {tester}), ('open', {other}); \
+         INSERT INTO campaign_investigators (campaign_id, investigator, holder, weakness, \
+         position, decklist, deck_name) \
+         VALUES ('begun', '{roland}', {tester}, 'fixed', 0, NULL, NULL), \
+         ('open', '{roland}', {tester}, 'fixed', 0, NULL, NULL), \
+         ('open', '{daisy}', {other}, 'random', 1, '{{\"01002\":1}}', 'A deck for Daisy');",
+        tester = tester.0,
+        other = other.0,
+        campaign = common::TEST_CAMPAIGN.id,
+        daisy = daisy_walker::CODE,
+        roland = roland_banks::CODE,
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&pool)
+        .await
+        .expect("store a begun campaign with its game, and a lobby");
+
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("migrate to the current schema");
+
+    for table in [
+        "SELECT COUNT(*) FROM campaigns",
+        "SELECT COUNT(*) FROM campaign_members",
+        "SELECT COUNT(*) FROM campaign_investigators",
+        "SELECT COUNT(*) FROM games",
+        "SELECT COUNT(*) FROM actions",
+    ] {
+        assert_eq!(count(&pool, table).await, 0, "{table}");
+    }
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT COUNT(*) FROM pragma_table_info('campaign_investigators') \
+             WHERE name = 'weakness'"
+        )
+        .await,
+        0,
+        "the weakness column is gone"
+    );
+
+    let addr = common::spawn_server(pool).await;
+    for name in [TEST_ACCOUNT, OTHER_ACCOUNT] {
+        // Listing signs in: the account is still on the allowlist.
+        let listing = your_games::listing_for(addr, name).await;
+        assert!(listing.is_empty(), "{name}'s campaigns: {listing:?}");
+    }
+    for gone in ["begun", "open"] {
+        let mut ws = common::connect(addr, gone).await;
+        common::assert_closed_with(&mut ws, CLOSE_GAME_NOT_FOUND).await;
+    }
+}

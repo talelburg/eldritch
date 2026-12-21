@@ -13,7 +13,7 @@ workspace = true
 
 [dependencies]
 card-dsl = { workspace = true }
-# The lobby seats each pick with its default deck and weakness choice.
+# The lobby imports each pick's decklist, and Begin campaign deals its basic weakness.
 cards = { workspace = true }
 game-core = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

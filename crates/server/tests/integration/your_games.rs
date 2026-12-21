@@ -62,13 +62,13 @@ fn investigators(entry: &CampaignEntry) -> Vec<(CardCode, Option<AccountId>, boo
 async fn a_member_sees_the_lobby_with_its_picks_and_never_a_campaign_it_is_not_a_member_of() {
     let before = now_millis();
     let mut members = lobby::tal_and_sam().await;
-    lobby::take_seen_by_both(
+    lobby::pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    lobby::take_seen_by_both(
+    lobby::pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
@@ -96,7 +96,7 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_campaign_it_is_not_a
             (daisy_walker::CODE, Some(members.sam), false),
             (roland_banks::CODE, Some(members.tal), false)
         ],
-        "the picks in the order taken, none leading before Begin campaign"
+        "the picks in the order made, none leading before Begin campaign"
     );
     assert_eq!(entry.name(members.tal), Some(TEST_ACCOUNT));
     assert_eq!(entry.name(members.sam), Some(OTHER_ACCOUNT));

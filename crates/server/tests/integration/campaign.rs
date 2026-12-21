@@ -8,10 +8,11 @@ use game_core::scenario::ScenarioId;
 use protocol::{ClientMessage, ServerMessage};
 
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
-use crate::lobby::{self, member_names, recv_lobby, recv_page, take_seen_by_both, TwoMembers};
+use crate::lobby::{self, member_names, pick_seen_by_both, recv_lobby, recv_page, TwoMembers};
 
-/// The mock scenario, seated with the real cards: a lobby's Take needs an
-/// investigator with a default deck, which the mock card registry has none of.
+/// The mock scenario, seated with the real cards: Start seats the starter
+/// decks the lobby imported, whose cards the mock card registry has none of,
+/// and Begin campaign deals from the real weakness pool.
 fn mock_scenario_with_real_cards() -> Registries {
     Registries {
         cards: server::REGISTRIES.cards,
@@ -41,7 +42,7 @@ async fn a_campaign_of_a_mock_scenario_is_created_and_started() {
         mut sam_ws,
         ..
     } = lobby::tal_and_sam_at(mock_scenario_with_real_cards(), &TEST_CAMPAIGN).await;
-    take_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
+    pick_seen_by_both(&mut sam_ws, &mut tal_ws, &daisy_walker::CODE).await;
     common::send(&mut tal_ws, &ClientMessage::BeginCampaign).await;
     let _ = recv_page(&mut tal_ws).await;
     let _ = recv_page(&mut sam_ws).await;
@@ -65,7 +66,7 @@ async fn two_campaigns_of_one_creator_keep_their_members_and_games_apart() {
     let (_, view, joined) = recv_lobby(&mut jo_ws).await;
     assert!(joined);
     assert_eq!(member_names(&view), [TEST_ACCOUNT, lobby::JO]);
-    take_seen_by_both(&mut first.tal_ws, &mut first.sam_ws, &roland_banks::CODE).await;
+    pick_seen_by_both(&mut first.tal_ws, &mut first.sam_ws, &roland_banks::CODE).await;
     lobby::begin_seen_by_both(&mut first).await;
 
     common::send(&mut first.tal_ws, &ClientMessage::Start).await;

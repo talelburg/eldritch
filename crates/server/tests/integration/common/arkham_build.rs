@@ -13,6 +13,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use axum::{routing, Json, Router};
+use card_dsl::card_data::CardCode;
+use cards::decklist::{self, ArkhamBuildDeck, Decklist};
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::net::TcpListener;
@@ -53,6 +55,36 @@ pub(crate) fn starter(id: &str) -> Value {
         other => panic!("{other} is not a saved starter deck"),
     };
     serde_json::from_str(json).expect("a saved starter deck parses")
+}
+
+/// The starter deck `id` as an import of it into the production registry
+/// keeps it: the decklist Start seats, for a test that seats one without a
+/// lobby.
+///
+/// # Panics
+///
+/// If `id` isn't one of the [`STARTERS`].
+pub(crate) fn starter_decklist(id: &str) -> Decklist {
+    let json = starter(id);
+    let deck = ArkhamBuildDeck {
+        investigator: CardCode::new(
+            json["investigator_code"]
+                .as_str()
+                .expect("a starter names its investigator"),
+        ),
+        slots: json["slots"]
+            .as_object()
+            .expect("a starter has slots")
+            .iter()
+            .map(|(code, count)| {
+                let count = count.as_i64().expect("a slot's count is a number");
+                (CardCode::new(code.as_str()), count)
+            })
+            .collect(),
+        sides: Vec::new(),
+        taboo: None,
+    };
+    decklist::import(&deck, &cards::REGISTRY).expect("every starter imports")
 }
 
 /// Which of the API's two paths, and which kind of `share`, answers a request.

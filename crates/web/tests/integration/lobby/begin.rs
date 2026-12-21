@@ -51,7 +51,7 @@ async fn begin_campaign_is_unavailable_until_there_is_a_pick() {
     assert!(begin.disabled(), "a campaign with nobody can't begin");
     assert_eq!(
         texts(&handle, ".lobby .control-reason"),
-        ["Nobody has taken an investigator yet."]
+        ["Nobody has picked an investigator yet."]
     );
     assert!(texts(&handle, ".lobby .commits-to").is_empty());
 }

@@ -924,6 +924,7 @@ mod tests {
 
     use super::*;
     use crate::accounts;
+    use crate::arkham_build::ArkhamBuild;
     use crate::db::MIGRATOR;
 
     /// A migrated single-connection in-memory pool.
@@ -1048,9 +1049,9 @@ mod tests {
     #[tokio::test]
     async fn a_started_game_resyncs_to_the_accounts_hello_on_an_empty_subscription() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
-        room.change_lobby(tal, |lobby| lobby.take(tal, roland_banks::CODE))
+        import_roland(&room, tal)
             .await
-            .expect("Tal takes Roland");
+            .expect("Tal imports Roland's deck");
         room.begin(tal).await.expect("Tal begins the campaign");
         room.start(tal).await.expect("Tal starts the game");
 
@@ -1089,18 +1090,27 @@ mod tests {
         ));
     }
 
-    /// Sam's Take, waiting on the room's lock while Tal removes Sam, applies
+    /// Roland Banks' starter deck as arkham.build exports it, pasted.
+    const ROLAND_STARTER: &str = include_str!("../tests/fixtures/arkham_build/2624931.json");
+
+    /// `account` pastes Roland's starter deck into the box that picks a new
+    /// investigator.
+    async fn import_roland(room: &CampaignRoom, account: AccountId) -> Result<(), LobbyRefusal> {
+        let fetched = ArkhamBuild::default().read(ROLAND_STARTER).await;
+        room.import(account, None, fetched).await
+    }
+
+    /// Sam's import, waiting on the room's lock while Tal removes Sam, applies
     /// after the removal: it is refused, and Sam holds nothing.
     #[tokio::test]
-    async fn a_take_applied_after_its_sender_was_removed_is_refused() {
+    async fn an_import_applied_after_its_sender_was_removed_is_refused() {
         let TalsLobby { room, tal, sam } = tals_lobby().await;
         room.depart(tal, sam, |lobby| lobby.remove(tal, sam))
             .await
             .expect("Tal removes Sam");
 
         assert_eq!(
-            room.change_lobby(sam, |lobby| lobby.take(sam, roland_banks::CODE))
-                .await,
+            import_roland(&room, sam).await,
             Err(LobbyRefusal::SenderNotAMember)
         );
         let Attached { first, .. } = attached(room.resync(tal).await);
@@ -1117,9 +1127,9 @@ mod tests {
     async fn a_non_members_command_for_another_stage_is_not_theirs() {
         let TalsLobby { room, tal, .. } = tals_lobby().await;
         let jo = add_account(&room.db, "Jo").await.account;
-        room.change_lobby(tal, |lobby| lobby.take(tal, roland_banks::CODE))
+        import_roland(&room, tal)
             .await
-            .expect("Tal takes Roland");
+            .expect("Tal imports Roland's deck");
 
         assert_eq!(
             room.start(jo).await,

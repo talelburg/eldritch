@@ -13,17 +13,19 @@ mod picks;
 mod reassign;
 mod seating;
 mod start;
-mod weakness;
 
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
-use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
+use cards::impls::{
+    agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte, skids_otoole,
+    wendy_adams,
+};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
+use game_core::test_support;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
 use protocol::{AccountId, Assignment, ClientMessage, LogPosition, Refusal, ServerMessage};
@@ -32,7 +34,9 @@ use scenarios::night_of_the_zealot;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::common::arkham_build::FakeArkhamBuild;
+use crate::common::arkham_build::{
+    FakeArkhamBuild, AGNES_STARTER, DAISY_STARTER, ROLAND_STARTER, SKIDS_STARTER, WENDY_STARTER,
+};
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -134,10 +138,21 @@ pub(crate) struct TwoMembers {
     pub(crate) arkham_build: FakeArkhamBuild,
 }
 
+/// The mock card registry with the core set's weakness pool, so Begin
+/// campaign can deal every pick its random basic weakness.
+const MOCK_CARDS_WITH_A_POOL: CardRegistry =
+    test_support::TEST_REGISTRY.with_weakness_pool(cards::decks::weakness_pool);
+
+/// The mock registries, but with [`MOCK_CARDS_WITH_A_POOL`].
+const MOCK_REGISTRIES: Registries = Registries {
+    cards: &MOCK_CARDS_WITH_A_POOL,
+    ..common::REGISTRIES
+};
+
 /// [`TwoMembers`] in a lobby of [`TEST_CAMPAIGN`], served the mock
-/// registries.
+/// registries with the core weakness pool.
 pub(crate) async fn tal_and_sam() -> TwoMembers {
-    tal_and_sam_at(common::REGISTRIES, &TEST_CAMPAIGN).await
+    tal_and_sam_at(MOCK_REGISTRIES, &TEST_CAMPAIGN).await
 }
 
 /// [`TwoMembers`] in a lobby of `campaign`, served `registries`.
@@ -168,19 +183,19 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
 /// Sam's Daisy, then Tal's Roland and Agnes, every `Lobby` read on both
 /// sockets: Daisy leads, since she was picked first. Returns the last view.
 pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
     )
     .await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
+    pick_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
 }
 
 /// Tal and Sam's lobby of Night of the Zealot, whose first scenario is The
@@ -201,9 +216,8 @@ pub(crate) fn no_random_weakness() -> Registries {
     }
 }
 
-/// The production registries, but with two cards in the weakness pool: the
-/// fixed weakness of Roland's default deck, Silver Twilight Acolyte 01102, and
-/// Amnesia 01096.
+/// The production registries, but with two cards in the weakness pool:
+/// Silver Twilight Acolyte 01102 and Amnesia 01096.
 pub(crate) const TWO_WEAKNESSES: Registries = Registries {
     cards: &cards::REGISTRY.with_weakness_pool(|| {
         const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
@@ -211,25 +225,6 @@ pub(crate) const TWO_WEAKNESSES: Registries = Registries {
     }),
     ..server::REGISTRIES
 };
-
-/// Send a `SetWeakness` of `investigator` to a random basic weakness on `ws`,
-/// its holder's, and read the `Lobby` it brings to both sockets.
-pub(crate) async fn random_weakness_seen_by_both(
-    ws: &mut Client,
-    other: &mut Client,
-    investigator: &CardCode,
-) {
-    common::send(
-        ws,
-        &ClientMessage::SetWeakness {
-            investigator: investigator.clone(),
-            choice: WeaknessChoice::Random,
-        },
-    )
-    .await;
-    let _ = recv_lobby(ws).await;
-    let _ = recv_lobby(other).await;
-}
 
 /// A third account, which opens the campaign's link only after Start.
 pub(crate) const JO: &str = "Jo";
@@ -292,25 +287,39 @@ pub(crate) async fn assert_still_open(ws: &mut Client) {
     }
 }
 
-/// Send a `Take` of `investigator` on `ws`.
-async fn take(ws: &mut Client, investigator: &CardCode) {
-    common::send(
-        ws,
-        &ClientMessage::Take {
-            investigator: investigator.clone(),
-        },
-    )
-    .await;
+/// The id of `investigator`'s starter deck on arkham.build, which the fake
+/// serves.
+///
+/// # Panics
+///
+/// If `investigator` isn't one of the five Core investigators.
+pub(crate) fn starter_of(investigator: &CardCode) -> &'static str {
+    [
+        (roland_banks::CODE, ROLAND_STARTER),
+        (daisy_walker::CODE, DAISY_STARTER),
+        (skids_otoole::CODE, SKIDS_STARTER),
+        (agnes_baker::CODE, AGNES_STARTER),
+        (wendy_adams::CODE, WENDY_STARTER),
+    ]
+    .into_iter()
+    .find_map(|(code, starter)| (code == *investigator).then_some(starter))
+    .unwrap_or_else(|| panic!("{investigator} has no starter deck"))
 }
 
-/// Send a `Take` of `investigator` on `ws`, and read the `Lobby` it brings to
-/// both sockets. Returns the view the other socket was sent.
-pub(crate) async fn take_seen_by_both(
+/// Pick `investigator` on `ws`: send an `Import` of the link to their starter
+/// deck into the box that picks a new investigator.
+async fn pick(ws: &mut Client, investigator: &CardCode) {
+    import(ws, &deck_link(starter_of(investigator)), None).await;
+}
+
+/// [`pick`] `investigator` on `ws`, and read the `Lobby` it brings to both
+/// sockets. Returns the view the other socket was sent.
+pub(crate) async fn pick_seen_by_both(
     ws: &mut Client,
     other: &mut Client,
     investigator: &CardCode,
 ) -> LobbyView {
-    take(ws, investigator).await;
+    pick(ws, investigator).await;
     let _ = recv_lobby(ws).await;
     recv_lobby(other).await.1
 }
@@ -387,7 +396,7 @@ async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
 }
 
 /// A lobby's picks as `(investigator, account)`, in the order they were
-/// taken.
+/// made.
 fn picks(view: &LobbyView) -> Vec<(CardCode, AccountId)> {
     view.picks
         .iter()
