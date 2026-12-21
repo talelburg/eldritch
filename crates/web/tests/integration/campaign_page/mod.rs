@@ -6,6 +6,7 @@
 //! helpers they share live here, beside the lobby's.
 #![cfg(target_arch = "wasm32")]
 
+mod adding;
 mod connection;
 mod header;
 mod ready;

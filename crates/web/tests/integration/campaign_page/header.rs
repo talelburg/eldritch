@@ -44,7 +44,7 @@ async fn opening_the_link_after_begin_says_the_new_member_watches() {
     let handle = mount_page(tals_page_with(&[(DAISY, YOU)]), SAM, true).await;
     assert_eq!(
         texts(&handle, ".campaign-page .joined-banner"),
-        ["You've joined Tal's campaign. You can watch: investigators can't be added yet."]
+        ["You've joined Tal's campaign. To play, add an investigator below."]
     );
 }
 

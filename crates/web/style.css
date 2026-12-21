@@ -927,6 +927,15 @@ a { color: var(--accent); }
 .position-trauma { font-size: 0.85rem; }
 .position-fate { font-size: 0.85rem; color: var(--weakness); }
 .position-number { font-weight: bold; opacity: 0.6; }
+/* A weakness dealt to an investigator not used yet: a small card, its whole
+   image in the hover popover. */
+.position-weakness { display: flex; }
+.position-weakness .card-image--slot { height: 3rem; }
+.position-weakness .card-image--slot.broken { height: auto; font-size: 0.85rem; }
+
+/* The add box under the seating, with the investigators not yet used. */
+.add-investigator { width: 100%; max-width: 60rem; margin-top: 0.8rem; }
+.not-yet-used { font-size: 0.85rem; opacity: 0.8; }
 .seating-position.lead { border: 1px solid var(--accent); }
 .lead-star { color: var(--gold); margin-left: auto; }
 

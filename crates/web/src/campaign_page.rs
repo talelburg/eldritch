@@ -9,9 +9,13 @@
 //! waits for; then the investigators in seating order, sitting out, killed and
 //! insane included, each with their portrait, holder, trauma and fate, whether
 //! they sit out, and for those playing their ready mark and the lead's ★.
-//! Their holder gets the button that marks them ready, their holder and the
-//! creator Sit out and Return, and the creator the controls that order the
-//! seating and choose the lead.
+//! Until their first Start, an investigator's row also shows the basic
+//! weakness they were dealt, as a small card that hovers larger. Their holder
+//! gets the button that marks them ready, their holder and the creator Sit out
+//! and Return, or Remove for one not used yet, and the creator the controls
+//! that order the seating and choose the lead. Under the seating, every member
+//! gets the add box, which imports a deck to add its investigator, with the
+//! investigators not yet used beside it.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
@@ -21,14 +25,16 @@ use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioEnding;
 use game_core::state::{AdjustmentSource, ExperienceLine, InvestigatorFate};
 use leptos::prelude::*;
-use protocol::lobby::Direction;
+use protocol::campaign_page::CampaignPageRefusal;
+use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::scenario_result::WhatHappened;
 use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
-use crate::lobby::{CampaignHeader, Checklist, JoinedBanner, Offer, ReadyMark};
+use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::MenuEntry;
+use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
 use crate::{delete_campaign, names, registry, sender};
 
@@ -61,6 +67,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                             </div>
                         </div>
                         <Seating/>
+                        <AddInvestigator/>
                     </div>
                 </section>
             }
@@ -100,8 +107,7 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         .collect()
 }
 
-/// The page's [`JoinedBanner`]: investigators can't be added after Begin
-/// campaign, so a new member watches.
+/// The page's [`JoinedBanner`], pointing a new member at the add box.
 #[component]
 fn PageJoinedBanner() -> impl IntoView {
     let store = store::use_store();
@@ -110,7 +116,7 @@ fn PageJoinedBanner() -> impl IntoView {
             let page = s.campaign_page.as_ref().filter(|_| s.joined)?;
             let creator = page.membership.member_name(page.membership.creator)?;
             Some(format!(
-                "You've joined {creator}'s campaign. You can watch: investigators can't be added yet."
+                "You've joined {creator}'s campaign. To play, add an investigator below."
             ))
         })
     });
@@ -372,6 +378,9 @@ struct Seated {
     fate: Option<&'static str>,
     /// Alive and sitting out the next scenario.
     sitting_out: bool,
+    /// The basic weaknesses they were dealt, shown until their first Start:
+    /// none once used.
+    weaknesses: Vec<CardCode>,
 }
 
 /// One position of the seating, from 0: the investigator sitting there, with
@@ -431,6 +440,10 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 trauma: record.and_then(|r| trauma_words(r.physical_trauma, r.mental_trauma)),
                 fate: fate_words(seated.fate),
                 sitting_out: seated.sitting_out && seated.fate == InvestigatorFate::Alive,
+                weaknesses: record
+                    .filter(|_| !seated.is_used())
+                    .map(|r| r.basic_weaknesses.clone())
+                    .unwrap_or_default(),
             })
         })
     });
@@ -467,6 +480,13 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .map(|fate| view! { <span class="position-fate">{fate}</span> })
             }}
             {move || {
+                seated
+                    .with(|s| s.as_ref().map(|s| s.weaknesses.clone()).unwrap_or_default())
+                    .into_iter()
+                    .map(|code| view! { <WeaknessCard code=code/> })
+                    .collect_view()
+            }}
+            {move || {
                 investigator
                     .get()
                     .map(|(investigator, _)| {
@@ -476,6 +496,23 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             <PlayingControls position=position/>
             <SeatingControls position=position/>
         </li>
+    }
+}
+
+/// A basic weakness dealt to an investigator not used yet: a small card on
+/// their row, its full image on hover.
+#[component]
+fn WeaknessCard(code: CardCode) -> impl IntoView {
+    let hover = Hover::new();
+    let image = CardImage::front(&code);
+    let cards = registry::use_cards();
+    let name = names::card_name(cards, &code);
+    let label = name.clone();
+    view! {
+        <span class="position-weakness" {..hover.handlers()} title=label>
+            {image.view(Frame::Slot, view! { <span class="weakness-name">{name}</span> })}
+            <Popover hover=hover>{image.view(Frame::Hover, ())}</Popover>
+        </span>
     }
 }
 
@@ -495,13 +532,15 @@ enum Playing {
         investigator: CardCode,
         unavailable: Option<String>,
     },
+    /// Remove an investigator not used yet from the campaign.
+    Remove { investigator: CardCode },
 }
 
 /// The control on the investigator at `position`, from 0, for an account
 /// [`permission::check`] lets sit them out and bring them back, their holder
-/// and the creator: Sit out on a used investigator playing, and Return on one
-/// sitting out. Nothing on one not used yet, nor on one killed or insane, who
-/// can't return.
+/// and the creator: Sit out on a used investigator playing, Return on one
+/// sitting out, and Remove on one not used yet. Nothing on one killed or
+/// insane, who can't return.
 #[component]
 fn PlayingControls(position: usize) -> impl IntoView {
     let store = store::use_store();
@@ -514,7 +553,10 @@ fn PlayingControls(position: usize) -> impl IntoView {
                 Offer::Disabled(reason) => Some(Some(reason)),
                 Offer::LeftOut => None,
             };
-            if seated.is_playing() && seated.is_used() {
+            if !seated.is_used() {
+                (offer(s, CampaignPageCommand::RemoveInvestigator(&investigator)) == Offer::Enabled)
+                    .then_some(Playing::Remove { investigator })
+            } else if seated.is_playing() {
                 Some(Playing::SitOut {
                     unavailable: unavailable(CampaignPageCommand::SitOut(&investigator))?,
                     investigator,
@@ -568,6 +610,98 @@ fn PlayingControls(position: usize) -> impl IntoView {
                 </button>
             }
             .into_any(),
+            Playing::Remove { investigator } => view! {
+                <button
+                    class="remove-investigator"
+                    title="Remove from the campaign"
+                    on:click=move |_| {
+                        sender::send(ClientMessage::RemoveInvestigator {
+                            investigator: investigator.clone(),
+                        });
+                    }
+                >
+                    "Remove"
+                </button>
+            }
+            .into_any(),
+        })
+    }
+}
+
+/// What the add box shows this account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Adding {
+    /// The box, with the investigators not yet used, by name.
+    Open { not_yet_used: Vec<String> },
+    /// Why no investigator can be added: four are playing.
+    Full(String),
+}
+
+/// The box a member pastes a deck into to add its investigator, as
+/// `AddInvestigator`, with beside it the investigators the card registry can
+/// seat who aren't in the campaign: never used, and not held by anyone. In
+/// its place, while [`MAX_PICKS`] investigators play, the line saying so.
+/// Nothing for an account the page's gate refuses.
+#[component]
+fn AddInvestigator() -> impl IntoView {
+    let store = store::use_store();
+    let cards = registry::use_cards();
+    let shown = Memo::new(move |_| {
+        store.with(|s| {
+            let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
+                return None;
+            };
+            permission::campaign_page_gate(page.standing(), you).ok()?;
+            let playing = page
+                .investigators
+                .iter()
+                .filter(|seated| seated.is_playing())
+                .count();
+            if playing >= MAX_PICKS {
+                return Some(Adding::Full(
+                    store::page_not_now_reason(Some(page), &CampaignPageRefusal::Full)
+                        .unwrap_or_default(),
+                ));
+            }
+            let not_yet_used = cards
+                .investigators()
+                .into_iter()
+                .filter(|code| {
+                    !page
+                        .investigators
+                        .iter()
+                        .any(|seated| seated.investigator == *code)
+                })
+                .map(|code| names::card_name(cards, &code))
+                .collect();
+            Some(Adding::Open { not_yet_used })
+        })
+    });
+    move || {
+        shown.get().map(|shown| {
+            view! {
+                <div class="add-investigator">
+                    {match shown {
+                        Adding::Open { not_yet_used } => view! {
+                            <ImportBox
+                                replaces=None
+                                label="Add an investigator"
+                                message=|pasted, _| ClientMessage::AddInvestigator { pasted }
+                            />
+                            {(!not_yet_used.is_empty()).then(|| view! {
+                                <p class="not-yet-used">
+                                    {format!("Not yet used: {}.", not_yet_used.join(", "))}
+                                </p>
+                            })}
+                        }
+                        .into_any(),
+                        Adding::Full(reason) => view! {
+                            <p class="control-reason">{reason}</p>
+                        }
+                        .into_any(),
+                    }}
+                </div>
+            }
         })
     }
 }

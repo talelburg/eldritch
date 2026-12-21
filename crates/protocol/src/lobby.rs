@@ -310,9 +310,8 @@ pub enum LobbyRefusal {
     /// The account sending the command isn't a member of the campaign: most
     /// likely it was removed, or left, while its command waited.
     SenderNotAMember,
-    /// The campaign has begun, and its investigators are fixed.
-    /// TODO(#1664): investigators sit out, return and are added between
-    /// scenarios.
+    /// The campaign has begun: its investigators are the campaign page's to
+    /// add, remove, sit out and return.
     Begun,
     /// Begin campaign needs at least one pick.
     NoPicks,
