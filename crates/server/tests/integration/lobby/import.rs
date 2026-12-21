@@ -4,19 +4,31 @@
 //!
 //! These campaigns are of Night of the Zealot, served the production
 //! registries, so Start seats real investigators with the imported cards.
+//! Every variant of a deck is a starter deck edited here.
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{daisy_walker, paranoia};
+use cards::decklist::UnplayableCard;
+use cards::decks::WeaknessChoice;
+use cards::impls::{
+    automatic_45, daisy_walker, lita_chantler, paranoia, roland_banks, wendy_adams,
+};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
+use game_core::state::CampaignRecord;
+use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Pick};
 use protocol::ClientMessage;
+use serde_json::{json, Value};
+use sqlx::SqlitePool;
 
+use super::begin::store_record;
 use super::{
-    begin_seen_by_both, deck_link, import_seen_by_both, recv_hello,
-    tal_and_sam_at_the_gathering,
+    assert_still_open, begin_seen_by_both, deck_link, import, import_seen_by_both, recv_hello,
+    recv_lobby, recv_refusal, take_seen_by_both, tal_and_sam_at_the_gathering, TwoMembers,
 };
-use crate::common::arkham_build::DAISY_STARTER;
-use crate::common::{self};
+use crate::common::arkham_build::{
+    starter, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS, WENDY_STARTER,
+};
+use crate::common::{self, Client};
 
 /// The production card registry with Paranoia 01097 alone in the weakness
 /// pool, so the random basic weakness Begin campaign draws is known.
@@ -45,6 +57,76 @@ const DAISY_STARTER_CARDS: &[&str] = &[
     "01092", "01092",
 ];
 
+/// The starter deck `id`, edited by `edit`: how every variant a test serves
+/// is made.
+fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut deck = starter(id);
+    edit(&mut deck);
+    deck
+}
+
+/// Serve `deck` as the arkham.build deck `id`'s only version; return its link.
+fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
+    members.arkham_build.history(id, vec![deck]);
+    deck_link(id)
+}
+
+/// The arkham.build link to the deck `id`, with the slug the site appends.
+fn slugged_link(id: &str) -> String {
+    format!("{}/a-deck-name", deck_link(id))
+}
+
+/// The one pick of `view`.
+fn only_pick(view: &LobbyView) -> &Pick {
+    let [pick] = view.picks.as_slice() else {
+        panic!("one pick: {:?}", view.picks);
+    };
+    pick
+}
+
+/// The imported cards of `view`'s one pick, a copy at a time.
+fn imported_cards(view: &LobbyView) -> Vec<CardCode> {
+    only_pick(view)
+        .deck
+        .as_ref()
+        .expect("the pick has its imported deck")
+        .decklist
+        .cards()
+        .collect()
+}
+
+/// The next frame on `ws`, which must refuse a deck: the box it names and why.
+async fn recv_deck_refusal(ws: &mut Client) -> (Option<CardCode>, DeckRefusal) {
+    match recv_refusal(ws).await {
+        LobbyRefusal::DeckRefused { replaces, reason } => (replaces, reason),
+        other => panic!("expected a DeckRefused, got {other:?}"),
+    }
+}
+
+/// Tal begins the campaign and starts it; returns the roster's decks Start
+/// stored, in seating order.
+async fn begin_and_start(members: &mut TwoMembers) -> Vec<(CardCode, Vec<CardCode>)> {
+    begin_seen_by_both(members).await;
+    common::send(&mut members.tal_ws, &ClientMessage::Start).await;
+    let _ = recv_hello(&mut members.tal_ws).await;
+    let _ = recv_hello(&mut members.sam_ws).await;
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    common::stored_inputs(&members.pool, game_id.as_str())
+        .await
+        .roster
+        .into_iter()
+        .map(|entry| (entry.investigator, entry.deck))
+        .collect()
+}
+
+/// The lobby a new connection of Tal's is sent: what is stored and held now.
+async fn lobby_now(members: &TwoMembers) -> LobbyView {
+    let mut ws = common::connect(members.addr, &members.campaign_id).await;
+    recv_lobby(&mut ws).await.1
+}
+
 #[tokio::test]
 async fn a_link_picks_its_investigator_with_its_deck_and_start_seats_it() {
     let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
@@ -56,9 +138,7 @@ async fn a_link_picks_its_investigator_with_its_deck_and_start_seats_it() {
     )
     .await;
 
-    let [pick] = view.picks.as_slice() else {
-        panic!("one pick: {:?}", view.picks);
-    };
+    let pick = only_pick(&view);
     assert_eq!(pick.investigator, daisy_walker::CODE);
     assert_eq!(pick.account, members.sam);
     let deck = pick.deck.as_ref().expect("the pick has its imported deck");
@@ -67,24 +147,534 @@ async fn a_link_picks_its_investigator_with_its_deck_and_start_seats_it() {
         deck.link.as_deref(),
         Some("https://arkham.build/deck/view/2624938")
     );
-    let listed: Vec<CardCode> = deck.decklist.cards().collect();
-    assert_eq!(listed, codes(DAISY_STARTER_CARDS), "the decklist both see");
+    assert_eq!(
+        imported_cards(&view),
+        codes(DAISY_STARTER_CARDS),
+        "the decklist both see: the signatures kept, the 01000 left out"
+    );
 
-    begin_seen_by_both(&mut members).await;
-    common::send(&mut members.tal_ws, &ClientMessage::Start).await;
-    let _ = recv_hello(&mut members.tal_ws).await;
-    let game_id = common::current_game(&members.pool, &members.campaign_id)
-        .await
-        .expect("Start made a current game");
-    let inputs = common::stored_inputs(&members.pool, game_id.as_str()).await;
-    let [daisy] = inputs.roster.as_slice() else {
-        panic!("one investigator: {:?}", inputs.roster);
-    };
-    assert_eq!(daisy.investigator, daisy_walker::CODE);
+    let roster = begin_and_start(&mut members).await;
+
     let mut seated = codes(DAISY_STARTER_CARDS);
     seated.push(paranoia::CODE);
     assert_eq!(
-        daisy.deck, seated,
+        roster,
+        [(daisy_walker::CODE, seated)],
         "the listed cards in code order, then the weakness Begin campaign drew"
+    );
+}
+
+/// Every card a starter deck lists but its `01000`, a copy at a time, in
+/// ascending code order: what arkham.build's own fixture says it holds.
+fn listed_in_fixture(id: &str) -> Vec<CardCode> {
+    let deck = starter(id);
+    let mut cards: Vec<CardCode> = deck["slots"]
+        .as_object()
+        .expect("slots")
+        .iter()
+        .filter(|(code, _)| code.as_str() != "01000")
+        .flat_map(|(code, count)| {
+            let count = usize::try_from(count.as_u64().expect("a count")).expect("small");
+            std::iter::repeat_n(CardCode::new(code.clone()), count)
+        })
+        .collect();
+    cards.sort();
+    cards
+}
+
+#[tokio::test]
+async fn each_starter_deck_imports_from_a_link_and_from_pasted_json_and_start_seats_it() {
+    for id in STARTERS {
+        let json = starter(id).to_string();
+        for pasted in [deck_link(id), json] {
+            let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
+            let view =
+                import_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &pasted).await;
+            let investigator = only_pick(&view).investigator.clone();
+            assert_eq!(
+                investigator.as_str(),
+                starter(id)["investigator_code"].as_str().expect("a code"),
+                "{id}"
+            );
+
+            let roster = begin_and_start(&mut members).await;
+
+            let mut seated = listed_in_fixture(id);
+            seated.push(paranoia::CODE);
+            assert_eq!(roster, [(investigator, seated)], "{id} from {pasted:.40}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn pasted_json_has_no_link_and_surrounding_whitespace_is_ignored() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let pasted = format!("\n  {}  \n", starter(WENDY_STARTER));
+
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &pasted).await;
+
+    let pick = only_pick(&view);
+    assert_eq!(pick.investigator, wendy_adams::CODE);
+    let deck = pick.deck.as_ref().expect("imported");
+    assert_eq!(deck.link, None);
+    assert_eq!(deck.name, "Wendy Adams Starter Deck");
+}
+
+#[tokio::test]
+async fn a_link_with_a_trailing_slug_or_no_scheme_imports() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(&members, "daisyAbcDef1234", starter(DAISY_STARTER));
+
+    let view =
+        import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &slugged_link("daisyAbcDef1234"))
+            .await;
+    assert_eq!(only_pick(&view).investigator, daisy_walker::CODE);
+    assert_eq!(
+        only_pick(&view).deck.as_ref().expect("imported").link.as_deref(),
+        Some(link.as_str()),
+        "stored without its slug"
+    );
+
+    let bare = "arkham.build/deck/view/daisyAbcDef1234";
+    import(&mut members.sam_ws, bare, Some(&daisy_walker::CODE)).await;
+    let _ = recv_lobby(&mut members.sam_ws).await;
+    let view = recv_lobby(&mut members.tal_ws).await.1;
+    assert_eq!(only_pick(&view).investigator, daisy_walker::CODE);
+}
+
+/// An `ArkhamDB` deck, an `ArkhamDB` decklist, and an old arkham.build share
+/// each come by a link of their own.
+#[tokio::test]
+async fn arkhamdb_decks_and_decklists_and_old_shares_import() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    // Only `share/<id>?type=decklist` serves this number.
+    members.arkham_build.answer(
+        Endpoint::Decklist,
+        "31415",
+        Answer::Json(starter(ROLAND_STARTER)),
+    );
+    members
+        .arkham_build
+        .history("p38oldShareAbcd", vec![starter(WENDY_STARTER)]);
+
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        "https://arkham.build/deck/view/2624938",
+    )
+    .await;
+    assert_eq!(picked(&view), [daisy_walker::CODE]);
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        "https://arkham.build/decklist/view/31415/roland-starter",
+    )
+    .await;
+    assert_eq!(picked(&view), [daisy_walker::CODE, roland_banks::CODE]);
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        "https://arkham.build/share/p38oldShareAbcd",
+    )
+    .await;
+    assert_eq!(
+        picked(&view),
+        [daisy_walker::CODE, roland_banks::CODE, wendy_adams::CODE]
+    );
+    assert_eq!(
+        view.picks[1].deck.as_ref().expect("imported").link.as_deref(),
+        Some("https://arkham.build/decklist/view/31415")
+    );
+}
+
+/// The investigators `view` picks, in order.
+fn picked(view: &LobbyView) -> Vec<CardCode> {
+    view.picks
+        .iter()
+        .map(|pick| pick.investigator.clone())
+        .collect()
+}
+
+/// An upgraded arkham.build deck's old link finds the newest version, which
+/// `share_history` lists first.
+#[tokio::test]
+async fn an_old_link_to_an_upgraded_deck_imports_its_newest_version() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let upgraded = edited(DAISY_STARTER, |deck| {
+        deck["name"] = json!("Daisy, upgraded");
+    });
+    members
+        .arkham_build
+        .history("daisyOldVersion", vec![upgraded, starter(DAISY_STARTER)]);
+
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &deck_link("daisyOldVersion"),
+    )
+    .await;
+
+    assert_eq!(
+        only_pick(&view).deck.as_ref().expect("imported").name,
+        "Daisy, upgraded"
+    );
+}
+
+#[tokio::test]
+async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_held_stays() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &deck_link(ROLAND_STARTER),
+    )
+    .await;
+    // Shotgun 01029 is in the corpus and not implemented; 99999 is no card.
+    let link = serve_deck(
+        &members,
+        "rolandShotgun12",
+        edited(ROLAND_STARTER, |deck| {
+            deck["slots"]["01029"] = json!(2);
+            deck["slots"]["99999"] = json!(1);
+        }),
+    );
+
+    import(&mut members.sam_ws, &link, Some(&roland_banks::CODE)).await;
+
+    assert_eq!(
+        recv_deck_refusal(&mut members.sam_ws).await,
+        (
+            Some(roland_banks::CODE),
+            DeckRefusal::Unplayable {
+                cards: vec![
+                    UnplayableCard {
+                        code: CardCode::from_static("01029"),
+                        name: Some("Shotgun".to_string()),
+                        count: 2,
+                    },
+                    UnplayableCard {
+                        code: CardCode::from_static("99999"),
+                        name: None,
+                        count: 1,
+                    },
+                ]
+            }
+        )
+    );
+    assert_still_open(&mut members.tal_ws).await;
+    let view = lobby_now(&members).await;
+    assert_eq!(
+        only_pick(&view).deck.as_ref().expect("imported").name,
+        "Roalnd Banks Starter Deck",
+        "Sam keeps the deck they had"
+    );
+}
+
+/// A Revised Core Set owner's deck names Roland 01501 and .45 Automatic 01516.
+#[tokio::test]
+async fn reprint_codes_import_as_the_cards_they_reprint() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(
+        &members,
+        "rolandRevised12",
+        edited(ROLAND_STARTER, |deck| {
+            deck["investigator_code"] = json!("01501");
+            let slots = deck["slots"].as_object_mut().expect("slots");
+            slots.remove("01016");
+            slots.insert("01516".into(), json!(1));
+        }),
+    );
+
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+
+    assert_eq!(only_pick(&view).investigator, roland_banks::CODE);
+    let cards = imported_cards(&view);
+    assert!(cards.contains(&automatic_45::CODE), "{cards:?}");
+    assert!(!cards.contains(&CardCode::from_static("01516")), "{cards:?}");
+    assert_eq!(cards, listed_in_fixture(ROLAND_STARTER));
+}
+
+#[tokio::test]
+async fn a_parallel_roland_is_refused_as_parallel() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(
+        &members,
+        "rolandParallel1",
+        edited(ROLAND_STARTER, |deck| {
+            deck["meta"] = json!(r#"{"alternate_front":"90024"}"#);
+        }),
+    );
+
+    import(&mut members.sam_ws, &link, None).await;
+
+    assert_eq!(
+        recv_deck_refusal(&mut members.sam_ws).await,
+        (
+            None,
+            DeckRefusal::Parallel {
+                investigator: CardCode::from_static("90024")
+            }
+        )
+    );
+}
+
+/// arkham.build's own test deck has Roland with the Revised Core Roland on
+/// both sides: the same investigator, not a parallel.
+#[tokio::test]
+async fn a_roland_whose_sides_name_his_reprint_imports() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(
+        &members,
+        "rolandSides1501",
+        edited(ROLAND_STARTER, |deck| {
+            deck["meta"] = json!(r#"{"alternate_front":"01501","alternate_back":"01501"}"#);
+        }),
+    );
+
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+
+    assert_eq!(only_pick(&view).investigator, roland_banks::CODE);
+}
+
+#[tokio::test]
+async fn a_deck_for_an_investigator_another_member_holds_is_refused() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    import_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &deck_link(DAISY_STARTER),
+    )
+    .await;
+
+    import(&mut members.sam_ws, &deck_link(DAISY_STARTER), None).await;
+
+    assert_eq!(
+        recv_refusal(&mut members.sam_ws).await,
+        LobbyRefusal::Taken {
+            investigator: daisy_walker::CODE,
+            by: members.tal,
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_deck_for_another_investigator_in_a_replace_box_is_refused_and_the_deck_stays() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &deck_link(DAISY_STARTER),
+    )
+    .await;
+
+    import(
+        &mut members.sam_ws,
+        &deck_link(ROLAND_STARTER),
+        Some(&daisy_walker::CODE),
+    )
+    .await;
+
+    assert_eq!(
+        recv_deck_refusal(&mut members.sam_ws).await,
+        (
+            Some(daisy_walker::CODE),
+            DeckRefusal::OtherInvestigator {
+                investigator: roland_banks::CODE
+            }
+        )
+    );
+    let view = lobby_now(&members).await;
+    assert_eq!(picked(&view), [daisy_walker::CODE]);
+    assert_eq!(
+        only_pick(&view).deck.as_ref().expect("imported").name,
+        "Daisy Walker Starter Deck"
+    );
+}
+
+/// A replace box swaps the deck and keeps the pick's place: Sam replaces the
+/// default deck Daisy was taken with by an imported one.
+#[tokio::test]
+async fn a_deck_in_a_replace_box_replaces_the_picks_deck_in_its_place() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    take_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &daisy_walker::CODE,
+    )
+    .await;
+    import_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &deck_link(ROLAND_STARTER),
+    )
+    .await;
+
+    import(
+        &mut members.sam_ws,
+        &deck_link(DAISY_STARTER),
+        Some(&daisy_walker::CODE),
+    )
+    .await;
+    let _ = recv_lobby(&mut members.sam_ws).await;
+    let view = recv_lobby(&mut members.tal_ws).await.1;
+
+    assert_eq!(picked(&view), [daisy_walker::CODE, roland_banks::CODE]);
+    let daisy = &view.picks[0];
+    assert_eq!(daisy.account, members.sam);
+    assert_eq!(
+        daisy.deck.as_ref().expect("imported now").name,
+        "Daisy Walker Starter Deck"
+    );
+    assert_eq!(daisy.weakness, WeaknessChoice::Random);
+}
+
+/// Each way a fetch fails reaches the member who pasted the link, naming
+/// why.
+#[tokio::test]
+async fn a_missing_deck_an_outage_and_something_not_a_deck_are_each_refused_saying_so() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let fake = &members.arkham_build;
+    fake.answer(Endpoint::History, "rateLimited1234", Answer::Status(429));
+    fake.answer(Endpoint::History, "outage123456789", Answer::Status(503));
+    fake.answer(Endpoint::History, "htmlInstead1234", Answer::Text("<html></html>"));
+    fake.answer(Endpoint::History, "notADeck1234567", Answer::Json(json!([{ "name": "?" }])));
+
+    let cases = [
+        (deck_link("deviceOnly12345"), DeckRefusal::NotFound),
+        (deck_link("9999999"), DeckRefusal::NotFound),
+        (
+            deck_link("rateLimited1234"),
+            DeckRefusal::Unreachable { status: Some(429) },
+        ),
+        (
+            deck_link("outage123456789"),
+            DeckRefusal::Unreachable { status: Some(503) },
+        ),
+        (deck_link("htmlInstead1234"), DeckRefusal::NotADeck),
+        (deck_link("notADeck1234567"), DeckRefusal::NotADeck),
+        ("{ not json".to_string(), DeckRefusal::NotADeck),
+        (r#"{"name": "no slots"}"#.to_string(), DeckRefusal::NotADeck),
+        (
+            "https://arkhamdb.com/deck/view/2624938".to_string(),
+            DeckRefusal::NotALink,
+        ),
+        ("Daisy please".to_string(), DeckRefusal::NotALink),
+    ];
+    for (pasted, reason) in cases {
+        import(&mut members.sam_ws, &pasted, None).await;
+        assert_eq!(
+            recv_deck_refusal(&mut members.sam_ws).await,
+            (None, reason),
+            "{pasted}"
+        );
+    }
+    assert!(lobby_now(&members).await.picks.is_empty());
+}
+
+/// Until #1730, an imported deck's basic weakness is always drawn.
+#[tokio::test]
+async fn an_imported_picks_weakness_choice_cant_be_set() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &deck_link(DAISY_STARTER),
+    )
+    .await;
+    assert_eq!(only_pick(&view).weakness, WeaknessChoice::Random);
+
+    common::send(
+        &mut members.sam_ws,
+        &ClientMessage::SetWeakness {
+            investigator: daisy_walker::CODE,
+            choice: WeaknessChoice::Fixed,
+        },
+    )
+    .await;
+
+    assert_eq!(
+        recv_refusal(&mut members.sam_ws).await,
+        LobbyRefusal::ImportedDeckDrawsAtRandom {
+            investigator: daisy_walker::CODE
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_restart_mid_lobby_keeps_the_imported_deck() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(
+        &members,
+        "rolandTaboo1234",
+        edited(ROLAND_STARTER, |deck| deck["taboo_id"] = json!(9)),
+    );
+    let before = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+
+    let restarted = common::spawn_server_on(members.pool.clone(), server::REGISTRIES).await;
+    let mut ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, after, _) = recv_lobby(&mut ws).await;
+
+    assert_eq!(after.picks, before.picks);
+    assert_eq!(
+        only_pick(&after).deck.as_ref().expect("imported").decklist.taboo,
+        Some(9)
+    );
+}
+
+/// The campaign record `campaign_id` stores.
+async fn stored_record(pool: &SqlitePool, campaign_id: &str) -> CampaignRecord {
+    let (record,): (String,) = sqlx::query_as("SELECT record FROM campaigns WHERE campaign_id = ?")
+        .bind(campaign_id)
+        .fetch_one(pool)
+        .await
+        .expect("the campaign is stored");
+    serde_json::from_str(&record).expect("the record parses")
+}
+
+/// Lita Chantler 01117 is left out of every imported list, and seated from
+/// the campaign record once it says she is earned.
+#[tokio::test]
+async fn an_investigator_who_earned_lita_is_seated_with_her_whatever_the_list_says() {
+    let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
+    let link = serve_deck(
+        &members,
+        "rolandWithLita1",
+        edited(ROLAND_STARTER, |deck| deck["slots"]["01117"] = json!(1)),
+    );
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+    assert!(
+        !imported_cards(&view).contains(&lita_chantler::CODE),
+        "not yet earned"
+    );
+    begin_seen_by_both(&mut members).await;
+    let record = stored_record(&members.pool, &members.campaign_id).await;
+    let mut roland = record.investigators()[&roland_banks::CODE].clone();
+    roland.earned_cards.push(lita_chantler::CODE);
+    store_record(
+        &members.pool,
+        &members.campaign_id,
+        &record.with_investigator(roland_banks::CODE, roland),
+    )
+    .await;
+
+    // The room caches the record: a restart reads the one stored.
+    let restarted = common::spawn_server_on(members.pool.clone(), PARANOIA_ONLY).await;
+    let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
+    let _ = super::recv_page(&mut tal_ws).await;
+    common::send(&mut tal_ws, &ClientMessage::Start).await;
+    let _ = recv_hello(&mut tal_ws).await;
+
+    let game_id = common::current_game(&members.pool, &members.campaign_id)
+        .await
+        .expect("Start made a current game");
+    let roster = common::stored_inputs(&members.pool, game_id.as_str())
+        .await
+        .roster;
+    let mut seated = listed_in_fixture(ROLAND_STARTER);
+    seated.push(paranoia::CODE);
+    seated.push(lita_chantler::CODE);
+    assert_eq!(
+        roster[0].deck, seated,
+        "the list, the drawn weakness, then the earned cards"
     );
 }

@@ -173,7 +173,7 @@ fn elder_sign_record() -> CampaignRecord {
 
 /// Store `record` as the campaign `campaign_id`'s, in place of the one Begin
 /// campaign wrote.
-async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
+pub(super) async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
     let json = serde_json::to_string(record).expect("a record serializes");
     store_record_json(pool, campaign_id, &json).await;
 }
