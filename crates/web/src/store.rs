@@ -204,8 +204,8 @@ impl ClientState {
 
     /// The banner that says why the screen that is up is locked, at the
     /// statuses that have one. The overlays explain themselves, and the first
-    /// connect has nothing to explain yet. The home page is never locked, so
-    /// it has none.
+    /// connect has nothing to explain yet. The home page has no connection,
+    /// so it has none.
     #[must_use]
     pub fn lock_banner(&self) -> Option<&'static str> {
         if self.screen == Screen::Home {

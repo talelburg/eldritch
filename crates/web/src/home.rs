@@ -22,10 +22,11 @@ use protocol::{
 use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
-use crate::store::{self, Screen};
+use crate::store::{self, ConnStatus, Screen};
 use crate::{delete_campaign, names, registry, transport, url};
 
-/// The "Your campaigns" page. Renders only at [`Screen::Home`].
+/// The "Your campaigns" page. Renders only at [`Screen::Home`], and is
+/// `inert` while the sign-in card covers it.
 #[component]
 pub fn HomeView() -> impl IntoView {
     let store = store::use_store();
@@ -35,7 +36,10 @@ pub fn HomeView() -> impl IntoView {
     move || {
         shown.get().then(|| {
             view! {
-                <section class="home">
+                <section
+                    class="home"
+                    inert=move || store.with(|s| matches!(s.status, ConnStatus::SignedOut(_)))
+                >
                     <header class="games-heading">
                         <h1>"Your campaigns"</h1>
                         <button class="home-new-game" on:click=move |_| transport::new_campaign(store)>

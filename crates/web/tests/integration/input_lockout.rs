@@ -3,7 +3,8 @@
 //! status but `Connected`, and while another screen is up. The home page, the
 //! lobby and the terminal overlays sit outside it, and so does the banner that
 //! says why the screen is locked. The lobby's own lock is tested in
-//! `lobby/connection.rs`.
+//! `lobby/connection.rs`; the home page is inert only behind the sign-in
+//! card.
 //!
 //! wasm32-only.
 #![cfg(target_arch = "wasm32")]
@@ -107,6 +108,23 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
         );
         rendered_and_live(&handle, sel, &at);
     }
+}
+
+#[wasm_bindgen_test]
+async fn the_sign_in_card_covers_a_home_page_that_takes_no_input_behind_it() {
+    let handle = common::mount_board(ClientState::default(), cards::TEST_REGISTRIES).await;
+    handle.store.update(|s| {
+        s.screen = Screen::Home;
+        s.status = ConnStatus::SignedOut(vec![]);
+    });
+    task::tick().await;
+
+    rendered_and_live(&handle, ".sign-in", "Home at SignedOut");
+    let new_campaign = common::one(&handle.root, ".home .home-new-game");
+    assert!(
+        new_campaign.closest("[inert]").expect("closest").is_some(),
+        "the home page takes no input behind the sign-in card"
+    );
 }
 
 #[wasm_bindgen_test]
