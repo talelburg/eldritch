@@ -6,7 +6,6 @@
 //! sent or the socket closed, through [`outbound`].
 
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{close_code, CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -17,7 +16,6 @@ use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
 use protocol::campaign_page::CampaignPageRefusal;
-use protocol::live::Refused;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
@@ -29,9 +27,8 @@ use tokio::time::{self, Instant};
 use url::Origin;
 
 use crate::auth::SignedInAccount;
-use crate::room::{self, AttachError, Attached, CampaignRoom, Close, Resync, RoomEvent, RoomStage};
+use crate::room::{self, AttachError, Attached, CampaignRoom, Close, Resync, RoomEvent};
 use crate::rooms::LoadFailure;
-use crate::session::ApplyError;
 use crate::{auth, AppState};
 
 /// How long a close may take, its frame's send and the wait for the client's
@@ -265,7 +262,7 @@ async fn serve(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                let handled = handle_client_message(state, room, campaign_id, account, message);
+                let handled = handle_client_message(state, room, account, message);
                 if let Some(direct) = handled.await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
@@ -454,9 +451,10 @@ enum Disposition {
 }
 
 /// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, the campaign `campaign_id`'s, on the server `state` describes. An accepted action's commit is
-/// broadcast to the whole room (returning `None` here — the sender receives its `Applied`
-/// via its own subscription), and so is an accepted lobby or campaign page
+/// `room`, on the server `state` describes. An answer is submitted through
+/// [`CampaignRoom::submit`], which broadcasts an accepted one's commit to the
+/// whole room (returning `None` here — the sender receives its `Applied` via
+/// its own subscription), and so is an accepted lobby or campaign page
 /// command's lobby or page; rejections, refusals and malformed frames reply to
 /// the sender only.
 ///
@@ -470,38 +468,16 @@ enum Disposition {
 async fn handle_client_message(
     state: &AppState,
     room: &CampaignRoom,
-    campaign_id: &CampaignId,
     account: AccountId,
     message: Message,
 ) -> Option<Disposition> {
     match message {
         Message::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
-            Ok(ClientMessage::Submit { prompt, action }) => {
-                let mut state = room.state.lock().await;
-                let RoomStage::Live(session) = &mut state.stage else {
-                    // A deleted room is refused here too. Its connection never
-                    // sees this refusal: `forward_waiting` forwards the queued
-                    // `Deleted`, which closes the socket, before the reply.
-                    return Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
-                        Refusal::NotStarted,
-                    ))));
-                };
-                match session.apply(account, prompt, action).await {
-                    Ok(committed) => {
-                        // Sent under the session lock, which a socket attaching
-                        // also holds while it subscribes and takes its `Hello`.
-                        // A broadcast send fails only when no receiver exists.
-                        // This task subscribed before its loop and holds that
-                        // receiver throughout, so the send cannot fail here, and
-                        // `apply` has already persisted the action either way.
-                        let _ = room.tx.send(RoomEvent::Applied(Arc::new(committed)));
-                        None
-                    }
-                    Err(e) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
-                        refusal(campaign_id, e),
-                    )))),
-                }
-            }
+            Ok(ClientMessage::Submit { prompt, action }) => room
+                .submit(account, prompt, action)
+                .await
+                .err()
+                .map(|refusal| Disposition::Reply(Box::new(ServerMessage::Rejected(refusal)))),
             Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
             Ok(ClientMessage::Import { pasted, replaces }) => room
                 .import(&state.arkham_build, account, replaces, &pasted)
@@ -567,43 +543,6 @@ fn lobby_refused(reason: LobbyRefusal) -> Disposition {
 /// alone.
 fn page_refused(reason: CampaignPageRefusal) -> Disposition {
     Disposition::Reply(Box::new(ServerMessage::CampaignPageRefused { reason }))
-}
-
-/// The refusal a client is sent for an answer
-/// [`GameSession::apply`](crate::session::GameSession::apply) didn't apply to
-/// the current game of the campaign `campaign_id`. One the live game accepted
-/// but the store couldn't save is [`Refusal::Failed`]; one the action log can't record is
-/// [`Refusal::Unrecordable`]; one the engine panicked on is
-/// [`Refusal::Panicked`]. Each is logged as an error with its full cause,
-/// which the refusal doesn't carry.
-fn refusal(campaign_id: &CampaignId, error: ApplyError) -> Refusal {
-    match error {
-        ApplyError::Refused(panicked @ Refused::Panicked(_)) => {
-            tracing::error!(
-                campaign_id = campaign_id.as_str(),
-                error = %panicked,
-                "refusing an answer: the engine panicked applying it",
-            );
-            panicked.into()
-        }
-        ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => {
-            tracing::error!(
-                campaign_id = campaign_id.as_str(),
-                error = %unrecordable,
-                "refusing an answer: the engine accepted it but the action log can't record it",
-            );
-            unrecordable.into()
-        }
-        ApplyError::Refused(refused) => refused.into(),
-        ApplyError::Session(error) => {
-            tracing::error!(
-                campaign_id = campaign_id.as_str(),
-                %error,
-                "refusing an answer: it couldn't be stored",
-            );
-            Refusal::Failed
-        }
-    }
 }
 
 /// A send to the client that failed or didn't complete within

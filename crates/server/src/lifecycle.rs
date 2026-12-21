@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::auth::SignedInAccount;
 use crate::campaign::RowStage;
-use crate::room::{DeleteError, RoomStage};
+use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
 use crate::store::{self, StartedGame};
 use crate::{auth, campaign, db, id, AppState};
@@ -214,20 +214,20 @@ async fn started_entry(
         .await
         .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
     let inputs = ListedInputs::read(&game.inputs);
-    let cause = match &connection.room().state.lock().await.stage {
-        RoomStage::Live(session) => {
-            return Ok(Some(CampaignEntry::of_live(
-                listed(game, inputs.scenario_id, members),
-                session.live(),
-                account,
-            )))
-        }
-        RoomStage::Unresumable { reason, .. } => reason.cause(),
-        RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Deleted => return Ok(None),
-    };
-    unresumable_entry(state, game, inputs, members, cause)
-        .await
-        .map(Some)
+    let entry = connection
+        .room()
+        .current_game(|live| {
+            let listed = listed(&game, inputs.scenario_id.clone(), members.clone());
+            CampaignEntry::of_live(listed, live, account)
+        })
+        .await;
+    match entry {
+        Some(Ok(entry)) => Ok(Some(entry)),
+        Some(Err(cause)) => unresumable_entry(state, game, inputs, members, cause)
+            .await
+            .map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The entry for the started game `game`, with its `inputs` and its campaign's
@@ -256,7 +256,7 @@ async fn unresumable_entry(
         server_build: protocol::build_id().to_owned(),
     };
     Ok(CampaignEntry::of_unresumable(
-        listed(game, inputs.scenario_id, members),
+        listed(&game, inputs.scenario_id, members),
         investigators,
         summary,
     ))
@@ -264,9 +264,9 @@ async fn unresumable_entry(
 
 /// The started game `game` of `scenario_id` as its entry lists it, with its
 /// `members`.
-fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedCampaign {
+fn listed(game: &StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedCampaign {
     ListedCampaign {
-        campaign_id: game.campaign_id,
+        campaign_id: game.campaign_id.clone(),
         scenario_id,
         membership: Membership::new(game.creator, members),
         last_activity: game.last_activity,
