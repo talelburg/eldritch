@@ -552,15 +552,17 @@ impl CampaignRoom {
             reason,
         };
         let FetchedDeck { deck, name, link } = fetched.map_err(refused)?;
-        let decklist =
-            decklist::import(&deck, self.registries.cards).map_err(|refusal| refused(refusal.into()))?;
+        let decklist = decklist::import(&deck, self.registries.cards)
+            .map_err(|refusal| refused(refusal.into()))?;
         let deck = ImportedDeck {
             name,
             link,
             decklist,
         };
-        self.change_lobby(sender, |lobby| lobby.import(sender, replaces.as_ref(), deck))
-            .await
+        self.change_lobby(sender, |lobby| {
+            lobby.import(sender, replaces.as_ref(), deck)
+        })
+        .await
     }
 
     /// Apply `command`, which makes `departing` no longer a member of the

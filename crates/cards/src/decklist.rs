@@ -57,10 +57,7 @@ impl Decklist {
     pub fn cards(&self) -> impl Iterator<Item = CardCode> + '_ {
         self.cards
             .iter()
-            .flat_map(|(code, count)| {
-                let count = usize::try_from(*count).expect("a u32 count fits a usize");
-                std::iter::repeat_n(code.clone(), count)
-            })
+            .flat_map(|(code, count)| (0..*count).map(move |_| code.clone()))
     }
 
     /// The deck as Start seats it in a campaign: its [`cards`](Self::cards),

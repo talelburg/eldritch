@@ -90,7 +90,12 @@ impl FakeArkhamBuild {
     pub(crate) async fn serve() -> Self {
         let answers: HashMap<(Endpoint, String), Answer> = STARTERS
             .iter()
-            .map(|id| ((Endpoint::Deck, (*id).to_string()), Answer::Json(starter(id))))
+            .map(|id| {
+                (
+                    (Endpoint::Deck, (*id).to_string()),
+                    Answer::Json(starter(id)),
+                )
+            })
             .collect();
         let answers = Arc::new(Mutex::new(answers));
         let app = Router::new()

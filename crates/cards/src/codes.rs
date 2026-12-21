@@ -20,6 +20,20 @@ pub const RANDOM_BASIC_WEAKNESS: CardCode = CardCode::from_static("01000");
 /// Shotgun (01029), a Guardian asset deliberately left unimplemented.
 pub const UNIMPLEMENTED_SHOTGUN: CardCode = CardCode::from_static("01029");
 
+/// Roland Banks (01501), the Revised Core Set's printing of Roland Banks
+/// 01001: its `rcore` entry's `duplicate_of`. Outside the corpus, so a deck
+/// naming it is mapped to 01001.
+pub const REVISED_CORE_ROLAND: CardCode = CardCode::from_static("01501");
+
+/// .45 Automatic (01516), the Revised Core Set's printing of .45 Automatic
+/// 01016: its `rcore` entry's `duplicate_of`. Outside the corpus, so a deck
+/// naming it is mapped to 01016.
+pub const REVISED_CORE_45_AUTOMATIC: CardCode = CardCode::from_static("01516");
+
+/// Roland Banks (90024), the parallel Roland of `pack/parallel/btb.json`,
+/// whose `alternate_of` is 01001. Outside the corpus.
+pub const PARALLEL_ROLAND: CardCode = CardCode::from_static("90024");
+
 /// Hot Streak (01057), a Rogue event deliberately left unimplemented.
 pub const UNIMPLEMENTED_HOT_STREAK: CardCode = CardCode::from_static("01057");
 

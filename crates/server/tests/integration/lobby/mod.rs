@@ -146,8 +146,7 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
     let tal = common::test_account(&pool).await;
     let sam = common::add_account(&pool, OTHER_ACCOUNT).await;
     let arkham_build = FakeArkhamBuild::serve().await;
-    let addr =
-        common::spawn_server_importing(pool.clone(), registries, arkham_build.base()).await;
+    let addr = common::spawn_server_importing(pool.clone(), registries, arkham_build.base()).await;
     let campaign_id = create_lobby_of(addr, TEST_ACCOUNT, campaign).await;
     let mut tal_ws = common::connect(addr, &campaign_id).await;
     let _ = recv_lobby(&mut tal_ws).await;

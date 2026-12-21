@@ -12,7 +12,7 @@ use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
-use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
+use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
@@ -138,6 +138,11 @@ pub struct ClientState {
     /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
+    /// Why the last deck this client imported wasn't, shown under the import
+    /// box that sent it rather than in the toast. Set by a `LobbyRefused`
+    /// refusing a deck, and by the box itself for pasted text that isn't
+    /// JSON; cleared by the next import any box sends.
+    pub deck_refusal: Option<DeckRefused>,
     /// The roster Start seated, for the one-off strip on the board: set by the
     /// `Hello` that ends the campaign page this client was showing, and so
     /// absent on a
@@ -694,6 +699,11 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
                 state.joined |= joined;
             }
         }
+        ServerMessage::LobbyRefused {
+            reason: LobbyRefusal::DeckRefused { replaces, reason },
+        } => {
+            state.deck_refusal = Some(DeckRefused { replaces, reason });
+        }
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
         }
@@ -826,14 +836,79 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
         LobbyRefusal::Begun => "The campaign has begun, so its investigators can't change.".into(),
         // A Remove that crossed the member's own Leave.
         LobbyRefusal::NotAMember => "That member has already left.".into(),
-        // The lobby offers only the pool's investigators.
+        // The lobby offers only the pool's investigators, and no weakness
+        // choice on an imported deck. A refused deck is shown under its box.
         LobbyRefusal::NotInPool { .. }
+        | LobbyRefusal::ImportedDeckDrawsAtRandom { .. }
+        | LobbyRefusal::DeckRefused { .. }
         | LobbyRefusal::Failed
         | LobbyRefusal::NotYourPick { .. }
         | LobbyRefusal::NotCreator
         | LobbyRefusal::CreatorStays
         | LobbyRefusal::SenderNotAMember => return None,
     })
+}
+
+/// A deck an import box sent that wasn't imported: which box, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeckRefused {
+    /// The pick whose replace box sent it, or `None` for the box that picks a
+    /// new investigator.
+    pub replaces: Option<CardCode>,
+    /// Why.
+    pub reason: DeckRefusal,
+}
+
+/// What an import box says under itself of a deck refused for `reason`.
+///
+/// A sentence, then, for a deck holding cards that can't be played, each of
+/// them with its count, by name, or by code for a card the corpus doesn't
+/// hold.
+#[must_use]
+pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
+    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    let sentence = match reason {
+        DeckRefusal::NotALink => {
+            "That isn't a link to an arkham.build deck. Paste the address of the deck's page, \
+             or the JSON its Export JSON saves."
+                .to_string()
+        }
+        DeckRefusal::NotADeck => "That isn't an arkham.build deck.".to_string(),
+        DeckRefusal::NotFound => "arkham.build has no deck at that link: either it doesn't \
+             exist, or it isn't saved to an arkham.build account. If the deck's page says it is \
+             stored on this device, press Upload there, then try again."
+            .to_string(),
+        DeckRefusal::Unreachable {
+            status: Some(status),
+        } => {
+            format!("arkham.build couldn't be reached (status {status}), try again.")
+        }
+        DeckRefusal::Unreachable { status: None } => {
+            "arkham.build couldn't be reached (it timed out), try again.".to_string()
+        }
+        DeckRefusal::Parallel { investigator } => format!(
+            "This deck plays a parallel investigator ({}), which Eldritch can't play yet.",
+            name(investigator)
+        ),
+        DeckRefusal::OtherInvestigator { investigator } => format!(
+            "This deck is for {}. To play them, import it as a new investigator.",
+            name(investigator)
+        ),
+        DeckRefusal::Unplayable { .. } => {
+            "Eldritch can't play every card in this deck yet. Swap these out:".to_string()
+        }
+    };
+    let cards = match reason {
+        DeckRefusal::Unplayable { cards } => cards
+            .iter()
+            .map(|card| {
+                let name = card.name.clone().unwrap_or_else(|| card.code.to_string());
+                format!("{}× {name}", card.count)
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    (sentence, cards)
 }
 
 /// What the toast says of a `LobbyRefused` for `reason`, naming members from

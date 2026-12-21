@@ -7,6 +7,9 @@
 //! Every variant of a deck is a starter deck edited here.
 
 use card_dsl::card_data::CardCode;
+use cards::codes::{
+    PARALLEL_ROLAND, REVISED_CORE_45_AUTOMATIC, REVISED_CORE_ROLAND, UNIMPLEMENTED_SHOTGUN,
+};
 use cards::decklist::UnplayableCard;
 use cards::decks::WeaknessChoice;
 use cards::impls::{
@@ -43,9 +46,16 @@ const PARANOIA_ONLY: Registries = Registries {
     ..server::REGISTRIES
 };
 
+/// A code that is no card: a deck can name one, and the corpus doesn't hold
+/// it.
+const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
+
 /// Codes as `CardCode`s, for comparing with a stored deck.
 fn codes(codes: &[&'static str]) -> Vec<CardCode> {
-    codes.iter().map(|code| CardCode::from_static(code)).collect()
+    codes
+        .iter()
+        .map(|code| CardCode::from_static(code))
+        .collect()
 }
 
 /// Daisy's starter deck as arkham.build lists it, less its `01000`, in
@@ -188,8 +198,7 @@ async fn each_starter_deck_imports_from_a_link_and_from_pasted_json_and_start_se
         let json = starter(id).to_string();
         for pasted in [deck_link(id), json] {
             let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
-            let view =
-                import_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &pasted).await;
+            let view = import_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &pasted).await;
             let investigator = only_pick(&view).investigator.clone();
             assert_eq!(
                 investigator.as_str(),
@@ -225,12 +234,20 @@ async fn a_link_with_a_trailing_slug_or_no_scheme_imports() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
     let link = serve_deck(&members, "daisyAbcDef1234", starter(DAISY_STARTER));
 
-    let view =
-        import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &slugged_link("daisyAbcDef1234"))
-            .await;
+    let view = import_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &slugged_link("daisyAbcDef1234"),
+    )
+    .await;
     assert_eq!(only_pick(&view).investigator, daisy_walker::CODE);
     assert_eq!(
-        only_pick(&view).deck.as_ref().expect("imported").link.as_deref(),
+        only_pick(&view)
+            .deck
+            .as_ref()
+            .expect("imported")
+            .link
+            .as_deref(),
         Some(link.as_str()),
         "stored without its slug"
     );
@@ -282,7 +299,12 @@ async fn arkhamdb_decks_and_decklists_and_old_shares_import() {
         [daisy_walker::CODE, roland_banks::CODE, wendy_adams::CODE]
     );
     assert_eq!(
-        view.picks[1].deck.as_ref().expect("imported").link.as_deref(),
+        view.picks[1]
+            .deck
+            .as_ref()
+            .expect("imported")
+            .link
+            .as_deref(),
         Some("https://arkham.build/decklist/view/31415")
     );
 }
@@ -334,8 +356,8 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
         &members,
         "rolandShotgun12",
         edited(ROLAND_STARTER, |deck| {
-            deck["slots"]["01029"] = json!(2);
-            deck["slots"]["99999"] = json!(1);
+            deck["slots"][UNIMPLEMENTED_SHOTGUN.as_str()] = json!(2);
+            deck["slots"][UNKNOWN_CODE.as_str()] = json!(1);
         }),
     );
 
@@ -348,12 +370,12 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
             DeckRefusal::Unplayable {
                 cards: vec![
                     UnplayableCard {
-                        code: CardCode::from_static("01029"),
+                        code: UNIMPLEMENTED_SHOTGUN,
                         name: Some("Shotgun".to_string()),
                         count: 2,
                     },
                     UnplayableCard {
-                        code: CardCode::from_static("99999"),
+                        code: UNKNOWN_CODE,
                         name: None,
                         count: 1,
                     },
@@ -378,10 +400,10 @@ async fn reprint_codes_import_as_the_cards_they_reprint() {
         &members,
         "rolandRevised12",
         edited(ROLAND_STARTER, |deck| {
-            deck["investigator_code"] = json!("01501");
+            deck["investigator_code"] = json!(REVISED_CORE_ROLAND.as_str());
             let slots = deck["slots"].as_object_mut().expect("slots");
-            slots.remove("01016");
-            slots.insert("01516".into(), json!(1));
+            slots.remove(automatic_45::CODE.as_str());
+            slots.insert(REVISED_CORE_45_AUTOMATIC.to_string(), json!(1));
         }),
     );
 
@@ -390,7 +412,7 @@ async fn reprint_codes_import_as_the_cards_they_reprint() {
     assert_eq!(only_pick(&view).investigator, roland_banks::CODE);
     let cards = imported_cards(&view);
     assert!(cards.contains(&automatic_45::CODE), "{cards:?}");
-    assert!(!cards.contains(&CardCode::from_static("01516")), "{cards:?}");
+    assert!(!cards.contains(&REVISED_CORE_45_AUTOMATIC), "{cards:?}");
     assert_eq!(cards, listed_in_fixture(ROLAND_STARTER));
 }
 
@@ -401,7 +423,7 @@ async fn a_parallel_roland_is_refused_as_parallel() {
         &members,
         "rolandParallel1",
         edited(ROLAND_STARTER, |deck| {
-            deck["meta"] = json!(r#"{"alternate_front":"90024"}"#);
+            deck["meta"] = json!(json!({ "alternate_front": PARALLEL_ROLAND }).to_string());
         }),
     );
 
@@ -412,7 +434,7 @@ async fn a_parallel_roland_is_refused_as_parallel() {
         (
             None,
             DeckRefusal::Parallel {
-                investigator: CardCode::from_static("90024")
+                investigator: PARALLEL_ROLAND
             }
         )
     );
@@ -427,7 +449,11 @@ async fn a_roland_whose_sides_name_his_reprint_imports() {
         &members,
         "rolandSides1501",
         edited(ROLAND_STARTER, |deck| {
-            deck["meta"] = json!(r#"{"alternate_front":"01501","alternate_back":"01501"}"#);
+            let sides = json!({
+                "alternate_front": REVISED_CORE_ROLAND,
+                "alternate_back": REVISED_CORE_ROLAND,
+            });
+            deck["meta"] = json!(sides.to_string());
         }),
     );
 
@@ -536,8 +562,16 @@ async fn a_missing_deck_an_outage_and_something_not_a_deck_are_each_refused_sayi
     let fake = &members.arkham_build;
     fake.answer(Endpoint::History, "rateLimited1234", Answer::Status(429));
     fake.answer(Endpoint::History, "outage123456789", Answer::Status(503));
-    fake.answer(Endpoint::History, "htmlInstead1234", Answer::Text("<html></html>"));
-    fake.answer(Endpoint::History, "notADeck1234567", Answer::Json(json!([{ "name": "?" }])));
+    fake.answer(
+        Endpoint::History,
+        "htmlInstead1234",
+        Answer::Text("<html></html>"),
+    );
+    fake.answer(
+        Endpoint::History,
+        "notADeck1234567",
+        Answer::Json(json!([{ "name": "?" }])),
+    );
 
     let cases = [
         (deck_link("deviceOnly12345"), DeckRefusal::NotFound),
@@ -616,7 +650,12 @@ async fn a_restart_mid_lobby_keeps_the_imported_deck() {
 
     assert_eq!(after.picks, before.picks);
     assert_eq!(
-        only_pick(&after).deck.as_ref().expect("imported").decklist.taboo,
+        only_pick(&after)
+            .deck
+            .as_ref()
+            .expect("imported")
+            .decklist
+            .taboo,
         Some(9)
     );
 }
@@ -639,7 +678,9 @@ async fn an_investigator_who_earned_lita_is_seated_with_her_whatever_the_list_sa
     let link = serve_deck(
         &members,
         "rolandWithLita1",
-        edited(ROLAND_STARTER, |deck| deck["slots"]["01117"] = json!(1)),
+        edited(ROLAND_STARTER, |deck| {
+            deck["slots"][lita_chantler::CODE.as_str()] = json!(1);
+        }),
     );
     let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
     assert!(
