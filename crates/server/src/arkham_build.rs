@@ -180,7 +180,7 @@ impl DeckLink {
     fn parse(text: &str) -> Option<Self> {
         let url = Url::parse(text)
             .ok()
-            .filter(|url| url.has_host())
+            .filter(Url::has_host)
             .or_else(|| Url::parse(&format!("https://{text}")).ok())?;
         if !matches!(url.scheme(), "http" | "https")
             || !matches!(url.host_str(), Some("arkham.build" | "www.arkham.build"))

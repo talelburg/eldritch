@@ -48,8 +48,9 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 /// The largest inbound message, and frame, the game socket reads: 64 KiB,
 /// down from axum's default of about 64 MiB, so a client can't make the
 /// server buffer and parse a huge one. The largest legitimate
-/// [`ClientMessage`] is well under 1 KiB. A larger one is a read error, and
-/// ends the socket the way any read error does.
+/// [`ClientMessage`] is an `Import` of pasted JSON, a few KiB once the client
+/// has trimmed it to the fields the server reads. A larger one is a read
+/// error, and ends the socket the way any read error does.
 const MAX_INBOUND_SIZE: usize = 64 * 1024;
 
 /// Axum handler: upgrade a `GET /ws/{campaign_id}` request to a
