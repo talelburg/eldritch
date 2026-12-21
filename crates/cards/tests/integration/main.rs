@@ -119,6 +119,7 @@ mod random_basic_weakness;
 mod real_registry_test_cards;
 mod registry_smoke;
 mod reject_rollback;
+mod reprints;
 mod research_librarian;
 mod resign;
 mod retaliate_windows;
