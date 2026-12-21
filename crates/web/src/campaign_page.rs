@@ -6,9 +6,11 @@
 //! top section, design D of the prototype (#1643): What happened in the last
 //! scenario, from its first finish on, beside the next scenario with Start, or
 //! the line naming whom the page waits on, and the checklist of what Start
-//! waits for; then the investigators in seating order, sitting out, killed and
-//! insane included, each with their portrait, holder, trauma and fate, whether
-//! they sit out, and for those playing their ready mark and the lead's ★.
+//! waits for; then the last scenario's offers, while it has any, each with the
+//! answers this account may give ([`OfferPanel`]); then the investigators in
+//! seating order, sitting out, killed and insane included, each with their
+//! portrait, holder, trauma and fate, whether they sit out, and for those
+//! playing their ready mark and the lead's ★.
 //! Until their first Start, an investigator's row also shows the basic
 //! weakness they were dealt, as a small card that hovers larger. Their holder
 //! gets the button that marks them ready, their holder and the creator Sit out
@@ -34,6 +36,7 @@ use protocol::ClientMessage;
 use crate::card_image::{CardImage, Frame};
 use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::MenuEntry;
+use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
 use crate::{delete_campaign, names, registry, sender};
@@ -66,6 +69,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                                 <NextScenario/>
                             </div>
                         </div>
+                        <OfferPanel/>
                         <Seating/>
                         <AddInvestigator/>
                     </div>
@@ -125,7 +129,7 @@ fn PageJoinedBanner() -> impl IntoView {
 
 /// How a control sending `command` to the store's campaign page shows, for the
 /// store's signed-in account, as [`permission::check`] decides.
-fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer {
+pub(crate) fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer {
     let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
         return Offer::LeftOut;
     };

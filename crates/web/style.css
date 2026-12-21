@@ -936,6 +936,15 @@ a { color: var(--accent); }
 /* The add box under the seating, with the investigators not yet used. */
 .add-investigator { width: 100%; max-width: 60rem; margin-top: 0.8rem; }
 .not-yet-used { font-size: 0.85rem; opacity: 0.8; }
+
+/* The offer panel: each offer the page asks, its answer, and the answers this
+   account may give, the one given so far pressed. */
+.offers { width: 100%; max-width: 60rem; margin: 0.8rem 0; }
+.offer { border: 1px solid var(--accent); border-radius: 4px; padding: 0.5rem 0.8rem; }
+.offer + .offer { margin-top: 0.5rem; }
+.offer-text, .offer-answer { margin: 0.2rem 0; }
+.offer-choices { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.offer-choice.chosen { border-color: var(--gold); font-weight: bold; }
 .seating-position.lead { border: 1px solid var(--accent); }
 .lead-star { color: var(--gold); margin-left: auto; }
 

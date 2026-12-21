@@ -901,7 +901,7 @@ pub fn begin_checklist(lobby: &LobbyView) -> Vec<String> {
 /// Empty once it can be pressed.
 #[must_use]
 pub fn start_checklist(page: &CampaignPageView) -> Vec<String> {
-    permission::start_waits(&page.investigators, page.scenario_built)
+    permission::start_waits(&page.investigators, &page.offers, page.scenario_built)
         .iter()
         .flat_map(|wait| match wait {
             CampaignPageRefusal::NotReady { investigators } => {
@@ -912,6 +912,31 @@ pub fn start_checklist(page: &CampaignPageView) -> Vec<String> {
             wait => page_not_now_reason(Some(page), wait).into_iter().collect(),
         })
         .collect()
+}
+
+/// The checklist's line for the unanswered offer of `card` on `page`.
+///
+/// It names who answers the offer: the holder of `investigator`, whom it
+/// names, or the creator for an offer naming nobody. A holder who has left
+/// can't answer, so the line says so: handing the investigator to a member
+/// lets them.
+#[must_use]
+pub fn offer_unanswered_line(
+    page: &CampaignPageView,
+    card: &CardCode,
+    investigator: Option<&CardCode>,
+) -> String {
+    let answerer = match investigator {
+        Some(investigator) => page_holder(page, investigator).unwrap_or("holder has left"),
+        None => page
+            .membership
+            .member_name(page.membership.creator)
+            .unwrap_or_default(),
+    };
+    format!(
+        "{}'s offer is unanswered ({answerer}).",
+        names::card_name(&cards::REGISTRY, card)
+    )
 }
 
 /// The display name of the holder of `page`'s `investigator`.
@@ -1029,6 +1054,14 @@ pub fn page_not_now_reason(
                 page_holder(page?, investigator)
             })
             .join(" ")
+        }
+        CampaignPageRefusal::OfferUnanswered { card, investigator } => match page {
+            Some(page) => offer_unanswered_line(page, card, investigator.as_ref()),
+            None => format!("{}'s offer is unanswered.", name(card)),
+        },
+        CampaignPageRefusal::NoSuchOffer { .. } => "That offer isn't asked any more.".into(),
+        CampaignPageRefusal::NotOffered { investigator } => {
+            format!("The offer isn't to {}.", name(investigator))
         }
         CampaignPageRefusal::NotBuilt => match page {
             Some(page) => format!(
