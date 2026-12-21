@@ -1,6 +1,7 @@
-//! What the room registry loads from: [`StoredGames`] reads what the database
-//! holds under a campaign id, its lobby, its campaign page or its current
-//! game, and builds its room.
+//! What the room registry loads from: the campaigns the database stores.
+//!
+//! [`StoredCampaigns`] reads what the database holds under a campaign id, its
+//! lobby, its campaign page or its current game, and builds its room.
 
 use std::sync::Arc;
 
@@ -12,17 +13,16 @@ use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
 
 use crate::campaign::{self, RowStage};
-use crate::room::{self, GameRoom, RoomGame};
+use crate::room::{self, CampaignRoom, RoomStage};
 use crate::rooms::{Loader, RoomRegistry};
 use crate::session::{GameSession, SessionError, StoredGame, UnresumableReason};
 use crate::Campaigns;
 
 /// The production [`Loader`]: a campaign's room is loaded from its stored
 /// lobby or campaign page, or from its current game, read from `db` and
-/// rebuilt against
-/// `registries`. Which campaign a stored one plays is looked up in
-/// `campaigns`.
-pub(crate) struct StoredGames {
+/// rebuilt against `registries`. Which campaign a stored one plays is looked
+/// up in `campaigns`.
+pub(crate) struct StoredCampaigns {
     db: SqlitePool,
     registries: Registries,
     campaigns: Campaigns,
@@ -50,9 +50,9 @@ enum StoredStage {
     Unreadable(UnresumableReason),
 }
 
-impl Loader for StoredGames {
+impl Loader for StoredCampaigns {
     type Stored = Stored;
-    type Room = GameRoom;
+    type Room = CampaignRoom;
 
     /// The campaign's row is read first: it names the current game, if there
     /// is one, and holds the campaign record from Begin campaign. A campaign
@@ -125,26 +125,26 @@ impl Loader for StoredGames {
     /// Any other error [`GameSession::rebuild`] fails with, such as a row
     /// that doesn't parse. The registry keeps no such failure, so the next
     /// get loads again.
-    fn rebuild(&self, stored: Stored) -> Result<GameRoom, SessionError> {
+    fn rebuild(&self, stored: Stored) -> Result<CampaignRoom, SessionError> {
         let game = match stored.stage {
             StoredStage::Game(game) => {
                 match GameSession::rebuild(self.db.clone(), self.registries, game) {
-                    Ok(session) => RoomGame::Live(Box::new(session)),
-                    Err(SessionError::Unresumable { game_id, reason }) => RoomGame::Unresumable {
+                    Ok(session) => RoomStage::Live(Box::new(session)),
+                    Err(SessionError::Unresumable { game_id, reason }) => RoomStage::Unresumable {
                         game_id: Some(game_id),
                         reason,
                     },
                     Err(error) => return Err(error),
                 }
             }
-            StoredStage::Lobby(lobby) => RoomGame::Lobby(lobby),
-            StoredStage::CampaignPage(page) => RoomGame::CampaignPage(page),
-            StoredStage::Unreadable(reason) => RoomGame::Unresumable {
+            StoredStage::Lobby(lobby) => RoomStage::Lobby(lobby),
+            StoredStage::CampaignPage(page) => RoomStage::CampaignPage(page),
+            StoredStage::Unreadable(reason) => RoomStage::Unresumable {
                 game_id: None,
                 reason: Box::new(reason),
             },
         };
-        Ok(GameRoom::new(
+        Ok(CampaignRoom::new(
             stored.campaign_id,
             stored.campaign,
             stored.creator,
@@ -158,12 +158,12 @@ impl Loader for StoredGames {
 
 /// The server's campaigns' rooms, loaded from their stored lobbies, campaign
 /// pages and games.
-pub(crate) type Rooms = Arc<RoomRegistry<StoredGames>>;
+pub(crate) type Rooms = Arc<RoomRegistry<StoredCampaigns>>;
 
 /// Build an empty room registry for [`AppState`](crate::AppState), loading from
 /// `db` against `registries`, for the campaigns in `campaigns`.
 pub(crate) fn rooms(db: SqlitePool, registries: Registries, campaigns: Campaigns) -> Rooms {
-    Arc::new(RoomRegistry::new(StoredGames {
+    Arc::new(RoomRegistry::new(StoredCampaigns {
         db,
         registries,
         campaigns,

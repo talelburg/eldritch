@@ -12,8 +12,8 @@ use game_core::state::Phase;
 use game_core::test_support;
 use protocol::live::LiveSummary;
 use protocol::{
-    AccountId, CampaignId, ClientMessage, GameEntry, GameEntryState, LogPosition, ReplayCause,
-    ServerMessage, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, ClientMessage, LogPosition,
+    ReplayCause, ServerMessage, UnresumableCause, UnresumableSummary,
 };
 use reqwest::StatusCode;
 use scenarios::the_gathering::ID as GATHERING;
@@ -33,7 +33,7 @@ async fn get_campaigns(addr: SocketAddr, cookie: Option<&str>) -> reqwest::Respo
 }
 
 /// The listing `GET /campaigns` returns to the account named `name`.
-pub(crate) async fn listing_for(addr: SocketAddr, name: &str) -> Vec<GameEntry> {
+pub(crate) async fn listing_for(addr: SocketAddr, name: &str) -> Vec<CampaignEntry> {
     let cookie = common::sign_in_over_http(addr, name).await;
     let response = get_campaigns(addr, Some(&cookie)).await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -50,7 +50,7 @@ fn now_millis() -> i64 {
 }
 
 /// An entry's investigators as `(card code, holder, lead)`, in seating order.
-fn investigators(entry: &GameEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
+fn investigators(entry: &CampaignEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
     entry
         .investigators
         .iter()
@@ -59,7 +59,7 @@ fn investigators(entry: &GameEntry) -> Vec<(CardCode, Option<AccountId>, bool)> 
 }
 
 #[tokio::test]
-async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_member_of() {
+async fn a_member_sees_the_lobby_with_its_picks_and_never_a_campaign_it_is_not_a_member_of() {
     let before = now_millis();
     let mut members = lobby::tal_and_sam().await;
     lobby::take_seen_by_both(
@@ -89,7 +89,7 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_game_it_is_not_a_mem
     );
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     assert_eq!(entry.creator, members.tal);
-    assert_eq!(entry.state, GameEntryState::Lobby);
+    assert_eq!(entry.state, CampaignEntryState::Lobby);
     assert_eq!(
         investigators(entry),
         [
@@ -137,8 +137,8 @@ async fn expect_frame(ws: &mut Client, kind: &str) {
 }
 
 /// The summary of a Live entry.
-fn summary(entry: &GameEntry) -> &LiveSummary {
-    let GameEntryState::Live(summary) = &entry.state else {
+fn summary(entry: &CampaignEntry) -> &LiveSummary {
+    let CampaignEntryState::Live(summary) = &entry.state else {
         panic!("expected a Live entry, got {:?}", entry.state);
     };
     summary
@@ -304,7 +304,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     );
     assert_eq!(
         entry.state,
-        GameEntryState::Unresumable(UnresumableSummary {
+        CampaignEntryState::Unresumable(UnresumableSummary {
             reason: UnresumableCause::Replay {
                 seq: 0,
                 cause: ReplayCause::Rejected,
@@ -318,7 +318,7 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
 
 /// The one game listed to the [`TEST_ACCOUNT`] after its stored format
 /// version became 99 and its creation inputs `inputs`.
-async fn listed_from_another_format(inputs: &str) -> GameEntry {
+async fn listed_from_another_format(inputs: &str) -> CampaignEntry {
     let pool = common::memory_pool().await;
     played_by_an_older_build(&pool, "other-format").await;
     common::set_format_version(&pool, "other-format", 99).await;
@@ -327,7 +327,7 @@ async fn listed_from_another_format(inputs: &str) -> GameEntry {
     let mut listing = listing_for(addr, TEST_ACCOUNT).await;
     assert_eq!(listing.len(), 1, "the game is listed: {listing:?}");
     let entry = listing.remove(0);
-    let GameEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable(summary) = &entry.state else {
         panic!("expected an Unresumable entry, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::Version);

@@ -29,8 +29,8 @@ use crate::Campaigns;
 /// The version of a stored campaign record's shape.
 ///
 /// Bumped whenever [`CampaignRecord`]'s serialized shape changes; a record
-/// stored under any other version fails to load
-/// ([`SessionError::RecordFormat`]).
+/// stored under any other version leaves its campaign unresumable
+/// ([`UnresumableReason::RecordVersion`]).
 pub const RECORD_FORMAT_VERSION: i64 = 1;
 
 /// A `campaigns` row, as [`read`] reads it back.

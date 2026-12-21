@@ -18,7 +18,7 @@ use gloo_net::websocket::{Message, WebSocketError};
 use gloo_timers::future::{IntervalStream, TimeoutFuture};
 use leptos::prelude::*;
 use protocol::{
-    CampaignId, ClientMessage, CreateCampaignRequest, CreateCampaignResponse, GameEntry,
+    CampaignEntry, CampaignId, ClientMessage, CreateCampaignRequest, CreateCampaignResponse,
     SignInRequired, SignedIn,
 };
 use scenarios::night_of_the_zealot;
@@ -208,8 +208,8 @@ async fn fetch_campaigns(store: Store) {
         check_sign_in(store).await;
         return;
     }
-    match resp.json::<Vec<GameEntry>>().await {
-        Ok(games) => store.update(|s| s.games = Some(games)),
+    match resp.json::<Vec<CampaignEntry>>().await {
+        Ok(games) => store.update(|s| s.campaigns = Some(games)),
         Err(error) => {
             leptos::logging::warn!("GET /campaigns answered {}: {error}", resp.status());
         }

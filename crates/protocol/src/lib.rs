@@ -562,7 +562,7 @@ pub struct CreateCampaignResponse {
 /// current game. It is structured, with no prose: the client words and
 /// groups it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GameEntry {
+pub struct CampaignEntry {
     /// The campaign's id, which its link names.
     pub campaign_id: CampaignId,
     /// The scenario it plays, or plays next.
@@ -578,10 +578,10 @@ pub struct GameEntry {
     /// When the game last moved, in unix millis.
     pub last_activity: i64,
     /// Where the game stands.
-    pub state: GameEntryState,
+    pub state: CampaignEntryState,
 }
 
-impl GameEntry {
+impl CampaignEntry {
     /// The entry for the lobby `view` of the campaign `campaign_id`, created
     /// at `created_at` (unix millis): its picks are its investigators, none
     /// leading yet, and nothing has happened in it since it was created.
@@ -604,7 +604,7 @@ impl GameEntry {
             investigators,
             names,
             last_activity: created_at,
-            state: GameEntryState::Lobby,
+            state: CampaignEntryState::Lobby,
         }
     }
 
@@ -634,7 +634,7 @@ impl GameEntry {
             investigators,
             names,
             last_activity: created_at,
-            state: GameEntryState::BetweenScenarios,
+            state: CampaignEntryState::CampaignPage,
         }
     }
 
@@ -642,7 +642,7 @@ impl GameEntry {
     /// `live`: its seated investigators in seating order, and its
     /// [`LiveSummary`] for `account`.
     #[must_use]
-    pub fn of_live(listed: ListedGame, live: &LiveGame, account: AccountId) -> Self {
+    pub fn of_live(listed: ListedCampaign, live: &LiveGame, account: AccountId) -> Self {
         let state = live.state();
         let lead = engine::the_lead_or_last(state);
         let investigators: Vec<EntryInvestigator> = state
@@ -667,7 +667,7 @@ impl GameEntry {
             investigators,
             names,
             last_activity: listed.last_activity,
-            state: GameEntryState::Live(summary),
+            state: CampaignEntryState::Live(summary),
         }
     }
 
@@ -676,7 +676,7 @@ impl GameEntry {
     /// it stopped.
     #[must_use]
     pub fn of_unresumable(
-        listed: ListedGame,
+        listed: ListedCampaign,
         investigators: Vec<EntryInvestigator>,
         summary: UnresumableSummary,
     ) -> Self {
@@ -688,7 +688,7 @@ impl GameEntry {
             investigators,
             names,
             last_activity: listed.last_activity,
-            state: GameEntryState::Unresumable(summary),
+            state: CampaignEntryState::Unresumable(summary),
         }
     }
 
@@ -702,11 +702,11 @@ impl GameEntry {
     }
 }
 
-/// A started game as "Your campaigns" reads it from its stored rows, before
-/// loading it: what its [`GameEntry`] carries whether it loads or is an
-/// unresumable game.
+/// A campaign whose game has started, as "Your campaigns" reads it from its
+/// stored rows before loading the game: what its [`CampaignEntry`] carries
+/// whether the game loads or is unresumable.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedGame {
+pub struct ListedCampaign {
     /// The id of the game's campaign, which its link names.
     pub campaign_id: CampaignId,
     /// The scenario it plays.
@@ -717,7 +717,7 @@ pub struct ListedGame {
     pub last_activity: i64,
 }
 
-/// One investigator of a [`GameEntry`]: in a lobby, a pick.
+/// One investigator of a [`CampaignEntry`]: in a lobby, a pick.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntryInvestigator {
     /// The investigator's card code.
@@ -730,14 +730,14 @@ pub struct EntryInvestigator {
     pub lead: bool,
 }
 
-/// Where a [`GameEntry`]'s game stands.
+/// Where a [`CampaignEntry`]'s game stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GameEntryState {
+pub enum CampaignEntryState {
     /// In its lobby, waiting for its creator to press Begin campaign.
     Lobby,
     /// On its campaign page, between Begin campaign and Start: its next
     /// scenario is the entry's.
-    BetweenScenarios,
+    CampaignPage,
     /// Started, and loaded by this build: who it waits on, summarised for the
     /// account listing it.
     Live(LiveSummary),
@@ -880,16 +880,17 @@ pub const CLOSE_UNRESUMABLE: u16 = 4410;
 /// longer a member of: it left the lobby, or the creator removed it.
 ///
 /// It is not retried: a reconnect would make the account a member again,
-/// since opening a game's link is what makes one. A client goes to "Your
-/// games" instead, saying why.
+/// since opening a campaign's link is what makes one. A client goes to "Your
+/// campaigns" instead, saying why.
 pub const CLOSE_NO_LONGER_A_MEMBER: u16 = 4403;
 
-/// The close code ending every WebSocket open to a game its creator deleted.
+/// The close code ending every WebSocket open to a campaign its creator
+/// deleted.
 ///
-/// It is not retried: the game is gone, and a reconnect would be closed with
+/// It is not retried: the campaign is gone, and a reconnect would be closed with
 /// [`CLOSE_GAME_NOT_FOUND`]. A client goes to "Your campaigns" instead, saying
 /// why.
-pub const CLOSE_GAME_DELETED: u16 = 4411;
+pub const CLOSE_CAMPAIGN_DELETED: u16 = 4411;
 
 /// The close code every open WebSocket gets when the server shuts down for a
 /// restart: 1012, the standard "Service Restart" code.

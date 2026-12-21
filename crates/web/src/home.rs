@@ -17,7 +17,7 @@ use leptos::prelude::*;
 use protocol::live::LiveSummary;
 use protocol::permission;
 use protocol::{
-    AccountId, GameEntry, GameEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsValue;
 
@@ -31,7 +31,7 @@ use crate::{delete_campaign, names, registry, transport, url};
 pub fn HomeView() -> impl IntoView {
     let store = store::use_store();
     let shown = Memo::new(move |_| store.with(|s| s.screen == Screen::Home));
-    let games = Memo::new(move |_| store.with(|s| s.games.clone().unwrap_or_default()));
+    let games = Memo::new(move |_| store.with(|s| s.campaigns.clone().unwrap_or_default()));
 
     move || {
         shown.get().then(|| {
@@ -78,13 +78,13 @@ enum Group {
 impl Group {
     /// The group an entry is listed under. A finished game is listed only
     /// under [`Group::Finished`].
-    fn of(entry: &GameEntry) -> Self {
+    fn of(entry: &CampaignEntry) -> Self {
         match &entry.state {
-            GameEntryState::Lobby => Group::Lobby,
-            GameEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
-            GameEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
-            GameEntryState::Live(_) | GameEntryState::BetweenScenarios => Group::InProgress,
-            GameEntryState::Unresumable(_) => Group::Unresumable,
+            CampaignEntryState::Lobby => Group::Lobby,
+            CampaignEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
+            CampaignEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
+            CampaignEntryState::Live(_) | CampaignEntryState::CampaignPage => Group::InProgress,
+            CampaignEntryState::Unresumable(_) => Group::Unresumable,
         }
     }
 
@@ -102,8 +102,8 @@ impl Group {
 
 /// `entries` in their groups, in group order, each group's newest first. A
 /// group with no entry is absent.
-fn grouped(entries: &[GameEntry]) -> Vec<(Group, Vec<GameEntry>)> {
-    let mut groups: BTreeMap<Group, Vec<GameEntry>> = BTreeMap::new();
+fn grouped(entries: &[CampaignEntry]) -> Vec<(Group, Vec<CampaignEntry>)> {
+    let mut groups: BTreeMap<Group, Vec<CampaignEntry>> = BTreeMap::new();
     for entry in entries {
         groups
             .entry(Group::of(entry))
@@ -121,7 +121,7 @@ fn grouped(entries: &[GameEntry]) -> Vec<(Group, Vec<GameEntry>)> {
 
 /// One group: its heading, then its rows.
 #[component]
-fn GameGroup(group: Group, entries: Vec<GameEntry>) -> impl IntoView {
+fn GameGroup(group: Group, entries: Vec<CampaignEntry>) -> impl IntoView {
     view! {
         <section class="games-group">
             <h2 class="games-group-title">{group.title()}</h2>
@@ -136,7 +136,7 @@ fn GameGroup(group: Group, entries: Vec<GameEntry>) -> impl IntoView {
 /// the campaign's creator, the ⋯ menu with Delete. The menu sits outside the link, so
 /// opening it doesn't follow the link.
 #[component]
-fn GameRow(entry: GameEntry) -> impl IntoView {
+fn GameRow(entry: CampaignEntry) -> impl IntoView {
     let store = store::use_store();
     let campaign_id = entry.campaign_id.clone();
     let creator = entry.creator;
@@ -184,8 +184,8 @@ fn GameRow(entry: GameEntry) -> impl IntoView {
 
 /// A pill for each waited-on investigator the account holds, naming it:
 /// "Daisy Walker needs you". None for a game that doesn't need the account.
-fn pills(cards: &'static CardRegistry, entry: &GameEntry) -> impl IntoView {
-    let GameEntryState::Live(summary) = &entry.state else {
+fn pills(cards: &'static CardRegistry, entry: &CampaignEntry) -> impl IntoView {
+    let CampaignEntryState::Live(summary) = &entry.state else {
         return Vec::new();
     };
     summary
@@ -198,22 +198,22 @@ fn pills(cards: &'static CardRegistry, entry: &GameEntry) -> impl IntoView {
 }
 
 /// What a row says of where its game stands.
-fn status_line(entry: &GameEntry) -> String {
+fn status_line(entry: &CampaignEntry) -> String {
     match &entry.state {
-        GameEntryState::Lobby => format!(
+        CampaignEntryState::Lobby => format!(
             "Waiting for {} to begin",
             entry.name(entry.creator).unwrap_or("its creator")
         ),
-        GameEntryState::BetweenScenarios => format!(
+        CampaignEntryState::CampaignPage => format!(
             "Between scenarios · {} is next",
             names::scenario_name(&entry.scenario_id)
         ),
-        GameEntryState::Live(LiveSummary {
+        CampaignEntryState::Live(LiveSummary {
             finished: Some(ending),
             ..
         }) => ending_reached(*ending),
-        GameEntryState::Live(summary) => live_status(entry, summary),
-        GameEntryState::Unresumable(summary) => unresumable_status(summary),
+        CampaignEntryState::Live(summary) => live_status(entry, summary),
+        CampaignEntryState::Unresumable(summary) => unresumable_status(summary),
     }
 }
 
@@ -263,7 +263,7 @@ fn ending_reached(ending: ScenarioEnding) -> String {
 /// "Round {n} · {Phase} · waiting for {accounts}", the accounts holding the
 /// investigators the live prompt waits on, joined with "and". The last part
 /// is left off when nobody is waited on.
-fn live_status(entry: &GameEntry, summary: &LiveSummary) -> String {
+fn live_status(entry: &CampaignEntry, summary: &LiveSummary) -> String {
     let place = format!("Round {} · {}", summary.round, phase_name(summary.phase));
     let waiting_for: Vec<&str> = summary
         .waiting_for()

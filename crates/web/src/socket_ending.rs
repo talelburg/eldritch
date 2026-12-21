@@ -32,7 +32,7 @@ pub enum SocketEnding {
     /// saying so. A reconnect would make it a member again.
     NoLongerMember,
     /// The server closed it with
-    /// [`CLOSE_GAME_DELETED`](protocol::CLOSE_GAME_DELETED): the creator
+    /// [`CLOSE_CAMPAIGN_DELETED`](protocol::CLOSE_CAMPAIGN_DELETED): the creator
     /// deleted the game. Go to the home page, saying so.
     Deleted,
     /// Any other ending: a network drop, or a server down or going down
@@ -84,7 +84,7 @@ pub fn sort(close_code: Option<u16>) -> SocketEnding {
         Some(protocol::CLOSE_UNRESUMABLE) => SocketEnding::Unresumable,
         Some(protocol::CLOSE_GAME_NOT_FOUND) => SocketEnding::StaleId,
         Some(protocol::CLOSE_NO_LONGER_A_MEMBER) => SocketEnding::NoLongerMember,
-        Some(protocol::CLOSE_GAME_DELETED) => SocketEnding::Deleted,
+        Some(protocol::CLOSE_CAMPAIGN_DELETED) => SocketEnding::Deleted,
         _ => SocketEnding::Disconnected,
     }
 }
@@ -104,7 +104,7 @@ pub fn backoff(attempt: u32) -> Duration {
 #[cfg(test)]
 mod tests {
     use protocol::{
-        CLOSE_GAME_DELETED, CLOSE_GAME_NOT_FOUND, CLOSE_NO_LONGER_A_MEMBER,
+        CLOSE_CAMPAIGN_DELETED, CLOSE_GAME_NOT_FOUND, CLOSE_NO_LONGER_A_MEMBER,
         CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED, CLOSE_UNRESUMABLE,
     };
 
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn deleted_is_sorted_by_its_code() {
-        assert_eq!(sort(Some(CLOSE_GAME_DELETED)), SocketEnding::Deleted);
+        assert_eq!(sort(Some(CLOSE_CAMPAIGN_DELETED)), SocketEnding::Deleted);
     }
 
     #[test]

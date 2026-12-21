@@ -7,7 +7,9 @@ use std::net::SocketAddr;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
 use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty};
 use protocol::lobby::LobbyRefusal;
-use protocol::{ClientMessage, GameEntryState, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE};
+use protocol::{
+    CampaignEntryState, ClientMessage, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE,
+};
 use reqwest::StatusCode;
 use sqlx::SqlitePool;
 
@@ -198,7 +200,7 @@ async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    let GameEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable(summary) = &entry.state else {
         panic!("listed as unresumable, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::Version);
@@ -257,7 +259,7 @@ async fn the_home_page_lists_a_begun_campaign_between_scenarios_with_its_next_sc
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    assert_eq!(entry.state, GameEntryState::BetweenScenarios);
+    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
     assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     let holders: Vec<_> = entry
         .investigators

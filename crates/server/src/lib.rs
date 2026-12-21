@@ -18,7 +18,7 @@ mod rooms;
 pub mod session;
 pub mod shutdown;
 mod store;
-mod stored_games;
+mod stored_campaigns;
 mod ws;
 
 use std::path::PathBuf;
@@ -39,7 +39,7 @@ use url::{Origin, Url};
 use crate::auth::oauth::ConfiguredProvider;
 use crate::auth::provider::IdentityProvider;
 use crate::shutdown::Shutdown;
-use crate::stored_games::Rooms;
+use crate::stored_campaigns::Rooms;
 
 /// Shared application state handed to every Axum handler.
 #[derive(Clone)]
@@ -105,7 +105,7 @@ impl AppState {
         dist_dir: PathBuf,
     ) -> Self {
         Self {
-            rooms: stored_games::rooms(db.clone(), registries, campaigns),
+            rooms: stored_campaigns::rooms(db.clone(), registries, campaigns),
             db,
             campaigns,
             dist_dir,

@@ -7,7 +7,7 @@
 
 use leptos::prelude::*;
 use leptos::task;
-use protocol::{CampaignId, GameEntryState, ReplayCause, UnresumableCause};
+use protocol::{CampaignEntryState, CampaignId, ReplayCause, UnresumableCause};
 use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus};
 
@@ -99,7 +99,7 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
     let client = ClientState {
         status: ConnStatus::Unresumable,
         campaign_id: Some(CampaignId::new("g-stale")),
-        games: Some(vec![other, stale]),
+        campaigns: Some(vec![other, stale]),
         ..ClientState::default()
     };
     let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
@@ -133,13 +133,13 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
 #[wasm_bindgen_test]
 async fn an_unreadable_campaign_says_why_and_names_no_builds() {
     let mut stale = your_games::stale("g-stale", 1_000, UnresumableCause::Version);
-    if let GameEntryState::Unresumable(summary) = &mut stale.state {
+    if let CampaignEntryState::Unresumable(summary) = &mut stale.state {
         summary.created_build = None;
     }
     let client = ClientState {
         status: ConnStatus::Unresumable,
         campaign_id: Some(CampaignId::new("g-stale")),
-        games: Some(vec![stale]),
+        campaigns: Some(vec![stale]),
         ..ClientState::default()
     };
     let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
@@ -161,7 +161,7 @@ async fn a_game_missing_from_the_listing_shows_the_sentence_alone() {
     let client = ClientState {
         status: ConnStatus::Unresumable,
         campaign_id: Some(CampaignId::new("g-not-mine")),
-        games: Some(vec![your_games::stale(
+        campaigns: Some(vec![your_games::stale(
             "g-stale",
             1_000,
             UnresumableCause::Fingerprint,

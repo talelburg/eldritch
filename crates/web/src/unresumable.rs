@@ -17,7 +17,7 @@
 //! sentence alone.
 
 use leptos::prelude::*;
-use protocol::{GameEntryState, UnresumableSummary};
+use protocol::{CampaignEntryState, UnresumableSummary};
 
 use crate::home;
 use crate::store::{self, ClientState, ConnStatus};
@@ -60,11 +60,11 @@ pub fn UnresumableView() -> impl IntoView {
 fn this_games_summary(state: &ClientState) -> Option<UnresumableSummary> {
     let campaign_id = state.campaign_id.as_ref()?;
     let entry = state
-        .games
+        .campaigns
         .as_ref()?
         .iter()
         .find(|entry| entry.campaign_id == *campaign_id)?;
-    let GameEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable(summary) = &entry.state else {
         return None;
     };
     Some(summary.clone())

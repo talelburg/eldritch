@@ -13,8 +13,8 @@ use leptos::task;
 use protocol::live::{LiveSummary, WaitedOn};
 use protocol::lobby::Member;
 use protocol::{
-    AccountId, CampaignId, EntryInvestigator, GameEntry, GameEntryState, ReplayCause, SignedIn,
-    UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, EntryInvestigator, ReplayCause,
+    SignedIn, UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsCast as _;
 use web::socket_ending::{NextStep, SocketEnding};
@@ -37,8 +37,13 @@ const ROLAND: &str = "01001";
 
 /// A lobby of The Gathering created by `creator`, named `creator_name`, at
 /// `created_at`, in which Sam has taken Daisy. A lobby has no lead yet.
-fn lobby(campaign_id: &str, creator: AccountId, creator_name: &str, created_at: i64) -> GameEntry {
-    GameEntry {
+fn lobby(
+    campaign_id: &str,
+    creator: AccountId,
+    creator_name: &str,
+    created_at: i64,
+) -> CampaignEntry {
+    CampaignEntry {
         campaign_id: CampaignId::new(campaign_id),
         scenario_id: ScenarioId::new("the-gathering"),
         creator,
@@ -58,15 +63,15 @@ fn lobby(campaign_id: &str, creator: AccountId, creator_name: &str, created_at: 
             },
         ],
         last_activity: created_at,
-        state: GameEntryState::Lobby,
+        state: CampaignEntryState::Lobby,
     }
 }
 
 /// Mount the page at `Home` with `listing` in the store.
-async fn mount_page(listing: Option<Vec<GameEntry>>) -> BoardHandle {
+async fn mount_page(listing: Option<Vec<CampaignEntry>>) -> BoardHandle {
     let client = ClientState {
         screen: Screen::Home,
-        games: listing,
+        campaigns: listing,
         ..ClientState::default()
     };
     let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
@@ -75,10 +80,10 @@ async fn mount_page(listing: Option<Vec<GameEntry>>) -> BoardHandle {
 }
 
 /// [`mount_page`], signed in as `account`.
-async fn mount_page_as(account: AccountId, listing: Vec<GameEntry>) -> BoardHandle {
+async fn mount_page_as(account: AccountId, listing: Vec<CampaignEntry>) -> BoardHandle {
     let client = ClientState {
         screen: Screen::Home,
-        games: Some(listing),
+        campaigns: Some(listing),
         account: Some(SignedIn {
             account_id: account,
             display_name: "Tal".to_string(),
@@ -150,7 +155,7 @@ async fn new_campaign_sits_in_the_heading_and_an_empty_listing_shows_no_group() 
 /// Thursday's game, created by Tal, with Sam's Daisy leading and Tal's
 /// Roland, in round 3's Investigation phase, last moving at `at`, waiting on
 /// each of `waiting_on` as Sam sees it.
-fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> GameEntry {
+fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> CampaignEntry {
     let mut entry = lobby(campaign_id, TAL, "Tal", at);
     entry.investigators[0].lead = true;
     entry.investigators.push(EntryInvestigator {
@@ -158,7 +163,7 @@ fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -
         holder: Some(TAL),
         lead: false,
     });
-    entry.state = GameEntryState::Live(LiveSummary {
+    entry.state = CampaignEntryState::Live(LiveSummary {
         round: 3,
         phase: Phase::Investigation,
         waiting_on: waiting_on
@@ -213,9 +218,9 @@ async fn the_lead_investigator_alone_wears_the_star() {
 
 /// Thursday's campaign between Begin campaign and Start: Sam's Daisy leads,
 /// Tal's Roland after her, last moving at `at`.
-fn between_scenarios(campaign_id: &str, at: i64) -> GameEntry {
+fn between_scenarios(campaign_id: &str, at: i64) -> CampaignEntry {
     let mut entry = thursday(campaign_id, at, &[]);
-    entry.state = GameEntryState::BetweenScenarios;
+    entry.state = CampaignEntryState::CampaignPage;
     entry
 }
 
@@ -243,9 +248,9 @@ async fn a_campaign_between_scenarios_is_in_progress_saying_which_scenario_is_ne
 }
 
 /// Thursday's game, finished at `ending`, its last action at `at`.
-fn finished(campaign_id: &str, at: i64, ending: ScenarioEnding) -> GameEntry {
+fn finished(campaign_id: &str, at: i64, ending: ScenarioEnding) -> CampaignEntry {
     let mut entry = thursday(campaign_id, at, &[]);
-    if let GameEntryState::Live(summary) = &mut entry.state {
+    if let CampaignEntryState::Live(summary) = &mut entry.state {
         summary.finished = Some(ending);
     }
     entry
@@ -345,9 +350,9 @@ async fn a_window_waiting_on_two_accounts_names_both_and_needs_you() {
 /// Thursday's game, last moving at `at`, which this build can't replay for
 /// `reason`, with 340 answers logged, created on build `"older-build"` and
 /// listed by a server running `"newer-build"`.
-pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> GameEntry {
+pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> CampaignEntry {
     let mut entry = thursday(campaign_id, at, &[]);
-    entry.state = GameEntryState::Unresumable(UnresumableSummary {
+    entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
         reason,
         logged_answers: 340,
         created_build: Some("older-build".to_string()),
@@ -453,7 +458,7 @@ async fn an_unresumable_game_with_no_holders_still_lists_its_investigators() {
 }
 
 /// One game of every kind Tal created, and a lobby Alex did.
-fn tals_games_and_alexs_lobby() -> Vec<GameEntry> {
+fn tals_games_and_alexs_lobby() -> Vec<CampaignEntry> {
     vec![
         lobby("g-lobby", TAL, "Tal", 5_000),
         lobby("g-alex", AccountId(3), "Alex", 4_000),
@@ -491,7 +496,7 @@ async fn delete_is_on_every_kind_of_row_the_account_created_and_no_other() {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_member_who_created_none_of_the_games_has_no_delete() {
+async fn a_member_who_created_none_of_the_campaigns_has_no_delete() {
     let handle = mount_page_as(SAM, tals_games_and_alexs_lobby()).await;
 
     assert!(rows_with_a_menu(&handle).is_empty());
@@ -499,7 +504,7 @@ async fn a_member_who_created_none_of_the_games_has_no_delete() {
 
 /// The only way to delete an unresumable game, which never opens a room.
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_rows_delete_asks_first_then_deletes_that_game() {
+async fn a_rows_delete_asks_first_then_deletes_that_campaign() {
     let mut handle = mount_page_as(TAL, tals_games_and_alexs_lobby()).await;
     let row = r#".game-row-item[data-game="g-stale"]"#;
 
@@ -539,7 +544,7 @@ async fn home_after_a_no_longer_a_member_or_deleted_close_says_why_in_a_toast() 
         let query = &address[address.find('?').expect("the address names the ending")..];
         let client = ClientState {
             screen: Screen::Home,
-            games: Some(vec![]),
+            campaigns: Some(vec![]),
             toast: url::ended_from_query(query).map(|ended| ended.toast().to_string()),
             ..ClientState::default()
         };
@@ -553,7 +558,7 @@ async fn home_after_a_no_longer_a_member_or_deleted_close_says_why_in_a_toast() 
 
 /// Another tab deleted Tal's stale game first, so Tal's delete finds none.
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_delete_the_server_finds_no_game_for_drops_the_row_and_says_so() {
+async fn a_delete_the_server_finds_no_campaign_for_drops_the_row_and_says_so() {
     let handle = mount_page_as(TAL, tals_games_and_alexs_lobby()).await;
 
     handle

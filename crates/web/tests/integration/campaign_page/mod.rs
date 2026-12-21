@@ -15,7 +15,7 @@ use protocol::{AccountId, CampaignId, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
-use crate::lobby::{tals_lobby, GAME_ID};
+use crate::lobby::{tals_lobby, CAMPAIGN_ID};
 
 /// Tal's campaign of Night of the Zealot, created by [`YOU`] with Sam a
 /// member, begun with `picks` taken in order: each an investigator's card
@@ -30,7 +30,7 @@ pub(crate) fn tals_page_with(picks: &[(&str, AccountId)]) -> CampaignPageView {
         .view()
 }
 
-/// Mount the app's main column at the campaign [`GAME_ID`], signed in as
+/// Mount the app's main column at the campaign [`CAMPAIGN_ID`], signed in as
 /// `you`, after the `CampaignPage` frame carrying `view` and `joined` arrived.
 pub(crate) async fn mount_page(
     view: CampaignPageView,
@@ -38,7 +38,7 @@ pub(crate) async fn mount_page(
     joined: bool,
 ) -> BoardHandle {
     let mut client = ClientState {
-        campaign_id: Some(CampaignId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(CAMPAIGN_ID)),
         ..ClientState::default()
     };
     let frame = serde_json::to_string(&ServerMessage::CampaignPage {

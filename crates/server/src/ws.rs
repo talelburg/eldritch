@@ -1,4 +1,4 @@
-//! Websocket hub: one [`GameRoom`] per campaign, fanning each change out to
+//! Websocket hub: one [`CampaignRoom`] per campaign, fanning each change out to
 //! every connection while serializing changes through the room's mutex. Each
 //! connection keeps the account it signed in as: it submits as that account,
 //! and turns each [`RoomEvent`] into what it does for that account, a message
@@ -28,7 +28,7 @@ use tokio::time::{self, Instant};
 use url::Origin;
 
 use crate::auth::SignedInAccount;
-use crate::room::{self, AttachError, Attached, Close, GameRoom, Resync, RoomEvent, RoomGame};
+use crate::room::{self, AttachError, Attached, CampaignRoom, Close, Resync, RoomEvent, RoomStage};
 use crate::rooms::LoadFailure;
 use crate::session::ApplyError;
 use crate::{auth, AppState};
@@ -178,7 +178,7 @@ async fn handle_socket(
         display_name: signed_in.display_name,
     };
     // Every event this socket receives is one its first message doesn't
-    // already include (see `GameRoom::attach`).
+    // already include (see `CampaignRoom::attach`).
     let attached = match room.attach(member).await {
         Ok(attached) => attached,
         Err(error) => {
@@ -210,7 +210,7 @@ async fn handle_socket(
 /// room's events and handle its frames.
 async fn serve(
     state: &AppState,
-    room: &GameRoom,
+    room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
     attached: Attached,
@@ -292,7 +292,7 @@ async fn serve(
     }
 }
 
-/// End `socket`, which [`GameRoom::attach`] refused with `error`.
+/// End `socket`, which [`CampaignRoom::attach`] refused with `error`.
 async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: AttachError) {
     match error {
         // Deleted since the room was got: the campaign is gone, as if never
@@ -337,7 +337,7 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
-        RoomEvent::Deleted => return Outbound::Close(Close::GAME_DELETED),
+        RoomEvent::Deleted => return Outbound::Close(Close::CAMPAIGN_DELETED),
         RoomEvent::Departed {
             account: departing, ..
         } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
@@ -382,7 +382,7 @@ async fn forward(
 /// the new subscription, so the reply still goes after everything the room
 /// sent before it was built. Breaks once the socket is done.
 async fn forward_waiting(
-    room: &GameRoom,
+    room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
     rx: &mut Receiver<RoomEvent>,
@@ -403,11 +403,11 @@ async fn forward_waiting(
 
 /// Resync a connection signed in as `account` to `room`, whose subscription
 /// `rx` lagged and skipped `skipped` events: log it, then do what
-/// [`GameRoom::resync`] says. On a new subscription, `rx` becomes it and its
+/// [`CampaignRoom::resync`] says. On a new subscription, `rx` becomes it and its
 /// first message is sent; on a close, the socket closes. Breaks once the
 /// socket is done.
 async fn resync(
-    room: &GameRoom,
+    room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
     skipped: u64,
@@ -459,13 +459,13 @@ enum Disposition {
 ///
 /// Each lobby command is one arm, mapping it to its
 /// [`Lobby`](protocol::lobby::Lobby) function through
-/// [`GameRoom::change_lobby`], and each campaign page command to its
+/// [`CampaignRoom::change_lobby`], and each campaign page command to its
 /// [`CampaignPage`](protocol::campaign_page::CampaignPage) function through
-/// [`GameRoom::change_page`]. An accepted command's lobby or page is
+/// [`CampaignRoom::change_page`]. An accepted command's lobby or page is
 /// broadcast to the whole room, the sender's connection included, so nothing
 /// is replied; a refusal goes to the sender only.
 async fn handle_client_message(
-    room: &GameRoom,
+    room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
     message: Message,
@@ -474,7 +474,7 @@ async fn handle_client_message(
         Message::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
             Ok(ClientMessage::Submit { prompt, action }) => {
                 let mut state = room.state.lock().await;
-                let RoomGame::Live(session) = &mut state.game else {
+                let RoomStage::Live(session) = &mut state.stage else {
                     // A deleted room is refused here too. Its connection never
                     // sees this refusal: `forward_waiting` forwards the queued
                     // `Deleted`, which closes the socket, before the reply.

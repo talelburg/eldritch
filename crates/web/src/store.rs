@@ -16,7 +16,7 @@ use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
-    AccountId, Applied, Assignment, CampaignId, GameEntry, LogPosition, Refusal, ServerMessage,
+    AccountId, Applied, Assignment, CampaignEntry, CampaignId, LogPosition, Refusal, ServerMessage,
     SignInMethod, SignedIn,
 };
 
@@ -114,7 +114,7 @@ pub struct ClientState {
     pub campaign_id: Option<CampaignId>,
     /// The "Your campaigns" listing `GET /campaigns` returned, once the home
     /// page fetched it. Set by the transport, not by `reduce`.
-    pub games: Option<Vec<GameEntry>>,
+    pub campaigns: Option<Vec<CampaignEntry>>,
     /// The campaign a Delete entry asked to delete, while its confirmation is
     /// open. Set by the entry and cleared by the confirmation, not by
     /// `reduce`.
@@ -324,7 +324,7 @@ impl ClientState {
             DeleteAnswer::Unauthorized => (false, None),
         };
         if gone {
-            if let Some(games) = &mut self.games {
+            if let Some(games) = &mut self.campaigns {
                 games.retain(|entry| entry.campaign_id != *campaign_id);
             }
         }

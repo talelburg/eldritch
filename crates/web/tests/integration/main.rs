@@ -33,7 +33,7 @@ mod committed_cards;
 mod common;
 mod context_menu;
 mod decision_modal;
-mod delete_game;
+mod delete_campaign;
 mod double_click;
 mod drawn_card;
 mod encounter_deck;

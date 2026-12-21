@@ -377,7 +377,7 @@ async fn opening_the_link_again_is_not_a_new_join() {
 }
 
 #[tokio::test]
-async fn opening_the_link_of_a_started_game_makes_the_account_a_member() {
+async fn opening_the_link_of_a_started_campaign_makes_the_account_a_member() {
     let pool = common::memory_pool().await;
     common::create_game(&pool, "g-started").await;
     let other = common::add_account(&pool, OTHER_ACCOUNT).await;

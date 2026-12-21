@@ -15,7 +15,7 @@ use game_core::action::InputResponse;
 use game_core::engine::{EngineOutcome, Registries};
 use game_core::test_support::{self, MockRegistry};
 use protocol::logged_answer::ReplayFailure;
-use protocol::{GameEntryState, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND};
+use protocol::{CampaignEntryState, GameId, ReplayCause, UnresumableCause, CLOSE_GAME_NOT_FOUND};
 use reqwest::StatusCode;
 use server::session::{GameSession, SessionError, UnresumableReason};
 use sqlx::SqlitePool;
@@ -157,7 +157,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
             .state
             .clone()
     };
-    let GameEntryState::Unresumable(summary) = state("broken") else {
+    let CampaignEntryState::Unresumable(summary) = state("broken") else {
         panic!("the broken game is listed unresumable: {listing:?}");
     };
     assert_eq!(
@@ -169,7 +169,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     );
     assert_eq!(summary.logged_answers, 3);
     assert!(
-        matches!(state("intact"), GameEntryState::Live(_)),
+        matches!(state("intact"), CampaignEntryState::Live(_)),
         "the other game still loads: {listing:?}"
     );
 

@@ -25,7 +25,7 @@ use web::store::{self, ClientState};
 use crate::common::{self, BoardHandle, YOU};
 
 /// The id of the campaign every lobby and campaign page test opens.
-pub(crate) const GAME_ID: &str = "0b6f3f9e-lobby";
+pub(crate) const CAMPAIGN_ID: &str = "0b6f3f9e-lobby";
 
 /// The account Sam signs in as, a member beside [`YOU`].
 pub(crate) const SAM: AccountId = AccountId(2);
@@ -99,11 +99,11 @@ pub(crate) fn sent(handle: &mut BoardHandle) -> ClientMessage {
     frame
 }
 
-/// Mount the app's main column at the game [`GAME_ID`], signed in as `you`,
+/// Mount the app's main column at the game [`CAMPAIGN_ID`], signed in as `you`,
 /// after the `Lobby` frame carrying `view` and `joined` arrived.
 pub(crate) async fn mount_lobby(view: LobbyView, you: AccountId, joined: bool) -> BoardHandle {
     let mut client = ClientState {
-        campaign_id: Some(CampaignId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(CAMPAIGN_ID)),
         ..ClientState::default()
     };
     let frame = serde_json::to_string(&ServerMessage::Lobby {

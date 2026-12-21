@@ -48,7 +48,7 @@ fn sam_wendy_tal_roland() -> Assignment {
 }
 
 /// The id of Tal's game.
-pub(crate) const GAME_ID: &str = "g-tals";
+pub(crate) const CAMPAIGN_ID: &str = "g-tals";
 
 /// The board as `you` sees it after the `Hello` of Tal's game at Wendy's
 /// mulligan, or with `outcome` in its place when it is `Some`, with every
@@ -75,7 +75,7 @@ async fn mount_with_offline(
     let outcome =
         outcome.unwrap_or_else(|| test_support::awaiting_request(seeded.prompt().clone()));
     let mut client = ClientState {
-        campaign_id: Some(CampaignId::new(GAME_ID)),
+        campaign_id: Some(CampaignId::new(CAMPAIGN_ID)),
         ..ClientState::default()
     };
     let mut online = common::all_online(&members());

@@ -1,11 +1,11 @@
 //! Delete: the creator's `DELETE /campaigns/{id}` removes a campaign at any
 //! stage, with its game, closing every socket on it with
-//! [`CLOSE_GAME_DELETED`] and taking it off every member's "Your campaigns".
+//! [`CLOSE_CAMPAIGN_DELETED`] and taking it off every member's "Your campaigns".
 //! Anyone else's `DELETE` is refused and changes nothing.
 
 use std::net::SocketAddr;
 
-use protocol::{CLOSE_GAME_DELETED, CLOSE_GAME_NOT_FOUND};
+use protocol::{CLOSE_CAMPAIGN_DELETED, CLOSE_GAME_NOT_FOUND};
 use reqwest::StatusCode;
 
 use super::{
@@ -38,8 +38,8 @@ pub(super) async fn delete_as(
 /// game is on neither member's list, and opening the link again finds no
 /// game.
 async fn assert_deleted(mut members: TwoMembers) {
-    common::assert_closed_with(&mut members.tal_ws, CLOSE_GAME_DELETED).await;
-    common::assert_closed_with(&mut members.sam_ws, CLOSE_GAME_DELETED).await;
+    common::assert_closed_with(&mut members.tal_ws, CLOSE_CAMPAIGN_DELETED).await;
+    common::assert_closed_with(&mut members.sam_ws, CLOSE_CAMPAIGN_DELETED).await;
 
     assert!(!listed_for(members.addr, &members.campaign_id, TEST_ACCOUNT).await);
     assert!(!listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
@@ -76,7 +76,8 @@ async fn the_creator_deleting_a_begun_campaign_closes_every_socket_and_removes_i
 /// The mulligan answered, so the game has an action, and the campaign
 /// investigators and members, to delete.
 #[tokio::test]
-async fn the_creator_deleting_a_started_game_closes_every_socket_and_removes_it_for_everyone() {
+async fn the_creator_deleting_a_campaign_mid_game_closes_every_socket_and_removes_it_for_everyone()
+{
     let mut members = started_by_tal_and_sam().await;
     common::send(&mut members.sam_ws, &keep_opening_hand(1)).await;
     let _ = common::recv_within(&mut members.sam_ws).await;
@@ -110,7 +111,7 @@ async fn a_members_or_a_signed_out_delete_is_refused_and_deletes_nothing() {
 }
 
 #[tokio::test]
-async fn a_started_games_delete_by_a_member_is_refused() {
+async fn a_started_campaigns_delete_by_a_member_is_refused() {
     let mut members = started_by_tal_and_sam().await;
 
     assert_eq!(
@@ -123,7 +124,7 @@ async fn a_started_games_delete_by_a_member_is_refused() {
 }
 
 #[tokio::test]
-async fn deleting_a_game_that_doesnt_exist_is_not_found() {
+async fn deleting_a_campaign_that_doesnt_exist_is_not_found() {
     let pool = common::memory_pool().await;
     common::test_account(&pool).await;
     let addr = common::spawn_server(pool).await;
@@ -138,7 +139,7 @@ async fn deleting_a_game_that_doesnt_exist_is_not_found() {
 /// unresumable game: the delete must evict it, or the next connection would be
 /// told the game is unresumable rather than gone.
 #[tokio::test]
-async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_game() {
+async fn an_unresumable_game_is_deleted_and_its_link_then_finds_no_campaign() {
     let pool = common::memory_pool().await;
     your_games::played_by_an_older_build(&pool, "stale").await;
     common::set_logged(&pool, "stale", 0, "$.response", "Confirm").await;

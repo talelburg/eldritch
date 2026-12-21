@@ -21,7 +21,8 @@ use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
 use protocol::membership::Membership;
 use protocol::{
-    AccountId, Assignment, CampaignId, GameEntry, ListedGame, LogPosition, Refusal, ServerMessage,
+    AccountId, Assignment, CampaignEntry, CampaignId, ListedCampaign, LogPosition, Refusal,
+    ServerMessage,
 };
 
 use crate::common;
@@ -686,14 +687,14 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
         Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     );
-    let listed = ListedGame {
+    let listed = ListedCampaign {
         campaign_id: CampaignId::new("finished"),
         scenario_id: ScenarioId::new("_finished"),
         membership: Membership::new(TAL, Vec::new()),
         last_activity: 0,
     };
 
-    let entry = GameEntry::of_live(listed, &live, TAL);
+    let entry = CampaignEntry::of_live(listed, &live, TAL);
 
     let starred: Vec<bool> = entry.investigators.iter().map(|i| i.lead).collect();
     assert_eq!(starred, [false, true]);

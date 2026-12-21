@@ -309,7 +309,7 @@ async fn hello_names_the_creator_and_every_member_and_still_does_after_a_restart
 }
 
 #[tokio::test]
-async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every_connection() {
+async fn opening_a_started_campaigns_link_sends_members_naming_the_newcomer_to_every_connection() {
     let mut members = started_by_tal_and_sam().await;
     common::add_account(&members.pool, JO).await;
 
@@ -333,7 +333,7 @@ async fn opening_a_started_games_link_sends_members_naming_the_newcomer_to_every
 }
 
 #[tokio::test]
-async fn opening_a_started_games_link_again_as_a_member_sends_no_members() {
+async fn opening_a_started_campaigns_link_again_as_a_member_sends_no_members() {
     let mut members = started_by_tal_and_sam().await;
 
     let mut sam_again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;

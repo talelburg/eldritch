@@ -6,7 +6,7 @@ use wasm_bindgen_test::*;
 
 use super::{mount_page, tals_page_with};
 use crate::common::YOU;
-use crate::lobby::{texts, DAISY, GAME_ID, HEADER, SAM};
+use crate::lobby::{texts, CAMPAIGN_ID, DAISY, HEADER, SAM};
 use crate::more_menu::open_menu;
 
 #[wasm_bindgen_test]
@@ -19,7 +19,7 @@ async fn the_header_names_the_members_and_the_link() {
     );
     let link = texts(&handle, ".campaign-page .invite-link");
     assert!(
-        link.len() == 1 && link[0].ends_with(&format!("/campaigns/{GAME_ID}")),
+        link.len() == 1 && link[0].ends_with(&format!("/campaigns/{CAMPAIGN_ID}")),
         "{link:?}"
     );
 }

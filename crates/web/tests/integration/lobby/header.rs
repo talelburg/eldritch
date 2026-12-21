@@ -3,7 +3,7 @@
 
 use wasm_bindgen_test::*;
 
-use super::{mount_lobby, tals_lobby_with_sam, texts, GAME_ID, SAM};
+use super::{mount_lobby, tals_lobby_with_sam, texts, CAMPAIGN_ID, SAM};
 use crate::common::{self, YOU};
 
 #[wasm_bindgen_test]
@@ -20,7 +20,7 @@ async fn the_header_shows_the_campaigns_link_with_a_copy_button() {
         .text_content()
         .unwrap_or_default();
     assert!(
-        link.ends_with(&format!("/campaigns/{GAME_ID}")) && link.starts_with("http"),
+        link.ends_with(&format!("/campaigns/{CAMPAIGN_ID}")) && link.starts_with("http"),
         "the link is this campaign's address under the page's origin: {link}"
     );
     assert_eq!(
