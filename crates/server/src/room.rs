@@ -877,7 +877,7 @@ impl CampaignRoom {
     /// [`CampaignPage::end_campaign`]'s refusal; off the campaign page,
     /// [`RoomStage::refuse_page`]'s for `account`;
     /// [`CampaignPageRefusal::Failed`] if it couldn't be stored.
-    pub(crate) async fn end_campaign(&self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+    pub(crate) async fn end(&self, account: AccountId) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
         let RoomStage::CampaignPage(page) = &mut state.stage else {
             return Err(state.stage.refuse_page(account));
