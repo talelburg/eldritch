@@ -4,7 +4,9 @@
 //! [`import`] turns what arkham.build serves of a deck, an [`ArkhamBuildDeck`],
 //! into a [`Decklist`]: it maps every reprint's code to the card it reprints,
 //! refuses a parallel investigator, leaves out what the campaign supplies,
-//! and refuses the deck whole if any card can't be played.
+//! and refuses the deck whole if any card can't be played. What it left out,
+//! and what every member should know before playing the deck, it says beside
+//! it, as notes and warnings.
 //! [`Decklist::seated`] then seats it, with what the campaign record keeps for
 //! the investigator. Reading the JSON is the host's: this crate parses none.
 //!
@@ -36,6 +38,9 @@ pub struct ArkhamBuildDeck {
     pub sides: Vec<CardCode>,
     /// `taboo_id`: the taboo list the deck is built on, if any.
     pub taboo: Option<u32>,
+    /// `problem`: arkham.build's last complaint about how the deck is built,
+    /// such as `too_few_cards`, if any.
+    pub problem: Option<String>,
 }
 
 /// A deck imported from arkham.build: its investigator, and every other card
@@ -50,6 +55,48 @@ pub struct Decklist {
     pub cards: BTreeMap<CardCode, u32>,
     /// The taboo list the deck was built on, if any. TODO(#1063): apply it.
     pub taboo: Option<u32>,
+    /// What the import left out of the list, and why.
+    #[serde(default)]
+    pub notes: Vec<DeckNote>,
+    /// What every member should know about the deck before playing it. None
+    /// of them refused it.
+    #[serde(default)]
+    pub warnings: Vec<DeckWarning>,
+}
+
+/// A card [`import`] left out of a deck's list, shown beside the deck.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "note", rename_all = "snake_case")]
+pub enum DeckNote {
+    /// The list holds Lita Chantler 01117, whom the investigator hasn't
+    /// earned.
+    LitaLeftOut,
+    /// The list holds the basic weakness `card`, as arkham.build's draw button
+    /// puts one in place of the `01000` placeholder: Begin campaign draws the
+    /// investigator's instead.
+    BasicWeaknessLeftOut {
+        /// The basic weakness the list holds.
+        card: CardCode,
+    },
+}
+
+/// Something about an imported deck every member should know, shown beside
+/// it. None refuses the deck.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "warning", rename_all = "snake_case")]
+pub enum DeckWarning {
+    /// arkham.build's own complaint about how the deck is built, such as
+    /// `too_few_cards` for an upgrade saved before its cards were chosen.
+    Problem {
+        /// The complaint, as arkham.build words it.
+        problem: String,
+    },
+    /// The deck is built on taboo list `list`, which isn't applied: Elusive
+    /// 01050 and Dr. Milan Christopher 01033 play as printed. TODO(#1063).
+    TabooNotApplied {
+        /// The taboo list's number.
+        list: u32,
+    },
 }
 
 impl Decklist {
@@ -118,6 +165,10 @@ pub struct UnplayableCard {
 /// to the investigator itself is not a parallel: Roland with the Revised Core
 /// Roland 01501 on both sides is Roland. `taboo` is kept as it is.
 ///
+/// A basic weakness or Lita left out is noted ([`DeckNote`]), and arkham.build's
+/// `problem` and a set `taboo` are each a warning ([`DeckWarning`]). Neither
+/// refuses the deck.
+///
 /// # Errors
 ///
 /// [`ImportRefusal::Parallel`] for a parallel investigator, then
@@ -134,12 +185,17 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
     }
     let investigator = original(&deck.investigator);
     let mut listed: BTreeMap<CardCode, u32> = BTreeMap::new();
+    let mut notes = Vec::new();
     for (code, count) in &deck.slots {
         let Ok(count) = u32::try_from(*count) else {
             continue;
         };
         let code = original(code);
-        if count == 0 || supplied_by_the_campaign(&code, cards) {
+        if count == 0 {
+            continue;
+        }
+        if let Listed::LeftOut(note) = keeps(&code, cards) {
+            notes.extend(note);
             continue;
         }
         *listed.entry(code).or_default() += count;
@@ -156,20 +212,46 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
     if !unplayable.is_empty() {
         return Err(ImportRefusal::Unplayable { cards: unplayable });
     }
+    let warnings = deck
+        .problem
+        .iter()
+        .map(|problem| DeckWarning::Problem {
+            problem: problem.clone(),
+        })
+        .chain(deck.taboo.map(|list| DeckWarning::TabooNotApplied { list }))
+        .collect();
     Ok(Decklist {
         investigator,
         cards: listed,
         taboo: deck.taboo,
+        notes,
+        warnings,
     })
 }
 
-/// Whether the card `code` is one a decklist leaves to the campaign: the
-/// `01000` placeholder and every basic weakness, which Begin campaign deals,
-/// and Lita Chantler 01117, whom the campaign record says is earned.
-fn supplied_by_the_campaign(code: &CardCode, cards: &CardRegistry) -> bool {
-    *code == codes::RANDOM_BASIC_WEAKNESS
-        || *code == lita_chantler::CODE
-        || cards
-            .metadata_for(code)
-            .is_some_and(|meta| meta.weakness == Some(WeaknessKind::Basic))
+/// Whether a decklist keeps a listed card, or leaves it to the campaign.
+enum Listed {
+    /// The decklist holds it.
+    Kept,
+    /// The campaign supplies it, and the note saying so, if one is owed.
+    LeftOut(Option<DeckNote>),
+}
+
+/// Whether the decklist keeps the card `code`, or leaves it to the campaign:
+/// the `01000` placeholder, which needs no note, and every basic weakness,
+/// which Begin campaign deals instead; and Lita Chantler 01117, whom the
+/// campaign record says is earned.
+fn keeps(code: &CardCode, cards: &CardRegistry) -> Listed {
+    if *code == codes::RANDOM_BASIC_WEAKNESS {
+        Listed::LeftOut(None)
+    } else if *code == lita_chantler::CODE {
+        Listed::LeftOut(Some(DeckNote::LitaLeftOut))
+    } else if cards
+        .metadata_for(code)
+        .is_some_and(|meta| meta.weakness == Some(WeaknessKind::Basic))
+    {
+        Listed::LeftOut(Some(DeckNote::BasicWeaknessLeftOut { card: code.clone() }))
+    } else {
+        Listed::Kept
+    }
 }

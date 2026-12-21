@@ -296,64 +296,96 @@ pub(crate) async fn investigators(
 }
 
 /// A `campaign_investigators` row's columns as [`picks`] selects them.
-type PickColumns = (String, i64, String, Option<i64>, Option<String>, String);
+type PickColumns = (
+    String,
+    i64,
+    String,
+    Option<i64>,
+    Option<String>,
+    String,
+    String,
+    String,
+);
+
+/// The columns that store a pick's imported deck.
+struct DeckColumns {
+    decklist: String,
+    taboo: Option<i64>,
+    link: Option<String>,
+    deck_name: String,
+    notes: String,
+    warnings: String,
+}
 
 /// The campaign `campaign_id`'s investigators as picks, in seating order: each
 /// held by its holder, with its imported deck.
 ///
 /// # Errors
 ///
-/// The database failed, or an investigator's stored decklist or taboo doesn't
-/// read.
+/// The database failed, or an investigator's stored decklist, taboo, notes
+/// or warnings don't read.
 async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
     let rows: Vec<PickColumns> = sqlx::query_as(
-        "SELECT investigator, holder, decklist, taboo, link, deck_name \
+        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings \
          FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
     .fetch_all(db)
     .await?;
     rows.into_iter()
-        .map(|(investigator, holder, decklist, taboo, link, deck_name)| {
-            let investigator = CardCode::new(investigator);
-            Ok(Pick {
-                deck: imported_deck(investigator.clone(), &decklist, taboo, link, deck_name)?,
-                investigator,
-                account: AccountId(holder),
-            })
-        })
+        .map(
+            |(investigator, holder, decklist, taboo, link, deck_name, notes, warnings)| {
+                let investigator = CardCode::new(investigator);
+                let deck = DeckColumns {
+                    decklist,
+                    taboo,
+                    link,
+                    deck_name,
+                    notes,
+                    warnings,
+                };
+                Ok(Pick {
+                    deck: imported_deck(investigator.clone(), deck)?,
+                    investigator,
+                    account: AccountId(holder),
+                })
+            },
+        )
         .collect()
 }
 
-/// The imported deck of `investigator` stored as the columns `decklist`,
-/// `taboo`, `link` and `deck_name`.
+/// The imported deck of `investigator` its `columns` store.
 ///
 /// # Errors
 ///
-/// `decklist` isn't JSON of card codes and counts, or `taboo` isn't a taboo
-/// list's number.
+/// `decklist` isn't JSON of card codes and counts, `taboo` isn't a taboo
+/// list's number, or `notes` or `warnings` isn't JSON of them.
 fn imported_deck(
     investigator: CardCode,
-    decklist: &str,
-    taboo: Option<i64>,
-    link: Option<String>,
-    deck_name: String,
+    columns: DeckColumns,
 ) -> Result<ImportedDeck, sqlx::Error> {
     let decode = |what: &str, error: &dyn std::fmt::Display| {
         sqlx::Error::Decode(format!("campaign_investigators.{what}: {error}").into())
     };
-    let cards = serde_json::from_str(decklist).map_err(|error| decode("decklist", &error))?;
-    let taboo = taboo
+    let cards =
+        serde_json::from_str(&columns.decklist).map_err(|error| decode("decklist", &error))?;
+    let taboo = columns
+        .taboo
         .map(u32::try_from)
         .transpose()
         .map_err(|error| decode("taboo", &error))?;
+    let notes = serde_json::from_str(&columns.notes).map_err(|error| decode("notes", &error))?;
+    let warnings =
+        serde_json::from_str(&columns.warnings).map_err(|error| decode("warnings", &error))?;
     Ok(ImportedDeck {
-        name: deck_name,
-        link,
+        name: columns.deck_name,
+        link: columns.link,
         decklist: Decklist {
             investigator,
             cards,
             taboo,
+            notes,
+            warnings,
         },
     })
 }
@@ -494,13 +526,15 @@ pub(crate) async fn save_picks(
         .await?;
     for (position, pick) in (0_i64..).zip(&view.picks) {
         let deck = &pick.deck;
-        let decklist = serde_json::to_string(&deck.decklist.cards)
-            .map_err(|error| sqlx::Error::Encode(error.into()))?;
+        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
+        let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
+        let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
+        let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
         sqlx::query(
             "INSERT INTO campaign_investigators \
              (campaign_id, investigator, holder, position, \
-              decklist, taboo, link, deck_name) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+              decklist, taboo, link, deck_name, notes, warnings) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(campaign_id.as_str())
         .bind(pick.investigator.as_str())
@@ -510,6 +544,8 @@ pub(crate) async fn save_picks(
         .bind(deck.decklist.taboo.map(i64::from))
         .bind(deck.link.as_deref())
         .bind(deck.name.as_str())
+        .bind(notes)
+        .bind(warnings)
         .execute(&mut *db)
         .await?;
     }

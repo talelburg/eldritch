@@ -9,6 +9,7 @@ mod begin;
 mod delete;
 mod import;
 mod leave;
+mod notes;
 mod picks;
 mod reassign;
 mod seating;

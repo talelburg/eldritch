@@ -10,6 +10,7 @@ pub(crate) mod connection;
 mod header;
 mod import;
 pub(crate) mod more_menu;
+mod notes;
 mod picks;
 mod toast;
 
@@ -95,6 +96,8 @@ pub(crate) fn imported(investigator: &str, name: &str) -> ImportedDeck {
             investigator: CardCode::new(investigator),
             cards: BTreeMap::from([(CardCode::new("01006"), 1), (CardCode::new("01086"), 2)]),
             taboo: None,
+            notes: Vec::new(),
+            warnings: Vec::new(),
         },
     }
 }

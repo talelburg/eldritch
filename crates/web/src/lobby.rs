@@ -13,6 +13,9 @@
 //! [`LobbyView`](protocol::lobby::LobbyView).
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::{DeckNote, DeckWarning};
+use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
+use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
 use protocol::lobby::{DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
@@ -506,11 +509,35 @@ fn PickEntry(investigator: CardCode) -> impl IntoView {
     }
 }
 
-/// An imported deck, read-only: its name, then each card it holds with its
-/// count, in code order, then the random basic weakness Begin campaign draws.
+/// An imported deck, read-only: its name, its warnings and its notes, then
+/// each card it holds with its count, in code order, then the random basic
+/// weakness Begin campaign draws.
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     let cards = registry::use_cards();
+    let warnings: Vec<String> = deck
+        .decklist
+        .warnings
+        .iter()
+        .map(|warning| warning_text(cards, warning))
+        .collect();
+    let notes: Vec<String> = deck
+        .decklist
+        .notes
+        .iter()
+        .map(|note| note_text(cards, note))
+        .collect();
+    let listed = |class: &'static str, lines: Vec<String>| {
+        (!lines.is_empty()).then(|| {
+            view! {
+                <ul class=class>
+                    {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+                </ul>
+            }
+        })
+    };
+    let warnings = listed("deck-warnings", warnings);
+    let notes = listed("deck-notes", notes);
     let lines: Vec<String> = deck
         .decklist
         .cards
@@ -526,10 +553,45 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .collect();
     view! {
         <p class="deck-name">{deck.name}</p>
+        {warnings}
+        {notes}
         <ul class="pool-deck">
             {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
             <li class="pool-weakness">"Random basic weakness"</li>
         </ul>
+    }
+}
+
+/// `warning` about an imported deck, as every member is shown it, naming cards
+/// from `cards`.
+fn warning_text(cards: &CardRegistry, warning: &DeckWarning) -> String {
+    match warning {
+        DeckWarning::Problem { problem } => {
+            format!(
+                "arkham.build flags this deck: {}.",
+                problem.replace('_', " ")
+            )
+        }
+        DeckWarning::TabooNotApplied { list } => format!(
+            "Built on taboo list {list}, which isn't applied yet: {} and {} play as printed.",
+            names::card_name(cards, &elusive::CODE),
+            names::card_name(cards, &dr_milan_christopher::CODE),
+        ),
+    }
+}
+
+/// `note` of what an import left out of a deck, as every member is shown it,
+/// naming cards from `cards`.
+fn note_text(cards: &CardRegistry, note: &DeckNote) -> String {
+    match note {
+        DeckNote::LitaLeftOut => format!(
+            "{} is left out: she hasn't been earned.",
+            names::card_name(cards, &lita_chantler::CODE)
+        ),
+        DeckNote::BasicWeaknessLeftOut { card } => format!(
+            "{} is left out: Begin campaign draws a random basic weakness instead.",
+            names::card_name(cards, card)
+        ),
     }
 }
 

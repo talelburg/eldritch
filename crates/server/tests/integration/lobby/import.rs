@@ -69,14 +69,14 @@ const DAISY_STARTER_CARDS: &[&str] = &[
 
 /// The starter deck `id`, edited by `edit`: how every variant a test serves
 /// is made.
-fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
+pub(super) fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
     let mut deck = starter(id);
     edit(&mut deck);
     deck
 }
 
 /// Serve `deck` as the arkham.build deck `id`'s only version; return its link.
-fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
+pub(super) fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
     members.arkham_build.history(id, vec![deck]);
     deck_link(id)
 }
@@ -87,7 +87,7 @@ fn slugged_link(id: &str) -> String {
 }
 
 /// The one pick of `view`.
-fn only_pick(view: &LobbyView) -> &Pick {
+pub(super) fn only_pick(view: &LobbyView) -> &Pick {
     let [pick] = view.picks.as_slice() else {
         panic!("one pick: {:?}", view.picks);
     };
@@ -514,7 +514,7 @@ async fn a_deck_in_a_replace_box_replaces_the_picks_deck_in_its_place() {
     .await;
 
     let upgraded = edited(DAISY_STARTER, |deck| {
-        deck["name"] = json!("Daisy, upgraded")
+        deck["name"] = json!("Daisy, upgraded");
     });
     let link = serve_deck(&members, "daisyUpgraded12", upgraded);
 

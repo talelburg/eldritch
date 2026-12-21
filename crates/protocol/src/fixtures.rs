@@ -29,6 +29,8 @@ pub(crate) fn decklist(investigator: CardCode) -> Decklist {
         investigator,
         cards: BTreeMap::from([(knife::CODE, 2), (emergency_cache::CODE, 2)]),
         taboo: None,
+        notes: Vec::new(),
+        warnings: Vec::new(),
     }
 }
 

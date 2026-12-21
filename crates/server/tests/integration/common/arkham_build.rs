@@ -83,6 +83,7 @@ pub(crate) fn starter_decklist(id: &str) -> Decklist {
             .collect(),
         sides: Vec::new(),
         taboo: None,
+        problem: None,
     };
     decklist::import(&deck, &cards::REGISTRY).expect("every starter imports")
 }

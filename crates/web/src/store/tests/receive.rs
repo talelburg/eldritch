@@ -251,6 +251,8 @@ fn page_frame(build: &str, joined: bool) -> String {
             investigator: daisy.clone(),
             cards: BTreeMap::from([(CardCode::new("01086"), 2)]),
             taboo: None,
+            notes: Vec::new(),
+            warnings: Vec::new(),
         },
     };
     lobby
