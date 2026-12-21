@@ -8,7 +8,9 @@
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
+use cards::impls::{
+    agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, silver_twilight_acolyte,
+};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, InputRequest, Responder};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
@@ -397,7 +399,8 @@ async fn an_unfinished_game_changes_nothing_in_the_record_after_answers_and_a_re
 /// Agnes Baker has a record in the campaign but no seat in it, as an
 /// investigator sitting a scenario out will once one can sit out: one is
 /// stored by hand, with a mental trauma and a basic weakness. Roland holds the
-/// pool's other weakness, and Daisy none.
+/// pool's other weakness, and Daisy Paranoia 01097, from outside the pool: a
+/// weakness she holds, so her ready mark draws none (#1739).
 fn with_agnes_sitting_out(record: &CampaignRecord) -> CampaignRecord {
     let agnes = InvestigatorRecord {
         mental_trauma: 1,
@@ -408,7 +411,7 @@ fn with_agnes_sitting_out(record: &CampaignRecord) -> CampaignRecord {
         roland.basic_weaknesses = vec![silver_twilight_acolyte::CODE];
     });
     with_entry(&record, &daisy_walker::CODE, |daisy| {
-        daisy.basic_weaknesses.clear();
+        daisy.basic_weaknesses = vec![paranoia::CODE];
     })
     .with_investigator(agnes_baker::CODE, agnes)
 }

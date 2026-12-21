@@ -737,10 +737,11 @@ impl CampaignRoom {
     }
 
     /// Apply one campaign page command, `command`, to the room's page: store
-    /// the seating, ready marks and lead it left and broadcast the page to every
-    /// connection. As [`change_lobby`](Self::change_lobby) applies a lobby
-    /// command: on a copy, which replaces the page only once it is stored,
-    /// refused by [`permission::check`] under the lock.
+    /// the investigators, seating, ready marks and lead it left, and the
+    /// record if it changed, and broadcast the page to every connection. As
+    /// [`change_lobby`](Self::change_lobby) applies a lobby command: on a copy,
+    /// which replaces the page only once it is stored, refused by
+    /// [`permission::check`] under the lock.
     ///
     /// # Errors
     ///
@@ -752,6 +753,93 @@ impl CampaignRoom {
         sender: AccountId,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
+        self.apply_to_page(sender, None, command).await
+    }
+
+    /// The holder `sender` marks `investigator` ready on the room's page, or
+    /// takes the mark back, as `ready` says, applied as
+    /// [`change_page`](Self::change_page) applies a command. A late joiner's
+    /// first mark draws their basic weakness from the registry's weakness
+    /// pool ([`CampaignPage::set_ready`]), with randomness of its own as
+    /// Begin campaign's draw, and the record holding it is stored with the
+    /// mark.
+    ///
+    /// # Errors
+    ///
+    /// As [`change_page`](Self::change_page).
+    pub(crate) async fn set_ready_on_page(
+        &self,
+        sender: AccountId,
+        investigator: &CardCode,
+        ready: bool,
+    ) -> Result<(), CampaignPageRefusal> {
+        let pool = self.registries.cards.weakness_pool();
+        self.change_page(sender, |page| {
+            page.set_ready(sender, investigator, ready, pool, id::random_index)
+        })
+        .await
+    }
+
+    /// Add the investigator of the deck `pasted` names to the room's page,
+    /// held by `sender`: read and import it as [`import`](Self::import) does
+    /// for the lobby, outside the room's lock and after a brief check of the
+    /// page's gate ([`permission::campaign_page_gate`]), then apply
+    /// [`CampaignPage::add_investigator`] as
+    /// [`change_page`](Self::change_page) applies a command, storing the
+    /// investigator's row with its deck.
+    ///
+    /// # Errors
+    ///
+    /// The gate's refusal; [`CampaignPageRefusal::DeckRefused`] for a deck
+    /// that couldn't be read or imported; and otherwise as
+    /// [`change_page`](Self::change_page).
+    pub(crate) async fn add_investigator(
+        &self,
+        arkham_build: &ArkhamBuild,
+        sender: AccountId,
+        pasted: &str,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.page_gate(sender).await?;
+        let FetchedDeck { deck, name, link } = arkham_build
+            .read(pasted)
+            .await
+            .map_err(CampaignPageRefusal::DeckRefused)?;
+        let decklist = decklist::import(&deck, self.registries.cards)
+            .map_err(|refusal| CampaignPageRefusal::DeckRefused(DeckRefusal::Import(refusal)))?;
+        let added = ImportedDeck {
+            name,
+            link,
+            decklist,
+        };
+        self.apply_to_page(sender, Some(&added), |page| {
+            page.add_investigator(sender, added.decklist.clone())
+        })
+        .await
+    }
+
+    /// Whether `sender` may give a campaign page command now, as
+    /// [`permission::campaign_page_gate`] says of the room as it stands:
+    /// refused as [`change_page`](Self::change_page) would refuse any
+    /// command.
+    async fn page_gate(&self, sender: AccountId) -> Result<(), CampaignPageRefusal> {
+        let state = self.state.lock().await;
+        match &state.stage {
+            RoomStage::CampaignPage(page) => {
+                permission::campaign_page_gate(page.standing(), sender).map(|_| ())
+            }
+            off_its_page => Err(off_its_page.refuse_page(sender)),
+        }
+    }
+
+    /// Apply `command` to a copy of the room's page, store it, with the row
+    /// of the investigator whose deck `added` is if it added one, then
+    /// replace the page and broadcast it.
+    async fn apply_to_page(
+        &self,
+        sender: AccountId,
+        added: Option<&ImportedDeck>,
+        command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
+    ) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
         let RoomStage::CampaignPage(page) = &mut state.stage else {
             return Err(state.stage.refuse_page(sender));
@@ -759,15 +847,18 @@ impl CampaignRoom {
         let mut changed = page.clone();
         command(&mut changed)?;
         let view = changed.view();
-        self.store_page(&view).await.map_err(|error| {
-            self.failed(
-                CampaignPageRefusal::Failed,
-                None,
-                "a campaign page change",
-                "it couldn't be stored",
-                &error,
-            )
-        })?;
+        let record = (changed.record() != page.record()).then(|| changed.record());
+        self.store_page(&view, record, added)
+            .await
+            .map_err(|error| {
+                self.failed(
+                    CampaignPageRefusal::Failed,
+                    None,
+                    "a campaign page change",
+                    "it couldn't be stored",
+                    &error,
+                )
+            })?;
         *page = changed;
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent this
@@ -776,11 +867,32 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `view`'s seating, ready marks and lead in one transaction.
-    async fn store_page(&self, view: &CampaignPageView) -> Result<(), sqlx::Error> {
+    /// Store `view`'s investigators, seating, ready marks and lead, with the
+    /// row of the investigator whose deck `added` is if one was added, and
+    /// `record` if it changed, in one transaction.
+    async fn store_page(
+        &self,
+        view: &CampaignPageView,
+        record: Option<&CampaignRecord>,
+        added: Option<&ImportedDeck>,
+    ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
+        if let Some(deck) = added {
+            let (position, seated) = view
+                .investigators
+                .iter()
+                .enumerate()
+                .find(|(_, seated)| seated.investigator == deck.decklist.investigator)
+                .expect("store_page: the page has the investigator it added");
+            campaign::add_investigator(&mut tx, &self.campaign_id, position, seated.holder, deck)
+                .await?;
+        }
         campaign::save_page(&mut tx, &self.campaign_id, view).await?;
-        tx.commit().await
+        if let Some(record) = record {
+            campaign::save_record(&mut tx, &self.campaign_id, record).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Start the next scenario from the room's campaign page as `account`

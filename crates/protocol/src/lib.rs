@@ -137,6 +137,22 @@ pub enum ClientMessage {
         /// The investigator's card code.
         investigator: CardCode,
     },
+    /// Import the deck `pasted` names on the campaign page, adding its
+    /// investigator, held by the sender:
+    /// [`CampaignPage::add_investigator`](campaign_page::CampaignPage::add_investigator).
+    /// `pasted` is read as the lobby's [`Import`](Self::Import) reads it.
+    AddInvestigator {
+        /// What was pasted into the add box: an arkham.build deck's link, or
+        /// its exported JSON.
+        pasted: String,
+    },
+    /// The holder or the creator removes an investigator not yet used from
+    /// the campaign:
+    /// [`CampaignPage::remove_investigator`](campaign_page::CampaignPage::remove_investigator).
+    RemoveInvestigator {
+        /// The investigator's card code.
+        investigator: CardCode,
+    },
     /// Start the next scenario from the campaign page:
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
     /// connected member is then sent a `Hello`.

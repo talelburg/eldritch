@@ -598,6 +598,25 @@ pub(crate) async fn begin(
     view: &CampaignPageView,
     record: &CampaignRecord,
 ) -> Result<(), SessionError> {
+    save_record(db, campaign_id, record).await?;
+    save_page(db, campaign_id, view).await?;
+    Ok(())
+}
+
+/// Store `record` as the campaign `campaign_id`'s, with its format version,
+/// on `db`: what Begin campaign writes, and a campaign page command that
+/// changes the record, such as the ready mark that draws a late joiner's
+/// weakness.
+///
+/// # Errors
+///
+/// The database failed, the record doesn't serialize, or no campaign
+/// `campaign_id` is stored.
+pub(crate) async fn save_record(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    record: &CampaignRecord,
+) -> Result<(), SessionError> {
     let json = serde_json::to_string(record)?;
     let updated =
         sqlx::query("UPDATE campaigns SET record = ?, record_format = ? WHERE campaign_id = ?")
@@ -606,16 +625,18 @@ pub(crate) async fn begin(
             .bind(campaign_id.as_str())
             .execute(&mut *db)
             .await?;
-    if updated.rows_affected() != 1 {
-        return Err(sqlx::Error::RowNotFound.into());
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound.into())
     }
-    save_page(db, campaign_id, view).await?;
-    Ok(())
 }
 
-/// Store `view`'s seating, ready marks, who sits out and the lead as the
-/// campaign `campaign_id`'s, on `db`. Each investigator keeps its holder, its
-/// deck and the scenario it was first seated for.
+/// Store `view`'s investigators, seating, ready marks, who sits out and the
+/// lead as the campaign `campaign_id`'s, on `db`. An investigator the view no
+/// longer has is deleted, and each one it has keeps its holder, its deck and
+/// the scenario it was first seated for. One it adds is stored first, with
+/// [`add_investigator`].
 ///
 /// # Errors
 ///
@@ -625,6 +646,20 @@ pub(crate) async fn save_page(
     campaign_id: &CampaignId,
     view: &CampaignPageView,
 ) -> Result<(), sqlx::Error> {
+    let kept: Vec<&str> = view
+        .investigators
+        .iter()
+        .map(|seated| seated.investigator.as_str())
+        .collect();
+    let kept = serde_json::to_string(&kept).map_err(|error| sqlx::Error::Encode(error.into()))?;
+    sqlx::query(
+        "DELETE FROM campaign_investigators WHERE campaign_id = ? \
+         AND investigator NOT IN (SELECT value FROM json_each(?))",
+    )
+    .bind(campaign_id.as_str())
+    .bind(kept)
+    .execute(&mut *db)
+    .await?;
     for (position, seated) in (0_i64..).zip(&view.investigators) {
         sqlx::query(
             "UPDATE campaign_investigators SET position = ?, ready = ?, sitting_out = ? \
@@ -665,31 +700,73 @@ pub(crate) async fn save_picks(
         .execute(&mut *db)
         .await?;
     for (position, pick) in (0_i64..).zip(&view.picks) {
-        let deck = &pick.deck;
-        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
-        let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
-        let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
-        let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
-        sqlx::query(
-            "INSERT INTO campaign_investigators \
-             (campaign_id, investigator, holder, position, \
-              decklist, taboo, link, deck_name, notes, warnings, ready) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(campaign_id.as_str())
-        .bind(pick.investigator.as_str())
-        .bind(pick.account.0)
-        .bind(position)
-        .bind(decklist)
-        .bind(deck.decklist.taboo.map(i64::from))
-        .bind(deck.link.as_deref())
-        .bind(deck.name.as_str())
-        .bind(notes)
-        .bind(warnings)
-        .bind(pick.ready)
-        .execute(&mut *db)
-        .await?;
+        insert_investigator(db, campaign_id, position, pick).await?;
     }
+    Ok(())
+}
+
+/// Store the investigator `added` on the campaign `campaign_id`'s page, held by
+/// `holder`, with the deck the add box imported, unready and playing, at
+/// `position` in the seating, on `db`. [`save_page`] then stores the rest of
+/// the page.
+///
+/// # Errors
+///
+/// The database failed, the campaign has the investigator already, or the
+/// decklist doesn't serialize.
+pub(crate) async fn add_investigator(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    position: usize,
+    holder: AccountId,
+    added: &ImportedDeck,
+) -> Result<(), sqlx::Error> {
+    let pick = Pick {
+        investigator: added.decklist.investigator.clone(),
+        account: holder,
+        deck: added.clone(),
+        ready: false,
+    };
+    let position = i64::try_from(position).map_err(|error| sqlx::Error::Encode(error.into()))?;
+    insert_investigator(db, campaign_id, position, &pick).await
+}
+
+/// Insert `pick` as the campaign `campaign_id`'s investigator at `position`,
+/// on `db`: playing, and not yet used.
+///
+/// # Errors
+///
+/// As [`add_investigator`].
+async fn insert_investigator(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    position: i64,
+    pick: &Pick,
+) -> Result<(), sqlx::Error> {
+    let deck = &pick.deck;
+    let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
+    let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
+    let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
+    let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
+    sqlx::query(
+        "INSERT INTO campaign_investigators \
+         (campaign_id, investigator, holder, position, \
+          decklist, taboo, link, deck_name, notes, warnings, ready) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(campaign_id.as_str())
+    .bind(pick.investigator.as_str())
+    .bind(pick.account.0)
+    .bind(position)
+    .bind(decklist)
+    .bind(deck.decklist.taboo.map(i64::from))
+    .bind(deck.link.as_deref())
+    .bind(deck.name.as_str())
+    .bind(notes)
+    .bind(warnings)
+    .bind(pick.ready)
+    .execute(&mut *db)
+    .await?;
     Ok(())
 }
 
