@@ -25,10 +25,14 @@
 //!
 //! # Module gap
 //!
-//! Two weaknesses in hand at once is not settled by the ruling, which keeps
-//! only one card, and is unreachable with the core set: Dark Memory 01013 is
-//! its only weakness that stays in hand. The native offers either to keep and
+//! The ruling keeps only one card, so it doesn't settle which of two weaknesses
+//! that *stay* in hand is kept. The core set can't reach that: Dark Memory 01013
+//! is its only weakness that stays in hand. The native offers either to keep and
 //! discards the other. TODO(#1133): settle which of the two is kept.
+//!
+//! A weakness drawn together with Amnesia and still waiting to resolve is in
+//! hand too, and is offered the same way. There the choice cancels nothing: one
+//! that is discarded still resolves, from the discard pile.
 
 use card_dsl::dsl::{self, Ability};
 use card_dsl::card_data::CardCode;

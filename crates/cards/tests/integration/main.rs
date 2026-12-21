@@ -47,6 +47,7 @@ mod dodge;
 mod dodge_aoo;
 mod dr_milan;
 mod drawn_to_the_flame;
+mod drawn_weakness_order;
 mod dynamite_blast;
 mod eliminated_reactions;
 mod elimination_ends_turn;

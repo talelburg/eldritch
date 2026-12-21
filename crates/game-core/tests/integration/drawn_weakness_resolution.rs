@@ -136,3 +136,38 @@ fn the_drawer_picks_which_of_two_drawn_weaknesses_resolves_first() {
         Event::CardDiscarded { code, .. } if code.as_str() == ONE_SHOT_A,
     );
 }
+
+/// Of three weaknesses, the drawer picks the first, sees it resolve in full,
+/// then picks the second. The third is not asked about.
+#[test]
+fn three_drawn_weaknesses_are_asked_about_twice() {
+    let session = board(seat(1).deck([ONE_SHOT_A, ONE_SHOT_B, ONE_SHOT_A]))
+        .resolve(INV, &dsl::draw_cards(InvestigatorTarget::You, 3_u8))
+        .pick(hand_card(1));
+
+    assert_eq!(
+        session.state().investigators[&INV].resources,
+        2,
+        "the first has resolved before the second is asked for"
+    );
+    assert_eq!(
+        session.offered_targets(),
+        [Some(hand_card(0)), Some(hand_card(1))]
+    );
+    let session = session.pick(hand_card(0));
+
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().investigators[&INV].resources, 4);
+}
+
+/// A lone weakness resolves with no prompt.
+#[test]
+fn a_single_drawn_weakness_resolves_unasked() {
+    let session = board(seat(1).deck([ONE_SHOT_A, ONE_SHOT_B]))
+        .resolve(INV, &dsl::draw_cards(InvestigatorTarget::You, 1_u8));
+
+    session.assert_at_turn_menu(INV);
+    let inv = &session.state().investigators[&INV];
+    assert_eq!(inv.resources, 1);
+    assert_eq!(inv.discard, [ONE_SHOT_A.into()]);
+}
