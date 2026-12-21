@@ -12,6 +12,7 @@
 //! [`protocol::lobby::Lobby`]'s and [`protocol::campaign_page::CampaignPage`]'s;
 //! this module only moves their rows in and out.
 
+use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use card_dsl::card_data::CardCode;
@@ -21,6 +22,7 @@ use game_core::state::{CampaignLog, CampaignRecord};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
+use protocol::scenario_result::FinishedScenario;
 use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::{Campaign, PlayedScenario};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
@@ -166,18 +168,20 @@ pub(crate) async fn read_page(
         Ok(record) => record,
         Err(reason) => return Ok(Err(reason)),
     };
-    let scenario_id = match page_scenario(db, campaign_id, campaign, &record).await? {
-        Ok(scenario_id) => scenario_id,
-        Err(reason) => return Ok(Err(reason)),
-    };
+    let (scenario_id, last_scenario) =
+        match page_scenario(db, campaign_id, campaign, &record).await? {
+            Ok(page_scenario) => page_scenario,
+            Err(reason) => return Ok(Err(reason)),
+        };
     campaign_page(db, campaign_id, scenario_id, creator, record)
         .await
-        .map(Ok)
+        .map(|page| Ok(page.with_last_scenario(last_scenario)))
 }
 
 /// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
 /// campaign page, whose stored record is `record`: what its sequence names
-/// after its stored results, with the record's log.
+/// after its stored results, with the record's log. Beside it, the scenario
+/// it finished last, or `None` before its first Start.
 ///
 /// # Errors
 ///
@@ -189,11 +193,12 @@ async fn page_scenario(
     campaign_id: &CampaignId,
     campaign: &Campaign,
     record: &CampaignRecord,
-) -> Result<Result<ScenarioId, UnresumableReason>, sqlx::Error> {
+) -> Result<Result<(ScenarioId, Option<FinishedScenario>), UnresumableReason>, sqlx::Error> {
     let results = scenario_result::stored_results(db, campaign_id).await?;
-    Ok(results
-        .read()
-        .and_then(|played| next_scenario(campaign, &played, record.log())))
+    Ok(results.read().and_then(|mut finished| {
+        let next = next_scenario(campaign, &scenario_result::played(&finished), record.log())?;
+        Ok((next, finished.pop()))
+    }))
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by
@@ -290,7 +295,9 @@ pub(crate) async fn lobby(
 
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
 /// `scenario_id`, created by `creator`: its members with their display names,
-/// its investigators in seating order and its lead.
+/// its investigators in seating order and its lead. It reads neither the
+/// record nor the stored results, so it holds no investigator's record and no
+/// What happened: [`read_page`]'s page renders those.
 ///
 /// # Errors
 ///
@@ -315,6 +322,8 @@ pub(crate) async fn page_view(
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
         lead: CardCode::new(lead),
+        records: BTreeMap::new(),
+        what_happened: None,
     })
 }
 

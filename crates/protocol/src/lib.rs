@@ -31,6 +31,7 @@ pub mod lobby;
 pub mod logged_answer;
 pub mod membership;
 pub mod permission;
+pub mod scenario_result;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use crate::event_log::{Answered, LogBatch};
@@ -1198,6 +1199,25 @@ mod tests {
                 decklist: fixtures::decklist(roland_banks::CODE),
             }],
             lead: roland_banks::CODE,
+            records: BTreeMap::from([(
+                roland_banks::CODE,
+                game_core::state::InvestigatorRecord {
+                    mental_trauma: 1,
+                    ..game_core::state::InvestigatorRecord::default()
+                },
+            )]),
+            what_happened: Some(scenario_result::WhatHappened {
+                scenario: ScenarioId::new("the-gathering"),
+                ending: game_core::scenario::ScenarioEnding::NoResolution,
+                notes: Vec::new(),
+                investigators: vec![scenario_result::WhatHappenedTo {
+                    investigator: roland_banks::CODE,
+                    physical_trauma: 0,
+                    mental_trauma: 1,
+                    experience: None,
+                    fate: game_core::state::InvestigatorFate::Alive,
+                }],
+            }),
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

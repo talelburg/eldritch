@@ -1,6 +1,8 @@
-//! The **campaign page**: a campaign between Begin campaign and Start, with
-//! its next scenario, its investigators each with their holder, the seating
-//! and the lead (ADR 0026).
+//! The **campaign page**: a campaign between Begin campaign and Start.
+//!
+//! It holds its next scenario, what happened in the last one, its
+//! investigators each with their holder and record, the seating and the lead
+//! (ADR 0026).
 //!
 //! [`CampaignPage`] holds the page's rules and does no I/O, as
 //! [`Lobby`](crate::lobby::Lobby) does for the lobby: the server's room calls
@@ -13,16 +15,19 @@
 //! refuses it with a [`CampaignPageRefusal`] and changes nothing. Who may give
 //! it, and when, is [`permission::check`]'s to decide.
 
+use std::collections::BTreeMap;
+
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::CampaignRecord;
+use game_core::state::{CampaignRecord, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
 use crate::lobby::{Direction, Member};
 use crate::membership::Membership;
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
+use crate::scenario_result::{FinishedScenario, WhatHappened};
 use crate::{AccountId, Assignment};
 
 /// A campaign between Begin campaign and Start: who created it, its members,
@@ -38,6 +43,9 @@ pub struct CampaignPage {
     lead: CardCode,
     /// What Start copies into the game.
     record: CampaignRecord,
+    /// The scenario the campaign finished last, or `None` before its first
+    /// Start.
+    last_scenario: Option<FinishedScenario>,
 }
 
 impl CampaignPage {
@@ -58,7 +66,16 @@ impl CampaignPage {
             investigators,
             lead,
             record,
+            last_scenario: None,
         }
+    }
+
+    /// This page with `last_scenario` as the scenario the campaign finished
+    /// last, whose [`WhatHappened`] the page shows.
+    #[must_use]
+    pub fn with_last_scenario(mut self, last_scenario: Option<FinishedScenario>) -> Self {
+        self.last_scenario = last_scenario;
+        self
     }
 
     /// The campaign's creator and members.
@@ -200,6 +217,18 @@ impl CampaignPage {
             membership: self.membership.clone(),
             investigators: self.investigators.clone(),
             lead: self.lead.clone(),
+            records: self
+                .investigators
+                .iter()
+                .map(|seated| {
+                    let entry = self.record.investigator_entry(&seated.investigator);
+                    (seated.investigator.clone(), entry)
+                })
+                .collect(),
+            what_happened: self
+                .last_scenario
+                .as_ref()
+                .map(FinishedScenario::what_happened),
         }
     }
 }
@@ -301,6 +330,12 @@ pub struct CampaignPageView {
     pub investigators: Vec<CampaignInvestigator>,
     /// The lead investigator's card code.
     pub lead: CardCode,
+    /// Each investigator's entry in the campaign record, by card code: their
+    /// trauma and fate among it.
+    pub records: BTreeMap<CardCode, InvestigatorRecord>,
+    /// What happened in the scenario the campaign finished last, or `None`
+    /// before its first Start.
+    pub what_happened: Option<WhatHappened>,
 }
 
 impl CampaignPageView {

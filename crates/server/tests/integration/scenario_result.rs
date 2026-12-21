@@ -12,7 +12,12 @@ use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twil
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, InputRequest, Responder};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
-use game_core::state::{CampaignRecord, GameState, InvestigatorRecord};
+use game_core::state::{
+    AdjustmentSource, CampaignRecord, EarnedExperience, ExperienceLine, GameState,
+    InvestigatorFate, InvestigatorRecord,
+};
+use protocol::campaign_page::CampaignPageView;
+use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
 use protocol::{
     Applied, Assignment, CampaignEntryState, ClientMessage, GameId, LogPosition, ServerMessage,
     CLOSE_CAMPAIGN_DELETED,
@@ -685,4 +690,130 @@ async fn the_creator_deletes_a_campaign_that_finished_a_scenario() {
         .await
         .is_empty());
     common::assert_closed_with(&mut members.tal_ws, CLOSE_CAMPAIGN_DELETED).await;
+}
+
+/// What happened in the finishing scenario, which every investigator resigned
+/// from with no resolution reached: the note, and Daisy, who led last, taking
+/// `daisys_trauma` mental trauma and earning the bonus.
+fn what_happened_with(daisys_trauma: u8) -> WhatHappened {
+    WhatHappened {
+        scenario: ScenarioId::new(FINISHING_SCENARIO_ID),
+        ending: ScenarioEnding::NoResolution,
+        notes: vec![EVERYONE_RESIGNED],
+        investigators: vec![
+            WhatHappenedTo {
+                investigator: roland_banks::CODE,
+                physical_trauma: 0,
+                mental_trauma: 0,
+                experience: None,
+                fate: InvestigatorFate::Alive,
+            },
+            WhatHappenedTo {
+                investigator: daisy_walker::CODE,
+                physical_trauma: 0,
+                mental_trauma: daisys_trauma,
+                experience: Some(EarnedExperience {
+                    lines: vec![ExperienceLine::Adjustment {
+                        source: AdjustmentSource::Resolution,
+                        amount: LEADS_BONUS,
+                    }],
+                    total: 2,
+                }),
+                fate: InvestigatorFate::Alive,
+            },
+        ],
+    }
+}
+
+/// The page a new connection of Tal's to `addr` is sent.
+async fn page_at(addr: SocketAddr, campaign_id: &str) -> CampaignPageView {
+    let mut tal_ws = common::connect(addr, campaign_id).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
+    view
+}
+
+#[tokio::test]
+async fn before_the_first_start_the_page_has_no_what_happened() {
+    let mut members =
+        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    lobby::pick_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &roland_banks::CODE)
+        .await;
+
+    let view = lobby::begin_seen_by_both(&mut members).await;
+
+    assert_eq!(view.what_happened, None);
+}
+
+#[tokio::test]
+async fn after_the_first_scenario_the_page_shows_what_happened_and_each_investigators_trauma() {
+    let mut members = begun().await;
+
+    let _ = finish(&mut members).await;
+
+    let view = page_at(members.addr, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+    let trauma: Vec<(&CardCode, u8, InvestigatorFate)> = view
+        .records
+        .iter()
+        .map(|(code, entry)| (code, entry.mental_trauma, entry.fate))
+        .collect();
+    assert_eq!(
+        trauma,
+        [
+            (&roland_banks::CODE, 0, InvestigatorFate::Alive),
+            (&daisy_walker::CODE, 1, InvestigatorFate::Alive)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn what_happened_still_reads_when_the_finished_game_no_longer_loads() {
+    let mut members = begun().await;
+    let _ = finish(&mut members).await;
+    let finished_game = last_game(&members.pool, &members.campaign_id).await;
+    common::set_format_version(&members.pool, &finished_game, 3).await;
+
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+
+    let view = page_at(restarted, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+}
+
+#[tokio::test]
+async fn trauma_taken_before_the_start_is_not_what_happened() {
+    let (mut members, _) = begun_with_record(|record| {
+        with_entry(record, &daisy_walker::CODE, |daisy| daisy.mental_trauma = 1)
+    })
+    .await;
+
+    let _ = finish(&mut members).await;
+
+    let view = page_at(members.addr, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+    assert_eq!(view.records[&daisy_walker::CODE].mental_trauma, 2);
+}
+
+/// A result stored before the record at Start was kept is compared with an
+/// empty record.
+#[tokio::test]
+async fn a_result_with_no_record_at_start_shows_what_its_record_holds() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET record_at_start = NULL WHERE campaign_id = ?",
+    )
+    .await;
+
+    let view = page_at(restarted, &members.campaign_id).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
+}
+
+#[tokio::test]
+async fn a_result_whose_record_at_start_doesnt_parse_leaves_the_campaign_unresumable_listed_and_deletable(
+) {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET record_at_start = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
