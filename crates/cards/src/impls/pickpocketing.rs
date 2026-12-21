@@ -16,12 +16,9 @@
 //! *"exhaust Pickpocketing"* is the ability's cost, paid as it initiates; an
 //! exhausted Pickpocketing cannot pay it, so is not offered.
 //!
-//! # Module gap
-//!
-//! TODO(#1082): the other ruling — *"If you use this to draw a card with the
-//! same triggering condition (e.g. Close Call), you can play that card during
-//! the same reaction window."* — is not honoured: a reaction window never adds
-//! an option once it is open.
+//! The other ruling: *"If you use this to draw a card with the same triggering
+//! condition (e.g. Close Call), you can play that card during the same reaction
+//! window."* The open window adds it.
 
 use card_dsl::dsl::{self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget};
 use card_dsl::card_data::CardCode;

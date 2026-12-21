@@ -33,8 +33,8 @@ At the end of this step a group can play The Gathering as a campaign with import
 | [#1660](https://github.com/talelburg/eldritch/issues/1660) — a scenario carries its name and map cells | ✅ PR #1715 |
 | [#1661](https://github.com/talelburg/eldritch/issues/1661) — a campaign has the link: one lobby, Begin campaign, a game under it per Start | ✅ PR #1723 |
 | [#1662](https://github.com/talelburg/eldritch/issues/1662) — decks are imported from arkham.build; the default decks go | ✅ PR #1731 |
-| [#1663](https://github.com/talelburg/eldritch/issues/1663) — a finished scenario's result is stored, and the next Start copies it | ⏳ |
-| [#1664](https://github.com/talelburg/eldritch/issues/1664) — the campaign page: ready marks, joining and leaving, Lita's offer | ⏳ |
+| [#1663](https://github.com/talelburg/eldritch/issues/1663) — a finished scenario's result is stored, and the next Start copies it | ✅ PR #1736 |
+| [#1664](https://github.com/talelburg/eldritch/issues/1664) — the campaign page: ready marks, joining and leaving, Lita's offer | ✅ PR #1744 |
 | [#1673](https://github.com/talelburg/eldritch/issues/1673) — the seven XP cards that need nothing new, so that a first upgrade can be played | ⏳ |
 
 Then in any order, as their blockers allow:
@@ -130,7 +130,7 @@ None waits on a step above, and each is needed by the step named.
 | Issue | State |
 |---|---|
 | [#1159](https://github.com/talelburg/eldritch/issues/1159) — Trapped 01108's reverse discards the enemies in the Study (a bug today) | ⏳ |
-| [#1082](https://github.com/talelburg/eldritch/issues/1082) — cards drawn during a reaction window (a bug today) | ⏳ |
+| [#1082](https://github.com/talelburg/eldritch/issues/1082) — cards drawn during a reaction window (a bug today) | ✅ PR #1745 |
 | [#1099](https://github.com/talelburg/eldritch/issues/1099) — Mind over Matter's log line (a bug today) | ⏳ |
 | [#765](https://github.com/talelburg/eldritch/issues/765) — `is_unique` ingested, for #1679 and #1657 | ⏳ |
 | [#1657](https://github.com/talelburg/eldritch/issues/1657) — uniqueness enforced, for step 4 and #1673 | ⏳ |
