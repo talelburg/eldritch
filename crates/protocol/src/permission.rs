@@ -417,10 +417,11 @@ fn free(picks: &[Pick], investigator: &CardCode) -> Result<(), LobbyRefusal> {
     Ok(())
 }
 
-/// Everything Begin campaign waits for in a lobby with `picks`, each as the
-/// refusal it gives, in the order [`check`] refuses with them: a pick, then
-/// every pick marked ready. Empty when Begin campaign is the creator's to
-/// press. The client lists them beside Begin campaign.
+/// Everything Begin campaign waits for in a lobby with `picks`.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them: a
+/// pick, then every pick marked ready. Empty when Begin campaign is the
+/// creator's to press. The client lists them beside Begin campaign.
 #[must_use]
 pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
     if picks.is_empty() {
@@ -441,10 +442,11 @@ pub fn begin_waits(picks: &[Pick]) -> Vec<LobbyRefusal> {
 }
 
 /// Everything Start waits for on a campaign page with `investigators`, whose
-/// next scenario is `scenario_built` or not, each as the refusal it gives, in
-/// the order [`check`] refuses with them: every investigator marked ready,
-/// then the scenario built. Empty when Start is the creator's to press. The
-/// client lists them beside Start.
+/// next scenario is `scenario_built` or not.
+///
+/// Each is the refusal it gives, in the order [`check`] refuses with them:
+/// every investigator marked ready, then the scenario built. Empty when Start
+/// is the creator's to press. The client lists them beside Start.
 #[must_use]
 pub fn start_waits(
     investigators: &[CampaignInvestigator],

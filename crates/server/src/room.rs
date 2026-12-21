@@ -695,7 +695,7 @@ impl CampaignRoom {
         // TODO(#862): the difficulty the lobby sets.
         // Drawn with randomness of its own, not a game's seed: the stored
         // record holds the result, so no Start or reload draws again.
-        let built = campaign::is_built(self.registries.scenarios, lobby.scenario_id());
+        let built = campaign::is_built(*self.registries.scenarios, lobby.scenario_id());
         let page = lobby.begin(
             account,
             built,

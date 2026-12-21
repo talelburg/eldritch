@@ -293,7 +293,7 @@ pub(crate) async fn lobby(
 /// Whether `scenarios` has the module of `scenario_id`, so Start can play it:
 /// worked out whenever a page is read, so a deploy that builds the scenario
 /// lets the campaign go on.
-pub(crate) fn is_built(scenarios: &ScenarioRegistry, scenario_id: &ScenarioId) -> bool {
+pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) -> bool {
     (scenarios.module_for)(scenario_id).is_some()
 }
 
@@ -322,7 +322,7 @@ pub(crate) async fn page_view(
         sqlx::Error::Decode("campaigns.lead is NULL on a campaign that has begun".into())
     })?;
     Ok(CampaignPageView {
-        scenario_built: is_built(scenarios, &scenario_id),
+        scenario_built: is_built(*scenarios, &scenario_id),
         scenario_id,
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
