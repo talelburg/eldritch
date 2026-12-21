@@ -158,15 +158,15 @@ pub enum UnresumableReason {
         found: i64,
     },
     /// The stored result of `scenario` doesn't parse, for `reason`.
-    #[error("the result of {scenario} doesn't parse: {reason}")]
+    #[error("the result of {} doesn't parse: {reason}", scenario.as_str())]
     Result {
         /// The scenario the result is stored for.
-        scenario: String,
+        scenario: ScenarioId,
         /// What doesn't parse, and why.
         reason: String,
     },
     /// The campaign's sequence names no scenario to play next, after the
-    /// scenarios it has played. A finished campaign's page is #1671's.
+    /// scenarios it has played. TODO(#1671): a finished campaign's page.
     #[error("the campaign names no scenario to play after the {played} it has played")]
     NoNextScenario {
         /// How many scenarios it has played.

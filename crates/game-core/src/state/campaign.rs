@@ -260,6 +260,21 @@ impl CampaignRecord {
         self
     }
 
+    /// This record, left by a game created with
+    /// [`only_investigators`](Self::only_investigators) of `stored`, merged
+    /// back into `stored`: this record's investigators, log, bag and
+    /// difficulty, and every investigator it doesn't hold as `stored` holds
+    /// them.
+    #[must_use]
+    pub fn merge_back(mut self, stored: &Self) -> Self {
+        for (code, entry) in &stored.investigators {
+            self.investigators
+                .entry(code.clone())
+                .or_insert_with(|| entry.clone());
+        }
+        self
+    }
+
     /// The difficulty the campaign is played at.
     #[must_use]
     pub fn difficulty(&self) -> Difficulty {
