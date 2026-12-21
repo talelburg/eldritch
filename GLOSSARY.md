@@ -223,7 +223,7 @@ Everything a campaign carries from one scenario to the next: the **campaign log*
 _Avoid_: "Campaign log" for the whole. The log is the notes and the lists, one part of the record. Also avoid "campaign state", which reads as whether the campaign is in its lobby, being played or finished.
 
 **Scenario result**:
-What a finished scenario leaves beside the campaign record: its ending, what each investigator's experience was counted from, and any offers. In the engine the ending is `GameState::ending`, and `GameState::scenario_result` holds the rest without repeating it. It isn't part of the record, which carries only what goes from one scenario to the next.
+What a finished scenario leaves beside the campaign record: its ending, what each investigator's experience was counted from, and any offers. In the engine the ending is `GameState::ending`, and `GameState::scenario_result` holds the rest without repeating it. It isn't part of the record, which carries only what goes from one scenario to the next. It is stored when the game finishes and kept for good, so it can still be read after its game can no longer be loaded.
 _Avoid_: The bare "result", which is a skill test's.
 
 **Offer**:

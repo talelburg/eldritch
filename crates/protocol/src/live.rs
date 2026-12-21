@@ -9,7 +9,10 @@
 //! [`Accepted`] answer's logged form, then commits it and sends each
 //! connection the [`Committed::applied_for`] its account.
 //! [`LiveGame::reassign`] decides a reassignment the same way, and
-//! [`LiveGame::commit_reassignment`] makes it.
+//! [`LiveGame::commit_reassignment`] makes it. [`LiveGame::replay`] advances
+//! the game by an answer from its action log, as a reload does, running ADR
+//! 0022's replay checks and then the fold a commit runs, so a reloaded game
+//! can't drift from the one that was played.
 //!
 //! Every answer names the [`LogPosition`] of the prompt it answers, and
 //! [`LiveGame::submit`] refuses any position but the current one before the
@@ -37,7 +40,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
-use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
+use crate::logged_answer::{self, LoggedAnswer, ReplayFailure, Unrecordable};
 use crate::membership::Membership;
 use crate::permission::{self, Command, Stage, Standing};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
@@ -75,6 +78,9 @@ pub struct Accepted {
     state: GameState,
     events: Vec<Event>,
     outcome: EngineOutcome,
+    /// The ending the answer finished the game at, if it is the answer that
+    /// finished it.
+    finished: Option<ScenarioEnding>,
 }
 
 impl Accepted {
@@ -95,6 +101,16 @@ impl Accepted {
     #[must_use]
     pub fn state(&self) -> &GameState {
         &self.state
+    }
+
+    /// The ending, "no resolution" included, if this is the answer that
+    /// finished the game: the game before it wasn't a **finished game**, and
+    /// the game after it is. `None` for every other answer, one that leaves
+    /// the ending still resolving included. A host that stores what a
+    /// finished scenario leaves stores it with this answer.
+    #[must_use]
+    pub fn finished(&self) -> Option<ScenarioEnding> {
+        self.finished
     }
 }
 
@@ -328,16 +344,19 @@ impl LiveGame {
                 })
             })
             .collect();
-        let finished = match self.outcome {
-            EngineOutcome::Done => self.state.ending,
-            _ => None,
-        };
         LiveSummary {
             round: self.state.round,
             phase: self.state.phase,
             waiting_on,
-            finished,
+            finished: self.finished(),
         }
+    }
+
+    /// The ending a **finished game** reached, "no resolution" included, or
+    /// `None` for a game still being played or still resolving its ending.
+    #[must_use]
+    pub fn finished(&self) -> Option<ScenarioEnding> {
+        finished(&self.state, &self.outcome)
     }
 
     /// Decide `action`, `account`'s answer to the prompt at `prompt`: check it
@@ -375,12 +394,15 @@ impl LiveGame {
             return Err(Refused::Engine(reason.into_owned()));
         }
         let answer = answer.map_err(Refused::Unrecordable)?;
+        let finished =
+            finished(&result.state, &result.outcome).filter(|_| self.finished().is_none());
         Ok(Accepted {
             answer,
             draws: result.state.rng.draws,
             state: result.state,
             events: result.events,
             outcome: result.outcome,
+            finished,
         })
     }
 
@@ -393,28 +415,96 @@ impl LiveGame {
     /// the type can't tie the two together, so committing a stale answer
     /// installs that answer's state.
     pub fn commit(&mut self, accepted: Accepted) -> Committed {
+        let answered = self.prompt;
         // Decided before the state and outcome move on: the header reads the
         // game and the prompt the answer was given to.
         let what = Answered::of(&self.state, &self.outcome, &accepted.answer.response);
-        let answered = self.prompt;
-        self.prompt = answered.next();
         self.state = accepted.state.clone();
-        self.outcome = accepted.outcome.clone();
-        self.log.push(LogBatch::answer(
-            accepted.answer.investigator,
+        self.advance(
+            &accepted.answer,
             what.clone(),
+            accepted.outcome.clone(),
             accepted.events.clone(),
-        ));
-        Committed(Applied {
-            answered,
-            by: accepted.answer.investigator,
-            response: accepted.answer.response,
-            what,
-            prompt: self.prompt,
-            state: Box::new(accepted.state),
-            events: accepted.events,
-            outcome: accepted.outcome,
-        })
+        );
+        Committed {
+            finished: accepted.finished,
+            applied: Applied {
+                answered,
+                by: accepted.answer.investigator,
+                response: accepted.answer.response,
+                what,
+                prompt: self.prompt,
+                state: Box::new(accepted.state),
+                events: accepted.events,
+                outcome: accepted.outcome,
+            },
+        }
+    }
+
+    /// Advance the game by `answer`, an answer from its action log, which left
+    /// the RNG at `draws`: what a reload does with each logged answer, in
+    /// order, on the game started again from its creation inputs.
+    ///
+    /// It runs ADR 0022's replay checks in order: the prompt the game awaits
+    /// is the one `answer` was logged against, each logged pick finds its
+    /// option ([`logged_answer::replay`]), the engine accepts it without
+    /// panicking (its responder check against the logged investigator
+    /// included), and the RNG stands at `draws` after it. An answer that
+    /// passes advances the game exactly as [`commit`](Self::commit) does. No
+    /// account is checked: whoever gave the answer held its investigator when
+    /// it was accepted.
+    ///
+    /// The game is consumed, as the engine consumes the state it applies to,
+    /// so a reload clones nothing per answer. A game whose log stops
+    /// replaying is one its host can't resume.
+    ///
+    /// # Errors
+    ///
+    /// The [`ReplayFailure`] of the first check `answer` fails.
+    pub fn replay(mut self, answer: &LoggedAnswer, draws: u64) -> Result<Self, ReplayFailure> {
+        let EngineOutcome::AwaitingInput { request, .. } = &self.outcome else {
+            return Err(ReplayFailure::PromptChanged {
+                recorded: answer.prompt.clone(),
+                now: None,
+            });
+        };
+        let action = logged_answer::replay(request, answer)?;
+        // Decided before the apply consumes the state, as in `commit`.
+        let what = Answered::of(&self.state, &self.outcome, &answer.response);
+        // Moved into the engine: a panic or a failed check loses it, and the
+        // game with it.
+        let state = self.state;
+        let registries = self.registries;
+        let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
+            .map_err(ReplayFailure::Panicked)?;
+        if let EngineOutcome::Rejected { reason } = &result.outcome {
+            return Err(ReplayFailure::Rejected(reason.to_string()));
+        }
+        if result.state.rng.draws != draws {
+            return Err(ReplayFailure::Draws {
+                recorded: draws,
+                now: result.state.rng.draws,
+            });
+        }
+        self.state = result.state;
+        self.advance(answer, what, result.outcome, result.events);
+        Ok(self)
+    }
+
+    /// The fold a commit and a replay share, once the state `answer` left is
+    /// installed: move to the next prompt, which `outcome` asks, and log
+    /// `events` under `what`, the header decided before the answer applied.
+    fn advance(
+        &mut self,
+        answer: &LoggedAnswer,
+        what: Answered,
+        outcome: EngineOutcome,
+        events: Vec<Event>,
+    ) {
+        self.prompt = self.prompt.next();
+        self.outcome = outcome;
+        self.log
+            .push(LogBatch::answer(answer.investigator, what, events));
     }
 
     /// Decide `by`'s **reassignment** of `investigator` to the member `to`:
@@ -485,15 +575,28 @@ impl LiveGame {
 ///
 /// It holds the [`Applied`] before any account's view is cut from its state.
 #[derive(Debug)]
-pub struct Committed(Applied);
+pub struct Committed {
+    applied: Applied,
+    /// [`Accepted::finished`] of the answer committed.
+    finished: Option<ScenarioEnding>,
+}
 
 impl Committed {
     /// The [`Applied`] a connection signed in as `account` is sent.
     #[must_use]
     pub fn applied_for(&self, account: AccountId) -> Applied {
-        let mut applied = self.0.clone();
+        let mut applied = self.applied.clone();
         applied.state = Box::new(view_for(account, *applied.state));
         applied
+    }
+
+    /// The ending, if this is the answer that finished the game: as
+    /// [`Accepted::finished`] reported it. Reported once per game, since a
+    /// finished game awaits no answer, and never by a replay, which commits
+    /// nothing.
+    #[must_use]
+    pub fn finished(&self) -> Option<ScenarioEnding> {
+        self.finished
     }
 }
 
@@ -553,6 +656,17 @@ pub struct WaitedOn {
     pub holder: Option<AccountId>,
     /// Whether the account the summary is for holds it.
     pub yours: bool,
+}
+
+/// The ending of a game at `state` whose last apply left `outcome`, if it is a
+/// **finished game**: its ending latched and finished resolving, so the apply
+/// came back `Done` with nothing left to ask. The one definition, which
+/// [`LiveGame::finished`], the summary and [`Accepted::finished`] all read.
+fn finished(state: &GameState, outcome: &EngineOutcome) -> Option<ScenarioEnding> {
+    match outcome {
+        EngineOutcome::Done => state.ending,
+        _ => None,
+    }
 }
 
 /// Who `request` waits on, read off its [`Responder`] as the board's status

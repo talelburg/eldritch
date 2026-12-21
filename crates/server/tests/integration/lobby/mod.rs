@@ -18,7 +18,7 @@ mod start;
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
+use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -27,7 +27,11 @@ use game_core::state::CampaignRecord;
 use game_core::test_support;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView, Pick};
-use protocol::{AccountId, Assignment, ClientMessage, LogPosition, Refusal, ServerMessage};
+use protocol::{
+    AccountId, Assignment, CampaignEntryState, ClientMessage, LogPosition, Refusal, ServerMessage,
+    UnresumableCause, CLOSE_UNRESUMABLE,
+};
+use reqwest::StatusCode;
 use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde_json::Value;
@@ -55,7 +59,7 @@ pub(crate) async fn create_lobby_of(addr: SocketAddr, name: &str, campaign: &Cam
         Some(&cookie),
     )
     .await;
-    assert_eq!(response.status(), reqwest::StatusCode::CREATED);
+    assert_eq!(response.status(), StatusCode::CREATED);
     let body = response.text().await.expect("a body");
     let json: Value = serde_json::from_str(&body).expect("a JSON body");
     json["campaign_id"]
@@ -213,16 +217,6 @@ pub(crate) fn no_random_weakness() -> Registries {
     }
 }
 
-/// The production registries, but with two cards in the weakness pool:
-/// Silver Twilight Acolyte 01102 and Amnesia 01096.
-pub(crate) const TWO_WEAKNESSES: Registries = Registries {
-    cards: &cards::REGISTRY.with_weakness_pool(|| {
-        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
-        POOL
-    }),
-    ..server::REGISTRIES
-};
-
 /// A third account, which opens the campaign's link only after Start.
 pub(crate) const JO: &str = "Jo";
 
@@ -274,6 +268,50 @@ pub(crate) async fn listed_for(addr: SocketAddr, campaign_id: &str, name: &str) 
         .any(|entry| entry.campaign_id.as_str() == campaign_id)
 }
 
+/// `DELETE /campaigns/{campaign_id}` at `addr`, signed in as the account named
+/// `name`, or signed out with `None`.
+pub(crate) async fn delete_as(
+    addr: SocketAddr,
+    campaign_id: &str,
+    name: Option<&str>,
+) -> StatusCode {
+    let cookie = match name {
+        Some(name) => Some(common::sign_in_over_http(addr, name).await),
+        None => None,
+    };
+    common::send_with_cookie(
+        common::http().delete(format!("http://{addr}/campaigns/{campaign_id}")),
+        cookie.as_deref(),
+    )
+    .await
+    .status()
+}
+
+/// What every campaign this build can't read comes to, at `addr`: it is
+/// listed under Can't resume as stored by an older version, its link is
+/// closed as unresumable, and its creator deletes it.
+pub(crate) async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
+    let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign, got {listing:?}");
+    };
+    let CampaignEntryState::Unresumable(summary) = &entry.state else {
+        panic!("listed as unresumable, got {:?}", entry.state);
+    };
+    assert_eq!(summary.reason, UnresumableCause::Version);
+
+    let mut ws = common::connect(addr, campaign_id).await;
+    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
+
+    assert_eq!(
+        delete_as(addr, campaign_id, Some(TEST_ACCOUNT)).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(your_games::listing_for(addr, OTHER_ACCOUNT)
+        .await
+        .is_empty());
+}
+
 /// `ws` is still open and served: a `Ping` is answered with a `Pong`, and
 /// nothing reached it first.
 pub(crate) async fn assert_still_open(ws: &mut Client) {
@@ -323,6 +361,16 @@ pub(crate) async fn store_record_json(pool: &SqlitePool, campaign_id: &str, json
         .await
         .expect("store the record");
     assert_eq!(edited.rows_affected(), 1);
+}
+
+/// The campaign record the campaign `campaign_id` stores.
+pub(crate) async fn stored_record(pool: &SqlitePool, campaign_id: &str) -> CampaignRecord {
+    let (record,): (String,) = sqlx::query_as("SELECT record FROM campaigns WHERE campaign_id = ?")
+        .bind(campaign_id)
+        .fetch_one(pool)
+        .await
+        .expect("the campaign is stored");
+    serde_json::from_str(&record).expect("the stored record parses")
 }
 
 /// Pick `investigator` on `ws`: send an `Import` of the link to their starter

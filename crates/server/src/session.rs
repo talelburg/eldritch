@@ -10,24 +10,29 @@
 //! [`LoggedAnswer`] with the RNG checkpoint after it, before committing it. It
 //! also stores the **setup fingerprint**, what Start decided with the game and
 //! what the scenario's setup decided with the answer that finishes it. [`GameSession::load`] starts the game again from
-//! the inputs and replays the log, checking each answer and both
-//! [parts](FingerprintPart) of the fingerprint, reproducing state
+//! the inputs and replays the log through [`LiveGame::replay`], the live
+//! game's own fold, which checks each answer; it checks both
+//! [parts](FingerprintPart) of the fingerprint itself, reproducing state
 //! bit-for-bit. A stored game that fails a check is an **unresumable game**:
 //! the load fails with [`SessionError::Unresumable`] and its rows are kept.
+//!
+//! The answer that finishes the game also stores, in its transaction, what
+//! the finished scenario leaves: its result, the campaign record merged with
+//! the one the game left, and no current game for the campaign (ADR 0027). A
+//! game is created with only its players' part of the campaign's record.
 
 use card_dsl::card_data::CardCode;
 use cards::weakness_pool;
-use game_core::action::{Action, PlayerAction};
+use game_core::action::PlayerAction;
 use game_core::creation::{CreationInputs, StartRefusal};
-use game_core::engine::{self, ApplyResult, EngineOutcome, Registries};
+use game_core::engine::{self, ApplyResult, Registries};
 use game_core::scenario::ScenarioId;
-use game_core::state::game_state::GameState;
 use game_core::state::{CampaignRecord, InvestigatorId};
 use protocol::campaign_page::{CampaignInvestigator, Start};
-use protocol::event_log::{Answered, LogBatch};
-use protocol::live::{catch_panic, Committed, LiveGame, Refused};
+use protocol::event_log::LogBatch;
+use protocol::live::{catch_panic, Accepted, Committed, LiveGame, Refused};
 use protocol::lobby::Member;
-use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
+use protocol::logged_answer::{LoggedAnswer, ReplayFailure};
 use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
@@ -37,7 +42,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::fingerprint::{FingerprintMismatch, FingerprintPart};
 use crate::store::{self, ActionRow, GameRow};
-use crate::{campaign, db, id};
+use crate::{campaign, db, id, scenario_result};
 
 /// The version of the stored shape: the creation inputs and a log entry.
 ///
@@ -144,6 +149,29 @@ pub enum UnresumableReason {
     /// reason.
     #[error("the campaign record doesn't parse: {0}")]
     Record(String),
+    /// A scenario result the campaign stores is in this format version, which
+    /// this build doesn't read
+    /// ([`RECORD_FORMAT_VERSION`](crate::campaign::RECORD_FORMAT_VERSION)).
+    #[error("a scenario result stored in format version {found}, and this build reads only version {RECORD_FORMAT_VERSION}", RECORD_FORMAT_VERSION = campaign::RECORD_FORMAT_VERSION)]
+    ResultVersion {
+        /// The version the result was stored in.
+        found: i64,
+    },
+    /// The stored result of `scenario` doesn't parse, for `reason`.
+    #[error("the result of {} doesn't parse: {reason}", scenario.as_str())]
+    Result {
+        /// The scenario the result is stored for.
+        scenario: ScenarioId,
+        /// What doesn't parse, and why.
+        reason: String,
+    },
+    /// The campaign's sequence names no scenario to play next, after the
+    /// scenarios it has played. TODO(#1671): a finished campaign's page.
+    #[error("the campaign names no scenario to play after the {played} it has played")]
+    NoNextScenario {
+        /// How many scenarios it has played.
+        played: usize,
+    },
     /// The game was stored in a format version this build doesn't load.
     #[error(
         "stored in format version {found}, and this build loads only version {FORMAT_VERSION}"
@@ -186,8 +214,12 @@ impl UnresumableReason {
             Self::UnknownCampaign(_)
             | Self::RecordVersion { .. }
             | Self::Record(_)
+            | Self::ResultVersion { .. }
+            | Self::Result { .. }
             | Self::Version { .. } => UnresumableCause::Version,
             Self::Start(message) => UnresumableCause::Start(message.clone()),
+            // TODO(#1671): a finished campaign's page.
+            Self::NoNextScenario { .. } => UnresumableCause::Start(self.to_string()),
             Self::Fingerprint(_) | Self::SetupUnfinished => UnresumableCause::Fingerprint,
             Self::Replay { seq, reason } => UnresumableCause::Replay {
                 seq: *seq,
@@ -314,9 +346,12 @@ fn open(registries: Registries, inputs: &CreationInputs) -> Result<ApplyResult, 
 
 impl GameSession {
     /// Set up a new game under `game_id`: start its scenario with `start`'s
-    /// roster in the campaign `campaign_record` records, with the registry's
-    /// weakness pool less the basic weaknesses the record's living
-    /// investigators hold ([`weakness_pool::remaining_pool`]), and check that
+    /// roster in the campaign `campaign_record` records, the campaign's whole
+    /// stored record, of which the game is given only the seated
+    /// investigators' entries, with the log, the bag and the difficulty. Its
+    /// weakness pool is the registry's less the basic weaknesses every living
+    /// investigator in the whole record holds
+    /// ([`weakness_pool::remaining_pool`]). Then check that
     /// `start`'s assignment holds exactly the seated
     /// investigators, storing nothing. The returned [`NewGame`] carries the
     /// game's creation inputs, Start's part of its setup fingerprint and the
@@ -351,8 +386,18 @@ impl GameSession {
             lead,
             assignment,
         } = start;
+        // The pool is the whole campaign's: a basic weakness an investigator
+        // sitting this scenario out holds is no more in it than a player's.
         let remaining_weakness_pool =
             weakness_pool::remaining_pool(registries.cards.weakness_pool(), &campaign_record);
+        // The game holds only the records of the investigators it seats, with
+        // the log, the bag and the difficulty (ADR 0027); the finish merges
+        // them back into the campaign's.
+        let playing: Vec<CardCode> = roster
+            .iter()
+            .map(|entry| entry.investigator.clone())
+            .collect();
+        let campaign_record = campaign_record.only_investigators(&playing);
         let inputs = CreationInputs {
             scenario_id,
             roster,
@@ -416,7 +461,10 @@ impl GameSession {
     ///
     /// The answer that finishes the scenario's setup also stores what setup
     /// decided, setup's part of the setup fingerprint, in one transaction with
-    /// the answer.
+    /// the answer. The answer that finishes the game ([`Committed::finished`])
+    /// stores what the finished scenario leaves in that transaction too: its
+    /// result, the campaign's record merged with the one the game left, and no
+    /// current game for the campaign (ADR 0027).
     ///
     /// A refused action stores nothing and leaves the game unchanged, and so
     /// does a failed write: the live game is committed only once everything is
@@ -425,9 +473,9 @@ impl GameSession {
     /// # Errors
     ///
     /// [`ApplyError::Refused`] if the live game refuses the action, or
-    /// [`ApplyError::Session`] wrapping [`SessionError::Serde`] if the answer
-    /// or setup's part fails to serialize or [`SessionError::Db`] if
-    /// persisting either fails.
+    /// [`ApplyError::Session`] wrapping [`SessionError::Serde`] if anything it
+    /// stores fails to serialize or [`SessionError::Db`] if storing it fails,
+    /// a finished game's stored campaign record that doesn't read included.
     pub async fn apply(
         &mut self,
         account: AccountId,
@@ -448,23 +496,36 @@ impl GameSession {
                 .transpose()
                 .map_err(SessionError::from)?
         };
-        self.store_answer(&row, setup_fingerprint.as_deref())
+        self.store_answer(&row, setup_fingerprint.as_deref(), &accepted)
             .await?;
         Ok(self.live.commit(accepted))
     }
 
-    /// Append `row` to the action log at the live prompt, and store
-    /// `setup_fingerprint` if there is one, in one transaction.
+    /// Append `row`, `accepted`'s logged form, to the action log at the live
+    /// prompt, store `setup_fingerprint` if there is one, and if `accepted`
+    /// finished the game, what the finished scenario leaves, in one
+    /// transaction.
     async fn store_answer(
         &self,
         row: &ActionRow,
         setup_fingerprint: Option<&str>,
+        accepted: &Accepted,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         let seq = self.live.prompt().0;
         store::insert_action(&mut tx, &self.game_id, seq, row, db::unix_millis()).await?;
         if let Some(fingerprint) = setup_fingerprint {
             store::store_setup_fingerprint(&mut tx, &self.game_id, fingerprint).await?;
+        }
+        if let Some(ending) = accepted.finished() {
+            scenario_result::store(
+                &mut tx,
+                &self.game_id,
+                &self.campaign_id,
+                ending,
+                accepted.state(),
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -506,8 +567,9 @@ impl GameSession {
 
     /// Rebuild a stored game against `registries`: start it again from its
     /// creation inputs, check what Start decided against its part of the
-    /// stored setup fingerprint, and replay its action log, running the replay
-    /// checks on each logged answer. The answer that finishes the scenario's
+    /// stored setup fingerprint, and replay its action log through
+    /// [`LiveGame::replay`], which runs the replay checks on each logged
+    /// answer. The answer that finishes the scenario's
     /// setup has what setup decided checked against the other part. Returns
     /// `None` if no game with `game_id` exists. It is `read` followed by
     /// `rebuild`: every read happens before the game starts, and every check
@@ -636,9 +698,6 @@ impl GameSession {
             return Err(unresumable(UnresumableReason::Fingerprint(mismatch)));
         }
 
-        let mut log = vec![LogBatch::start(opened.events)];
-        let mut state = opened.state;
-        let mut outcome = opened.outcome;
         // Positions are counted in `u32`, as "Your campaigns" reports them: a
         // log too long for one is refused here, so the count never overflows.
         u32::try_from(actions.len()).map_err(|_| {
@@ -647,28 +706,28 @@ impl GameSession {
                 actions.len()
             ))
         })?;
-        let mut seq: u32 = 0;
+        let mut live = LiveGame::new(
+            opened.state,
+            opened.outcome,
+            vec![LogBatch::start(opened.events)],
+            LogPosition::default(),
+            assignment,
+            membership,
+            registries,
+        );
         let mut setup_finished = false;
-        for action in actions {
+        for (seq, action) in (0_u32..).zip(actions) {
             let answer: LoggedAnswer = serde_json::from_str(&action.answer)?;
-            let draws = from_sql_integer(action.draws);
-            // Decided before the step, which consumes `state`: the header
-            // reads the game and the prompt the answer was given to, as
-            // `LiveGame::commit` does.
-            let what = Answered::of(&state, &outcome, &answer.response);
             // A failed check means the log does not reproduce the session it
             // recorded. Stop loudly rather than serving the prefix that did
             // replay.
-            let result = replay_step(state, &outcome, &answer, draws, registries)
+            live = live
+                .replay(&answer, from_sql_integer(action.draws))
                 .map_err(|reason| unresumable(UnresumableReason::Replay { seq, reason }))?;
-            log.push(LogBatch::answer(answer.investigator, what, result.events));
-            state = result.state;
-            outcome = result.outcome;
-            seq += 1;
             if setup_finished {
                 continue;
             }
-            if let Some(now) = FingerprintPart::setup(&state) {
+            if let Some(now) = FingerprintPart::setup(live.state()) {
                 setup_finished = true;
                 let stored = stored_setup.as_ref().ok_or_else(|| {
                     <serde_json::Error as serde::de::Error>::custom(
@@ -687,15 +746,7 @@ impl GameSession {
         Ok(Self {
             game_id,
             campaign_id,
-            live: LiveGame::new(
-                state,
-                outcome,
-                log,
-                LogPosition(i64::from(seq)),
-                assignment,
-                membership,
-                registries,
-            ),
+            live,
             db,
         })
     }
@@ -722,41 +773,6 @@ fn assignment_of(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Assignment::in_seating_order(holders))
-}
-
-/// Replay one logged answer against `state`, whose last apply left `outcome`,
-/// running the four replay checks in order: the prompt is the one it answered,
-/// each pick finds its option, the engine accepts it without panicking (its
-/// responder check included, against the logged investigator), and the RNG
-/// stands at the `draws` logged after it.
-fn replay_step(
-    state: GameState,
-    outcome: &EngineOutcome,
-    answer: &LoggedAnswer,
-    draws: u64,
-    registries: Registries,
-) -> Result<ApplyResult, ReplayFailure> {
-    let EngineOutcome::AwaitingInput { request, .. } = outcome else {
-        return Err(ReplayFailure::PromptChanged {
-            recorded: answer.prompt.clone(),
-            now: None,
-        });
-    };
-    let action = logged_answer::replay(request, answer)?;
-    // A panic fails the load as a rejection does. `state` is moved in, and
-    // nothing of it survives a panic: the load stops here.
-    let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
-        .map_err(ReplayFailure::Panicked)?;
-    if let EngineOutcome::Rejected { reason } = &result.outcome {
-        return Err(ReplayFailure::Rejected(reason.to_string()));
-    }
-    if result.state.rng.draws != draws {
-        return Err(ReplayFailure::Draws {
-            recorded: draws,
-            now: result.state.rng.draws,
-        });
-    }
-    Ok(result)
 }
 
 /// `bits` as `SQLite`'s signed 64-bit integer, for a `u64` column: the same

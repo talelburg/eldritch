@@ -10,16 +10,17 @@ use std::sync::Arc;
 
 use card_dsl::card_data::CardCode;
 use cards::decklist;
+use game_core::action::PlayerAction;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
-use protocol::live::{Committed, LiveGame};
+use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::permission::{self, Command, Standing};
 use protocol::{
-    AccountId, CampaignId, GameId, Refusal, ServerMessage, CLOSE_CAMPAIGN_DELETED,
-    CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
+    AccountId, CampaignId, GameId, LogPosition, Refusal, ServerMessage, UnresumableCause,
+    CLOSE_CAMPAIGN_DELETED, CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
 };
 use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
@@ -27,7 +28,9 @@ use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
 use crate::arkham_build::{ArkhamBuild, FetchedDeck};
-use crate::session::{GameSession, NewGame, ReassignError, SessionError, UnresumableReason};
+use crate::session::{
+    ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
+};
 use crate::{campaign, id};
 
 /// Per-campaign broadcast buffer depth. Generous for the low message rate
@@ -51,10 +54,10 @@ pub(crate) struct CampaignRoom {
     /// The lobby, the campaign page or the current game, and who is
     /// connected to it, behind a mutex so changes serialize across
     /// connections.
-    pub(crate) state: Mutex<RoomState>,
+    state: Mutex<RoomState>,
     /// What the room broadcasts. Each event is sent once, shared: every
     /// connection builds the message for its own account from it.
-    pub(crate) tx: Sender<RoomEvent>,
+    tx: Sender<RoomEvent>,
     /// Where memberships, the lobby, the campaign page and the started game
     /// are stored.
     db: SqlitePool,
@@ -832,6 +835,116 @@ impl CampaignRoom {
         Ok(())
     }
 
+    /// Submit `account`'s answer `action` to the prompt at `prompt` in the
+    /// room's live game: apply it, store it, then broadcast the commit as
+    /// [`RoomEvent::Applied`] to every connection, the sender's included. A
+    /// refused answer, or one that couldn't be stored, changes nothing.
+    ///
+    /// The answer that finishes the game stores what the finished scenario
+    /// leaves, and the campaign has no current game from then on, so the room
+    /// switches to the campaign page, read from the database with the merged
+    /// record. It broadcasts nothing for the switch: every connection keeps
+    /// the final board the `Applied` showed, and a connection attaching from
+    /// then on is sent the page. Only a broadcast page replaces the board, as
+    /// a new member attaching or a lagged connection's resync sends. A page
+    /// that can't be read is logged, and the room keeps the finished game
+    /// until it is next loaded, from the stored campaign page.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::NotStarted`] with no game being played, a deleted room's
+    /// included; otherwise the live game's refusal, or [`Refusal::Failed`] if
+    /// the answer couldn't be stored. One the engine panicked on, one the
+    /// action log can't record, and one that couldn't be stored are each
+    /// logged as an error with its full cause, which the refusal doesn't
+    /// carry.
+    pub(crate) async fn submit(
+        &self,
+        account: AccountId,
+        prompt: LogPosition,
+        action: PlayerAction,
+    ) -> Result<(), Refusal> {
+        let mut state = self.state.lock().await;
+        let RoomStage::Live(session) = &mut state.stage else {
+            // A deleted room's connection never sees this refusal: it
+            // forwards the queued `Deleted`, which closes the socket, before
+            // the reply.
+            return Err(Refusal::NotStarted);
+        };
+        let committed = session
+            .apply(account, prompt, action)
+            .await
+            .map_err(|error| {
+                let game_id = Some(&session.game_id);
+                match error {
+                    ApplyError::Refused(panicked @ Refused::Panicked(_)) => self.failed(
+                        Refusal::Panicked,
+                        game_id,
+                        "an answer",
+                        "the engine panicked applying it",
+                        &panicked,
+                    ),
+                    ApplyError::Refused(unrecordable @ Refused::Unrecordable(_)) => self.failed(
+                        Refusal::Unrecordable,
+                        game_id,
+                        "an answer",
+                        "the engine accepted it but the action log can't record it",
+                        &unrecordable,
+                    ),
+                    ApplyError::Refused(refused) => refused.into(),
+                    ApplyError::Session(error) => self.failed(
+                        Refusal::Failed,
+                        game_id,
+                        "an answer",
+                        "it couldn't be stored",
+                        &error,
+                    ),
+                }
+            })?;
+        let finished = committed.finished().is_some();
+        // Sent under the room's lock, which a connection attaching also holds
+        // while it subscribes and takes its `Hello`. A send fails only when no
+        // connection is subscribed, and the one that submitted is; the answer
+        // is stored either way.
+        let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
+        if finished {
+            match self.stage_after_a_finish().await {
+                Ok(after) => state.stage = after,
+                Err(error) => tracing::error!(
+                    campaign_id = self.campaign_id.as_str(),
+                    %error,
+                    "keeping the finished game: its campaign page couldn't be read",
+                ),
+            }
+        }
+        Ok(())
+    }
+
+    /// The campaign page the campaign is back on once its game has finished,
+    /// read from the database, which the finishing answer's transaction left
+    /// holding the merged record, the new result and no current game. Its
+    /// next scenario is the one the sequence names after the stored results,
+    /// with the merged record's log. A record or a result this build can't
+    /// read, or no next scenario, leaves the campaign unresumable instead, as
+    /// a load would.
+    async fn stage_after_a_finish(&self) -> Result<RoomStage, SessionError> {
+        let campaign = self
+            .campaign
+            .as_ref()
+            .expect("stage_after_a_finish: a room playing a game knows its campaign");
+        let stored = campaign::stored_record(&self.db, &self.campaign_id).await?;
+        let page =
+            campaign::read_page(&self.db, &self.campaign_id, campaign, self.creator, &stored)
+                .await?;
+        Ok(match page {
+            Ok(page) => RoomStage::CampaignPage(Box::new(page)),
+            Err(reason) => RoomStage::Unresumable {
+                game_id: None,
+                reason: Box::new(reason),
+            },
+        })
+    }
+
     /// **Reassign** `investigator` to the member `to` in the room's live game,
     /// as `by` asks: store the new holder, then broadcast the `Assigned` to
     /// every connection. A refused reassignment, or one that couldn't be
@@ -870,6 +983,21 @@ impl CampaignRoom {
         // when no connection is subscribed, and the one that asked is.
         let _ = self.tx.send(RoomEvent::Assigned(Arc::new(assigned)));
         Ok(())
+    }
+
+    /// What the room holds of its campaign's current game, read under its
+    /// lock: `live` of the live game, or why this build can't resume it.
+    /// `None` with no current game: a lobby, a campaign page, or a deleted
+    /// campaign.
+    pub(crate) async fn current_game<T>(
+        &self,
+        live: impl FnOnce(&LiveGame) -> T,
+    ) -> Option<Result<T, UnresumableCause>> {
+        match &self.state.lock().await.stage {
+            RoomStage::Live(session) => Some(Ok(live(session.live()))),
+            RoomStage::Unresumable { reason, .. } => Some(Err(reason.cause())),
+            RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Deleted => None,
+        }
     }
 
     /// Delete the room's campaign, at any stage, its game resumable or not, as
@@ -991,7 +1119,8 @@ mod tests {
             .await
             .expect("store Sam's membership");
         let (tal_id, sam_id) = (tal.account, sam.account);
-        let scenario_id = campaign::first_scenario(&notz);
+        let scenario_id =
+            campaign::first_scenario(&notz).expect("Night of the Zealot begins with a scenario");
         let membership = Membership::new(tal_id, vec![tal, sam]);
         let stage = RoomStage::Lobby(Lobby::new(scenario_id, membership));
         TalsLobby {

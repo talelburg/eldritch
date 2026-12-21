@@ -2,20 +2,15 @@
 //! member moves to the campaign page, which survives a restart and which
 //! Start starts the next scenario from.
 
-use std::net::SocketAddr;
-
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
 use cards::weakness_pool::PoolShortfall;
 use game_core::state::{CampaignRecord, ChaosBag, ChaosToken, Difficulty, InvestigatorRecord};
 use protocol::lobby::LobbyRefusal;
-use protocol::{
-    CampaignEntryState, ClientMessage, ServerMessage, UnresumableCause, CLOSE_UNRESUMABLE,
-};
-use reqwest::StatusCode;
+use protocol::{CampaignEntryState, ClientMessage, ServerMessage};
 
 use super::{
-    begin_seen_by_both, daisy_roland_agnes, delete::delete_as, no_random_weakness, pick, recv_page,
-    recv_refusal, seating, set_lead, store_record, store_record_json, tal_and_sam,
+    assert_unresumable_and_deletable, begin_seen_by_both, daisy_roland_agnes, no_random_weakness,
+    pick, recv_page, recv_refusal, seating, set_lead, store_record, store_record_json, tal_and_sam,
     tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
@@ -245,31 +240,6 @@ async fn a_record_stored_before_basic_weaknesses_were_dealt_still_reads() {
         "the stored record is the one read"
     );
     assert!(daisy.basic_weaknesses.is_empty());
-}
-
-/// What every campaign this build can't read comes to, at `addr`: it is
-/// listed under Can't resume as stored by an older version, its link is
-/// closed as unresumable, and its creator deletes it.
-async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_id: &str) {
-    let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
-    let [entry] = listing.as_slice() else {
-        panic!("one campaign, got {listing:?}");
-    };
-    let CampaignEntryState::Unresumable(summary) = &entry.state else {
-        panic!("listed as unresumable, got {:?}", entry.state);
-    };
-    assert_eq!(summary.reason, UnresumableCause::Version);
-
-    let mut ws = common::connect(addr, campaign_id).await;
-    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
-
-    assert_eq!(
-        delete_as(addr, campaign_id, Some(TEST_ACCOUNT)).await,
-        StatusCode::NO_CONTENT
-    );
-    assert!(your_games::listing_for(addr, OTHER_ACCOUNT)
-        .await
-        .is_empty());
 }
 
 #[tokio::test]

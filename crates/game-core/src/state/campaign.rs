@@ -250,6 +250,31 @@ impl CampaignRecord {
         self
     }
 
+    /// This record with only the entries of the investigators whose codes
+    /// `keep` holds, and its log, bag and difficulty. A game is created with
+    /// the records of the investigators playing its scenario, and its host
+    /// keeps everyone else's.
+    #[must_use]
+    pub fn only_investigators(mut self, keep: &[CardCode]) -> Self {
+        self.investigators.retain(|code, _| keep.contains(code));
+        self
+    }
+
+    /// This record, left by a game created with
+    /// [`only_investigators`](Self::only_investigators) of `stored`, merged
+    /// back into `stored`: this record's investigators, log, bag and
+    /// difficulty, and every investigator it doesn't hold as `stored` holds
+    /// them.
+    #[must_use]
+    pub fn merge_back(mut self, stored: &Self) -> Self {
+        for (code, entry) in &stored.investigators {
+            self.investigators
+                .entry(code.clone())
+                .or_insert_with(|| entry.clone());
+        }
+        self
+    }
+
     /// The difficulty the campaign is played at.
     #[must_use]
     pub fn difficulty(&self) -> Difficulty {

@@ -22,11 +22,11 @@ use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageVi
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, GameId};
-use scenarios::campaign::Campaign;
+use scenarios::campaign::{Campaign, PlayedScenario};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 
 use crate::session::{SessionError, UnresumableReason};
-use crate::Campaigns;
+use crate::{scenario_result, Campaigns};
 
 /// The version of a stored campaign record's shape.
 ///
@@ -114,22 +114,86 @@ impl CampaignRow {
     }
 }
 
-/// The scenario a campaign plays first: what its sequence names with no
-/// scenario played.
+/// The scenario `campaign` plays next, as its sequence names it after
+/// `played`, the scenarios it has played in the order they finished, with
+/// `log`, its stored record's campaign log.
 ///
-/// # Panics
+/// # Errors
 ///
-/// If the campaign's sequence names none: every campaign begins with a
-/// scenario, which Night of the Zealot's
-/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
-/// proves of the one campaign the server plays.
-pub(crate) fn first_scenario(campaign: &Campaign) -> ScenarioId {
-    (campaign.next_scenario)(&[], &CampaignLog::default()).unwrap_or_else(|| {
-        panic!(
-            "first_scenario: every campaign begins with a scenario, and {} names none",
-            campaign.id
-        )
+/// [`UnresumableReason::NoNextScenario`] if the sequence names none: the
+/// campaign is over, which has no page yet, so it is listed as unresumable
+/// and stays deletable. TODO(#1671): a finished campaign's page.
+pub(crate) fn next_scenario(
+    campaign: &Campaign,
+    played: &[PlayedScenario],
+    log: &CampaignLog,
+) -> Result<ScenarioId, UnresumableReason> {
+    (campaign.next_scenario)(played, log).ok_or(UnresumableReason::NoNextScenario {
+        played: played.len(),
     })
+}
+
+/// The scenario a campaign plays first: what its sequence names with no
+/// scenario played and an empty log, as in its lobby.
+///
+/// # Errors
+///
+/// As [`next_scenario`], which no campaign the server plays meets: Night of
+/// the Zealot's
+/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
+/// proves it begins with a scenario.
+pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, UnresumableReason> {
+    next_scenario(campaign, &[], &CampaignLog::default())
+}
+
+/// The campaign page of the campaign `campaign_id`, of `campaign` and created
+/// by `creator`, whose row stores `stored` as its record: read from the
+/// database, with the record read, and the scenario [`page_scenario`] names.
+///
+/// # Errors
+///
+/// The outer error if the database failed, as [`campaign_page`]. The inner
+/// one if the record or a stored result doesn't read, or the sequence names
+/// no scenario: the campaign is unresumable, and stays listed and deletable.
+pub(crate) async fn read_page(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    creator: AccountId,
+    stored: &StoredRecord,
+) -> Result<Result<CampaignPage, UnresumableReason>, sqlx::Error> {
+    let record = match stored.read() {
+        Ok(record) => record,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let scenario_id = match page_scenario(db, campaign_id, campaign, &record).await? {
+        Ok(scenario_id) => scenario_id,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    campaign_page(db, campaign_id, scenario_id, creator, record)
+        .await
+        .map(Ok)
+}
+
+/// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
+/// campaign page, whose stored record is `record`: what its sequence names
+/// after its stored results, with the record's log.
+///
+/// # Errors
+///
+/// The outer error if the database failed. The inner one if a stored result
+/// doesn't read, or the sequence names no scenario: the campaign is
+/// unresumable, and stays listed and deletable.
+async fn page_scenario(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    record: &CampaignRecord,
+) -> Result<Result<ScenarioId, UnresumableReason>, sqlx::Error> {
+    let results = scenario_result::stored_results(db, campaign_id).await?;
+    Ok(results
+        .read()
+        .and_then(|played| next_scenario(campaign, &played, record.log())))
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by
@@ -260,7 +324,7 @@ pub(crate) async fn page_view(
 /// # Errors
 ///
 /// As [`page_view`].
-pub(crate) async fn campaign_page(
+async fn campaign_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
@@ -617,6 +681,76 @@ pub(crate) async fn set_current_game(
     }
 }
 
+/// The campaign record of the campaign `campaign_id`, read on `db`: inside the
+/// transaction that merges a finished game's record back into it, since the
+/// room keeps no copy of it while a game is played.
+///
+/// # Errors
+///
+/// The database failed, no record is stored, or the stored record doesn't
+/// read in this build ([`StoredRecord::read`]), reported as a column that
+/// doesn't decode.
+pub(crate) async fn record_in(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+) -> Result<CampaignRecord, sqlx::Error> {
+    stored_record(db, campaign_id)
+        .await?
+        .read()
+        .map_err(|reason| sqlx::Error::Decode(format!("campaigns.record: {reason}").into()))
+}
+
+/// The campaign record of the campaign `campaign_id` as its row stores it,
+/// not yet read, read on `db`.
+///
+/// # Errors
+///
+/// The database failed, or no record is stored: the campaign is in its lobby.
+pub(crate) async fn stored_record(
+    db: impl sqlx::Executor<'_, Database = Sqlite>,
+    campaign_id: &CampaignId,
+) -> Result<StoredRecord, sqlx::Error> {
+    let (format, json): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT record_format, record FROM campaigns WHERE campaign_id = ?")
+            .bind(campaign_id.as_str())
+            .fetch_one(db)
+            .await?;
+    format
+        .zip(json)
+        .map(|(format, json)| StoredRecord { format, json })
+        .ok_or_else(|| sqlx::Error::Decode("campaigns.record is NULL during a game".into()))
+}
+
+/// Store `record` as the campaign `campaign_id`'s, with its format version,
+/// and let go of its current game, on `db`: what the transaction of the
+/// answer that finished the game writes. The campaign is back on its campaign
+/// page (ADR 0026).
+///
+/// # Errors
+///
+/// The database failed, the record doesn't serialize, or no campaign
+/// `campaign_id` is stored.
+pub(crate) async fn finish(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    record: &CampaignRecord,
+) -> Result<(), SessionError> {
+    let updated = sqlx::query(
+        "UPDATE campaigns SET record = ?, record_format = ?, current_game = NULL \
+         WHERE campaign_id = ?",
+    )
+    .bind(serde_json::to_string(record)?)
+    .bind(RECORD_FORMAT_VERSION)
+    .bind(campaign_id.as_str())
+    .execute(db)
+    .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound.into())
+    }
+}
+
 /// Make `account` no longer a member of the campaign `campaign_id`, on `db`.
 /// Opening the campaign's link again makes it one again, through
 /// [`add_member`].
@@ -655,10 +789,10 @@ pub(crate) async fn creator_of(
 }
 
 /// Delete every row stored under the campaign `campaign_id`, in one
-/// transaction: its games with their actions, its investigators, its members
-/// and the campaign's own row. Each table's rows go before the rows they
-/// reference, since the foreign keys are enforced, and the campaign lets go of
-/// its current game first.
+/// transaction: its scenario results, its games with their actions, its
+/// investigators, its members and the campaign's own row. Each table's rows go
+/// before the rows they reference, since the foreign keys are enforced, and the
+/// campaign lets go of its current game first.
 ///
 /// # Errors
 ///
@@ -667,6 +801,7 @@ pub(crate) async fn delete(db: &SqlitePool, campaign_id: &CampaignId) -> Result<
     let mut tx = db.begin().await?;
     for delete in [
         "UPDATE campaigns SET current_game = NULL WHERE campaign_id = ?",
+        "DELETE FROM scenario_results WHERE campaign_id = ?",
         "DELETE FROM actions WHERE game_id IN (SELECT game_id FROM games WHERE campaign_id = ?)",
         "DELETE FROM games WHERE campaign_id = ?",
         "DELETE FROM campaign_investigators WHERE campaign_id = ?",

@@ -3,36 +3,15 @@
 //! [`CLOSE_CAMPAIGN_DELETED`] and taking it off every member's "Your campaigns".
 //! Anyone else's `DELETE` is refused and changes nothing.
 
-use std::net::SocketAddr;
-
 use protocol::{CLOSE_CAMPAIGN_DELETED, CLOSE_GAME_NOT_FOUND};
 use reqwest::StatusCode;
 
 use super::{
-    assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand, listed_for,
-    recv_lobby, started_by_tal_and_sam, tal_and_sam, TwoMembers,
+    assert_still_open, begin_seen_by_both, daisy_roland_agnes, delete_as, keep_opening_hand,
+    listed_for, recv_lobby, started_by_tal_and_sam, tal_and_sam, TwoMembers,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT};
 use crate::your_games;
-
-/// `DELETE /campaigns/{campaign_id}` at `addr`, signed in as the account named
-/// `name`, or signed out with `None`.
-pub(super) async fn delete_as(
-    addr: SocketAddr,
-    campaign_id: &str,
-    name: Option<&str>,
-) -> StatusCode {
-    let cookie = match name {
-        Some(name) => Some(common::sign_in_over_http(addr, name).await),
-        None => None,
-    };
-    common::send_with_cookie(
-        common::http().delete(format!("http://{addr}/campaigns/{campaign_id}")),
-        cookie.as_deref(),
-    )
-    .await
-    .status()
-}
 
 /// What every successful delete comes to: both sockets close as deleted, the
 /// game is on neither member's list, and opening the link again finds no

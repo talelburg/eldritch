@@ -5,6 +5,7 @@
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
 pub(crate) mod arkham_build;
+pub(crate) mod finishing;
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -17,6 +18,8 @@ use std::{env, fs, future, iter};
 use axum::body::{self, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
+use card_dsl::card_data::CardCode;
+use cards::impls::{amnesia, silver_twilight_acolyte};
 use futures_util::{SinkExt as _, StreamExt as _};
 use game_core::action::{InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
@@ -106,6 +109,16 @@ pub(crate) const REGISTRIES: Registries = Registries {
     scenarios: &ScenarioRegistry { module_for },
 };
 
+/// The production registries, but with two cards in the weakness pool:
+/// Silver Twilight Acolyte 01102 and Amnesia 01096.
+pub(crate) const TWO_WEAKNESSES: Registries = Registries {
+    cards: &cards::REGISTRY.with_weakness_pool(|| {
+        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
+        POOL
+    }),
+    ..server::REGISTRIES
+};
+
 /// A campaign of the mock scenario alone: every game a test stores directly is
 /// under one, and a test creates one over HTTP by its id. Its bag is Night of
 /// the Zealot's, so its record is a new Standard campaign's.
@@ -116,9 +129,15 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
     next_scenario: |_, _| Some(ScenarioId::new(TEST_SCENARIO_ID)),
 };
 
-/// The campaigns every test server serves: [`TEST_CAMPAIGN`], and Night of
-/// the Zealot for a test that plays The Gathering.
-pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[TEST_CAMPAIGN, night_of_the_zealot::CAMPAIGN]);
+/// The campaigns every test server serves: [`TEST_CAMPAIGN`], Night of the
+/// Zealot for a test that plays The Gathering, and the
+/// [finishing campaign](finishing::FINISHING_CAMPAIGN) for a test that finishes
+/// a scenario.
+pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[
+    TEST_CAMPAIGN,
+    night_of_the_zealot::CAMPAIGN,
+    finishing::FINISHING_CAMPAIGN,
+]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
 pub(crate) fn roster() -> Vec<RosterEntry> {

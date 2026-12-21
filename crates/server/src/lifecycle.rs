@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::auth::SignedInAccount;
 use crate::campaign::RowStage;
-use crate::room::{DeleteError, RoomStage};
+use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
 use crate::store::{self, StartedGame};
 use crate::{auth, campaign, db, id, AppState};
@@ -86,35 +86,51 @@ pub(crate) async fn list_campaigns(
         .map_err(|error| auth::internal_error("listing campaigns", &error))?;
     let mut entries = Vec::new();
     for (campaign_id, row) in without_a_game {
-        let campaign = row.find_campaign(state.campaigns);
-        let scenario_id = campaign.as_ref().map_or_else(
-            |_| ScenarioId::new(UNKNOWN_SCENARIO),
-            campaign::first_scenario,
-        );
-        let (mut entry, record) = match row.stage() {
+        let found = row.find_campaign(state.campaigns);
+        let (mut entry, unreadable) = match row.stage() {
             RowStage::CampaignPage(record) => {
-                let page = campaign::page_view(&state.db, &campaign_id, scenario_id, row.creator)
-                    .await
-                    .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
-                let entry = CampaignEntry::of_campaign_page(campaign_id, &page, row.created_at);
-                (entry, Some(record))
+                let page = match found {
+                    Ok(campaign) => {
+                        campaign::read_page(&state.db, &campaign_id, &campaign, row.creator, record)
+                            .await
+                            .map_err(|error| {
+                                auth::internal_error("reading a campaign page", &error)
+                            })?
+                    }
+                    Err(reason) => Err(reason),
+                };
+                let (view, unreadable) = match page {
+                    Ok(page) => (page.view(), None),
+                    Err(reason) => {
+                        let unknown = ScenarioId::new(UNKNOWN_SCENARIO);
+                        let view =
+                            campaign::page_view(&state.db, &campaign_id, unknown, row.creator)
+                                .await
+                                .map_err(|error| {
+                                    auth::internal_error("reading a campaign page", &error)
+                                })?;
+                        (view, Some(reason))
+                    }
+                };
+                let entry = CampaignEntry::of_campaign_page(campaign_id, &view, row.created_at);
+                (entry, unreadable)
             }
             RowStage::Lobby => {
+                let scenario = found.and_then(|campaign| campaign::first_scenario(&campaign));
+                let (scenario_id, unreadable) = match scenario {
+                    Ok(scenario_id) => (scenario_id, None),
+                    Err(reason) => (ScenarioId::new(UNKNOWN_SCENARIO), Some(reason)),
+                };
                 let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
                     .await
                     .map_err(|error| auth::internal_error("reading a lobby", &error))?;
-                (
-                    CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at),
-                    None,
-                )
+                let entry = CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at);
+                (entry, unreadable)
             }
             RowStage::Game(_) => {
                 unreachable!("list_campaigns: a campaign without a game has no current game")
             }
         };
-        let unreadable = campaign
-            .err()
-            .or_else(|| record.and_then(|record| record.read().err()));
         if let Some(reason) = unreadable {
             entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
                 reason: reason.cause(),
@@ -214,20 +230,20 @@ async fn started_entry(
         .await
         .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
     let inputs = ListedInputs::read(&game.inputs);
-    let cause = match &connection.room().state.lock().await.stage {
-        RoomStage::Live(session) => {
-            return Ok(Some(CampaignEntry::of_live(
-                listed(game, inputs.scenario_id, members),
-                session.live(),
-                account,
-            )))
-        }
-        RoomStage::Unresumable { reason, .. } => reason.cause(),
-        RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Deleted => return Ok(None),
-    };
-    unresumable_entry(state, game, inputs, members, cause)
-        .await
-        .map(Some)
+    let entry = connection
+        .room()
+        .current_game(|live| {
+            let listed = listed(&game, inputs.scenario_id.clone(), members.clone());
+            CampaignEntry::of_live(listed, live, account)
+        })
+        .await;
+    match entry {
+        Some(Ok(entry)) => Ok(Some(entry)),
+        Some(Err(cause)) => unresumable_entry(state, game, inputs, members, cause)
+            .await
+            .map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The entry for the started game `game`, with its `inputs` and its campaign's
@@ -256,7 +272,7 @@ async fn unresumable_entry(
         server_build: protocol::build_id().to_owned(),
     };
     Ok(CampaignEntry::of_unresumable(
-        listed(game, inputs.scenario_id, members),
+        listed(&game, inputs.scenario_id, members),
         investigators,
         summary,
     ))
@@ -264,9 +280,9 @@ async fn unresumable_entry(
 
 /// The started game `game` of `scenario_id` as its entry lists it, with its
 /// `members`.
-fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedCampaign {
+fn listed(game: &StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedCampaign {
     ListedCampaign {
-        campaign_id: game.campaign_id,
+        campaign_id: game.campaign_id.clone(),
         scenario_id,
         membership: Membership::new(game.creator, members),
         last_activity: game.last_activity,

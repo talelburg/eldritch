@@ -23,6 +23,7 @@ mod provider_sign_in;
 mod registries;
 mod replay_panic;
 mod resume;
+mod scenario_result;
 mod setup_events;
 mod setup_failure;
 mod setup_fingerprint;
