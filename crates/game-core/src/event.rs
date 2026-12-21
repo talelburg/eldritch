@@ -991,6 +991,10 @@ pub enum LapseReason {
     /// Dissonant Voices 01165's *"You cannot play assets or events."* arrived
     /// after a Fast event was offered.
     PlayBanned,
+    /// The option's card is unique, and a card with its title is now in play
+    /// (`glossary/Unique.md`: *"A player cannot bring into play a unique card
+    /// if a copy of that card (by title) is already in play."*).
+    CopyInPlay,
     /// The option could still be initiated, but no longer belongs to this
     /// window: the scan's own scoping excludes it. A before-attack window
     /// admits only reactors at the attacked investigator's location, so an

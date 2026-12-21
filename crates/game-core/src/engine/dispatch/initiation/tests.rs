@@ -2,7 +2,8 @@
 //! fixtures that each model one primitive (ADR 0016) — an ability with a usage
 //! limit, an ability with an eligibility condition, an ability whose effect
 //! provably cannot change the game state, a card in hand with a resource cost,
-//! a constant "cannot play events".
+//! a constant "cannot play events", a unique card and a second code with its
+//! title.
 //!
 //! None of them stands in for a printed card.
 
@@ -34,6 +35,12 @@ const EVENT_BAN: &str = "_gate_event_ban";
 const PLAYED_LIVE: &str = "_gate_played_live";
 const PLAYED_INERT: &str = "_gate_played_inert";
 const PLAYED_SHUT_TAG: &str = "_gate_played_shut_tag";
+
+/// A unique event with the abilities of `COSTED_EVENT` and `PLAYED_LIVE`, so
+/// both forms of the gate can be asked about it, and an asset that isn't unique
+/// with the same title.
+const UNIQUE_EVENT: &str = "_gate_unique_event";
+const SAME_TITLE_ASSET: &str = "_gate_same_title_asset";
 
 const OPEN_TAG: &str = "_gate:open";
 const SHUT_TAG: &str = "_gate:shut";
@@ -146,6 +153,10 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         .with_abilities(PLAYED_SHUT_TAG, || {
             vec![dsl::on_play(live()).with_eligibility(dsl::native_condition(SHUT_TAG))]
         })
+        .with_abilities(UNIQUE_EVENT, || {
+            vec![reaction(live()), dsl::on_play(live())]
+        })
+        .with_abilities(SAME_TITLE_ASSET, || vec![reaction(live())])
         .with_abilities(EVENT_BAN, || {
             vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
                 CardType::Event,
@@ -177,6 +188,35 @@ fn event_metadata(code: &str, cost: i8) -> CardMetadata {
     }
 }
 
+/// [`UNIQUE_EVENT`] and [`SAME_TITLE_ASSET`].
+fn same_title_metadata() -> [CardMetadata; 2] {
+    let title = "Gate Shared Title".to_owned();
+    [
+        CardMetadata {
+            name: title.clone(),
+            is_unique: true,
+            ..event_metadata(UNIQUE_EVENT, 0)
+        },
+        CardMetadata {
+            name: title,
+            kind: CardKind::Asset {
+                class: Class::Neutral,
+                cost: Some(0),
+                xp: Some(0),
+                slots: vec![],
+                health: None,
+                sanity: None,
+                skill_icons: SkillIcons::default(),
+                is_fast: false,
+                deck_limit: 2,
+                uses: None,
+                play_only_during_turn: false,
+            },
+            ..event_metadata(SAME_TITLE_ASSET, 0)
+        },
+    ]
+}
+
 fn always(_: &GameState, _: &EvalContext) -> bool {
     true
 }
@@ -188,7 +228,10 @@ fn never(_: &GameState, _: &EvalContext) -> bool {
 /// The fixtures, over a registry that knows nothing else.
 fn registry() -> &'static CardRegistry {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        let [unique_event, same_title_asset] = same_title_metadata();
         with_probe_abilities(MockRegistry::new())
+            .with_card(unique_event)
+            .with_card(same_title_asset)
             .with_card(event_metadata(COSTED_EVENT, EVENT_COST))
             .with_card(event_metadata(PLAYED_LIVE, EVENT_COST))
             .with_card(event_metadata(PLAYED_INERT, 0))
@@ -696,6 +739,88 @@ fn reaction_is_not_held_back_by_a_play_ban() {
         gate(&state, &in_play(REACTION_LIVE), InitiationKind::Reaction),
         Ok(())
     );
+}
+
+// ---- uniqueness -----------------------------------------------------------
+
+/// Both forms of the gate asked to play `code` from hand: at its `[reaction]`
+/// ability's timing, as a reaction window asks, and by card, as the play
+/// validator does.
+fn both_forms(state: &GameState, code: &str) -> [Result<(), Refusal>; 2] {
+    let at_its_reaction = ResolutionCandidate::new(
+        CardCode::new(code),
+        CONTROLLER,
+        AbilityAddress::Printed(0),
+        CandidateSource::Hand,
+    );
+    [
+        gate(state, &at_its_reaction, InitiationKind::Play),
+        play(state, code),
+    ]
+}
+
+fn copy_in_play() -> Result<(), Refusal> {
+    Err(Refusal::CopyInPlay {
+        title: "Gate Shared Title".to_owned(),
+    })
+}
+
+fn same_title_asset() -> CardInPlay {
+    CardInPlay::enter_play(
+        CardCode::new(SAME_TITLE_ASSET),
+        CardInstanceId(2),
+        Owner::Investigator(CONTROLLER),
+    )
+}
+
+fn put_in_play(state: &mut GameState, card: CardInPlay) {
+    state
+        .investigators
+        .get_mut(&CONTROLLER)
+        .expect("seated")
+        .cards_in_play
+        .push(card);
+}
+
+/// `glossary/Copy.md`: a copy is *"any other card that shares the same title,
+/// regardless of cardtype, text, artwork, or any other differing
+/// characteristics between the cards."* So a card that isn't unique itself
+/// still holds back the unique one.
+#[test]
+fn a_unique_card_is_not_played_while_another_code_with_its_title_is_in_play() {
+    let mut state = state();
+    assert_eq!(both_forms(&state, UNIQUE_EVENT), [Ok(()), Ok(())]);
+    put_in_play(&mut state, same_title_asset());
+    assert_eq!(
+        both_forms(&state, UNIQUE_EVENT),
+        [copy_in_play(), copy_in_play()]
+    );
+}
+
+/// `glossary/In_Play_and_Out_of_Play.md`: *"each encounter card in a
+/// investigator's threat area or at a location, are all considered in play."*
+/// A player card put into play at a location is in play there too, though
+/// nobody controls it.
+#[test]
+fn a_copy_at_a_location_holds_back_a_unique_card() {
+    let mut state = state();
+    state
+        .locations
+        .get_mut(&LOCATION)
+        .expect("staged")
+        .cards_at_location
+        .push(same_title_asset());
+    assert_eq!(
+        both_forms(&state, UNIQUE_EVENT),
+        [copy_in_play(), copy_in_play()]
+    );
+}
+
+#[test]
+fn a_card_that_is_not_unique_is_played_beside_its_copy() {
+    let mut state = state();
+    put_in_play(&mut state, same_title_asset());
+    assert_eq!(both_forms(&state, SAME_TITLE_ASSET), [Ok(()), Ok(())]);
 }
 
 // ---- investigator status --------------------------------------------------

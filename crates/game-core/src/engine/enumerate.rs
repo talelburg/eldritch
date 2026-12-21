@@ -411,7 +411,7 @@ fn push_card_actions(
     // PlayCard: one option per play source the handler would accept — each
     // hand card, and the top of the discard pile under a permission (Wendy's
     // Amulet 01014). `check_play_card` is the whole predicate, constant
-    // play-bans included (Dissonant Voices 01165).
+    // play-bans (Dissonant Voices 01165) and uniqueness included.
     for source in legality::play_sources(state, cards, investigator) {
         if legality::check_play_card(state, cards, investigator, source).is_ok() {
             out.push(TurnAction::PlayCard {
