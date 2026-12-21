@@ -7,7 +7,8 @@
 //! nobody, Resolution 3's *"choose an investigator to earn the Lita Chantler
 //! card."*, gets a choice per investigator not yet used, and Nobody, for the
 //! creator. Every member sees the answer so far, which can change until
-//! Start. Each control is offered as [`permission::check`] decides.
+//! Start. Each control is offered as
+//! [`permission::check`](protocol::permission::check) decides.
 
 use card_dsl::card_data::CardCode;
 use leptos::prelude::*;

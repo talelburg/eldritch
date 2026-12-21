@@ -645,16 +645,22 @@ fn campaign_page(
         | CampaignPageCommand::HandOverCreator(_) => members(membership, account, command),
         CampaignPageCommand::Start => {
             creator_only()?;
-            start_waits(investigators, page.offers, page.scenario_built)
-                .into_iter()
-                .next()
-                .map_or(Ok(()), Err)
+            startable(page)
         }
         CampaignPageCommand::EndCampaign => {
             creator_only()?;
             started(investigators)
         }
     }
+}
+
+/// Refuses Start on the campaign `page` describes with the first thing it
+/// waits for ([`start_waits`]).
+fn startable(page: &OnThePage<'_>) -> Result<(), CampaignPageRefusal> {
+    start_waits(page.investigators, page.offers, page.scenario_built)
+        .into_iter()
+        .next()
+        .map_or(Ok(()), Err)
 }
 
 /// Refuses a campaign with `investigators` until its first Start, which used
