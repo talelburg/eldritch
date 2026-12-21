@@ -1029,6 +1029,133 @@ fn start_waits_only_for_the_investigators_playing() {
 }
 
 #[test]
+fn every_member_may_add_an_investigator_nobody_holds_and_a_non_member_may_not() {
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        [
+            Ok(()),
+            Ok(()),
+            Ok(()),
+            page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+        ]
+    );
+}
+
+/// `Campaign_Play.md`: *"he or she must choose an investigator not previously
+/// used during this campaign."* Used is refused before held, as the more
+/// lasting reason.
+#[test]
+fn adding_an_investigator_already_used_or_held_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &used(investigators()),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &with_daisy(|daisy| daisy.fate = InvestigatorFate::Killed),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        }),
+        "a killed investigator was used"
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Taken {
+            investigator: daisy_walker::CODE,
+            by: SAM
+        })
+    );
+}
+
+#[test]
+fn adding_a_fifth_investigator_playing_is_not_possible_now() {
+    let membership = membership();
+    let mut four = used(
+        [
+            picks(),
+            vec![
+                fixtures::pick(agnes_baker::CODE, SAM),
+                fixtures::pick(skids_otoole::CODE, SAM),
+            ],
+        ]
+        .into_iter()
+        .flat_map(seated)
+        .collect(),
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &four,
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Full)
+    );
+    four[0].fate = InvestigatorFate::Killed;
+    assert_eq!(
+        tal_on(
+            &membership,
+            &four,
+            CampaignPageCommand::AddInvestigator(&wendy_adams::CODE)
+        ),
+        Ok(()),
+        "with Daisy killed, three play"
+    );
+}
+
+#[test]
+fn the_holder_or_the_creator_may_remove_an_investigator_not_used_yet() {
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE)
+        ),
+        daisys_holder_or_the_creator()
+    );
+}
+
+#[test]
+fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &used(investigators()),
+            CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Used {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveInvestigator(&wendy_adams::CODE)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: wendy_adams::CODE
+        })
+    );
+}
+
+#[test]
 fn only_the_creator_may_end_the_campaign() {
     assert_eq!(
         on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
@@ -1076,6 +1203,8 @@ fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
         },
         CampaignPageCommand::SitOut(&daisy_walker::CODE),
         CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+        CampaignPageCommand::AddInvestigator(&wendy_adams::CODE),
+        CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE),
         CampaignPageCommand::Start,
         CampaignPageCommand::EndCampaign,
     ] {

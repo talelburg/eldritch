@@ -501,12 +501,10 @@ async fn handle_client_message(
                     .err()
                     .map(lobby_refused)
                 } else {
-                    room.change_page(account, |page| {
-                        page.set_ready(account, &investigator, ready)
-                    })
-                    .await
-                    .err()
-                    .map(page_refused)
+                    room.set_ready_on_page(account, &investigator, ready)
+                        .await
+                        .err()
+                        .map(page_refused)
                 }
             }
             Ok(ClientMessage::BeginCampaign) => room.begin(account).await.err().map(lobby_refused),
@@ -541,6 +539,18 @@ async fn handle_client_message(
                 .map(page_refused),
             Ok(ClientMessage::ReturnToPlay { investigator }) => room
                 .change_page(account, |page| page.return_to_play(account, &investigator))
+                .await
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::AddInvestigator { pasted }) => room
+                .add_investigator(&state.arkham_build, account, &pasted)
+                .await
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::RemoveInvestigator { investigator }) => room
+                .change_page(account, |page| {
+                    page.remove_investigator(account, &investigator)
+                })
                 .await
                 .err()
                 .map(page_refused),

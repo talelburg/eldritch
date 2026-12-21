@@ -135,6 +135,11 @@ pub enum CampaignPageCommand<'a> {
     SitOut(&'a CardCode),
     /// Bring the investigator back from sitting out.
     ReturnToPlay(&'a CardCode),
+    /// Add the investigator an imported deck plays, held by the sender, at
+    /// the end of the seating.
+    AddInvestigator(&'a CardCode),
+    /// Remove the investigator, not yet used, from the campaign.
+    RemoveInvestigator(&'a CardCode),
     /// Start the next scenario.
     Start,
     /// End the campaign: no command is taken from then on.
@@ -577,14 +582,13 @@ fn campaign_page(
                     investigator: investigator.clone(),
                 });
             }
-            let playing = investigators
-                .iter()
-                .filter(|seated| seated.is_playing())
-                .count();
-            if playing >= MAX_PICKS {
-                return Err(CampaignPageRefusal::Full);
-            }
-            Ok(())
+            room_to_play(investigators)
+        }
+        CampaignPageCommand::AddInvestigator(investigator) => addable(investigators, investigator),
+        CampaignPageCommand::RemoveInvestigator(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder_or_creator(seated)?;
+            unused(seated)
         }
         CampaignPageCommand::Start => {
             creator_only()?;
@@ -607,6 +611,53 @@ fn started(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRef
         Ok(())
     } else {
         Err(CampaignPageRefusal::NotStartedYet)
+    }
+}
+
+/// Refuses adding `investigator` to a campaign page with `investigators`: one
+/// used, then one held, since used is the reason that lasts, then a fifth
+/// playing.
+fn addable(
+    investigators: &[CampaignInvestigator],
+    investigator: &CardCode,
+) -> Result<(), CampaignPageRefusal> {
+    if let Some(seated) = investigators
+        .iter()
+        .find(|seated| seated.investigator == *investigator)
+    {
+        unused(seated)?;
+        return Err(CampaignPageRefusal::Taken {
+            investigator: investigator.clone(),
+            by: seated.holder,
+        });
+    }
+    room_to_play(investigators)
+}
+
+/// Refuses another investigator playing alongside `investigators` once
+/// [`MAX_PICKS`] play, the most a scenario seats.
+fn room_to_play(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRefusal> {
+    let playing = investigators
+        .iter()
+        .filter(|seated| seated.is_playing())
+        .count();
+    if playing >= MAX_PICKS {
+        Err(CampaignPageRefusal::Full)
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses `seated` once a Start has seated them (GLOSSARY **Used
+/// investigator**): `Campaign_Play.md`, *"he or she must choose an
+/// investigator not previously used during this campaign."*
+fn unused(seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    if seated.is_used() {
+        Err(CampaignPageRefusal::Used {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
     }
 }
 

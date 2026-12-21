@@ -321,17 +321,27 @@ pub fn import_text(pasted: &str) -> Option<String> {
     serde_json::to_string(&deck).ok()
 }
 
-/// A box a deck's link or JSON is pasted into, with Import: into the
+/// What the lobby's import boxes send of `pasted`: an `Import` into the
 /// sender's pick of `replaces`, or picking the deck's investigator with no
-/// investigator. Under it, why the last deck it sent was refused, while that
-/// is the last import this client sent.
+/// investigator.
+fn lobby_import(pasted: String, replaces: Option<CardCode>) -> ClientMessage {
+    ClientMessage::Import { pasted, replaces }
+}
+
+/// A box a deck's link or JSON is pasted into, with Import, which sends what
+/// `message` makes of the pasted text and `replaces`. Under it, why the last
+/// deck it sent was refused, while that is the last import this client sent.
 #[component]
-fn ImportBox(
+pub(crate) fn ImportBox(
     /// The pick whose deck this box replaces, or `None` to pick a new
     /// investigator.
     replaces: Option<CardCode>,
     /// What the box is labelled.
     label: &'static str,
+    /// The message Import sends: the lobby's `Import`, unless the box says
+    /// otherwise.
+    #[prop(default = lobby_import)]
+    message: fn(String, Option<CardCode>) -> ClientMessage,
 ) -> impl IntoView {
     let store = store::use_store();
     let input = NodeRef::<html::Input>::new();
@@ -342,7 +352,7 @@ fn ImportBox(
         match import_text(&pasted) {
             Some(pasted) => {
                 store.update(|s| s.deck_refusal = None);
-                sender::send(ClientMessage::Import { pasted, replaces });
+                sender::send(message(pasted, replaces));
             }
             None => store.update(|s| {
                 s.deck_refusal = Some(DeckRefused {

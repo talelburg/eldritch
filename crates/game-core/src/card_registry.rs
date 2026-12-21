@@ -76,7 +76,6 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::iter;
 use std::sync::{Mutex, PoisonError};
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata};
@@ -317,14 +316,6 @@ impl MetadataSource {
             Self::Slice(slice) => slice.iter().find(|meta| meta.code == *code),
         }
     }
-
-    /// Every card's metadata.
-    fn all(self) -> &'static [CardMetadata] {
-        match self {
-            Self::Lazy(all) => all(),
-            Self::Slice(slice) => slice,
-        }
-    }
 }
 
 /// Which codes a [`CardRegistry`] lets into a scenario
@@ -547,19 +538,31 @@ impl CardRegistry {
         }
     }
 
-    /// The investigators a campaign can play: every investigator card in this
-    /// layer's metadata or a base's, once each, in that order, that
-    /// [`is_playable`](Self::is_playable). A deck for any other can't be
-    /// imported.
-    ///
-    /// Lazy: no metadata is read until the iterator is.
-    pub fn investigators(&self) -> impl Iterator<Item = &'static CardCode> + '_ {
-        let mut seen = BTreeSet::new();
-        iter::successors(Some(self), |layer| layer.base)
-            .flat_map(|layer| layer.metadata.all())
-            .filter(|meta| matches!(meta.kind, CardKind::Investigator { .. }))
-            .map(|meta| &meta.code)
-            .filter(move |code| self.is_playable(code) && seen.insert(*code))
+    /// Every investigator a deck can be imported for and seated with, by code:
+    /// each investigator card a layer in the chain holds a record for, and
+    /// this layer's [`is_playable`](Self::is_playable) accepts. A parallel
+    /// investigator or a reprint has no record of its own, so is not one:
+    /// an import maps a reprint to its original.
+    #[must_use]
+    pub fn investigators(&self) -> Vec<CardCode> {
+        let mut found = BTreeSet::new();
+        let mut layer = Some(self);
+        while let Some(this) = layer {
+            found.extend(
+                this.records
+                    .iter()
+                    .map(|record| &record.code)
+                    .filter(|code| {
+                        self.is_playable(code)
+                            && self.metadata_for(code).is_some_and(|meta| {
+                                matches!(meta.kind, CardKind::Investigator { .. })
+                            })
+                    })
+                    .cloned(),
+            );
+            layer = this.base;
+        }
+        found.into_iter().collect()
     }
 
     /// The **weakness pool**: the codes a random basic weakness is drawn
@@ -617,7 +620,7 @@ pub fn card_matches(cards: &CardRegistry, code: &CardCode, filter: &CardFilter) 
 
 #[cfg(test)]
 mod tests {
-    use card_dsl::card_data::{CardKind, CardType, Class, SkillIcons};
+    use card_dsl::card_data::{CardType, Class, SkillIcons};
     use card_dsl::dsl::{self, ModifierScope, Stat};
 
     use super::*;

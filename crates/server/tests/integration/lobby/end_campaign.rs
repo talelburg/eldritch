@@ -13,7 +13,8 @@ use protocol::lobby::Direction;
 use protocol::{CampaignEntryState, ClientMessage};
 use sqlx::SqlitePool;
 
-use super::{recv_page, recv_page_refusal, store_record, stored_record, TwoMembers};
+use super::{deck_link, recv_page, recv_page_refusal, store_record, stored_record, TwoMembers};
+use crate::common::arkham_build::WENDY_STARTER;
 use crate::common::finishing::{self, FINISHING_CAMPAIGN};
 use crate::common::{self, Client, OTHER_ACCOUNT};
 use crate::scenario_result;
@@ -38,6 +39,12 @@ fn every_page_command() -> Vec<ClientMessage> {
             investigator: roland_banks::CODE,
         },
         ClientMessage::ReturnToPlay {
+            investigator: roland_banks::CODE,
+        },
+        ClientMessage::AddInvestigator {
+            pasted: deck_link(WENDY_STARTER),
+        },
+        ClientMessage::RemoveInvestigator {
             investigator: roland_banks::CODE,
         },
         ClientMessage::Start,

@@ -19,12 +19,13 @@ use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
-use crate::lobby::{Direction, Member};
+use crate::lobby::{DeckRefusal, Direction, Member};
 use crate::membership::Membership;
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
 use crate::scenario_result::{FinishedScenario, WhatHappened};
@@ -41,8 +42,8 @@ pub struct CampaignPage {
     scenario_built: bool,
     membership: Membership,
     /// In seating order: the first sits in position 1, whether they play or
-    /// not. Never empty: Begin campaign needs an investigator. Each one's
-    /// fate is the record's.
+    /// not. Empty once every investigator not yet used is removed. Each
+    /// one's fate is the record's.
     investigators: Vec<CampaignInvestigator>,
     /// The lead investigator's card code: one of the investigators playing,
     /// or `None` while nobody plays.
@@ -135,19 +136,19 @@ impl CampaignPage {
     /// it: no investigator is alive, and every investigator in `playable`,
     /// the investigators a deck can be imported for, has been used (story
     /// 57). Worked out whenever the page is read, never stored; `playable`
-    /// is read only once no investigator is alive.
+    /// is called only once no investigator is alive.
     #[must_use]
-    pub fn with_ended<'a>(
+    pub fn with_ended(
         mut self,
         ended_by_players: bool,
-        playable: impl IntoIterator<Item = &'a CardCode>,
+        playable: impl FnOnce() -> Vec<CardCode>,
     ) -> Self {
         let none_alive = self
             .investigators
             .iter()
             .all(|seated| seated.fate != InvestigatorFate::Alive);
         let every_one_used = || {
-            playable.into_iter().all(|code| {
+            playable().iter().all(|code| {
                 self.investigators
                     .iter()
                     .any(|seated| seated.investigator == *code && seated.is_used())
@@ -170,8 +171,9 @@ impl CampaignPage {
     }
 
     /// Add `member` at the end of the members, unless their account is one
-    /// already, as a viewer: investigators can't be added after Begin
-    /// campaign. Returns whether it was added.
+    /// already, holding no investigator until they add one
+    /// ([`add_investigator`](Self::add_investigator)). Returns whether it was
+    /// added.
     pub fn join(&mut self, member: Member) -> bool {
         self.membership.join(member)
     }
@@ -251,14 +253,25 @@ impl CampaignPage {
     /// The holder `account` marks `investigator` ready, or takes the mark
     /// back, as `ready` says.
     ///
+    /// The first mark of an investigator whose record entry holds no basic
+    /// weakness, a late joiner's, draws them one (#1637): from `pool` less
+    /// the copies investigators still alive hold, the remaining pool Start
+    /// passes ([`weakness_pool::remaining_pool`]), with `next_index` as the
+    /// randomness, as Begin campaign deals. The record keeps it, so a removed
+    /// and re-added investigator is never dealt another.
+    ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`CampaignPageCommand::SetReady`].
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::SetReady`],
+    /// and [`CampaignPageRefusal::WeaknessPoolShortfall`] when the remaining
+    /// pool is empty.
     pub fn set_ready(
         &mut self,
         account: AccountId,
         investigator: &CardCode,
         ready: bool,
+        pool: &[CardCode],
+        next_index: impl FnMut(usize) -> usize,
     ) -> Result<(), CampaignPageRefusal> {
         self.allow(
             account,
@@ -267,9 +280,78 @@ impl CampaignPage {
                 ready,
             },
         )?;
+        let mut entry = self.record.investigator_entry(investigator);
+        if ready && entry.basic_weaknesses.is_empty() {
+            let remaining = weakness_pool::remaining_pool(pool, &self.record);
+            entry.basic_weaknesses =
+                weakness_pool::deal_basic_weaknesses(&remaining, 1, next_index)
+                    .map_err(CampaignPageRefusal::WeaknessPoolShortfall)?;
+            self.record = self
+                .record
+                .clone()
+                .with_investigator(investigator.clone(), entry);
+        }
         if let Some(seated) = self.investigator_mut(investigator) {
             seated.ready = ready;
         }
+        Ok(())
+    }
+
+    /// `account` adds the investigator `decklist` plays, held by them, at the
+    /// end of the seating: unready, and as their record entry stands. A new
+    /// investigator has none, so no experience and no trauma
+    /// (`Campaign_Play.md`: *"That player begins as if it were his or her
+    /// first scenario in the campaign, with no experience and no trauma."*);
+    /// one removed and added again has the basic weakness they were dealt.
+    /// With nobody else playing, they lead.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::AddInvestigator`].
+    pub fn add_investigator(
+        &mut self,
+        account: AccountId,
+        decklist: Decklist,
+    ) -> Result<(), CampaignPageRefusal> {
+        let investigator = decklist.investigator.clone();
+        self.allow(account, CampaignPageCommand::AddInvestigator(&investigator))?;
+        let fate = self.record.investigator_entry(&investigator).fate;
+        self.investigators.push(CampaignInvestigator {
+            investigator,
+            holder: account,
+            decklist,
+            ready: false,
+            sitting_out: false,
+            first_seated_for: None,
+            fate,
+        });
+        self.keep_a_lead_playing();
+        Ok(())
+    }
+
+    /// The holder or the creator, `account`, removes `investigator`, not yet
+    /// used, from the campaign. Their record entry stays, so a basic weakness
+    /// they were dealt stays out of the pool, and is theirs again if they are
+    /// added again (#1637: *"dropping and re-adding the investigator doesn't
+    /// reroll it"*). If they led, the first investigator playing leads.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of
+    /// [`CampaignPageCommand::RemoveInvestigator`].
+    pub fn remove_investigator(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.allow(
+            account,
+            CampaignPageCommand::RemoveInvestigator(investigator),
+        )?;
+        self.investigators
+            .retain(|seated| seated.investigator != *investigator);
+        self.keep_a_lead_playing();
         Ok(())
     }
 
@@ -421,20 +503,19 @@ pub struct Start {
     pub assignment: Assignment,
 }
 
-/// One of a campaign's investigators from Begin campaign.
+/// One of a campaign's investigators, from Begin campaign or added on the
+/// campaign page.
 ///
-/// Who holds them, the deck their pick imported, whether they are ready,
-/// whether they sit the next scenario out, the scenario they were first
-/// seated for and their fate.
-///
-/// TODO(#1664): investigators are added between scenarios.
+/// Who holds them, the deck their pick or the add box imported, whether they
+/// are ready, whether they sit the next scenario out, the scenario they were
+/// first seated for and their fate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignInvestigator {
     /// The investigator's card code.
     pub investigator: CardCode,
     /// The member who answers for them.
     pub holder: AccountId,
-    /// The deck their pick imported.
+    /// The deck their pick, or the add box, imported.
     pub decklist: Decklist,
     /// Whether their holder has marked them ready: their deck is settled for
     /// the next scenario. A finished scenario takes every mark back.
@@ -539,8 +620,29 @@ pub enum CampaignPageRefusal {
         investigator: CardCode,
     },
     /// Four investigators are playing, the most a scenario seats, so no other
-    /// can return.
+    /// can return or be added.
     Full,
+    /// A Start has seated the investigator (GLOSSARY **Used investigator**),
+    /// so they can't be added again or removed: `Campaign_Play.md`, *"he or
+    /// she must choose an investigator not previously used during this
+    /// campaign."*
+    Used {
+        /// The investigator named.
+        investigator: CardCode,
+    },
+    /// The deck's investigator is in the campaign already, not yet used, held
+    /// by `by`.
+    Taken {
+        /// The deck's investigator.
+        investigator: CardCode,
+        /// Who holds them.
+        by: AccountId,
+    },
+    /// The deck pasted into the add box couldn't be read or imported.
+    DeckRefused(DeckRefusal),
+    /// Marking a late joiner ready draws their random basic weakness, and the
+    /// pool less the copies investigators still alive hold has none left.
+    WeaknessPoolShortfall(PoolShortfall),
     /// The command names an investigator the campaign doesn't have.
     NotSeated {
         /// The investigator named.
@@ -587,6 +689,10 @@ impl CampaignPageRefusal {
             | Self::AlreadyPlaying { .. }
             | Self::HolderLeft { .. }
             | Self::Full
+            | Self::Used { .. }
+            | Self::Taken { .. }
+            | Self::DeckRefused(_)
+            | Self::WeaknessPoolShortfall(_)
             | Self::NotSeated { .. }
             | Self::NoNeighbour { .. }
             | Self::NotBegun

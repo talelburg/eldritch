@@ -141,9 +141,9 @@ pub struct ClientState {
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
     /// Why the last deck this client imported wasn't, shown under the import
-    /// box that sent it rather than in the toast. Set by a `LobbyRefused`
-    /// refusing a deck, and by the box itself for pasted text that isn't
-    /// JSON; cleared by the next import any box sends.
+    /// box that sent it rather than in the toast. Set by a `LobbyRefused` or
+    /// a `CampaignPageRefused` refusing a deck, and by the box itself for
+    /// pasted text that isn't JSON; cleared by the next import any box sends.
     pub deck_refusal: Option<DeckRefused>,
     /// The roster Start seated, for the one-off strip on the board: set by the
     /// `Hello` that ends the campaign page this client was showing, and so
@@ -709,9 +709,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::LobbyRefused { reason } => {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
         }
-        ServerMessage::CampaignPageRefused { reason } => {
-            state.toast = Some(page_refusal_text(state.campaign_page.as_ref(), reason));
-        }
+        ServerMessage::CampaignPageRefused { reason } => page_refused(state, reason),
         // An answer to a position before the current one is already in this
         // state: a socket attaching can be sent an `Applied` its `Hello`
         // already includes.
@@ -1063,18 +1061,47 @@ pub fn page_not_now_reason(
             format!("{}'s holder has left the campaign.", name(investigator))
         }
         CampaignPageRefusal::Full => "Four investigators are playing already.".into(),
+        CampaignPageRefusal::Used { investigator } => format!(
+            "{} has played in this campaign already, so can't be added again.",
+            name(investigator)
+        ),
+        CampaignPageRefusal::Taken { investigator, by } => {
+            let holder = page
+                .and_then(|page| page.membership.member_name(*by))
+                .unwrap_or("another member");
+            format!("{} is in the campaign already, held by {holder}.", name(investigator))
+        }
+        CampaignPageRefusal::WeaknessPoolShortfall(PoolShortfall { needed, available }) => format!(
+            "The weakness pool has too few cards: {needed} random basic weakness needed, {available} left."
+        ),
         CampaignPageRefusal::Seating(reason) => format!("The game couldn't start: {reason}"),
         CampaignPageRefusal::Started => "The game has started.".into(),
         CampaignPageRefusal::Ended => "The campaign has ended.".into(),
         CampaignPageRefusal::NotStartedYet => "No scenario has been played yet.".into(),
-        // The page offers only its own investigators, and only once begun.
-        CampaignPageRefusal::NotSeated { .. }
+        // A refused deck is shown under the add box. The page offers only its
+        // own investigators, and only once begun.
+        CampaignPageRefusal::DeckRefused(_)
+        | CampaignPageRefusal::NotSeated { .. }
         | CampaignPageRefusal::NotBegun
         | CampaignPageRefusal::Failed
         | CampaignPageRefusal::NotCreator
         | CampaignPageRefusal::NotHolder { .. }
         | CampaignPageRefusal::SenderNotAMember => return None,
     })
+}
+
+/// Fold a `CampaignPageRefused` for `reason` into `state`: a refused deck under
+/// the add box that sent it, and anything else in the toast.
+fn page_refused(state: &mut ClientState, reason: CampaignPageRefusal) {
+    match reason {
+        CampaignPageRefusal::DeckRefused(reason) => {
+            state.deck_refusal = Some(DeckRefused {
+                replaces: None,
+                reason,
+            });
+        }
+        reason => state.toast = Some(page_refusal_text(state.campaign_page.as_ref(), reason)),
+    }
 }
 
 /// What the toast says of a `CampaignPageRefused` for `reason`, naming

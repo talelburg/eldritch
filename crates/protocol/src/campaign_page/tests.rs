@@ -437,7 +437,7 @@ fn after_end_campaign_every_command_is_refused_as_ended() {
         .expect("Tal may end it after a Start");
     assert!(page.view().ended);
     assert_eq!(
-        page.set_ready(SAM, &daisy_walker::CODE, false),
+        page.set_ready(SAM, &daisy_walker::CODE, false, &[], |_| 0),
         Err(CampaignPageRefusal::Ended)
     );
     assert_eq!(page.start(TAL), Err(CampaignPageRefusal::Ended));
@@ -460,8 +460,9 @@ fn with_killed(killed: &[CardCode]) -> CampaignPage {
 #[test]
 fn a_campaign_nobody_can_play_has_ended() {
     let all_three = [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE];
-    let ended =
-        |page: CampaignPage, playable: &[CardCode]| page.with_ended(false, playable).view().ended;
+    let ended = |page: CampaignPage, playable: &[CardCode]| {
+        page.with_ended(false, || playable.to_vec()).view().ended
+    };
     assert!(ended(with_killed(&all_three), &all_three));
     let with_wendy = [all_three.as_slice(), &[wendy_adams::CODE]].concat();
     assert!(
@@ -480,5 +481,5 @@ fn a_campaign_nobody_can_play_has_ended() {
 
 #[test]
 fn a_campaign_its_players_ended_has_ended_whoever_can_play() {
-    assert!(used().with_ended(true, &[]).view().ended);
+    assert!(used().with_ended(true, Vec::new).view().ended);
 }

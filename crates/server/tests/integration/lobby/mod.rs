@@ -5,6 +5,7 @@
 //! The helpers, fixtures and card codes the lobby's tests share live here;
 //! each lobby command's tests get a file of their own.
 
+mod adding;
 mod begin;
 mod delete;
 mod end_campaign;
