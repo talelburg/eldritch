@@ -1,5 +1,5 @@
 //! Each of the five investigators, seated with their **default deck** exactly
-//! as a lobby's Start seats it, plays The Gathering to a resolution.
+//! as Start seats it, plays The Gathering to a resolution.
 //!
 //! Every walk seats [`WeaknessChoice::Fixed`]'s roster entry, a new pick's
 //! default, against the production registries (the real corpus and the real
@@ -37,7 +37,7 @@ use crate::common;
 /// What the server passes to every `apply`: the real corpus and the real
 /// scenario modules, with no synthetic test cards composed in. Not
 /// `scenarios::TEST_REGISTRIES`, because each walk's claim is that the roster
-/// the lobby's Start seats plays in production.
+/// Start seats plays in production.
 const REGISTRIES: Registries = Registries {
     cards: &cards::REGISTRY,
     scenarios: &scenarios::REGISTRY,
@@ -46,7 +46,8 @@ const REGISTRIES: Registries = Registries {
 const INV: InvestigatorId = InvestigatorId(1);
 
 /// The Gathering set up and `deck`'s investigator seated solo with the roster
-/// entry the lobby's Start seats a new pick with, at the mulligan, which keeps the hand.
+/// entry Start seats a new investigator with, at the mulligan, which keeps
+/// the hand.
 fn seated(deck: &DefaultDeck) -> TestSession {
     let inputs = common::gathering_inputs_with_a_zero_bag(vec![deck.roster_entry()]);
     let session = start_keeping_hands(&inputs, REGISTRIES)

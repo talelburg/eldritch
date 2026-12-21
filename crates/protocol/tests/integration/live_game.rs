@@ -482,7 +482,7 @@ fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_ord
     );
 }
 
-// The summary for an account, which "Your games" reads.
+// The summary for an account, which "Your campaigns" reads.
 
 /// Tal's account, holding [`INV`].
 const TAL: AccountId = AccountId(1);

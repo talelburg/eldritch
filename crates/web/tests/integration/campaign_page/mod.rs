@@ -1,7 +1,9 @@
 //! The campaign page: what a member sees of a campaign between Begin campaign
-//! and Start, rendered from the `CampaignPage` the server sent, folded into
-//! the store by the transport's own decode. One file per part of the page;
-//! the helpers they share live here, beside the lobby's.
+//! and Start.
+//!
+//! It is rendered from the `CampaignPage` the server sent, folded into the
+//! store by the transport's own decode. One file per part of the page; the
+//! helpers they share live here, beside the lobby's.
 #![cfg(target_arch = "wasm32")]
 
 mod connection;

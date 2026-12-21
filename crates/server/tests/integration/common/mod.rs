@@ -138,7 +138,7 @@ pub(crate) fn solo_start(account: AccountId) -> Start {
     }
 }
 
-/// The campaign record the lobby's Start passes: a new Standard campaign's.
+/// The campaign record a first Start passes: a new Standard campaign's.
 pub(crate) fn new_record() -> CampaignRecord {
     TEST_CAMPAIGN.new_standard_record()
 }
@@ -153,7 +153,8 @@ pub(crate) async fn create_game(pool: &SqlitePool, game_id: &str) -> GameSession
 
 /// Seat `start` against `registries` as a game of a campaign `creator`
 /// created, store it in a transaction of its own, and return the live session
-/// at the mulligan prompt: what the lobby's Start does, without a lobby.
+/// at the mulligan prompt: what the campaign page's Start does, without a
+/// campaign page.
 pub(crate) async fn start_game(
     pool: &SqlitePool,
     registries: Registries,

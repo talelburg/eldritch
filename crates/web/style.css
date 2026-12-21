@@ -798,7 +798,7 @@ a { color: var(--accent); }
 }
 .home-new-game { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
 
-/* "Your games": a heading carrying New game, then each group's rows. */
+/* "Your campaigns": a heading carrying New campaign, then each group's rows. */
 .home { justify-content: flex-start; padding: 1.5rem; }
 .games-heading, .games-group { width: 100%; max-width: 60rem; }
 .games-heading {
@@ -856,7 +856,7 @@ a { color: var(--accent); }
 .more-menu-items .menu-group .menu-item { padding-left: 1.5em; }
 /* The board's ⋯ menu: `.board-header` places it, beside the scenario row. */
 .board-menu { display: flex; }
-/* A "Your games" row's ⋯ menu sits beside its link, outside it. */
+/* A "Your campaigns" row's ⋯ menu sits beside its link, outside it. */
 .game-row-item { display: flex; align-items: center; gap: 0.5rem; }
 .game-row-item > .game-row { flex: 1; }
 
@@ -961,9 +961,9 @@ a { color: var(--accent); }
     vertical-align: middle; animation: spinner-turn 0.9s linear infinite;
 }
 
-/* Toast: why a lobby command, a delete or a New game didn't go through. Above
+/* Toast: why a lobby command, a delete or a New campaign didn't go through. Above
    the lobby (30), the lock banner (35), the Delete confirmation (36/37), and
-   the sign-in screen and unresumable-game overlay (38/39), whose New game
+   the sign-in screen and unresumable-game overlay (38/39), whose New campaign
    button can fail with one. Below the version-mismatch overlay (41/42), from
    which nothing can be created. */
 .toast {
@@ -1170,7 +1170,7 @@ a { color: var(--accent); }
 /* Unresumable-game overlay: the version-mismatch overlay's scrim-and-card
    shape, at the sign-in screen's level (38/39); the statuses that show them are
    exclusive. Terminal: the transport has stopped retrying, so there is nothing
-   to dismiss back to. Below the toast (40), which says why its New game
+   to dismiss back to. Below the toast (40), which says why its New campaign
    didn't go through. */
 .ur-backdrop { position: fixed; inset: 0; z-index: 38; background: var(--scrim-terminal); }
 .unresumable {

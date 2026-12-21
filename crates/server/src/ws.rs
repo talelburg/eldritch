@@ -1,6 +1,7 @@
 //! Websocket hub: one [`CampaignRoom`] per campaign, fanning each change out to
-//! every connection while serializing changes through the room's mutex. Each
-//! connection keeps the account it signed in as: it submits as that account,
+//! every connection.
+//!
+//! Changes are serialized through the room's mutex. Each connection keeps the account it signed in as: it submits as that account,
 //! and turns each [`RoomEvent`] into what it does for that account, a message
 //! sent or the socket closed, through [`outbound`].
 

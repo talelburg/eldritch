@@ -1,7 +1,7 @@
 //! Leave and Remove: a member steps out of the lobby, or the creator removes
 //! one. Either drops the member and their picks, closes every socket of theirs
-//! with [`CLOSE_NO_LONGER_A_MEMBER`], and takes the game off their "Your
-//! games" listing. Neither is a ban: opening the link again rejoins.
+//! with [`CLOSE_NO_LONGER_A_MEMBER`], and takes the campaign off their "Your
+//! campaigns" listing. Neither is a ban: opening the link again rejoins.
 
 use cards::impls::{agnes_baker, daisy_walker, roland_banks};
 use protocol::lobby::LobbyRefusal;

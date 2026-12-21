@@ -322,7 +322,7 @@ impl GameSession {
     /// game's creation inputs, Start's part of its setup fingerprint and the
     /// assignment. The caller [stores](NewGame::store) it under its campaign
     /// inside a transaction of its own, so it can write other rows in the same
-    /// one, as the lobby's Start makes it the campaign's current game; then
+    /// one, as the campaign page's Start makes it the campaign's current game; then
     /// [`NewGame::into_session`] gives the live session at the mulligan prompt.
     ///
     /// Looks the scenario module up in `registries`, and seats and later

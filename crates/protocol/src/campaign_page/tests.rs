@@ -1,5 +1,7 @@
-//! Tal (1) created the campaign and Sam (2) joined it. Sam took Daisy, then
-//! Tal Roland and Agnes, and Tal pressed Begin campaign.
+//! The campaign page's commands, on a campaign Tal (1) created and Sam (2)
+//! joined.
+//!
+//! Sam took Daisy, then Tal Roland and Agnes, and Tal pressed Begin campaign.
 
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
 use game_core::state::investigator::InvestigatorId;

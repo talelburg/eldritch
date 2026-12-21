@@ -63,7 +63,7 @@ async fn post_campaigns_creates_night_of_the_zealot_against_the_production_regis
     assert_eq!(response.status(), StatusCode::CREATED);
 }
 
-/// Every pick a lobby's Start can seat seats a game of The Gathering: each of
+/// Every investigator Start can seat seats a game of The Gathering: each of
 /// the five default decks, in both weakness modes, ten games in all.
 #[tokio::test]
 async fn every_default_deck_seats_in_both_weakness_modes() {
