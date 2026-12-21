@@ -7,28 +7,33 @@
 
 mod begin;
 mod delete;
+mod import;
 mod leave;
+mod notes;
 mod picks;
 mod reassign;
 mod seating;
 mod start;
-mod weakness;
 
 use std::net::SocketAddr;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, daisy_walker, roland_banks};
+use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
 use game_core::state::investigator::InvestigatorId;
+use game_core::state::CampaignRecord;
+use game_core::test_support;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
-use protocol::lobby::{Direction, LobbyRefusal, LobbyView};
+use protocol::lobby::{Direction, LobbyRefusal, LobbyView, Pick};
 use protocol::{AccountId, Assignment, ClientMessage, LogPosition, Refusal, ServerMessage};
 use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
+use crate::common::arkham_build::{starter, starter_of, FakeArkhamBuild};
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
 use crate::your_games;
 
@@ -126,12 +131,25 @@ pub(crate) struct TwoMembers {
     pub(crate) pool: SqlitePool,
     /// The server's address.
     pub(crate) addr: SocketAddr,
+    /// The fake arkham.build the server fetches decks from.
+    pub(crate) arkham_build: FakeArkhamBuild,
 }
 
+/// The mock card registry with the core set's weakness pool, so Begin
+/// campaign can deal every pick its random basic weakness.
+const MOCK_CARDS_WITH_A_POOL: CardRegistry =
+    test_support::TEST_REGISTRY.with_weakness_pool(cards::weakness_pool::weakness_pool);
+
+/// The mock registries, but with [`MOCK_CARDS_WITH_A_POOL`].
+const MOCK_REGISTRIES: Registries = Registries {
+    cards: &MOCK_CARDS_WITH_A_POOL,
+    ..common::REGISTRIES
+};
+
 /// [`TwoMembers`] in a lobby of [`TEST_CAMPAIGN`], served the mock
-/// registries.
+/// registries with the core weakness pool.
 pub(crate) async fn tal_and_sam() -> TwoMembers {
-    tal_and_sam_at(common::REGISTRIES, &TEST_CAMPAIGN).await
+    tal_and_sam_at(MOCK_REGISTRIES, &TEST_CAMPAIGN).await
 }
 
 /// [`TwoMembers`] in a lobby of `campaign`, served `registries`.
@@ -139,7 +157,8 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
     let pool = common::memory_pool().await;
     let tal = common::test_account(&pool).await;
     let sam = common::add_account(&pool, OTHER_ACCOUNT).await;
-    let addr = common::spawn_server_on(pool.clone(), registries).await;
+    let arkham_build = FakeArkhamBuild::serve().await;
+    let addr = common::spawn_server_importing(pool.clone(), registries, arkham_build.base()).await;
     let campaign_id = create_lobby_of(addr, TEST_ACCOUNT, campaign).await;
     let mut tal_ws = common::connect(addr, &campaign_id).await;
     let _ = recv_lobby(&mut tal_ws).await;
@@ -154,25 +173,26 @@ pub(crate) async fn tal_and_sam_at(registries: Registries, campaign: &Campaign) 
         campaign_id,
         pool,
         addr,
+        arkham_build,
     }
 }
 
 /// Sam's Daisy, then Tal's Roland and Agnes, every `Lobby` read on both
 /// sockets: Daisy leads, since she was picked first. Returns the last view.
 pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    take_seen_by_both(
+    pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
     )
     .await;
-    take_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
+    pick_seen_by_both(&mut members.tal_ws, &mut members.sam_ws, &agnes_baker::CODE).await
 }
 
 /// Tal and Sam's lobby of Night of the Zealot, whose first scenario is The
@@ -180,6 +200,28 @@ pub(crate) async fn daisy_roland_agnes(members: &mut TwoMembers) -> LobbyView {
 pub(crate) async fn tal_and_sam_at_the_gathering(registries: Registries) -> TwoMembers {
     tal_and_sam_at(registries, &night_of_the_zealot::CAMPAIGN).await
 }
+
+/// The production card registry with an empty weakness pool, so no random
+/// basic weakness can be drawn.
+const NO_WEAKNESS_POOL: CardRegistry = cards::REGISTRY.with_weakness_pool(|| &[]);
+
+/// The production registries, but with [`NO_WEAKNESS_POOL`].
+pub(crate) fn no_random_weakness() -> Registries {
+    Registries {
+        cards: &NO_WEAKNESS_POOL,
+        ..server::REGISTRIES
+    }
+}
+
+/// The production registries, but with two cards in the weakness pool:
+/// Silver Twilight Acolyte 01102 and Amnesia 01096.
+pub(crate) const TWO_WEAKNESSES: Registries = Registries {
+    cards: &cards::REGISTRY.with_weakness_pool(|| {
+        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
+        POOL
+    }),
+    ..server::REGISTRIES
+};
 
 /// A third account, which opens the campaign's link only after Start.
 pub(crate) const JO: &str = "Jo";
@@ -242,25 +284,93 @@ pub(crate) async fn assert_still_open(ws: &mut Client) {
     }
 }
 
-/// Send a `Take` of `investigator` on `ws`.
-async fn take(ws: &mut Client, investigator: &CardCode) {
+/// The starter deck `id`, edited by `edit`: how every variant a test serves
+/// is made.
+pub(crate) fn edited(id: &str, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut deck = starter(id);
+    edit(&mut deck);
+    deck
+}
+
+/// Serve `deck` as the arkham.build deck `id`'s only version; return its link.
+pub(crate) fn serve_deck(members: &TwoMembers, id: &str, deck: Value) -> String {
+    members.arkham_build.history(id, vec![deck]);
+    deck_link(id)
+}
+
+/// The one pick of `view`.
+pub(crate) fn only_pick(view: &LobbyView) -> &Pick {
+    let [pick] = view.picks.as_slice() else {
+        panic!("one pick: {:?}", view.picks);
+    };
+    pick
+}
+
+/// Store `record` as the campaign `campaign_id`'s, in place of the one Begin
+/// campaign wrote.
+pub(crate) async fn store_record(pool: &SqlitePool, campaign_id: &str, record: &CampaignRecord) {
+    let json = serde_json::to_string(record).expect("a record serializes");
+    store_record_json(pool, campaign_id, &json).await;
+}
+
+/// Store `json` as the campaign `campaign_id`'s record, in place of the one
+/// Begin campaign wrote.
+pub(crate) async fn store_record_json(pool: &SqlitePool, campaign_id: &str, json: &str) {
+    let edited = sqlx::query("UPDATE campaigns SET record = ? WHERE campaign_id = ?")
+        .bind(json)
+        .bind(campaign_id)
+        .execute(pool)
+        .await
+        .expect("store the record");
+    assert_eq!(edited.rows_affected(), 1);
+}
+
+/// Pick `investigator` on `ws`: send an `Import` of the link to their starter
+/// deck into the box that picks a new investigator.
+async fn pick(ws: &mut Client, investigator: &CardCode) {
+    import(ws, &deck_link(starter_of(investigator)), None).await;
+}
+
+/// [`pick`] `investigator` on `ws`, and read the `Lobby` it brings to both
+/// sockets. Returns the view the other socket was sent.
+pub(crate) async fn pick_seen_by_both(
+    ws: &mut Client,
+    other: &mut Client,
+    investigator: &CardCode,
+) -> LobbyView {
+    pick(ws, investigator).await;
+    let _ = recv_lobby(ws).await;
+    recv_lobby(other).await.1
+}
+
+/// The arkham.build link to the deck `id`, as a player copies it from the
+/// address bar.
+pub(crate) fn deck_link(id: &str) -> String {
+    format!("https://arkham.build/deck/view/{id}")
+}
+
+/// Send an `Import` of `pasted` on `ws`, into the replace box of the sender's
+/// pick of `replaces`, or into the box that picks a new investigator.
+pub(crate) async fn import(ws: &mut Client, pasted: &str, replaces: Option<&CardCode>) {
     common::send(
         ws,
-        &ClientMessage::Take {
-            investigator: investigator.clone(),
+        &ClientMessage::Import {
+            pasted: pasted.to_string(),
+            replaces: replaces.cloned(),
         },
     )
     .await;
 }
 
-/// Send a `Take` of `investigator` on `ws`, and read the `Lobby` it brings to
-/// both sockets. Returns the view the other socket was sent.
-pub(crate) async fn take_seen_by_both(
+/// Send an `Import` of `pasted` that picks a new investigator on `ws`, and read
+/// the `Lobby` it brings to both sockets. Returns the view the other socket
+/// was sent.
+pub(crate) async fn import_seen_by_both(
     ws: &mut Client,
     other: &mut Client,
-    investigator: &CardCode,
+    pasted: &str,
 ) -> LobbyView {
-    take(ws, investigator).await;
+    import(ws, pasted, None).await;
     let _ = recv_lobby(ws).await;
     recv_lobby(other).await.1
 }
@@ -305,7 +415,7 @@ async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
 }
 
 /// A lobby's picks as `(investigator, account)`, in the order they were
-/// taken.
+/// made.
 fn picks(view: &LobbyView) -> Vec<(CardCode, AccountId)> {
     view.picks
         .iter()

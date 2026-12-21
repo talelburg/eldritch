@@ -3,7 +3,8 @@
 //!
 //! Sam took Daisy, then Tal Roland and Agnes, and Tal pressed Begin campaign.
 
-use cards::impls::{agnes_baker, daisy_walker, roland_banks, wendy_adams};
+use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{ChaosBag, ChaosToken, Difficulty};
 
@@ -16,9 +17,9 @@ const SAM: AccountId = AccountId(2);
 
 fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
     CampaignInvestigator {
+        decklist: fixtures::decklist(investigator.clone()),
         investigator,
         holder,
-        weakness: WeaknessChoice::Fixed,
     }
 }
 
@@ -28,7 +29,7 @@ fn record() -> CampaignRecord {
 }
 
 /// Tal's lobby, which Sam joined, with Sam's Daisy, then Tal's Roland and
-/// Agnes, with Roland's weakness random.
+/// Agnes.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
@@ -41,17 +42,20 @@ fn lobby() -> Lobby {
         (TAL, agnes_baker::CODE),
     ] {
         lobby
-            .take(account, investigator)
+            .import(account, None, fixtures::deck(investigator))
             .expect("a free investigator");
     }
     lobby
-        .set_weakness(TAL, &roland_banks::CODE, WeaknessChoice::Random)
-        .expect("Tal holds Roland");
-    lobby
+}
+
+/// `lobby` begun by `account` with `record`, dealing from the core weakness
+/// pool and drawing its first card left.
+fn begin(lobby: &Lobby, account: AccountId) -> Result<CampaignPage, LobbyRefusal> {
+    lobby.begin(account, record(), weakness_pool::weakness_pool(), |_| 0)
 }
 
 fn begun() -> CampaignPage {
-    lobby().begin(TAL, record()).expect("Tal may begin")
+    begin(&lobby(), TAL).expect("Tal may begin")
 }
 
 #[test]
@@ -66,25 +70,48 @@ fn begin_campaign_seats_the_picks_in_the_order_taken_and_the_first_leads() {
         view.investigators,
         [
             seated(daisy_walker::CODE, SAM),
-            CampaignInvestigator {
-                weakness: WeaknessChoice::Random,
-                ..seated(roland_banks::CODE, TAL)
-            },
+            seated(roland_banks::CODE, TAL),
             seated(agnes_baker::CODE, TAL),
         ]
     );
     assert_eq!(view.lead, daisy_walker::CODE);
 }
 
+/// Each draw is the first card the pool has left, in seating order: Daisy
+/// draws the first of its two Amnesias 01096, Roland the second, and Agnes
+/// the first of its two Paranoias 01097.
 #[test]
-fn begin_campaign_keeps_the_record_it_was_given() {
-    assert_eq!(begun().record(), &record());
+fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
+    let page = begun();
+    let dealt = |code: CardCode| {
+        page.record().investigators()[&code]
+            .basic_weaknesses
+            .clone()
+    };
+    assert_eq!(dealt(daisy_walker::CODE), [amnesia::CODE]);
+    assert_eq!(dealt(roland_banks::CODE), [amnesia::CODE]);
+    assert_eq!(dealt(agnes_baker::CODE), [paranoia::CODE]);
+    assert_eq!(page.record().chaos_bag(), record().chaos_bag());
+}
+
+/// The three random basic weaknesses can't be dealt from an empty pool.
+#[test]
+fn begin_campaign_is_refused_when_the_pool_is_too_small() {
+    assert_eq!(
+        lobby()
+            .begin(TAL, record(), &[], |_| 0)
+            .map(|page| page.view()),
+        Err(LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
+            needed: 3,
+            available: 0
+        }))
+    );
 }
 
 #[test]
 fn only_the_creator_may_begin_and_a_lobby_with_no_picks_cannot() {
     assert_eq!(
-        lobby().begin(SAM, record()).map(|page| page.view()),
+        begin(&lobby(), SAM).map(|page| page.view()),
         Err(LobbyRefusal::NotCreator)
     );
     let empty = Lobby::new(
@@ -92,7 +119,7 @@ fn only_the_creator_may_begin_and_a_lobby_with_no_picks_cannot() {
         fixtures::membership(TAL, &[(TAL, "Tal")]),
     );
     assert_eq!(
-        empty.begin(TAL, record()).map(|page| page.view()),
+        begin(&empty, TAL).map(|page| page.view()),
         Err(LobbyRefusal::NoPicks)
     );
 }
@@ -107,40 +134,32 @@ fn a_new_member_joins_the_page_as_a_viewer() {
     assert!(!page.join(fixtures::member(AccountId(3), "Alex")));
 }
 
-/// The investigators a Start seats, and the fixed weakness each brings.
-fn roster(start: &Start) -> Vec<(CardCode, bool)> {
+/// The investigators a Start seats, and the last card of each deck.
+fn roster(start: &Start) -> Vec<(CardCode, Option<CardCode>)> {
     start
         .roster
         .iter()
-        .map(|entry| {
-            let deck =
-                decks::default_deck(&entry.investigator).expect("a default deck's investigator");
-            (
-                entry.investigator.clone(),
-                !entry.needs_weakness && entry.deck.contains(&deck.weakness),
-            )
-        })
+        .map(|entry| (entry.investigator.clone(), entry.deck.last().cloned()))
         .collect()
 }
 
 #[test]
-fn start_seats_the_investigators_in_seating_order_each_with_its_default_deck_and_weakness() {
+fn start_seats_the_investigators_in_seating_order_each_with_the_weakness_begin_dealt() {
     let start = begun().start(TAL).expect("Tal may start");
     assert_eq!(start.scenario_id, ScenarioId::new("the-gathering"));
     assert_eq!(
         roster(&start),
         [
-            (daisy_walker::CODE, true),
-            (roland_banks::CODE, false),
-            (agnes_baker::CODE, true)
+            (daisy_walker::CODE, Some(amnesia::CODE)),
+            (roland_banks::CODE, Some(amnesia::CODE)),
+            (agnes_baker::CODE, Some(paranoia::CODE))
         ],
-        "Roland's weakness is random, the others' fixed"
+        "each deck ends with the basic weakness the record keeps"
     );
-    assert!(start.roster[1].needs_weakness);
     assert_eq!(
         start.roster[0].deck.len(),
-        33,
-        "Daisy's 30 cards, her two signatures and her fixed weakness"
+        fixtures::DECKLIST_CARDS + 1,
+        "Daisy's decklist and her basic weakness"
     );
 }
 
@@ -248,7 +267,7 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
         view.membership.clone(),
         view.investigators.clone(),
         view.lead.clone(),
-        record(),
+        page.record().clone(),
     );
     assert_eq!(restored, page);
 }

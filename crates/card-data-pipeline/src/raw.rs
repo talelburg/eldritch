@@ -101,6 +101,22 @@ pub(crate) struct RawCard {
     pub(crate) undeclared: BTreeMap<String, Value>,
 }
 
+/// One entry of any vendored pack file, read only for what it is a printing
+/// of. Every other field is ignored, so this reads files whose cards the
+/// corpus doesn't ingest, such as `rcore.json`'s skeletons.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawPrinting {
+    pub(crate) code: String,
+    /// The card this entry reprints.
+    pub(crate) duplicate_of: Option<String>,
+    /// The card this entry is an alternate version of.
+    pub(crate) alternate_of: Option<String>,
+    /// The card's name. A reprint's skeleton entry may leave it off.
+    pub(crate) name: Option<String>,
+    /// `basicweakness` for a basic weakness.
+    pub(crate) subtype_code: Option<String>,
+}
+
 impl RawCard {
     /// The first field that is neither read nor on one of the two lists of
     /// fields knowingly left unread.

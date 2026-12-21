@@ -8,8 +8,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cards::codes;
-use cards::decks::{self, WeaknessChoice};
-use cards::impls::{daisy_walker, evidence, roland_banks, silver_twilight_acolyte};
+use cards::impls::{amnesia, daisy_walker, evidence, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{EngineOutcome, InputKind, OptionId, Registries, Responder};
 use game_core::event::Event;
@@ -29,6 +28,7 @@ use server::session::{GameSession, SessionError, UnresumableReason};
 use sqlx::{Row as _, SqlitePool};
 
 use crate::common;
+use crate::common::arkham_build::{starter_decklist, DAISY_STARTER, ROLAND_STARTER};
 
 #[tokio::test]
 async fn a_played_game_resumes_at_the_same_state_and_outcome() {
@@ -87,8 +87,9 @@ async fn a_played_game_resumes_at_the_same_state_and_outcome() {
 }
 
 /// Roland and Daisy start The Gathering in a campaign already under way, with
-/// a random basic weakness for Daisy. Everything the campaign brought is in
-/// the reloaded game, and the weaknesses left over are still stored.
+/// their starter decks, Roland dealt Silver Twilight Acolyte 01102 and Daisy
+/// Amnesia 01096. Everything the campaign brought is in the reloaded game,
+/// and the weaknesses left over are still stored.
 #[tokio::test]
 async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() {
     let pool = common::memory_pool().await;
@@ -103,19 +104,23 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
         InvestigatorRecord {
             physical_trauma: 2,
             mental_trauma: 1,
+            basic_weaknesses: vec![silver_twilight_acolyte::CODE],
+            ..InvestigatorRecord::default()
+        },
+    )
+    .with_investigator(
+        daisy_walker::CODE,
+        InvestigatorRecord {
+            basic_weaknesses: vec![amnesia::CODE],
             ..InvestigatorRecord::default()
         },
     )
     .with_note(note.clone());
-    let picked = |code, weakness| {
-        decks::default_deck(&code)
-            .expect("a default deck")
-            .picked(weakness)
+    let seated = |starter: &str| {
+        let decklist = starter_decklist(starter);
+        decklist.seated(&record.investigators()[&decklist.investigator])
     };
-    let roster = vec![
-        picked(roland_banks::CODE, WeaknessChoice::Fixed),
-        picked(daisy_walker::CODE, WeaknessChoice::Random),
-    ];
+    let roster = vec![seated(ROLAND_STARTER), seated(DAISY_STARTER)];
     let start = Start {
         scenario_id: ScenarioId::new(the_gathering::ID),
         assignment: common::assign_all(creator, &roster),
@@ -155,9 +160,11 @@ async fn a_reloaded_game_keeps_its_trauma_bag_log_and_remaining_weakness_pool() 
     assert_eq!(
         remaining.len(),
         8,
-        "a Core Set's ten, less Roland's Silver Twilight Acolyte and Daisy's draw: {remaining:?}"
+        "a Core Set's ten, less Roland's Silver Twilight Acolyte and Daisy's Amnesia: {remaining:?}"
     );
     assert!(!remaining.contains(&silver_twilight_acolyte::CODE));
+    let amnesias = remaining.iter().filter(|&card| *card == amnesia::CODE);
+    assert_eq!(amnesias.count(), 1, "the box's other Amnesia");
 }
 
 #[tokio::test]
@@ -352,11 +359,10 @@ async fn a_game_that_played_one_of_two_copies_in_hand_resumes() {
     };
     let pool = common::memory_pool().await;
     let creator = common::test_account(&pool).await;
-    let roster =
-        vec![
-            test_support::roster_entry(roland_banks::CODE, vec![evidence::CODE, evidence::CODE])
-                .into(),
-        ];
+    let roster = vec![test_support::roster_entry(
+        roland_banks::CODE,
+        vec![evidence::CODE, evidence::CODE],
+    )];
     let start = Start {
         scenario_id: ScenarioId::new(common::TEST_SCENARIO_ID),
         assignment: common::assign_all(creator, &roster),

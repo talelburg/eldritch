@@ -109,6 +109,24 @@ fn a_lobby_command_after_begin_campaign_says_the_investigators_cant_change() {
 }
 
 #[test]
+fn a_begin_the_weakness_pool_is_too_small_for_says_how_many_it_has() {
+    let mut s = ClientState::default();
+    reduce(
+        &mut s,
+        ServerMessage::LobbyRefused {
+            reason: LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
+                needed: 2,
+                available: 1,
+            }),
+        },
+    );
+    assert_eq!(
+        s.toast.as_deref(),
+        Some("The weakness pool has too few cards: 2 random basic weaknesses needed, 1 left.")
+    );
+}
+
+#[test]
 fn a_campaign_page_refusal_shows_its_reason_as_a_toast() {
     let mut s = ClientState::default();
     reduce(

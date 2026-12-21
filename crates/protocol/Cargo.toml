@@ -13,14 +13,15 @@ workspace = true
 
 [dependencies]
 card-dsl = { workspace = true }
-# The lobby seats each pick with its default deck and weakness choice.
+# The lobby imports each pick's decklist, and Begin campaign deals its basic weakness.
 cards = { workspace = true }
 game-core = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+# A deck's arkham.build JSON, read the same way by the client and the server.
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # The header tests pick real cards, so a label is a printed name and a
 # weakness is one.
 cards = { workspace = true, features = ["test-support"] }
-serde_json = { workspace = true }

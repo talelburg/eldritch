@@ -875,7 +875,7 @@ a { color: var(--accent); }
     border-radius: 4px; padding: 0.5rem 1rem;
 }
 
-/* Lobby pool: the five default-deck investigators side by side. */
+/* Lobby picks: each investigator picked, side by side, with its deck. */
 .lobby-pool { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
 .pool-entry {
     display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
@@ -883,9 +883,9 @@ a { color: var(--accent); }
 }
 .pool-name { font-weight: bold; text-align: center; }
 .pool-state { font-size: 0.8rem; text-transform: uppercase; opacity: 0.7; }
-/* Your pick's weakness choice, and the choice listed in another member's deck. */
+/* The random basic weakness a pick's deck lists last. */
 .pool-weakness { font-size: 0.75rem; }
-/* Another member's pick: its default deck, read-only. */
+/* A pick's imported deck, read-only. */
 .pool-deck {
     list-style: none; margin: 0; padding: 0; font-size: 0.7rem;
     max-height: 10rem; overflow-y: auto; align-self: stretch;

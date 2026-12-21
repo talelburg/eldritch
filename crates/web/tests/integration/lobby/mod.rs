@@ -8,16 +8,19 @@ mod banner;
 mod begin;
 pub(crate) mod connection;
 mod header;
+mod import;
 pub(crate) mod more_menu;
+mod notes;
 mod picks;
-mod pool;
 mod toast;
-mod weakness;
+
+use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::Decklist;
 use game_core::scenario::ScenarioId;
 use leptos::task;
-use protocol::lobby::{Lobby, LobbyView, Member};
+use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, ClientMessage, ServerMessage};
 use web::store::{self, ClientState};
@@ -38,10 +41,8 @@ pub(crate) const DAISY: &str = "01002";
 pub(crate) const SKIDS: &str = "01003";
 /// Agnes Baker 01004.
 pub(crate) const AGNES: &str = "01004";
-/// Wendy Adams 01005.
-pub(crate) const WENDY: &str = "01005";
 
-/// The pool entry of `investigator`, then `sel` within it.
+/// The entry of the pick of `investigator`, then `sel` within it.
 pub(crate) fn entry(investigator: &str, sel: &str) -> String {
     format!(r#".pool-entry[data-investigator="{investigator}"] {sel}"#)
 }
@@ -52,8 +53,9 @@ pub(crate) fn tals_lobby_with_sam() -> LobbyView {
     tals_lobby_with_picks(&[])
 }
 
-/// [`tals_lobby_with_sam`], with `picks` taken in order: each an
-/// investigator's card code and the member who takes it.
+/// [`tals_lobby_with_sam`], with `picks` made in order: each an
+/// investigator's card code and the member who picks it, importing
+/// [`imported`] for them, named "A deck".
 pub(crate) fn tals_lobby_with_picks(picks: &[(&str, AccountId)]) -> LobbyView {
     tals_lobby(picks).view()
 }
@@ -78,10 +80,45 @@ pub(crate) fn tals_lobby(picks: &[(&str, AccountId)]) -> Lobby {
     );
     for (investigator, account) in picks {
         lobby
-            .take(*account, CardCode::new(*investigator))
+            .import(*account, None, imported(investigator, "A deck"))
             .expect("each test pick is free");
     }
     lobby
+}
+
+/// A deck for `investigator` named `name`, imported from a link: Roland's .38
+/// Special 01006 and two Knives 01086.
+pub(crate) fn imported(investigator: &str, name: &str) -> ImportedDeck {
+    ImportedDeck {
+        name: name.to_string(),
+        link: Some("https://arkham.build/deck/view/abc".to_string()),
+        decklist: Decklist {
+            investigator: CardCode::new(investigator),
+            cards: BTreeMap::from([(CardCode::new("01006"), 1), (CardCode::new("01086"), 2)]),
+            taboo: None,
+            notes: Vec::new(),
+            warnings: Vec::new(),
+        },
+    }
+}
+
+/// `view`'s pick of `investigator`.
+///
+/// # Panics
+///
+/// If nobody has picked `investigator`.
+pub(crate) fn pick_of<'a>(view: &'a mut LobbyView, investigator: &str) -> &'a mut Pick {
+    view.picks
+        .iter_mut()
+        .find(|pick| pick.investigator.as_str() == investigator)
+        .expect("the investigator is picked")
+}
+
+/// `view` with `investigator`'s pick holding the [`imported`] deck named
+/// `name`.
+pub(crate) fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
+    pick_of(&mut view, investigator).deck = imported(investigator, name);
+    view
 }
 
 /// Where the lobby's ⋯ menu sits, for [`crate::more_menu`]'s helpers.

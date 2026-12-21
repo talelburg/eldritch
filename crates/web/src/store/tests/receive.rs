@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+
+use cards::decklist::Decklist;
+use protocol::lobby::ImportedDeck;
+
 use super::*;
 
 /// The JSON frame of a `Hello` from build `build`, carrying the event log
@@ -238,13 +243,27 @@ fn page_frame(build: &str, joined: bool) -> String {
         account: AccountId(2),
         display_name: "Sam".to_string(),
     });
+    let daisy = CardCode::new("01002");
+    let deck = ImportedDeck {
+        name: "Daisy's deck".to_string(),
+        link: None,
+        decklist: Decklist {
+            investigator: daisy.clone(),
+            cards: BTreeMap::from([(CardCode::new("01086"), 2)]),
+            taboo: None,
+            notes: Vec::new(),
+            warnings: Vec::new(),
+        },
+    };
     lobby
-        .take(AccountId(2), CardCode::new("01002"))
+        .import(AccountId(2), None, deck)
         .expect("Daisy is free");
     let page = lobby
         .begin(
             ACCOUNT_1,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
+            cards::weakness_pool::weakness_pool(),
+            |_| 0,
         )
         .expect("Tal may begin");
     serde_json::to_string(&ServerMessage::CampaignPage {

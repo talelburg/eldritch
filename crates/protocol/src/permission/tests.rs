@@ -6,9 +6,7 @@
 //! they are picks, on the campaign page its investigators, Daisy first, and
 //! in a game the assignment.
 
-use cards::impls::{
-    agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
-};
+use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 
 use super::*;
 use crate::fixtures;
@@ -44,7 +42,7 @@ fn investigators() -> Vec<CampaignInvestigator> {
         .map(|pick| CampaignInvestigator {
             investigator: pick.investigator,
             holder: pick.account,
-            weakness: pick.weakness,
+            decklist: pick.deck.decklist,
         })
         .collect()
 }
@@ -118,6 +116,15 @@ fn not_now(refusal: LobbyRefusal) -> Result<(), (Refused, RefusalKind)> {
     lobby_refusal(refusal, RefusalKind::NotNow)
 }
 
+/// An import into the box that picks a new investigator, of a deck for
+/// `investigator`.
+fn pick(investigator: &CardCode) -> LobbyCommand<'_> {
+    LobbyCommand::Import {
+        investigator,
+        replaces: None,
+    }
+}
+
 /// Sent by a non-member, every lobby command's verdict.
 fn lobby_non_member() -> Result<(), (Refused, RefusalKind)> {
     not_yours(LobbyRefusal::SenderNotAMember)
@@ -130,9 +137,9 @@ fn in_the_lobby(command: LobbyCommand<'_>) -> Vec<Result<(), (Refused, RefusalKi
 }
 
 #[test]
-fn every_member_may_take_a_free_investigator_and_a_non_member_may_not() {
+fn every_member_may_pick_a_free_investigator_and_a_non_member_may_not() {
     assert_eq!(
-        in_the_lobby(LobbyCommand::Take(&agnes_baker::CODE)),
+        in_the_lobby(pick(&agnes_baker::CODE)),
         [Ok(()), Ok(()), Ok(()), lobby_non_member()]
     );
 }
@@ -146,19 +153,6 @@ fn only_its_holder_may_give_up_a_pick() {
     };
     assert_eq!(
         in_the_lobby(LobbyCommand::GiveUp(&daisy_walker::CODE)),
-        [not_your_pick(), Ok(()), not_your_pick(), lobby_non_member()]
-    );
-}
-
-#[test]
-fn only_its_holder_may_set_a_picks_weakness() {
-    let not_your_pick = || {
-        not_yours(LobbyRefusal::NotYourPick {
-            investigator: daisy_walker::CODE,
-        })
-    };
-    assert_eq!(
-        in_the_lobby(LobbyCommand::SetWeakness(&daisy_walker::CODE)),
         [not_your_pick(), Ok(()), not_your_pick(), lobby_non_member()]
     );
 }
@@ -310,9 +304,9 @@ fn tals(picks: &[Pick], command: LobbyCommand<'_>) -> Result<(), (Refused, Refus
 }
 
 #[test]
-fn taking_an_investigator_already_taken_is_not_possible_now() {
+fn picking_an_investigator_already_picked_is_not_possible_now() {
     assert_eq!(
-        tals(&picks(), LobbyCommand::Take(&daisy_walker::CODE)),
+        tals(&picks(), pick(&daisy_walker::CODE)),
         not_now(LobbyRefusal::Taken {
             investigator: daisy_walker::CODE,
             by: SAM
@@ -321,7 +315,7 @@ fn taking_an_investigator_already_taken_is_not_possible_now() {
 }
 
 #[test]
-fn a_fifth_take_is_not_possible_now() {
+fn a_fifth_pick_is_not_possible_now() {
     let full = [
         picks(),
         vec![
@@ -331,18 +325,8 @@ fn a_fifth_take_is_not_possible_now() {
     ]
     .concat();
     assert_eq!(
-        tals(&full, LobbyCommand::Take(&wendy_adams::CODE)),
+        tals(&full, pick(&wendy_adams::CODE)),
         not_now(LobbyRefusal::LobbyFull)
-    );
-}
-
-#[test]
-fn taking_an_investigator_outside_the_pool_is_not_possible_now() {
-    assert_eq!(
-        tals(&picks(), LobbyCommand::Take(&automatic_45::CODE)),
-        not_now(LobbyRefusal::NotInPool {
-            investigator: automatic_45::CODE
-        })
     );
 }
 
@@ -439,7 +423,7 @@ fn begun_for_each_member() -> [Result<(), (Refused, RefusalKind)>; 4] {
 fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
     let (membership, investigators, assigned) = (membership(), investigators(), assigned());
     for command in [
-        LobbyCommand::Take(&agnes_baker::CODE),
+        pick(&agnes_baker::CODE),
         LobbyCommand::GiveUp(&daisy_walker::CODE),
         LobbyCommand::Leave,
         LobbyCommand::Remove(ALEX),
@@ -457,7 +441,7 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
     assert_eq!(
         verdicts(
             playing(&membership, &assigned, false),
-            Command::Lobby(LobbyCommand::Take(&agnes_baker::CODE)),
+            Command::Lobby(pick(&agnes_baker::CODE)),
         ),
         begun_for_each_member()
     );

@@ -1,7 +1,8 @@
 //! A **lobby**: a campaign before Begin campaign (ADR 0026).
 //!
 //! It has a creator and a link. Every signed-in account that opens the link
-//! becomes a member, and each member takes the investigators they will play.
+//! becomes a member, and each member picks the investigators they will play
+//! by importing a deck for each.
 //!
 //! [`Lobby`] holds the lobby's rules and does no I/O, as
 //! [`LiveGame`](crate::live::LiveGame) does for a started game: the server's
@@ -13,7 +14,8 @@
 //! and when, is [`permission::check`]'s to decide.
 
 use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
+use cards::decklist::{Decklist, ImportRefusal};
+use cards::weakness_pool::{self, PoolShortfall};
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
@@ -83,18 +85,41 @@ impl Lobby {
         permission::check_lobby(self.standing(), account, command)
     }
 
-    /// `account` takes `investigator`, after every pick already taken.
+    /// `account` imports `deck`. With no investigator it `replaces`, the
+    /// deck's investigator is picked, after every pick already taken. With
+    /// one, the deck replaces the deck of the sender's pick of them, which
+    /// keeps its place.
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::Take`].
-    pub fn take(&mut self, account: AccountId, investigator: CardCode) -> Result<(), LobbyRefusal> {
-        self.allow(account, LobbyCommand::Take(&investigator))?;
-        self.picks.push(Pick {
+    /// [`permission::check`]'s refusal of [`LobbyCommand::Import`].
+    pub fn import(
+        &mut self,
+        account: AccountId,
+        replaces: Option<&CardCode>,
+        deck: ImportedDeck,
+    ) -> Result<(), LobbyRefusal> {
+        let investigator = deck.decklist.investigator.clone();
+        self.allow(
+            account,
+            LobbyCommand::Import {
+                investigator: &investigator,
+                replaces,
+            },
+        )?;
+        let pick = Pick {
             investigator,
             account,
-            weakness: WeaknessChoice::default(),
-        });
+            deck,
+        };
+        match self
+            .picks
+            .iter_mut()
+            .find(|held| Some(&held.investigator) == replaces)
+        {
+            Some(held) => *held = pick,
+            None => self.picks.push(pick),
+        }
         Ok(())
     }
 
@@ -110,30 +135,6 @@ impl Lobby {
     ) -> Result<(), LobbyRefusal> {
         self.allow(account, LobbyCommand::GiveUp(investigator))?;
         self.picks.retain(|pick| pick.investigator != *investigator);
-        Ok(())
-    }
-
-    /// `account` sets how its pick of `investigator` meets the card back's
-    /// *"1 random basic weakness"*: the default deck's fixed weakness, or a
-    /// random one drawn at Start. Begin campaign fixes it.
-    /// TODO(#1664): investigators sit out, return and are added between
-    /// scenarios.
-    ///
-    /// # Errors
-    ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::SetWeakness`].
-    pub fn set_weakness(
-        &mut self,
-        account: AccountId,
-        investigator: &CardCode,
-        choice: WeaknessChoice,
-    ) -> Result<(), LobbyRefusal> {
-        self.allow(account, LobbyCommand::SetWeakness(investigator))?;
-        for pick in &mut self.picks {
-            if pick.investigator == *investigator {
-                pick.weakness = choice;
-            }
-        }
         Ok(())
     }
 
@@ -171,28 +172,43 @@ impl Lobby {
     /// `account` presses **Begin campaign**: the campaign page it opens onto.
     /// The picks, in the order they were taken, become the campaign's
     /// investigators in seating order, each held by the member who took it
-    /// with its weakness choice, and the first leads (Appendix III step 3:
+    /// with its imported decklist, and the first leads (Appendix III step 3:
     /// *"Choose one of those investigators to be the lead investigator for
     /// this game."*, which the creator changes on the page). `record` is the
-    /// campaign record it begins with. The lobby itself is unchanged: the room
+    /// campaign record it begins with, to which each investigator is added
+    /// with the random basic weakness [`weakness_pool::deal_basic_weaknesses`] deals
+    /// them, in seating order, from `pool` with the randomness `next_index`.
+    /// Every Start seats that weakness. The lobby itself is unchanged: the room
     /// replaces it with the page once the page is stored.
     ///
     /// # Errors
     ///
-    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`].
+    /// [`permission::check`]'s refusal of [`LobbyCommand::BeginCampaign`];
+    /// [`LobbyRefusal::NoPicks`] if nobody has picked an investigator; and
+    /// [`LobbyRefusal::WeaknessPoolShortfall`] if `pool` has too few cards for
+    /// the random basic weaknesses.
     pub fn begin(
         &self,
         account: AccountId,
-        record: CampaignRecord,
+        mut record: CampaignRecord,
+        pool: &[CardCode],
+        next_index: impl FnMut(usize) -> usize,
     ) -> Result<CampaignPage, LobbyRefusal> {
         self.allow(account, LobbyCommand::BeginCampaign)?;
+        let dealt = weakness_pool::deal_basic_weaknesses(pool, self.picks.len(), next_index)
+            .map_err(LobbyRefusal::WeaknessPoolShortfall)?;
+        for (pick, weakness) in self.picks.iter().zip(dealt) {
+            let mut investigator = record.investigator_entry(&pick.investigator);
+            investigator.basic_weaknesses = vec![weakness];
+            record = record.with_investigator(pick.investigator.clone(), investigator);
+        }
         let investigators: Vec<CampaignInvestigator> = self
             .picks
             .iter()
             .map(|pick| CampaignInvestigator {
                 investigator: pick.investigator.clone(),
                 holder: pick.account,
-                weakness: pick.weakness,
+                decklist: pick.deck.decklist.clone(),
             })
             .collect();
         let lead = investigators
@@ -226,7 +242,7 @@ impl Lobby {
 #[serde(rename_all = "snake_case")]
 pub enum LobbyRefusal {
     /// The investigator is already picked, by the account `by`: most likely a
-    /// moment earlier, by a member whose Take arrived first.
+    /// moment earlier, by a member whose import arrived first.
     Taken {
         /// The investigator asked for.
         investigator: CardCode,
@@ -235,11 +251,6 @@ pub enum LobbyRefusal {
     },
     /// [`MAX_PICKS`] investigators are already picked.
     LobbyFull,
-    /// The investigator has no default deck to play, so isn't in the pool.
-    NotInPool {
-        /// The investigator asked for.
-        investigator: CardCode,
-    },
     /// The command names a pick the sending account doesn't hold.
     NotYourPick {
         /// The investigator named.
@@ -261,10 +272,53 @@ pub enum LobbyRefusal {
     Begun,
     /// Begin campaign needs at least one pick.
     NoPicks,
+    /// Begin campaign deals each investigator a basic weakness, and the
+    /// weakness pool holds too few cards for the random ones.
+    WeaknessPoolShortfall(PoolShortfall),
+    /// The deck an import names wasn't imported, for `reason`. The sender's
+    /// picks are as they were.
+    DeckRefused {
+        /// The investigator whose replace box sent the import, or `None` for
+        /// the box that picks a new investigator: where the client shows the
+        /// refusal.
+        replaces: Option<CardCode>,
+        /// Why.
+        reason: DeckRefusal,
+    },
     /// The lobby accepted the command but it couldn't be saved. Nothing
     /// changed, and the member may try again. The server logs the cause;
     /// none of it crosses the wire.
     Failed,
+}
+
+/// Why an import's deck wasn't imported: the body of
+/// [`LobbyRefusal::DeckRefused`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeckRefusal {
+    /// What was pasted is neither JSON nor a link to a deck on arkham.build.
+    NotALink,
+    /// What was pasted, or what arkham.build served, isn't an arkham.build
+    /// deck.
+    NotADeck,
+    /// arkham.build has no deck at the link: it doesn't exist, or it is kept
+    /// only on its owner's device, not saved to an arkham.build account.
+    NotFound,
+    /// arkham.build couldn't be reached: it timed out, with no `status`, or
+    /// answered with this one, such as 429 or a 5xx.
+    Unreachable {
+        /// The HTTP status it answered with, if it answered.
+        status: Option<u16>,
+    },
+    /// The importer refused the deck: it plays a parallel investigator, or
+    /// holds cards Eldritch can't play.
+    Import(ImportRefusal),
+    /// The deck is for another investigator than the pick whose replace box
+    /// it was imported into.
+    OtherInvestigator {
+        /// The deck's investigator.
+        investigator: CardCode,
+    },
 }
 
 impl LobbyRefusal {
@@ -280,10 +334,11 @@ impl LobbyRefusal {
             | Self::SenderNotAMember => RefusalKind::NotYours,
             Self::Taken { .. }
             | Self::LobbyFull
-            | Self::NotInPool { .. }
             | Self::NotAMember
             | Self::Begun
             | Self::NoPicks
+            | Self::WeaknessPoolShortfall(_)
+            | Self::DeckRefused { .. }
             | Self::Failed => RefusalKind::NotNow,
         }
     }
@@ -317,9 +372,20 @@ pub struct Pick {
     /// The member who picked them, and will hold them once the campaign
     /// begins.
     pub account: AccountId,
-    /// How the pick's default deck meets its *"1 random basic weakness"*:
-    /// [`WeaknessChoice::Fixed`] until its member sets it.
-    pub weakness: WeaknessChoice,
+    /// The deck its member imported for them.
+    pub deck: ImportedDeck,
+}
+
+/// A deck a member imported from arkham.build for their pick: the
+/// [`Decklist`] Start seats, and what every member is shown of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportedDeck {
+    /// The deck's name on arkham.build.
+    pub name: String,
+    /// The arkham.build link it was fetched from, or `None` for pasted JSON.
+    pub link: Option<String>,
+    /// What Start seats.
+    pub decklist: Decklist,
 }
 
 /// The body of [`ServerMessage::Lobby`](crate::ServerMessage::Lobby): the
@@ -350,9 +416,7 @@ impl LobbyView {
 mod tests {
     use super::*;
     use crate::fixtures;
-    use cards::impls::{
-        agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
-    };
+    use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 
     fn tals_lobby() -> Lobby {
         Lobby::new(
@@ -361,20 +425,24 @@ mod tests {
         )
     }
 
+    /// `account` imports a deck for `investigator` into the box that picks a
+    /// new investigator.
+    fn pick(
+        lobby: &mut Lobby,
+        account: AccountId,
+        investigator: CardCode,
+    ) -> Result<(), LobbyRefusal> {
+        lobby.import(account, None, fixtures::deck(investigator))
+    }
+
     /// Tal's lobby, which Sam joined, with Sam's Daisy, then Tal's Roland and
     /// Agnes picked.
     fn three_picked() -> Lobby {
         let mut lobby = tals_lobby();
         lobby.join(fixtures::member(AccountId(2), "Sam"));
-        lobby
-            .take(AccountId(2), daisy_walker::CODE)
-            .expect("Daisy is free");
-        lobby
-            .take(AccountId(1), roland_banks::CODE)
-            .expect("Roland is free");
-        lobby
-            .take(AccountId(1), agnes_baker::CODE)
-            .expect("Agnes is free");
+        pick(&mut lobby, AccountId(2), daisy_walker::CODE).expect("Daisy is free");
+        pick(&mut lobby, AccountId(1), roland_banks::CODE).expect("Roland is free");
+        pick(&mut lobby, AccountId(1), agnes_baker::CODE).expect("Agnes is free");
         lobby
     }
 
@@ -409,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn picks_are_kept_in_the_order_they_were_taken() {
+    fn picks_are_kept_in_the_order_they_were_made() {
         let view = three_picked().view();
         assert_eq!(
             view.picks,
@@ -422,11 +490,11 @@ mod tests {
     }
 
     #[test]
-    fn taking_an_investigator_already_picked_is_refused() {
+    fn picking_an_investigator_already_picked_is_refused() {
         let mut lobby = three_picked();
         let before = lobby.clone();
         assert_eq!(
-            lobby.take(AccountId(2), roland_banks::CODE),
+            pick(&mut lobby, AccountId(2), roland_banks::CODE),
             Err(LobbyRefusal::Taken {
                 investigator: roland_banks::CODE,
                 by: AccountId(1),
@@ -436,14 +504,12 @@ mod tests {
     }
 
     #[test]
-    fn a_fifth_take_is_refused() {
+    fn a_fifth_pick_is_refused() {
         let mut lobby = three_picked();
-        lobby
-            .take(AccountId(2), skids_otoole::CODE)
-            .expect("a fourth fits");
+        pick(&mut lobby, AccountId(2), skids_otoole::CODE).expect("a fourth fits");
         let before = lobby.clone();
         assert_eq!(
-            lobby.take(AccountId(2), wendy_adams::CODE),
+            pick(&mut lobby, AccountId(2), wendy_adams::CODE),
             Err(LobbyRefusal::LobbyFull)
         );
         assert_eq!(lobby, before);
@@ -494,62 +560,5 @@ mod tests {
         let stored = three_picked().view();
         let restored = tals_lobby().with_picks(stored.picks.clone()).view();
         assert_eq!(restored.picks, stored.picks);
-    }
-
-    #[test]
-    fn taking_an_investigator_with_no_default_deck_is_refused() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.take(AccountId(2), automatic_45::CODE),
-            Err(LobbyRefusal::NotInPool {
-                investigator: automatic_45::CODE
-            })
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn a_member_sets_their_picks_weakness_to_random() {
-        let mut lobby = three_picked();
-        lobby
-            .set_weakness(AccountId(2), &daisy_walker::CODE, WeaknessChoice::Random)
-            .expect("Sam holds Daisy");
-        let view = lobby.view();
-        assert_eq!(
-            view.picks,
-            [
-                Pick {
-                    weakness: WeaknessChoice::Random,
-                    ..fixtures::pick(daisy_walker::CODE, AccountId(2))
-                },
-                fixtures::pick(roland_banks::CODE, AccountId(1)),
-                fixtures::pick(agnes_baker::CODE, AccountId(1))
-            ]
-        );
-    }
-
-    #[test]
-    fn setting_another_members_picks_weakness_is_refused() {
-        let mut lobby = three_picked();
-        let before = lobby.clone();
-        assert_eq!(
-            lobby.set_weakness(AccountId(1), &daisy_walker::CODE, WeaknessChoice::Random),
-            Err(LobbyRefusal::NotYourPick {
-                investigator: daisy_walker::CODE
-            })
-        );
-        assert_eq!(lobby, before);
-    }
-
-    #[test]
-    fn setting_the_weakness_of_an_investigator_nobody_picked_is_refused() {
-        let mut lobby = three_picked();
-        assert_eq!(
-            lobby.set_weakness(AccountId(1), &wendy_adams::CODE, WeaknessChoice::Random),
-            Err(LobbyRefusal::NotYourPick {
-                investigator: wendy_adams::CODE
-            })
-        );
     }
 }

@@ -36,8 +36,9 @@ pub struct CreationInputs {
     /// The campaign so far. The game's chaos bag starts as a copy of the
     /// record's, and an investigator with no entry in it gets a blank one.
     pub campaign_record: CampaignRecord,
-    /// The basic weaknesses no deck of the roster holds, one code per copy.
-    /// Nothing reads them yet.
+    /// The weakness pool less the basic weaknesses the campaign record keeps
+    /// for every investigator still alive, one code per copy. Nothing reads
+    /// them yet.
     pub remaining_weakness_pool: Vec<CardCode>,
 }
 

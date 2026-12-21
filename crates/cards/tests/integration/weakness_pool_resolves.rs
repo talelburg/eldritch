@@ -32,7 +32,7 @@ use cards::impls::{
     amnesia, guts, haunted, hypochondria, mob_enforcer, paranoia, psychosis, roland_banks,
     silver_twilight_acolyte, stubborn_detective, unexpected_courage,
 };
-use cards::{codes, decks, REGISTRIES};
+use cards::{codes, weakness_pool, REGISTRIES};
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -138,7 +138,7 @@ fn assert_resolved(session: &TestSession, code: &CardCode) {
 
 #[test]
 fn every_pool_card_resolves_when_its_bearer_draws_it() {
-    let titles: BTreeSet<&CardCode> = decks::weakness_pool().iter().collect();
+    let titles: BTreeSet<&CardCode> = weakness_pool::weakness_pool().iter().collect();
     for code in titles {
         assert_resolved(&draw(seated(code), code), code);
     }

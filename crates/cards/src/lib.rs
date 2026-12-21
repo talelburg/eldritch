@@ -39,10 +39,12 @@ use game_core::engine::Registries;
 use game_core::test_support::TEST_SCENARIOS;
 
 pub mod codes;
-pub mod decks;
+pub mod decklist;
 pub mod generated;
 pub mod impls;
 pub mod night_of_the_zealot_log;
+pub mod reprints;
+pub mod weakness_pool;
 
 /// All card metadata in the Eldritch corpus, lazily initialized on
 /// first access. Sorted by [`CardMetadata::code`].
@@ -73,13 +75,13 @@ pub fn has_trait(code: &CardCode, trait_name: &str) -> bool {
 /// It holds the records of [`impls::ALL`] and the corpus metadata ([`all`]),
 /// with the [`HasRecord`](Playability::HasRecord) playability policy
 /// (a card is playable iff it has a record) and the real weakness pool
-/// ([`decks::weakness_pool`]). The host passes it to every
+/// ([`weakness_pool::weakness_pool`]). The host passes it to every
 /// [`game_core::engine::apply`] inside a [`Registries`].
 pub const REGISTRY: CardRegistry = CardRegistry::EMPTY
     .with_records(impls::ALL)
     .with_metadata(MetadataSource::Lazy(all))
     .with_playability(Playability::HasRecord)
-    .with_weakness_pool(decks::weakness_pool);
+    .with_weakness_pool(weakness_pool::weakness_pool);
 
 /// game-core's test layer
 /// ([`TEST_REGISTRY`](game_core::test_support::TEST_REGISTRY)) over

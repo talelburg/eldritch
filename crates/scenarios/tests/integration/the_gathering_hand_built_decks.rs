@@ -1,9 +1,9 @@
-//! Each of the five investigators, seated with their **default deck** exactly
-//! as Start seats it, plays The Gathering to a resolution.
+//! Each of the five investigators, seated with their hand-built deck
+//! ([`hand_built_decks`]) and its fixed weakness, plays The Gathering to a
+//! resolution.
 //!
-//! Every walk seats [`WeaknessChoice::Fixed`]'s roster entry, a new pick's
-//! default, against the production registries (the real corpus and the real
-//! scenario modules): act 1 advances on spent clues, act 2 through its
+//! Every walk seats against the production registries (the real corpus and
+//! the real scenario modules): act 1 advances on spent clues, act 2 through its
 //! round-end clue-spend window, whose reverse spawns the real Ghoul Priest
 //! 01116, and the Priest's defeat advances the terminal act to its printed
 //! choice. Each investigator lands the kill their own way.
@@ -15,12 +15,11 @@
 //! is the real one, and the creation inputs' fixed seed makes its
 //! shuffle deterministic: each walk scripts the windows that shuffle's hand
 //! opens. That shuffle leaves every deck's fixed weakness at the same depth,
-//! below anything a walk draws, so no walk meets it; seating it is covered by
-//! `cards::decks`' own tests and by the server's create test.
+//! below anything a walk draws, so no walk meets it; seating a basic weakness
+//! is covered by the server's Start tests.
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::decks::{self, DefaultDeck};
 use cards::impls::{ancient_evils, backstab, elusive, knife, mind_over_matter, wendys_amulet};
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
@@ -33,11 +32,12 @@ use game_core::test_support::{
 use game_core::{assert_event, assert_event_sequence};
 
 use crate::common;
+use crate::hand_built_decks::{self, HandBuiltDeck};
 
 /// What the server passes to every `apply`: the real corpus and the real
 /// scenario modules, with no synthetic test cards composed in. Not
-/// `scenarios::TEST_REGISTRIES`, because each walk's claim is that the roster
-/// Start seats plays in production.
+/// `scenarios::TEST_REGISTRIES`, because each walk's claim is that a real
+/// deck plays in production.
 const REGISTRIES: Registries = Registries {
     cards: &cards::REGISTRY,
     scenarios: &scenarios::REGISTRY,
@@ -45,10 +45,9 @@ const REGISTRIES: Registries = Registries {
 
 const INV: InvestigatorId = InvestigatorId(1);
 
-/// The Gathering set up and `deck`'s investigator seated solo with the roster
-/// entry Start seats a new investigator with, at the mulligan, which keeps
-/// the hand.
-fn seated(deck: &DefaultDeck) -> TestSession {
+/// The Gathering set up and `deck`'s investigator seated solo with it and its
+/// fixed weakness, at the mulligan, which keeps the hand.
+fn seated(deck: &HandBuiltDeck) -> TestSession {
     let inputs = common::gathering_inputs_with_a_zero_bag(vec![deck.roster_entry()]);
     let session = start_keeping_hands(&inputs, REGISTRIES)
         .edit_state(|state| state.encounter_deck = [ancient_evils::CODE].into());
@@ -190,8 +189,9 @@ fn fight_with_a_discarded_knife(
 /// Fast event (*"Fast. Play only during your turn."*), into his opening hand,
 /// so each of his turns opens on a fast window offering it.
 #[test]
-fn roland_with_his_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = pass_fast_window_offering(seated(&decks::ROLAND), &mind_over_matter::CODE);
+fn roland_with_his_hand_built_deck_plays_the_gathering_to_a_resolution() {
+    let session =
+        pass_fast_window_offering(seated(&hand_built_decks::ROLAND), &mind_over_matter::CODE);
     let session = with_clues_for_both_acts(session);
     session.assert_at_turn_menu(INV);
 
@@ -216,8 +216,8 @@ fn roland_with_his_default_deck_plays_the_gathering_to_a_resolution() {
 /// the shuffle deals into her opening hand: combat 2 + 2 meets fight 4, and
 /// its 1 + 1 damage defeats the Priest.
 #[test]
-fn daisy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = with_clues_for_both_acts(seated(&decks::DAISY));
+fn daisy_with_her_hand_built_deck_plays_the_gathering_to_a_resolution() {
+    let session = with_clues_for_both_acts(seated(&hand_built_decks::DAISY));
     session.assert_at_turn_menu(INV);
 
     let session = advance_act_two(advance_act_one(session));
@@ -239,8 +239,8 @@ fn daisy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
 /// spend 2 resources: You may take an additional action this turn."*, which the
 /// walk passes.
 #[test]
-fn skids_with_his_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = pass_his_ability(seated(&decks::SKIDS));
+fn skids_with_his_hand_built_deck_plays_the_gathering_to_a_resolution() {
+    let session = pass_his_ability(seated(&hand_built_decks::SKIDS));
     let session = with_clues_for_both_acts(session);
     session.assert_at_turn_menu(INV);
 
@@ -280,8 +280,8 @@ fn pass_his_ability(session: TestSession) -> TestSession {
 /// placed on Agnes Baker: Deal 1 damage to an enemy at your location."*, whose
 /// 1 damage defeats it.
 #[test]
-fn agnes_with_her_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = with_clues_for_both_acts(seated(&decks::AGNES));
+fn agnes_with_her_hand_built_deck_plays_the_gathering_to_a_resolution() {
+    let session = with_clues_for_both_acts(seated(&hand_built_decks::AGNES));
     session.assert_at_turn_menu(INV);
 
     let session = advance_act_two(advance_act_one(session));
@@ -321,8 +321,8 @@ fn agnes_with_her_default_deck_plays_the_gathering_to_a_resolution() {
 /// your turn."*) into her opening hand, so each of her turns opens on a fast
 /// window offering it.
 #[test]
-fn wendy_with_her_default_deck_plays_the_gathering_to_a_resolution() {
-    let session = seated(&decks::WENDY);
+fn wendy_with_her_hand_built_deck_plays_the_gathering_to_a_resolution() {
+    let session = seated(&hand_built_decks::WENDY);
     let session = with_clues_for_both_acts(session).edit_state(|state| {
         to_front_of_hand(state, &backstab::CODE);
         to_front_of_hand(state, &wendys_amulet::CODE);
@@ -412,7 +412,7 @@ fn to_front_of_hand(state: &mut GameState, code: &CardCode) {
             .deck
             .iter()
             .position(|c| *c == code)
-            .expect("the default deck holds the card");
+            .expect("the hand-built deck holds the card");
         wendy.deck.remove(i);
     }
     wendy.hand.insert(0, code);

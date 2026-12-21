@@ -28,6 +28,9 @@
 //!   corpus trait (see [`render_traits`](emit::render_traits))
 //! - `crates/cards/src/generated/ingestion-notes.txt`: one line per printed fact
 //!   the corpus doesn't carry (see [`IngestionNote`](notes::IngestionNote))
+//! - `crates/cards/src/generated/reprints.rs`: the reprint map, the
+//!   parallel investigators and the basic weaknesses, read from every
+//!   vendored pack file (see [`reprints`])
 //!
 //! # Snapshot vs. corpus
 //!
@@ -45,7 +48,7 @@ use std::process::ExitCode;
 use std::{env, fs};
 
 use crate::manifest::PACK_FILES;
-use crate::raw::RawCard;
+use crate::raw::{RawCard, RawPrinting};
 
 mod clauses;
 mod corpus;
@@ -53,11 +56,13 @@ mod emit;
 mod manifest;
 mod notes;
 mod raw;
+mod reprints;
 
 const SNAPSHOT_DIR: &str = "data/arkhamdb-snapshot";
 const OUTPUT_PATH: &str = "crates/cards/src/generated/cards.rs";
 const TRAITS_OUTPUT_PATH: &str = "crates/cards/src/generated/traits.rs";
 const NOTES_OUTPUT_PATH: &str = "crates/cards/src/generated/ingestion-notes.txt";
+const REPRINTS_OUTPUT_PATH: &str = "crates/cards/src/generated/reprints.rs";
 
 fn main() -> ExitCode {
     match run() {
@@ -141,6 +146,22 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
     }
     let corpus = corpus::build_corpus(raw_cards)?;
 
+    // Every vendored file, not only the corpus's: a reprint or a parallel is
+    // by definition a printing the corpus doesn't hold.
+    let mut printings: Vec<(String, RawPrinting)> = Vec::new();
+    for rel in &vendored {
+        let path = snapshot.join(rel);
+        let raw =
+            fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+        let entries: Vec<RawPrinting> =
+            serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))?;
+        let rel = manifest::slash_path(rel);
+        printings.extend(entries.into_iter().map(|p| (rel.clone(), p)));
+    }
+    let reprints = reprints::reprint_map(printings.iter().map(|(_, p)| p))?;
+    let parallels = reprints::parallel_map(printings.iter().map(|(path, p)| (path.as_str(), p)))?;
+    let basic_weaknesses = reprints::basic_weakness_map(printings.iter().map(|(_, p)| p))?;
+
     Ok(Generated {
         card_count: corpus.cards.len(),
         note_count: corpus.notes.len(),
@@ -156,6 +177,10 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
             GeneratedFile {
                 path: NOTES_OUTPUT_PATH,
                 contents: emit::render_notes(&corpus.notes),
+            },
+            GeneratedFile {
+                path: REPRINTS_OUTPUT_PATH,
+                contents: reprints::render(&reprints, &parallels, &basic_weaknesses),
             },
         ],
     })

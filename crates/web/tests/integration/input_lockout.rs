@@ -82,7 +82,7 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
     .view();
     for (screen, status, sel) in [
         (Screen::Home, ConnStatus::Connecting, ".home .home-new-game"),
-        (Screen::Lobby, ConnStatus::Connected, ".lobby button.take"),
+        (Screen::Lobby, ConnStatus::Connected, ".lobby button.import"),
         (Screen::Board, ConnStatus::SignedOut(vec![dev]), ".sign-in"),
         (
             Screen::Board,
@@ -91,7 +91,7 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
         ),
         (Screen::Board, ConnStatus::Unresumable, ".unresumable"),
     ] {
-        // Signed in as the lobby's member, whom its Take is offered to.
+        // Signed in as the lobby's member, whom its import box is offered to.
         let state = ClientState {
             lobby: Some(lobby.clone()),
             you: Some(common::YOU),

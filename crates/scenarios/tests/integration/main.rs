@@ -6,13 +6,14 @@
 
 mod act_clues_per_investigator;
 mod common;
+mod hand_built_decks;
 mod helper_commits;
 mod issue_476_fast_window;
 mod issue_482_advance;
 mod st7_result_order;
 mod test_registries;
 mod the_gathering;
-mod the_gathering_default_decks;
+mod the_gathering_hand_built_decks;
 mod the_gathering_playouts;
 mod the_gathering_resolutions;
 mod the_gathering_symbols;

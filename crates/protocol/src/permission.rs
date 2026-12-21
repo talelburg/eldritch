@@ -19,11 +19,10 @@
 //! Submitting an answer is not a command here: the live game decides it.
 
 use card_dsl::card_data::CardCode;
-use cards::decks;
 use game_core::state::investigator::InvestigatorId;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
-use crate::lobby::{Direction, LobbyRefusal, Pick, MAX_PICKS};
+use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
 use crate::membership::Membership;
 use crate::{AccountId, Assignment, ReassignRefusal};
 
@@ -83,12 +82,16 @@ pub enum Command<'a> {
 /// [`Lobby`](crate::lobby::Lobby) function of the same name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LobbyCommand<'a> {
-    /// Take the investigator.
-    Take(&'a CardCode),
     /// Give up the sender's pick of the investigator.
     GiveUp(&'a CardCode),
-    /// Set the weakness choice of the sender's pick of the investigator.
-    SetWeakness(&'a CardCode),
+    /// Import a deck for `investigator`: in place of the deck of the sender's
+    /// pick of `replaces`, or picking them.
+    Import {
+        /// The deck's investigator.
+        investigator: &'a CardCode,
+        /// The pick whose replace box it was imported into, if any.
+        replaces: Option<&'a CardCode>,
+    },
     /// Begin the campaign.
     BeginCampaign,
     /// The sender leaves.
@@ -316,29 +319,29 @@ fn lobby(
         }
     };
     match command {
-        // Appendix III step 1: *"Each player chooses a different
-        // investigator"*. Start seats each pick with its default deck, so an
-        // investigator without one isn't in the pool.
-        LobbyCommand::Take(investigator) => {
-            if decks::default_deck(investigator).is_none() {
-                return Err(LobbyRefusal::NotInPool {
-                    investigator: investigator.clone(),
-                });
+        // An imported deck brings its own cards, so any investigator a
+        // playable deck names can be picked.
+        LobbyCommand::Import {
+            investigator,
+            replaces: None,
+        } => free(picks, investigator),
+        LobbyCommand::Import {
+            investigator,
+            replaces: Some(replaces),
+        } => {
+            own_pick(replaces)?;
+            if investigator == replaces {
+                Ok(())
+            } else {
+                Err(LobbyRefusal::DeckRefused {
+                    replaces: Some(replaces.clone()),
+                    reason: DeckRefusal::OtherInvestigator {
+                        investigator: investigator.clone(),
+                    },
+                })
             }
-            if let Some(held) = picks.iter().find(|pick| pick.investigator == *investigator) {
-                return Err(LobbyRefusal::Taken {
-                    investigator: investigator.clone(),
-                    by: held.account,
-                });
-            }
-            if picks.len() >= MAX_PICKS {
-                return Err(LobbyRefusal::LobbyFull);
-            }
-            Ok(())
         }
-        LobbyCommand::GiveUp(investigator) | LobbyCommand::SetWeakness(investigator) => {
-            own_pick(investigator)
-        }
+        LobbyCommand::GiveUp(investigator) => own_pick(investigator),
         LobbyCommand::BeginCampaign => {
             creator_only()?;
             if picks.is_empty() {
@@ -367,6 +370,22 @@ fn lobby(
             }
         }
     }
+}
+
+/// Whether `investigator` may be picked in a lobby with `picks`: nobody holds
+/// them, and the lobby has room. Appendix III step 1: *"Each player chooses a
+/// different investigator"*.
+fn free(picks: &[Pick], investigator: &CardCode) -> Result<(), LobbyRefusal> {
+    if let Some(held) = picks.iter().find(|pick| pick.investigator == *investigator) {
+        return Err(LobbyRefusal::Taken {
+            investigator: investigator.clone(),
+            by: held.account,
+        });
+    }
+    if picks.len() >= MAX_PICKS {
+        return Err(LobbyRefusal::LobbyFull);
+    }
+    Ok(())
 }
 
 /// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,

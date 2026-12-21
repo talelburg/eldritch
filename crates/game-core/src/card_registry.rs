@@ -542,11 +542,12 @@ impl CardRegistry {
     /// from, one entry per physical copy. This layer's own; it does not fall
     /// through to the base.
     ///
-    /// The engine never draws from it: a host completes every deck before
-    /// seating, with `cards::decks::complete_decks`. The pool lives here so
-    /// that a test can swap it along with the cards.
+    /// The engine never draws from it: a host deals each investigator's basic
+    /// weakness at Begin campaign, with `cards::weakness_pool::deal_basic_weaknesses`,
+    /// and the campaign record keeps it. The pool lives here so that a test
+    /// can swap it along with the cards.
     ///
-    /// The production registry serves `cards::decks::weakness_pool`; test
+    /// The production registry serves `cards::weakness_pool::weakness_pool`; test
     /// registries serve an empty pool unless a test sets one.
     #[must_use]
     pub fn weakness_pool(&self) -> &'static [CardCode] {

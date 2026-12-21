@@ -48,8 +48,9 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 /// The largest inbound message, and frame, the game socket reads: 64 KiB,
 /// down from axum's default of about 64 MiB, so a client can't make the
 /// server buffer and parse a huge one. The largest legitimate
-/// [`ClientMessage`] is well under 1 KiB. A larger one is a read error, and
-/// ends the socket the way any read error does.
+/// [`ClientMessage`] is an `Import` of pasted JSON, a few KiB once the client
+/// has trimmed it to the fields the server reads. A larger one is a read
+/// error, and ends the socket the way any read error does.
 const MAX_INBOUND_SIZE: usize = 64 * 1024;
 
 /// Axum handler: upgrade a `GET /ws/{campaign_id}` request to a
@@ -264,7 +265,8 @@ async fn serve(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                if let Some(direct) = handle_client_message(room, campaign_id, account, message).await {
+                let handled = handle_client_message(state, room, campaign_id, account, message);
+                if let Some(direct) = handled.await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
                         // A refusal never overtakes a broadcast: everything the
@@ -452,7 +454,7 @@ enum Disposition {
 }
 
 /// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, the campaign `campaign_id`'s. An accepted action's commit is
+/// `room`, the campaign `campaign_id`'s, on the server `state` describes. An accepted action's commit is
 /// broadcast to the whole room (returning `None` here — the sender receives its `Applied`
 /// via its own subscription), and so is an accepted lobby or campaign page
 /// command's lobby or page; rejections, refusals and malformed frames reply to
@@ -466,6 +468,7 @@ enum Disposition {
 /// broadcast to the whole room, the sender's connection included, so nothing
 /// is replied; a refusal goes to the sender only.
 async fn handle_client_message(
+    state: &AppState,
     room: &CampaignRoom,
     campaign_id: &CampaignId,
     account: AccountId,
@@ -500,8 +503,8 @@ async fn handle_client_message(
                 }
             }
             Ok(ClientMessage::Ping) => Some(Disposition::Reply(Box::new(ServerMessage::Pong))),
-            Ok(ClientMessage::Take { investigator }) => room
-                .change_lobby(account, |lobby| lobby.take(account, investigator))
+            Ok(ClientMessage::Import { pasted, replaces }) => room
+                .import(&state.arkham_build, account, replaces, &pasted)
                 .await
                 .err()
                 .map(lobby_refused),
@@ -517,16 +520,6 @@ async fn handle_client_message(
                 .await
                 .err()
                 .map(|refusal| Disposition::Reply(Box::new(ServerMessage::Rejected(refusal)))),
-            Ok(ClientMessage::SetWeakness {
-                investigator,
-                choice,
-            }) => room
-                .change_lobby(account, |lobby| {
-                    lobby.set_weakness(account, &investigator, choice)
-                })
-                .await
-                .err()
-                .map(lobby_refused),
             Ok(ClientMessage::MoveInSeating {
                 investigator,
                 direction,

@@ -4,6 +4,9 @@
 //!
 //! Declared once, in the integration root, so a helper no test uses is flagged as dead code.
 
+pub(crate) mod arkham_build;
+
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,9 +17,8 @@ use std::{env, fs, future, iter};
 use axum::body::{self, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
-use cards::decks::PickedDeck;
 use futures_util::{SinkExt as _, StreamExt as _};
-use game_core::action::{InputResponse, PlayerAction};
+use game_core::action::{InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
@@ -31,6 +33,7 @@ use scenarios::campaign::Campaign;
 use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
+use server::arkham_build::ArkhamBuild;
 use server::auth;
 use server::auth::provider::{
     AuthorizeFuture, ExchangeFuture, IdentityProvider, PendingSignIn, ProviderError, ReportedEmail,
@@ -118,12 +121,12 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
 pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[TEST_CAMPAIGN, night_of_the_zealot::CAMPAIGN]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.
-pub(crate) fn roster() -> Vec<PickedDeck> {
-    vec![test_support::roster_entry(test_support::TEST_INV, vec![]).into()]
+pub(crate) fn roster() -> Vec<RosterEntry> {
+    vec![test_support::roster_entry(test_support::TEST_INV, vec![])]
 }
 
 /// The assignment in which `account` holds every investigator `roster` seats.
-pub(crate) fn assign_all(account: AccountId, roster: &[PickedDeck]) -> Assignment {
+pub(crate) fn assign_all(account: AccountId, roster: &[RosterEntry]) -> Assignment {
     Assignment::in_seating_order(iter::repeat_n(account, roster.len()))
 }
 
@@ -223,14 +226,22 @@ pub(crate) async fn store_game(
         .zip(start.assignment.iter())
         .zip(0_i64..)
     {
+        // The roster entry's deck stands in for the decklist its member
+        // imported.
+        let mut decklist: BTreeMap<&str, u32> = BTreeMap::new();
+        for code in &entry.deck {
+            *decklist.entry(code.as_str()).or_default() += 1;
+        }
         sqlx::query(
-            "INSERT INTO campaign_investigators (campaign_id, investigator, holder, position) \
-             VALUES (?, ?, ?, ?)",
+            "INSERT INTO campaign_investigators \
+             (campaign_id, investigator, holder, position, decklist, deck_name) \
+             VALUES (?, ?, ?, ?, ?, 'A test deck')",
         )
         .bind(campaign_id.as_str())
         .bind(entry.investigator.as_str())
         .bind(holder.0)
         .bind(position)
+        .bind(serde_json::to_string(&decklist).expect("a decklist serializes"))
         .execute(&mut *tx)
         .await
         .expect("store the campaign's investigator");
@@ -458,6 +469,20 @@ pub(crate) async fn spawn_server(pool: SqlitePool) -> SocketAddr {
 pub(crate) async fn spawn_server_on(pool: SqlitePool, registries: Registries) -> SocketAddr {
     test_account(&pool).await;
     serve(dev_auth_app(pool, registries, true)).await
+}
+
+/// [`spawn_server_on`], fetching decks from the fake arkham.build at
+/// `arkham_build` in place of the real one.
+pub(crate) async fn spawn_server_importing(
+    pool: SqlitePool,
+    registries: Registries,
+    arkham_build: &Url,
+) -> SocketAddr {
+    test_account(&pool).await;
+    let state = AppState::new(pool, registries, CAMPAIGNS)
+        .with_dev_auth(true)
+        .with_arkham_build(ArkhamBuild::with_base_url(arkham_build));
+    serve(server::app(state)).await
 }
 
 /// [`spawn_server`], with its [`AppState`] passed through `configure` first:

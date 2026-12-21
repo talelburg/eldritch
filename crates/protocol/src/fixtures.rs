@@ -1,10 +1,13 @@
 //! The members and picks the lobby, campaign page and permission unit tests
 //! build their campaigns from.
 
-use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
+use std::collections::BTreeMap;
 
-use crate::lobby::{Member, Pick};
+use card_dsl::card_data::CardCode;
+use cards::decklist::Decklist;
+use cards::impls::{emergency_cache, knife};
+
+use crate::lobby::{ImportedDeck, Member, Pick};
 use crate::membership::Membership;
 use crate::AccountId;
 
@@ -16,12 +19,36 @@ pub(crate) fn member(account: AccountId, name: &str) -> Member {
     }
 }
 
-/// `account`'s pick of `investigator`, with its weakness fixed.
+/// How many cards [`decklist`] holds.
+pub(crate) const DECKLIST_CARDS: usize = 4;
+
+/// A small decklist for `investigator`: two Knives 01086 and two Emergency
+/// Caches 01088, cards any investigator can seat.
+pub(crate) fn decklist(investigator: CardCode) -> Decklist {
+    Decklist {
+        investigator,
+        cards: BTreeMap::from([(knife::CODE, 2), (emergency_cache::CODE, 2)]),
+        taboo: None,
+        notes: Vec::new(),
+        warnings: Vec::new(),
+    }
+}
+
+/// [`decklist`] for `investigator`, as a member imports it from a link.
+pub(crate) fn deck(investigator: CardCode) -> ImportedDeck {
+    ImportedDeck {
+        name: format!("{investigator}'s deck"),
+        link: Some(format!("https://arkham.build/deck/view/{investigator}")),
+        decklist: decklist(investigator),
+    }
+}
+
+/// `account`'s pick of `investigator`, with [`deck`] imported for them.
 pub(crate) fn pick(investigator: CardCode, account: AccountId) -> Pick {
     Pick {
-        investigator,
+        investigator: investigator.clone(),
         account,
-        weakness: WeaknessChoice::Fixed,
+        deck: deck(investigator),
     }
 }
 

@@ -12,12 +12,14 @@
 //! [`protocol::lobby::Lobby`]'s and [`protocol::campaign_page::CampaignPage`]'s;
 //! this module only moves their rows in and out.
 
+use std::fmt::Display;
+
 use card_dsl::card_data::CardCode;
-use cards::decks::WeaknessChoice;
+use cards::decklist::Decklist;
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignLog, CampaignRecord};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
-use protocol::lobby::{Lobby, LobbyView, Member, Pick};
+use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::Campaign;
@@ -210,8 +212,7 @@ fn campaign_row(
 ///
 /// # Errors
 ///
-/// The database failed, or an investigator's stored weakness choice is
-/// neither one.
+/// As [`picks`].
 pub(crate) async fn lobby(
     db: &SqlitePool,
     campaign_id: &CampaignId,
@@ -219,15 +220,7 @@ pub(crate) async fn lobby(
     creator: AccountId,
 ) -> Result<Lobby, sqlx::Error> {
     let membership = Membership::new(creator, named_members(db, campaign_id).await?);
-    let picks = investigators(db, campaign_id)
-        .await?
-        .into_iter()
-        .map(|seated| Pick {
-            investigator: seated.investigator,
-            account: seated.holder,
-            weakness: seated.weakness,
-        })
-        .collect();
+    let picks = picks(db, campaign_id).await?;
     Ok(Lobby::new(scenario_id, membership).with_picks(picks))
 }
 
@@ -237,8 +230,8 @@ pub(crate) async fn lobby(
 ///
 /// # Errors
 ///
-/// The database failed, an investigator's stored weakness choice is neither
-/// one, or no lead is stored.
+/// The database failed, an investigator's stored deck doesn't read, or no
+/// lead is stored.
 pub(crate) async fn page_view(
     db: &SqlitePool,
     campaign_id: &CampaignId,
@@ -288,28 +281,115 @@ pub(crate) async fn campaign_page(
 ///
 /// # Errors
 ///
-/// The database failed, or an investigator's stored weakness choice is
-/// neither one.
+/// As [`picks`].
 pub(crate) async fn investigators(
     db: &SqlitePool,
     campaign_id: &CampaignId,
 ) -> Result<Vec<CampaignInvestigator>, sqlx::Error> {
-    let rows: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT investigator, holder, weakness FROM campaign_investigators \
-         WHERE campaign_id = ? ORDER BY position",
+    Ok(picks(db, campaign_id)
+        .await?
+        .into_iter()
+        .map(|pick| CampaignInvestigator {
+            investigator: pick.investigator,
+            holder: pick.account,
+            decklist: pick.deck.decklist,
+        })
+        .collect())
+}
+
+/// A `campaign_investigators` row's columns as [`picks`] selects them.
+type PickColumns = (
+    String,
+    i64,
+    String,
+    Option<i64>,
+    Option<String>,
+    String,
+    String,
+    String,
+);
+
+/// The columns that store a pick's imported deck.
+struct DeckColumns {
+    decklist: String,
+    taboo: Option<i64>,
+    link: Option<String>,
+    deck_name: String,
+    notes: String,
+    warnings: String,
+}
+
+/// The campaign `campaign_id`'s investigators as picks, in seating order: each
+/// held by its holder, with its imported deck.
+///
+/// # Errors
+///
+/// The database failed, or an investigator's stored decklist, taboo, notes
+/// or warnings don't read.
+async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
+    let rows: Vec<PickColumns> = sqlx::query_as(
+        "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings \
+         FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
     .fetch_all(db)
     .await?;
     rows.into_iter()
-        .map(|(investigator, holder, weakness)| {
-            Ok(CampaignInvestigator {
-                investigator: CardCode::new(investigator),
-                holder: AccountId(holder),
-                weakness: weakness_from_column(&weakness)?,
-            })
-        })
+        .map(
+            |(investigator, holder, decklist, taboo, link, deck_name, notes, warnings)| {
+                let investigator = CardCode::new(investigator);
+                let deck = DeckColumns {
+                    decklist,
+                    taboo,
+                    link,
+                    deck_name,
+                    notes,
+                    warnings,
+                };
+                Ok(Pick {
+                    deck: imported_deck(investigator.clone(), deck)?,
+                    investigator,
+                    account: AccountId(holder),
+                })
+            },
+        )
         .collect()
+}
+
+/// The imported deck of `investigator` its `columns` store.
+///
+/// # Errors
+///
+/// `decklist` isn't JSON of card codes and counts, `taboo` isn't a taboo
+/// list's number, or `notes` or `warnings` isn't JSON of them.
+fn imported_deck(
+    investigator: CardCode,
+    columns: DeckColumns,
+) -> Result<ImportedDeck, sqlx::Error> {
+    let decode = |what: &str, error: &dyn Display| {
+        sqlx::Error::Decode(format!("campaign_investigators.{what}: {error}").into())
+    };
+    let cards =
+        serde_json::from_str(&columns.decklist).map_err(|error| decode("decklist", &error))?;
+    let taboo = columns
+        .taboo
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|error| decode("taboo", &error))?;
+    let notes = serde_json::from_str(&columns.notes).map_err(|error| decode("notes", &error))?;
+    let warnings =
+        serde_json::from_str(&columns.warnings).map_err(|error| decode("warnings", &error))?;
+    Ok(ImportedDeck {
+        name: columns.deck_name,
+        link: columns.link,
+        decklist: Decklist {
+            investigator,
+            cards,
+            taboo,
+            notes,
+            warnings,
+        },
+    })
 }
 
 /// The members of the campaign `campaign_id`, with their display names, in
@@ -371,7 +451,7 @@ pub(crate) async fn without_a_game_of(
 /// Store what Begin campaign decided for the campaign `campaign_id`, on `db`:
 /// `view`'s seating and lead, and `record` with its format version. The
 /// investigators' rows are the lobby's, which already hold their holders and
-/// weakness choices.
+/// decks.
 ///
 /// # Errors
 ///
@@ -399,7 +479,7 @@ pub(crate) async fn begin(
 }
 
 /// Store `view`'s seating and lead as the campaign `campaign_id`'s, on `db`.
-/// Each investigator keeps its holder and weakness choice.
+/// Each investigator keeps its holder and deck.
 ///
 /// # Errors
 ///
@@ -435,7 +515,8 @@ pub(crate) async fn save_seating(
 ///
 /// # Errors
 ///
-/// The database failed, or the view picks one investigator twice.
+/// The database failed, the view picks one investigator twice, or a pick's
+/// decklist doesn't serialize.
 pub(crate) async fn save_picks(
     db: &mut SqliteConnection,
     campaign_id: &CampaignId,
@@ -446,15 +527,27 @@ pub(crate) async fn save_picks(
         .execute(&mut *db)
         .await?;
     for (position, pick) in (0_i64..).zip(&view.picks) {
+        let deck = &pick.deck;
+        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
+        let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
+        let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
+        let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
         sqlx::query(
             "INSERT INTO campaign_investigators \
-             (campaign_id, investigator, holder, weakness, position) VALUES (?, ?, ?, ?, ?)",
+             (campaign_id, investigator, holder, position, \
+              decklist, taboo, link, deck_name, notes, warnings) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(campaign_id.as_str())
         .bind(pick.investigator.as_str())
         .bind(pick.account.0)
-        .bind(weakness_column(pick.weakness))
         .bind(position)
+        .bind(decklist)
+        .bind(deck.decklist.taboo.map(i64::from))
+        .bind(deck.link.as_deref())
+        .bind(deck.name.as_str())
+        .bind(notes)
+        .bind(warnings)
         .execute(&mut *db)
         .await?;
     }
@@ -586,30 +679,6 @@ pub(crate) async fn delete(db: &SqlitePool, campaign_id: &CampaignId) -> Result<
             .await?;
     }
     tx.commit().await
-}
-
-/// An investigator's weakness choice as its `campaign_investigators.weakness`
-/// column holds it.
-fn weakness_column(choice: WeaknessChoice) -> &'static str {
-    match choice {
-        WeaknessChoice::Fixed => "fixed",
-        WeaknessChoice::Random => "random",
-    }
-}
-
-/// The weakness choice a `campaign_investigators.weakness` column holds.
-///
-/// # Errors
-///
-/// The column holds neither value [`weakness_column`] writes.
-fn weakness_from_column(column: &str) -> Result<WeaknessChoice, sqlx::Error> {
-    match column {
-        "fixed" => Ok(WeaknessChoice::Fixed),
-        "random" => Ok(WeaknessChoice::Random),
-        other => Err(sqlx::Error::Decode(
-            format!("campaign_investigators.weakness holds {other:?}").into(),
-        )),
-    }
 }
 
 /// Make `account` a member of the campaign `campaign_id`, if it isn't one.

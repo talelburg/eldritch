@@ -340,7 +340,7 @@ fn pack_code(rel: &str) -> &str {
 
 /// Snapshot-relative path with forward slashes, so it compares against
 /// the manifest's string literals on any platform.
-fn slash_path(p: &Path) -> String {
+pub(crate) fn slash_path(p: &Path) -> String {
     p.components()
         .map(|c| c.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
