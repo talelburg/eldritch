@@ -34,6 +34,10 @@ pub const REVISED_CORE_45_AUTOMATIC: CardCode = CardCode::from_static("01516");
 /// whose `alternate_of` is 01001. Outside the corpus.
 pub const PARALLEL_ROLAND: CardCode = CardCode::from_static("90024");
 
+/// Overzealous (03040), a basic weakness of The Path to Carcosa: its `ptc`
+/// entry's `subtype_code` is `basicweakness`. Outside the corpus.
+pub const OVERZEALOUS: CardCode = CardCode::from_static("03040");
+
 /// Hot Streak (01057), a Rogue event deliberately left unimplemented.
 pub const UNIMPLEMENTED_HOT_STREAK: CardCode = CardCode::from_static("01057");
 

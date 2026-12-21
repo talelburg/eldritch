@@ -24,6 +24,7 @@ fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
         DeckNote::LitaLeftOut,
         DeckNote::BasicWeaknessLeftOut {
             card: paranoia::CODE,
+            name: "Paranoia".to_string(),
         },
     ];
     decklist.warnings = vec![

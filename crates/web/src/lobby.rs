@@ -588,10 +588,9 @@ fn note_text(cards: &CardRegistry, note: &DeckNote) -> String {
             "{} is left out: she hasn't been earned.",
             names::card_name(cards, &lita_chantler::CODE)
         ),
-        DeckNote::BasicWeaknessLeftOut { card } => format!(
-            "{} is left out: Begin campaign draws a random basic weakness instead.",
-            names::card_name(cards, card)
-        ),
+        DeckNote::BasicWeaknessLeftOut { name, .. } => {
+            format!("{name} is left out: Begin campaign draws a random basic weakness instead.")
+        }
     }
 }
 

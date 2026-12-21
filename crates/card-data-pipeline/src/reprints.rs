@@ -1,10 +1,12 @@
-//! The reprint map and the parallel investigators: which card each printing
-//! outside the corpus stands for.
+//! The reprint map, the parallel investigators and the basic weaknesses:
+//! which card each printing outside the corpus stands for, and which
+//! printings the campaign supplies.
 //!
 //! A deck built on arkham.build or `ArkhamDB` names a reprint by its own
 //! code, such as the Revised Core's Roland Banks 01501. The importer maps it
-//! to the corpus card it reprints, so these tables are read from every
-//! vendored pack file, not only the corpus's.
+//! to the corpus card it reprints, and leaves out a basic weakness from any
+//! cycle, so these tables are read from every vendored pack file, not only
+//! the corpus's.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -72,6 +74,28 @@ pub(crate) fn parallel_map<'a>(
     )
 }
 
+/// The `subtype_code` that marks a basic weakness.
+const BASIC_WEAKNESS: &str = "basicweakness";
+
+/// Every basic weakness, mapped to its name, keyed by its code. An entry
+/// with no name, a reprint's skeleton, is left out: a deck naming the reprint
+/// is mapped to the card it reprints first.
+///
+/// # Errors
+///
+/// A code listed twice with different names.
+pub(crate) fn basic_weakness_map<'a>(
+    printings: impl IntoIterator<Item = &'a RawPrinting>,
+) -> Result<BTreeMap<String, String>, String> {
+    code_map(
+        printings
+            .into_iter()
+            .filter(|p| p.subtype_code.as_deref() == Some(BASIC_WEAKNESS))
+            .filter_map(|p| Some((&p.code, p.name.as_ref()?))),
+        "name",
+    )
+}
+
 /// Collect `(code, target)` pairs, refusing a code that names two targets.
 fn code_map<'a>(
     pairs: impl Iterator<Item = (&'a String, &'a String)>,
@@ -90,11 +114,12 @@ fn code_map<'a>(
     Ok(out)
 }
 
-/// Render the module holding both tables, each sorted by its key so the
-/// lookups in `cards::reprints` can binary-search it.
+/// Render the module holding the three tables, each sorted by its key so
+/// the lookups in `cards::reprints` can binary-search it.
 pub(crate) fn render(
     reprints: &BTreeMap<String, String>,
     parallels: &BTreeMap<String, String>,
+    basic_weaknesses: &BTreeMap<String, String>,
 ) -> String {
     let mut out = String::new();
     out.push_str(HEADER);
@@ -113,6 +138,14 @@ pub(crate) fn render(
         "PARALLEL_INVESTIGATORS",
         parallels,
     );
+    out.push('\n');
+    render_table(
+        &mut out,
+        "/// Every basic weakness in the snapshot, from its code to its name,\n\
+         /// sorted by its code.",
+        "BASIC_WEAKNESSES",
+        basic_weaknesses,
+    );
     out
 }
 
@@ -128,8 +161,9 @@ fn render_table(out: &mut String, doc: &str, name: &str, table: &BTreeMap<String
 const HEADER: &str = "\
 //! GENERATED FILE — do not edit by hand.
 //!
-//! Produced by `cargo run -p card-data-pipeline` from the `duplicate_of`
-//! and `alternate_of` fields of every pack file in the pinned snapshot at
-//! `data/arkhamdb-snapshot/`. Read the tables through `cards::reprints`.
+//! Produced by `cargo run -p card-data-pipeline` from the `duplicate_of`,
+//! `alternate_of` and `subtype_code` fields of every pack file in the pinned
+//! snapshot at `data/arkhamdb-snapshot/`. Read the tables through
+//! `cards::reprints`.
 
 ";

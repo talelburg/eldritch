@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use card_dsl::card_data::{CardCode, WeaknessKind};
+use card_dsl::card_data::CardCode;
 use game_core::action::RosterEntry;
 use game_core::card_registry::CardRegistry;
 use game_core::state::InvestigatorRecord;
@@ -77,6 +77,9 @@ pub enum DeckNote {
     BasicWeaknessLeftOut {
         /// The basic weakness the list holds.
         card: CardCode,
+        /// Its name, which the snapshot gives even for a card the corpus
+        /// doesn't hold.
+        name: String,
     },
 }
 
@@ -194,7 +197,7 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
         if count == 0 {
             continue;
         }
-        if let Listed::LeftOut(note) = keeps(&code, cards) {
+        if let Listed::LeftOut(note) = keeps(&code) {
             notes.extend(note);
             continue;
         }
@@ -238,19 +241,19 @@ enum Listed {
 }
 
 /// Whether the decklist keeps the card `code`, or leaves it to the campaign:
-/// the `01000` placeholder, which needs no note, and every basic weakness,
-/// which Begin campaign deals instead; and Lita Chantler 01117, whom the
-/// campaign record says is earned.
-fn keeps(code: &CardCode, cards: &CardRegistry) -> Listed {
+/// the `01000` placeholder, which needs no note, and every basic weakness of
+/// any cycle ([`reprints::basic_weakness_name`]), which Begin campaign deals
+/// instead; and Lita Chantler 01117, whom the campaign record says is earned.
+fn keeps(code: &CardCode) -> Listed {
     if *code == codes::RANDOM_BASIC_WEAKNESS {
         Listed::LeftOut(None)
     } else if *code == lita_chantler::CODE {
         Listed::LeftOut(Some(DeckNote::LitaLeftOut))
-    } else if cards
-        .metadata_for(code)
-        .is_some_and(|meta| meta.weakness == Some(WeaknessKind::Basic))
-    {
-        Listed::LeftOut(Some(DeckNote::BasicWeaknessLeftOut { card: code.clone() }))
+    } else if let Some(name) = reprints::basic_weakness_name(code) {
+        Listed::LeftOut(Some(DeckNote::BasicWeaknessLeftOut {
+            card: code.clone(),
+            name: name.to_string(),
+        }))
     } else {
         Listed::Kept
     }

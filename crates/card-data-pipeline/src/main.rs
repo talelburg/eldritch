@@ -28,9 +28,9 @@
 //!   corpus trait (see [`render_traits`](emit::render_traits))
 //! - `crates/cards/src/generated/ingestion-notes.txt`: one line per printed fact
 //!   the corpus doesn't carry (see [`IngestionNote`](notes::IngestionNote))
-//! - `crates/cards/src/generated/reprints.rs`: the reprint map and the
-//!   parallel investigators, read from every vendored pack file (see
-//!   [`reprints`])
+//! - `crates/cards/src/generated/reprints.rs`: the reprint map, the
+//!   parallel investigators and the basic weaknesses, read from every
+//!   vendored pack file (see [`reprints`])
 //!
 //! # Snapshot vs. corpus
 //!
@@ -160,6 +160,7 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
     }
     let reprints = reprints::reprint_map(printings.iter().map(|(_, p)| p))?;
     let parallels = reprints::parallel_map(printings.iter().map(|(path, p)| (path.as_str(), p)))?;
+    let basic_weaknesses = reprints::basic_weakness_map(printings.iter().map(|(_, p)| p))?;
 
     Ok(Generated {
         card_count: corpus.cards.len(),
@@ -179,7 +180,7 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
             },
             GeneratedFile {
                 path: REPRINTS_OUTPUT_PATH,
-                contents: reprints::render(&reprints, &parallels),
+                contents: reprints::render(&reprints, &parallels, &basic_weaknesses),
             },
         ],
     })

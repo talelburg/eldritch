@@ -1,8 +1,9 @@
 //! GENERATED FILE — do not edit by hand.
 //!
-//! Produced by `cargo run -p card-data-pipeline` from the `duplicate_of`
-//! and `alternate_of` fields of every pack file in the pinned snapshot at
-//! `data/arkhamdb-snapshot/`. Read the tables through `cards::reprints`.
+//! Produced by `cargo run -p card-data-pipeline` from the `duplicate_of`,
+//! `alternate_of` and `subtype_code` fields of every pack file in the pinned
+//! snapshot at `data/arkhamdb-snapshot/`. Read the tables through
+//! `cards::reprints`.
 
 /// Every reprint in the snapshot, from its code to the first printing's,
 /// sorted by the reprint's code.
@@ -212,4 +213,75 @@ pub(crate) const PARALLEL_INVESTIGATORS: &[(&str, &str)] = &[
     ("90081", "04004"),
     ("90084", "02003"),
     ("90087", "03006"),
+];
+
+/// Every basic weakness in the snapshot, from its code to its name,
+/// sorted by its code.
+pub(crate) const BASIC_WEAKNESSES: &[(&str, &str)] = &[
+    ("01000", "Random Basic Weakness"),
+    ("01096", "Amnesia"),
+    ("01097", "Paranoia"),
+    ("01098", "Haunted"),
+    ("01099", "Psychosis"),
+    ("01100", "Hypochondria"),
+    ("01101", "Mob Enforcer"),
+    ("01102", "Silver Twilight Acolyte"),
+    ("01103", "Stubborn Detective"),
+    ("02037", "Indebted"),
+    ("02038", "Internal Injury"),
+    ("02039", "Chronophobia"),
+    ("03040", "Overzealous"),
+    ("03041", "Drawing the Sign"),
+    ("03042", "The Thing That Follows"),
+    ("04038", "Dark Pact"),
+    ("04040", "Doomed"),
+    ("05041", "The 13th Vision"),
+    ("05042", "The Tower • XVI"),
+    ("06035", "Self-Centered"),
+    ("06036", "Kleptomania"),
+    ("06037", "Narcolepsy"),
+    ("06038", "Your Worst Nightmare"),
+    ("07038", "Accursed Follower"),
+    ("07039", "Dread Curse"),
+    ("07040", "Day of Reckoning"),
+    ("08130", "Arm Injury"),
+    ("08131", "Leg Injury"),
+    ("08132", "Panic"),
+    ("08133", "Stupor"),
+    ("09124", "Lurker in the Dark"),
+    ("09125", "Quantum Paradox"),
+    ("09126", "Pay Your Due"),
+    ("09127", "Ectoplasmic Horror"),
+    ("09128", "Underprepared"),
+    ("10135", "Maimed Hand"),
+    ("10136", "Back Injury"),
+    ("10137", "The Silver Moth"),
+    ("10138", "Vow of Drzytelech"),
+    ("11126", "Down and Out"),
+    ("11127", "Morbid Curiosity"),
+    ("11128", "Disruptive Poltergeist"),
+    ("11129", "Frenzied"),
+    ("12098", "The Gold Bug"),
+    ("12099", "The Nameless Lurker"),
+    ("12102", "Pursued"),
+    ("12103", "Syndicate Obligations"),
+    ("12104", "Wounded"),
+    ("51011", "Through the Gates"),
+    ("52011", "Unspeakable Oath"),
+    ("52012", "Unspeakable Oath"),
+    ("52013", "Unspeakable Oath"),
+    ("53012", "Dendromorphosis"),
+    ("53013", "Offer You Cannot Refuse"),
+    ("54014", "Damned"),
+    ("54015", "The Devil • XV"),
+    ("60104", "Self-Destructive"),
+    ("60154", "Overconfident"),
+    ("60204", "Obsessive"),
+    ("60254", "Lethal Curiosity"),
+    ("60304", "Reckless"),
+    ("60356", "Unaware"),
+    ("60404", "Nihilism"),
+    ("60454", "Hemophobia"),
+    ("60504", "Atychiphobia"),
+    ("60554", "Blood Drinker"),
 ];

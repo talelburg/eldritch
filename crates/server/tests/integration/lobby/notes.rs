@@ -1,9 +1,10 @@
 //! Notes and warnings: what an import says beside an imported deck, shown to
-//! every member of the lobby. None of them refuses the deck (#1637:
-//! *"Playability refuses; nothing else does"*).
+//! every member of the lobby. None of them refuses the deck: playability
+//! refuses, and nothing else does.
 //!
 //! Every deck served is a starter deck edited here, as in `import.rs`.
 
+use cards::codes::{OVERZEALOUS, RANDOM_BASIC_WEAKNESS};
 use cards::decklist::{DeckNote, DeckWarning};
 use cards::impls::{lita_chantler, paranoia};
 use protocol::lobby::{ImportedDeck, LobbyView};
@@ -100,7 +101,7 @@ async fn a_listed_basic_weakness_is_a_note_that_the_campaign_draws_instead() {
 
     let seen = import_edited(&mut members, "daisyDrewOne1", DAISY_STARTER, |deck| {
         let slots = deck["slots"].as_object_mut().expect("slots");
-        slots.remove("01000");
+        slots.remove(RANDOM_BASIC_WEAKNESS.as_str());
         slots.insert(paranoia::CODE.as_str().to_string(), json!(1));
     })
     .await;
@@ -109,11 +110,37 @@ async fn a_listed_basic_weakness_is_a_note_that_the_campaign_draws_instead() {
         assert_eq!(
             deck.decklist.notes,
             [DeckNote::BasicWeaknessLeftOut {
-                card: paranoia::CODE
+                card: paranoia::CODE,
+                name: "Paranoia".to_string(),
             }]
         );
         assert!(deck.decklist.warnings.is_empty());
         assert!(!deck.decklist.cards.contains_key(&paranoia::CODE));
+    }
+}
+
+/// The draw button can pick a basic weakness from a cycle Eldritch doesn't
+/// hold: it is left out all the same, and the note names it.
+#[tokio::test]
+async fn a_listed_basic_weakness_outside_the_corpus_is_a_note_naming_it() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+
+    let seen = import_edited(&mut members, "daisyDrewCarcosa1", DAISY_STARTER, |deck| {
+        let slots = deck["slots"].as_object_mut().expect("slots");
+        slots.remove(RANDOM_BASIC_WEAKNESS.as_str());
+        slots.insert(OVERZEALOUS.as_str().to_string(), json!(1));
+    })
+    .await;
+
+    for deck in seen {
+        assert_eq!(
+            deck.decklist.notes,
+            [DeckNote::BasicWeaknessLeftOut {
+                card: OVERZEALOUS,
+                name: "Overzealous".to_string(),
+            }]
+        );
+        assert!(!deck.decklist.cards.contains_key(&OVERZEALOUS));
     }
 }
 

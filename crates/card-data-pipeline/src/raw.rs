@@ -111,6 +111,10 @@ pub(crate) struct RawPrinting {
     pub(crate) duplicate_of: Option<String>,
     /// The card this entry is an alternate version of.
     pub(crate) alternate_of: Option<String>,
+    /// The card's name. A reprint's skeleton entry may leave it off.
+    pub(crate) name: Option<String>,
+    /// `basicweakness` for a basic weakness.
+    pub(crate) subtype_code: Option<String>,
 }
 
 impl RawCard {
