@@ -265,7 +265,7 @@ async fn a_finished_scenario_stores_one_result_merges_its_record_and_leaves_no_c
     let game_id = last_game(&members.pool, &members.campaign_id).await;
     assert_eq!(
         results_of(&members.pool, &members.campaign_id).await,
-        [game_id.clone()],
+        [game_id.as_str()],
         "one result, the finished game's"
     );
     let (games, actions) = common::stored_rows(&members.pool, &game_id).await;
