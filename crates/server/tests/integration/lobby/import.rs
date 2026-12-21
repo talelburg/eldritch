@@ -16,16 +16,14 @@ use cards::impls::{
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
-use game_core::state::CampaignRecord;
 use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView};
 use protocol::ClientMessage;
 use serde_json::json;
-use sqlx::SqlitePool;
 
 use super::{
     assert_still_open, begin_seen_by_both, deck_link, edited, import, import_seen_by_both,
     only_pick, pick_seen_by_both, recv_hello, recv_lobby, recv_refusal, serve_deck, store_record,
-    tal_and_sam_at_the_gathering, TwoMembers,
+    stored_record, tal_and_sam_at_the_gathering, TwoMembers,
 };
 use crate::common::arkham_build::{
     starter, starter_decklist, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS,
@@ -585,16 +583,6 @@ async fn a_restart_mid_lobby_keeps_the_imported_deck() {
 
     assert_eq!(after.picks, before.picks);
     assert_eq!(only_pick(&after).deck.decklist.taboo, Some(9));
-}
-
-/// The campaign record `campaign_id` stores.
-async fn stored_record(pool: &SqlitePool, campaign_id: &str) -> CampaignRecord {
-    let (record,): (String,) = sqlx::query_as("SELECT record FROM campaigns WHERE campaign_id = ?")
-        .bind(campaign_id)
-        .fetch_one(pool)
-        .await
-        .expect("the campaign is stored");
-    serde_json::from_str(&record).expect("the record parses")
 }
 
 /// Lita Chantler 01117 is left out of every imported list, and seated from

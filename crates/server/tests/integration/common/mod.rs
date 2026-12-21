@@ -18,6 +18,8 @@ use std::{env, fs, future, iter};
 use axum::body::{self, Body};
 use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
+use card_dsl::card_data::CardCode;
+use cards::impls::{amnesia, silver_twilight_acolyte};
 use futures_util::{SinkExt as _, StreamExt as _};
 use game_core::action::{InputResponse, PlayerAction, RosterEntry};
 use game_core::creation::CreationInputs;
@@ -105,6 +107,16 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 pub(crate) const REGISTRIES: Registries = Registries {
     cards: &test_support::TEST_REGISTRY,
     scenarios: &ScenarioRegistry { module_for },
+};
+
+/// The production registries, but with two cards in the weakness pool:
+/// Silver Twilight Acolyte 01102 and Amnesia 01096.
+pub(crate) const TWO_WEAKNESSES: Registries = Registries {
+    cards: &cards::REGISTRY.with_weakness_pool(|| {
+        const POOL: &[CardCode] = &[silver_twilight_acolyte::CODE, amnesia::CODE];
+        POOL
+    }),
+    ..server::REGISTRIES
 };
 
 /// A campaign of the mock scenario alone: every game a test stores directly is

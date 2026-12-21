@@ -5,6 +5,8 @@
 //! play the [finishing campaign](common::finishing::FINISHING_CAMPAIGN), and
 //! every investigator resigns.
 
+use std::net::SocketAddr;
+
 use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, amnesia, daisy_walker, roland_banks, silver_twilight_acolyte};
 use game_core::action::{InputResponse, PlayerAction};
@@ -15,17 +17,17 @@ use protocol::{
     Applied, Assignment, CampaignEntryState, ClientMessage, GameId, LogPosition, ServerMessage,
     CLOSE_CAMPAIGN_DELETED,
 };
+use reqwest::StatusCode;
 use serde_json::{json, Value};
 use server::session::GameSession;
 use sqlx::SqlitePool;
 
 use crate::common::finishing::{
-    finishing_registries, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID,
-    FOLLOWING_SCENARIO_ID, LEADS_BONUS,
+    self, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID,
+    LEADS_BONUS,
 };
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
-use crate::lobby::begin::assert_unresumable_and_deletable;
-use crate::lobby::{self, begin_seen_by_both, pick_seen_by_both, recv_page, TwoMembers};
+use crate::lobby::{self, TwoMembers};
 use crate::your_games;
 
 /// The label of the Parlor's Resign on the turn menu.
@@ -52,20 +54,21 @@ impl Board {
 /// Tal's Roland, picked first so he leads, and Sam's Daisy, in a lobby of the
 /// finishing campaign that Tal has begun. Both sockets have read the page.
 async fn begun() -> TwoMembers {
-    let mut members = lobby::tal_and_sam_at(finishing_registries(), &FINISHING_CAMPAIGN).await;
-    pick_seen_by_both(
+    let mut members =
+        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    lobby::pick_seen_by_both(
         &mut members.tal_ws,
         &mut members.sam_ws,
         &roland_banks::CODE,
     )
     .await;
-    pick_seen_by_both(
+    lobby::pick_seen_by_both(
         &mut members.sam_ws,
         &mut members.tal_ws,
         &daisy_walker::CODE,
     )
     .await;
-    begin_seen_by_both(&mut members).await;
+    lobby::begin_seen_by_both(&mut members).await;
     members
 }
 
@@ -200,16 +203,6 @@ async fn finish(members: &mut TwoMembers) -> Board {
     board
 }
 
-/// The campaign `campaign_id`'s stored record.
-async fn stored_record(pool: &SqlitePool, campaign_id: &str) -> CampaignRecord {
-    let (record,): (String,) = sqlx::query_as("SELECT record FROM campaigns WHERE campaign_id = ?")
-        .bind(campaign_id)
-        .fetch_one(pool)
-        .await
-        .expect("the campaign is stored");
-    serde_json::from_str(&record).expect("the stored record parses")
-}
-
 /// The games the campaign `campaign_id`'s stored results came from, in the
 /// order they finished.
 async fn results_of(pool: &SqlitePool, campaign_id: &str) -> Vec<String> {
@@ -262,7 +255,7 @@ fn after_no_resolution(record: &CampaignRecord) -> CampaignRecord {
 #[tokio::test]
 async fn a_finished_scenario_stores_one_result_merges_its_record_and_leaves_no_current_game() {
     let mut members = begun().await;
-    let begun_with = stored_record(&members.pool, &members.campaign_id).await;
+    let begun_with = lobby::stored_record(&members.pool, &members.campaign_id).await;
 
     let _ = finish(&mut members).await;
 
@@ -278,7 +271,7 @@ async fn a_finished_scenario_stores_one_result_merges_its_record_and_leaves_no_c
         "the finished game's rows are kept"
     );
     assert_eq!(
-        stored_record(&members.pool, &members.campaign_id).await,
+        lobby::stored_record(&members.pool, &members.campaign_id).await,
         after_no_resolution(&begun_with)
     );
     assert_eq!(
@@ -294,7 +287,7 @@ async fn a_connected_client_keeps_the_final_board_and_a_new_connection_gets_the_
     let _ = finish(&mut members).await;
 
     let mut tal_again = common::connect(members.addr, &members.campaign_id).await;
-    let (_, view, joined) = recv_page(&mut tal_again).await;
+    let (_, view, joined) = lobby::recv_page(&mut tal_again).await;
     assert_eq!(
         view.scenario_id.as_str(),
         FOLLOWING_SCENARIO_ID,
@@ -325,13 +318,13 @@ async fn reloading_a_finished_game_writes_no_second_result() {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
     let game_id = last_game(&members.pool, &members.campaign_id).await;
-    let finished_with = stored_record(&members.pool, &members.campaign_id).await;
+    let finished_with = lobby::stored_record(&members.pool, &members.campaign_id).await;
 
     // The finished game replays every answer, the one that finished it
     // included.
     let reloaded = GameSession::load(
         members.pool.clone(),
-        finishing_registries(),
+        finishing::finishing_registries(),
         &GameId::new(game_id.clone()),
     )
     .await
@@ -342,16 +335,17 @@ async fn reloading_a_finished_game_writes_no_second_result() {
         Some(ScenarioEnding::NoResolution)
     );
     // And a restart opens the campaign on its page.
-    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
     let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
-    let _ = recv_page(&mut tal_ws).await;
+    let _ = lobby::recv_page(&mut tal_ws).await;
 
     assert_eq!(
         results_of(&members.pool, &members.campaign_id).await,
         [game_id]
     );
     assert_eq!(
-        stored_record(&members.pool, &members.campaign_id).await,
+        lobby::stored_record(&members.pool, &members.campaign_id).await,
         finished_with
     );
 }
@@ -359,23 +353,24 @@ async fn reloading_a_finished_game_writes_no_second_result() {
 #[tokio::test]
 async fn an_unfinished_game_changes_nothing_in_the_record_after_answers_and_a_reload() {
     let mut members = begun().await;
-    let begun_with = stored_record(&members.pool, &members.campaign_id).await;
+    let begun_with = lobby::stored_record(&members.pool, &members.campaign_id).await;
     let board = start(&mut members).await;
 
     // Roland resigns; Daisy plays on.
     let board = resign(&mut members, board, 1).await;
     assert!(board.state.ending.is_none(), "the scenario goes on");
     assert_eq!(
-        stored_record(&members.pool, &members.campaign_id).await,
+        lobby::stored_record(&members.pool, &members.campaign_id).await,
         begun_with
     );
-    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
     let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
     let reloaded = recv_board(&mut tal_ws).await;
 
     assert_eq!(reloaded.prompt, board.prompt, "the reload replayed the log");
     assert_eq!(
-        stored_record(&members.pool, &members.campaign_id).await,
+        lobby::stored_record(&members.pool, &members.campaign_id).await,
         begun_with
     );
     assert!(results_of(&members.pool, &members.campaign_id)
@@ -410,17 +405,18 @@ async fn begun_with_record(
     edit: impl FnOnce(&CampaignRecord) -> CampaignRecord,
 ) -> (TwoMembers, CampaignRecord) {
     let members = begun().await;
-    let stored = edit(&stored_record(&members.pool, &members.campaign_id).await);
+    let stored = edit(&lobby::stored_record(&members.pool, &members.campaign_id).await);
     lobby::store_record(&members.pool, &members.campaign_id, &stored).await;
-    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
     let mut members = TwoMembers {
         tal_ws: common::connect(restarted, &members.campaign_id).await,
         sam_ws: common::connect_as(restarted, &members.campaign_id, OTHER_ACCOUNT).await,
         addr: restarted,
         ..members
     };
-    let _ = recv_page(&mut members.tal_ws).await;
-    let _ = recv_page(&mut members.sam_ws).await;
+    let _ = lobby::recv_page(&mut members.tal_ws).await;
+    let _ = lobby::recv_page(&mut members.sam_ws).await;
     (members, stored)
 }
 
@@ -439,7 +435,7 @@ async fn a_sitting_out_investigators_record_survives_a_finish_and_stays_out_of_t
         "Agnes's Amnesia stays out of the pool: {:?}",
         inputs.remaining_weakness_pool
     );
-    let finished_with = stored_record(&members.pool, &members.campaign_id).await;
+    let finished_with = lobby::stored_record(&members.pool, &members.campaign_id).await;
     assert_eq!(finished_with, after_no_resolution(&stored));
     assert_eq!(
         finished_with.investigators()[&agnes_baker::CODE],
@@ -545,9 +541,10 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
     common::set_format_version(&members.pool, &finished_game, 3).await;
 
     // A restart, so the page and the record are the stored ones.
-    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
     let mut tal_ws = common::connect(restarted, &members.campaign_id).await;
-    let (_, view, _) = recv_page(&mut tal_ws).await;
+    let (_, view, _) = lobby::recv_page(&mut tal_ws).await;
     assert_eq!(view.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
     common::send(&mut tal_ws, &ClientMessage::Start).await;
     let board = recv_board(&mut tal_ws).await;
@@ -587,7 +584,7 @@ async fn the_next_start_plays_the_following_scenario_from_the_stored_record_when
 /// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of
 /// `scenario_results` binding the campaign id once, on its result row, and
 /// restart the server over the same database. Returns the restarted server.
-async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, std::net::SocketAddr) {
+async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, SocketAddr) {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
     let edited = sqlx::query(edit)
@@ -596,7 +593,8 @@ async fn finished_with_its_result_edited(edit: &'static str) -> (TwoMembers, std
         .await
         .expect("edit the stored result");
     assert_eq!(edited.rows_affected(), 1, "one result is edited");
-    let restarted = common::spawn_server_on(members.pool.clone(), finishing_registries()).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
     (members, restarted)
 }
 
@@ -607,7 +605,7 @@ async fn a_result_stored_in_another_format_leaves_the_campaign_unresumable_liste
     )
     .await;
 
-    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
 
 #[tokio::test]
@@ -617,12 +615,33 @@ async fn a_result_that_doesnt_parse_leaves_the_campaign_unresumable_listed_and_d
     )
     .await;
 
-    assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
 }
 
-/// After its last scenario the sequence names none, and a finished
-/// campaign's page is #1671's: until then the campaign is listed as
-/// unresumable, before and after a restart, and its creator deletes it.
+#[tokio::test]
+async fn a_result_whose_record_doesnt_parse_leaves_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET record = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
+#[tokio::test]
+async fn a_result_whose_result_doesnt_parse_leaves_the_campaign_unresumable_listed_and_deletable() {
+    let (members, restarted) = finished_with_its_result_edited(
+        "UPDATE scenario_results SET result = '{}' WHERE campaign_id = ?",
+    )
+    .await;
+
+    lobby::assert_unresumable_and_deletable(restarted, &members.campaign_id).await;
+}
+
+/// After its last scenario the sequence names none, and a finished campaign
+/// has no page yet, so the campaign is listed as unresumable, before and
+/// after a restart, and its creator deletes it. TODO(#1671): a finished
+/// campaign's page.
 #[tokio::test]
 async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable() {
     let mut members = begun().await;
@@ -632,7 +651,7 @@ async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable()
 
     for addr in [
         members.addr,
-        common::spawn_server_on(members.pool.clone(), finishing_registries()).await,
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await,
     ] {
         let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
         let [entry] = listing.as_slice() else {
@@ -648,9 +667,8 @@ async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable()
         results_of(&members.pool, &members.campaign_id).await.len(),
         2
     );
-    let status =
-        lobby::delete::delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
-    assert_eq!(status, reqwest::StatusCode::NO_CONTENT);
+    let status = lobby::delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
 /// A finished game's result goes with its campaign: deleting it deletes every
@@ -660,10 +678,9 @@ async fn the_creator_deletes_a_campaign_that_finished_a_scenario() {
     let mut members = begun().await;
     let _ = finish(&mut members).await;
 
-    let status =
-        lobby::delete::delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
+    let status = lobby::delete_as(members.addr, &members.campaign_id, Some(TEST_ACCOUNT)).await;
 
-    assert_eq!(status, reqwest::StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(results_of(&members.pool, &members.campaign_id)
         .await
         .is_empty());

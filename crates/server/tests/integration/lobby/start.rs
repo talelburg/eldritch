@@ -23,9 +23,8 @@ use super::{
     assert_still_open, begin_seen_by_both, daisy_roland_agnes, keep_opening_hand, move_in_seating,
     no_random_weakness, pick, pick_seen_by_both, recv_hello, recv_page, recv_page_refusal,
     recv_refusal, set_lead, started_by_tal_and_sam, tal_and_sam_at_the_gathering, JO,
-    TWO_WEAKNESSES,
 };
-use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
+use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TWO_WEAKNESSES};
 
 /// The production registries, but reading a card's metadata panics, as seating
 /// an investigator does, and as importing a deck does too: a server is

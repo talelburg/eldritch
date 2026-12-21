@@ -20,6 +20,8 @@ use game_core::state::{CampaignLog, CampaignNote};
 use scenarios::campaign::{Campaign, PlayedScenario};
 use scenarios::night_of_the_zealot;
 
+use crate::common::TWO_WEAKNESSES;
+
 /// The scenario every investigator resigns from.
 pub(crate) const FINISHING_SCENARIO_ID: &str = "finishing-scenario";
 
@@ -79,7 +81,7 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 /// the lobby imports are real cards.
 pub(crate) fn finishing_registries() -> Registries {
     Registries {
-        cards: crate::lobby::TWO_WEAKNESSES.cards,
+        cards: TWO_WEAKNESSES.cards,
         scenarios: &ScenarioRegistry { module_for },
     }
 }
