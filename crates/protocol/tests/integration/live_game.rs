@@ -19,6 +19,7 @@ use game_core::test_support::{self, location, seat, MockRegistry, TEST_REGISTRIE
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{LoggedResponse, Unrecordable};
+use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignId, GameEntry, ListedGame, LogPosition, Refusal, ServerMessage,
 };
@@ -60,7 +61,7 @@ fn at_turn_menu() -> LiveGame {
         start_log(),
         TURN_MENU,
         holder_holds_inv(),
-        HOLDER,
+        Membership::new(HOLDER, Vec::new()),
         TEST_REGISTRIES,
     )
 }
@@ -344,7 +345,7 @@ fn probe_in_hand() -> LiveGame {
         start_log(),
         TURN_MENU,
         holder_holds_inv(),
-        HOLDER,
+        Membership::new(HOLDER, Vec::new()),
         panicking(),
     )
 }
@@ -513,7 +514,7 @@ fn two_seats(outcome: EngineOutcome, ending: Option<ScenarioEnding>) -> LiveGame
         Vec::new(),
         LogPosition(0),
         Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
-        TAL,
+        Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     )
 }
@@ -682,14 +683,13 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
         Vec::new(),
         LogPosition(0),
         Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
-        TAL,
+        Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     );
     let listed = ListedGame {
         campaign_id: CampaignId::new("finished"),
         scenario_id: ScenarioId::new("_finished"),
-        creator: TAL,
-        members: Vec::new(),
+        membership: Membership::new(TAL, Vec::new()),
         last_activity: 0,
     };
 

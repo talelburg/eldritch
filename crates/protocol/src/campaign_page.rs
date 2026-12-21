@@ -20,6 +20,7 @@ use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
 
 use crate::lobby::{Direction, Member};
+use crate::membership::Membership;
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
 use crate::{AccountId, Assignment};
 
@@ -28,9 +29,7 @@ use crate::{AccountId, Assignment};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignPage {
     scenario_id: ScenarioId,
-    creator: AccountId,
-    /// In the order they joined, the creator first.
-    members: Vec<Member>,
+    membership: Membership,
     /// In seating order: the first sits in position 1. Never empty: Begin
     /// campaign needs an investigator.
     investigators: Vec<CampaignInvestigator>,
@@ -42,31 +41,29 @@ pub struct CampaignPage {
 
 impl CampaignPage {
     /// The page of a campaign whose next scenario is `scenario_id`, as it is
-    /// stored: created by `creator`, with `members` in the order they joined,
-    /// `investigators` in seating order, `lead` and `record`.
+    /// stored: its `membership`, `investigators` in seating order, `lead` and
+    /// `record`.
     #[must_use]
     pub fn new(
         scenario_id: ScenarioId,
-        creator: AccountId,
-        members: Vec<Member>,
+        membership: Membership,
         investigators: Vec<CampaignInvestigator>,
         lead: CardCode,
         record: CampaignRecord,
     ) -> Self {
         Self {
             scenario_id,
-            creator,
-            members,
+            membership,
             investigators,
             lead,
             record,
         }
     }
 
-    /// The account that created the campaign.
+    /// The campaign's creator and members.
     #[must_use]
-    pub fn creator(&self) -> AccountId {
-        self.creator
+    pub fn membership(&self) -> &Membership {
+        &self.membership
     }
 
     /// The campaign record Start copies into the game.
@@ -79,25 +76,14 @@ impl CampaignPage {
     /// already, as a viewer: investigators can't be added after Begin
     /// campaign. Returns whether it was added.
     pub fn join(&mut self, member: Member) -> bool {
-        if self.is_member(member.account) {
-            return false;
-        }
-        self.members.push(member);
-        true
-    }
-
-    /// Whether `account` is a member.
-    #[must_use]
-    pub fn is_member(&self, account: AccountId) -> bool {
-        self.members.iter().any(|member| member.account == account)
+        self.membership.join(member)
     }
 
     /// What the permission check reads of this page.
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
         Standing {
-            creator: self.creator,
-            members: &self.members,
+            membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
             },
@@ -110,13 +96,7 @@ impl CampaignPage {
         account: AccountId,
         command: CampaignPageCommand<'_>,
     ) -> Result<(), CampaignPageRefusal> {
-        permission::campaign_page(
-            self.creator,
-            &self.members,
-            &self.investigators,
-            account,
-            command,
-        )
+        permission::check_campaign_page(self.standing(), account, command)
     }
 
     /// The creator `account` moves `investigator` one position along the
@@ -181,6 +161,11 @@ impl CampaignPage {
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::Start`], and
     /// [`CampaignPageRefusal::Seating`] for an investigator with no default
     /// deck.
+    ///
+    /// # Panics
+    ///
+    /// If the lead is none of the investigators: Begin campaign leads with
+    /// the first, and the lead moves only to another of them.
     pub fn start(&self, account: AccountId) -> Result<Start, CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::Start)?;
         let roster = self
@@ -201,8 +186,7 @@ impl CampaignPage {
             .investigators
             .iter()
             .position(|seated| seated.investigator == self.lead)
-            // The lead is always one of the investigators.
-            .unwrap_or(0);
+            .expect("start: the lead is one of the investigators");
         Ok(Start {
             scenario_id: self.scenario_id.clone(),
             roster,
@@ -218,8 +202,7 @@ impl CampaignPage {
     pub fn view(&self) -> CampaignPageView {
         CampaignPageView {
             scenario_id: self.scenario_id.clone(),
-            creator: self.creator,
-            members: self.members.clone(),
+            membership: self.membership.clone(),
             investigators: self.investigators.clone(),
             lead: self.lead.clone(),
         }
@@ -317,10 +300,9 @@ impl CampaignPageRefusal {
 pub struct CampaignPageView {
     /// The scenario Start plays next.
     pub scenario_id: ScenarioId,
-    /// The account that created the campaign.
-    pub creator: AccountId,
-    /// Every member, in the order they joined.
-    pub members: Vec<Member>,
+    /// The campaign's creator and members.
+    #[serde(flatten)]
+    pub membership: Membership,
     /// The investigators, in seating order: the first sits in position 1.
     pub investigators: Vec<CampaignInvestigator>,
     /// The lead investigator's card code.
@@ -332,21 +314,11 @@ impl CampaignPageView {
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
         Standing {
-            creator: self.creator,
-            members: &self.members,
+            membership: &self.membership,
             stage: Stage::CampaignPage {
                 investigators: &self.investigators,
             },
         }
-    }
-
-    /// The display name of the member `account`, if it is one.
-    #[must_use]
-    pub fn member_name(&self, account: AccountId) -> Option<&str> {
-        self.members
-            .iter()
-            .find(|member| member.account == account)
-            .map(|member| member.display_name.as_str())
     }
 }
 

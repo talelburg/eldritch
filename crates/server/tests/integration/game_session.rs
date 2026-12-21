@@ -19,6 +19,7 @@ use game_core::test_support::TEST_INV;
 use protocol::campaign_page::Start;
 use protocol::live::Refused;
 use protocol::logged_answer::ReplayFailure;
+use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, CampaignId, GameId};
 use server::session::{ApplyError, GameSession, NewGame, SessionError, UnresumableReason};
 
@@ -183,8 +184,7 @@ async fn set_up_starts_the_game_from_the_campaign_record() {
     let session = new_game.into_session(
         common::memory_pool().await,
         CampaignId::new("campaign"),
-        CREATOR,
-        Vec::new(),
+        Membership::new(CREATOR, Vec::new()),
     );
 
     let state = session.live().state();

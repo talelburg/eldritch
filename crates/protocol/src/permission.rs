@@ -2,12 +2,15 @@
 //! server runs before applying a command and the client runs on its copy.
 //!
 //! [`check`] takes what is known of the campaign (a [`Standing`]), the account
-//! sending and the [`Command`], and returns `Ok` or the exact refusal. The
-//! server reaches it through [`Lobby`](crate::lobby::Lobby)'s and
+//! sending and the [`Command`], and returns `Ok` or the exact refusal;
+//! [`check_lobby`] and [`check_campaign_page`] are its two halves for one kind
+//! of command, with that kind's own refusal. The server reaches it through
+//! [`Lobby`](crate::lobby::Lobby)'s and
 //! [`CampaignPage`](crate::campaign_page::CampaignPage)'s commands and
 //! [`LiveGame::reassign`](crate::live::LiveGame::reassign), which refuse by it
 //! before changing anything, so a command is refused whatever the client
-//! offered. The client asks it which controls to offer: a refusal's
+//! offered, and through its room, for a command sent to a stage the campaign
+//! isn't at. The client asks it which controls to offer: a refusal's
 //! [`RefusalKind`] says whether to leave the control out or to disable it and
 //! say why.
 //!
@@ -20,17 +23,16 @@ use cards::decks;
 use game_core::state::investigator::InvestigatorId;
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
-use crate::lobby::{Direction, LobbyRefusal, Member, Pick, MAX_PICKS};
+use crate::lobby::{Direction, LobbyRefusal, Pick, MAX_PICKS};
+use crate::membership::Membership;
 use crate::{AccountId, Assignment, ReassignRefusal};
 
-/// What the check reads of a campaign: its creator, and its stage with what
-/// that stage holds.
+/// What the check reads of a campaign: its creator and members, and its stage
+/// with what that stage holds.
 #[derive(Debug, Clone, Copy)]
 pub struct Standing<'a> {
-    /// The account that created the campaign.
-    pub creator: AccountId,
-    /// Every member, in the order they joined.
-    pub members: &'a [Member],
+    /// The campaign's creator and members.
+    pub membership: &'a Membership,
     /// The stage the campaign is in.
     pub stage: Stage<'a>,
 }
@@ -160,11 +162,9 @@ impl Refused {
 ///
 /// # Errors
 ///
-/// The exact refusal: a lobby command's in [`Refused::Lobby`], including
-/// [`LobbyRefusal::Begun`] once the campaign has begun; a campaign page
-/// command's in [`Refused::CampaignPage`], including
-/// [`CampaignPageRefusal::NotBegun`] in the lobby and
-/// [`CampaignPageRefusal::Started`] once a game is being played; and a
+/// The exact refusal: a lobby command's in [`Refused::Lobby`], as
+/// [`check_lobby`] gives it; a campaign page command's in
+/// [`Refused::CampaignPage`], as [`check_campaign_page`] gives it; and a
 /// reassignment's in [`Refused::Reassign`], or [`Refused::NotStarted`] with no
 /// game being played.
 pub fn check(
@@ -172,62 +172,104 @@ pub fn check(
     account: AccountId,
     command: Command<'_>,
 ) -> Result<(), Refused> {
-    let member = is_member(standing.members, account);
-    match (command, standing.stage) {
-        (Command::Lobby(command), Stage::Lobby { picks }) => {
-            lobby(standing.creator, standing.members, picks, account, command)
-                .map_err(Refused::Lobby)
+    match command {
+        Command::Lobby(command) => check_lobby(standing, account, command).map_err(Refused::Lobby),
+        Command::CampaignPage(command) => {
+            check_campaign_page(standing, account, command).map_err(Refused::CampaignPage)
         }
-        (Command::Lobby(_), Stage::CampaignPage { .. } | Stage::Playing { .. }) => {
-            Err(Refused::Lobby(if member {
-                LobbyRefusal::Begun
-            } else {
-                LobbyRefusal::SenderNotAMember
-            }))
-        }
-        (Command::CampaignPage(command), Stage::CampaignPage { investigators }) => campaign_page(
-            standing.creator,
-            standing.members,
-            investigators,
-            account,
-            command,
-        )
-        .map_err(Refused::CampaignPage),
-        (Command::CampaignPage(_), Stage::Lobby { .. }) => Err(Refused::CampaignPage(if member {
-            CampaignPageRefusal::NotBegun
-        } else {
-            CampaignPageRefusal::SenderNotAMember
-        })),
-        (Command::CampaignPage(_), Stage::Playing { .. }) => {
-            Err(Refused::CampaignPage(if member {
-                CampaignPageRefusal::Started
-            } else {
-                CampaignPageRefusal::SenderNotAMember
-            }))
-        }
-        (
-            Command::Reassign { investigator, to },
-            Stage::Playing {
+        Command::Reassign { investigator, to } => {
+            let membership = standing.membership;
+            if !membership.is_member(account) {
+                return Err(Refused::Reassign(ReassignRefusal::SenderNotAMember));
+            }
+            let Stage::Playing {
                 assigned,
                 prompt_waiting,
-            },
-        ) => reassign(
-            standing.creator,
-            standing.members,
-            assigned,
-            prompt_waiting,
-            account,
-            investigator,
-            to,
-        )
-        .map_err(Refused::Reassign),
-        (Command::Reassign { .. }, Stage::Lobby { .. } | Stage::CampaignPage { .. }) => {
-            if member {
-                Err(Refused::NotStarted)
-            } else {
-                Err(Refused::Reassign(ReassignRefusal::SenderNotAMember))
-            }
+            } = standing.stage
+            else {
+                return Err(Refused::NotStarted);
+            };
+            reassign(
+                membership,
+                assigned,
+                prompt_waiting,
+                account,
+                investigator,
+                to,
+            )
+            .map_err(Refused::Reassign)
         }
+    }
+}
+
+/// [`check`] of a lobby command, refused as the lobby refuses it.
+///
+/// # Errors
+///
+/// [`lobby_gate`]'s refusal, then the command's own.
+pub fn check_lobby(
+    standing: Standing<'_>,
+    account: AccountId,
+    command: LobbyCommand<'_>,
+) -> Result<(), LobbyRefusal> {
+    let picks = lobby_gate(standing, account)?;
+    lobby(standing.membership, picks, account, command)
+}
+
+/// [`check`] of a campaign page command, refused as the page refuses it.
+///
+/// # Errors
+///
+/// [`campaign_page_gate`]'s refusal, then the command's own.
+pub fn check_campaign_page(
+    standing: Standing<'_>,
+    account: AccountId,
+    command: CampaignPageCommand<'_>,
+) -> Result<(), CampaignPageRefusal> {
+    let investigators = campaign_page_gate(standing, account)?;
+    campaign_page(standing.membership, investigators, account, command)
+}
+
+/// The gate every lobby command passes first, whichever it is.
+///
+/// `account` is a member, and the campaign `standing` describes is in its
+/// lobby, whose picks it returns.
+///
+/// # Errors
+///
+/// [`LobbyRefusal::SenderNotAMember`] for anyone but a member, and
+/// [`LobbyRefusal::Begun`] once the campaign has begun.
+pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick], LobbyRefusal> {
+    if !standing.membership.is_member(account) {
+        return Err(LobbyRefusal::SenderNotAMember);
+    }
+    match standing.stage {
+        Stage::Lobby { picks } => Ok(picks),
+        Stage::CampaignPage { .. } | Stage::Playing { .. } => Err(LobbyRefusal::Begun),
+    }
+}
+
+/// The gate every campaign page command passes first, whichever it is.
+///
+/// `account` is a member, and the campaign `standing` describes is on its
+/// campaign page, whose investigators it returns in seating order.
+///
+/// # Errors
+///
+/// [`CampaignPageRefusal::SenderNotAMember`] for anyone but a member,
+/// [`CampaignPageRefusal::NotBegun`] in the lobby and
+/// [`CampaignPageRefusal::Started`] once a game is being played.
+pub fn campaign_page_gate(
+    standing: Standing<'_>,
+    account: AccountId,
+) -> Result<&[CampaignInvestigator], CampaignPageRefusal> {
+    if !standing.membership.is_member(account) {
+        return Err(CampaignPageRefusal::SenderNotAMember);
+    }
+    match standing.stage {
+        Stage::CampaignPage { investigators } => Ok(investigators),
+        Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
+        Stage::Playing { .. } => Err(CampaignPageRefusal::Started),
     }
 }
 
@@ -245,18 +287,15 @@ pub fn delete(creator: AccountId, account: AccountId) -> Result<(), Refused> {
     }
 }
 
-/// [`check`] of a lobby command, on a lobby created by `creator`, with
-/// `members` and `picks`.
-pub(crate) fn lobby(
-    creator: AccountId,
-    members: &[Member],
+/// [`check_lobby`] of a command [`lobby_gate`] let through, on a lobby of
+/// `membership` with `picks`.
+fn lobby(
+    membership: &Membership,
     picks: &[Pick],
     account: AccountId,
     command: LobbyCommand<'_>,
 ) -> Result<(), LobbyRefusal> {
-    if !is_member(members, account) {
-        return Err(LobbyRefusal::SenderNotAMember);
-    }
+    let creator = membership.creator;
     let creator_only = || {
         if account == creator {
             Ok(())
@@ -321,7 +360,7 @@ pub(crate) fn lobby(
             creator_only()?;
             if member == creator {
                 Err(LobbyRefusal::CreatorStays)
-            } else if !is_member(members, member) {
+            } else if !membership.is_member(member) {
                 Err(LobbyRefusal::NotAMember)
             } else {
                 Ok(())
@@ -330,19 +369,15 @@ pub(crate) fn lobby(
     }
 }
 
-/// [`check`] of a campaign page command, on a campaign created by `creator`,
-/// with `members` and `investigators` in seating order.
-pub(crate) fn campaign_page(
-    creator: AccountId,
-    members: &[Member],
+/// [`check_campaign_page`] of a command [`campaign_page_gate`] let through,
+/// on a campaign of `membership` with `investigators` in seating order.
+fn campaign_page(
+    membership: &Membership,
     investigators: &[CampaignInvestigator],
     account: AccountId,
     command: CampaignPageCommand<'_>,
 ) -> Result<(), CampaignPageRefusal> {
-    if !is_member(members, account) {
-        return Err(CampaignPageRefusal::SenderNotAMember);
-    }
-    if account != creator {
+    if account != membership.creator {
         return Err(CampaignPageRefusal::NotCreator);
     }
     let position = |investigator: &CardCode| {
@@ -373,43 +408,34 @@ pub(crate) fn campaign_page(
     }
 }
 
-/// [`check`] of `account`'s reassignment of `investigator` to `to`, in a game
-/// of the campaign created by `creator`, with `members`, whose investigators
-/// are `assigned`: the creator may reassign any investigator, and a holder
-/// only their own.
-pub(crate) fn reassign(
-    creator: AccountId,
-    members: &[Member],
+/// [`check`] of the member `account`'s reassignment of `investigator` to `to`,
+/// in a game of the campaign of `membership`, whose investigators are
+/// `assigned`: the creator may reassign any investigator, and a holder only
+/// their own.
+fn reassign(
+    membership: &Membership,
     assigned: &Assignment,
     prompt_waiting: bool,
     account: AccountId,
     investigator: InvestigatorId,
     to: AccountId,
 ) -> Result<(), ReassignRefusal> {
-    if !is_member(members, account) {
-        return Err(ReassignRefusal::SenderNotAMember);
-    }
     if !prompt_waiting {
         return Err(ReassignRefusal::NoPrompt);
     }
     let Some(holder) = assigned.holder(investigator) else {
         return Err(ReassignRefusal::UnknownInvestigator);
     };
-    if account != creator && account != holder {
+    if account != membership.creator && account != holder {
         return Err(ReassignRefusal::NotHolder);
     }
-    if !is_member(members, to) {
+    if !membership.is_member(to) {
         return Err(ReassignRefusal::NotAMember);
     }
     if to == holder {
         return Err(ReassignRefusal::AlreadyHolds);
     }
     Ok(())
-}
-
-/// Whether `account` is one of `members`.
-fn is_member(members: &[Member], account: AccountId) -> bool {
-    members.iter().any(|member| member.account == account)
 }
 
 #[cfg(test)]

@@ -38,6 +38,7 @@ use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, Tes
 use protocol::event_log::{Answered, AnsweredShare, MultiPick};
 use protocol::live::{Committed, LiveGame};
 use protocol::logged_answer::{LoggedOption, LoggedResponse};
+use protocol::membership::Membership;
 use protocol::{AccountId, Applied, Assignment, LogPosition};
 
 use crate::common;
@@ -60,7 +61,7 @@ fn live_at(session: &TestSession) -> LiveGame {
         Vec::new(),
         LogPosition(0),
         Assignment::from_iter([(INV, TAL), (INV2, SAM)]),
-        TAL,
+        Membership::new(TAL, Vec::new()),
         TEST_REGISTRIES,
     )
 }

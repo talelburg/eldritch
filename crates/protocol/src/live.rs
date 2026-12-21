@@ -38,7 +38,8 @@ use serde::{Deserialize, Serialize};
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
-use crate::permission::{self, Stage, Standing};
+use crate::membership::Membership;
+use crate::permission::{self, Command, Stage, Standing};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
 
 /// A game as it is being played: its current state, its place in the log, who
@@ -57,10 +58,8 @@ pub struct LiveGame {
     prompt: LogPosition,
     /// The account answering for each investigator.
     assignment: Assignment,
-    /// The account that created the game.
-    creator: AccountId,
-    /// Every member, in the order they joined.
-    members: Vec<Member>,
+    /// The campaign's creator and members.
+    membership: Membership,
     registries: Registries,
 }
 
@@ -188,12 +187,11 @@ pub fn catch_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
 }
 
 impl LiveGame {
-    /// The live game `creator` created, at `state`, whose last apply (or
-    /// Start) left `outcome`, awaiting the answer at log position `prompt`,
-    /// and each investigator answered for by the account `assignment` gives
-    /// them to. `log` is its **event log** so far: Start's batch first, then
-    /// one batch per answer already applied. It has no members until
-    /// [`with_members`](Self::with_members) gives it them.
+    /// The live game of the campaign of `membership`, at `state`, whose last
+    /// apply (or Start) left `outcome`, awaiting the answer at log position
+    /// `prompt`, and each investigator answered for by the account
+    /// `assignment` gives them to. `log` is its **event log** so far: Start's
+    /// batch first, then one batch per answer already applied.
     #[must_use]
     pub fn new(
         state: GameState,
@@ -201,7 +199,7 @@ impl LiveGame {
         log: Vec<LogBatch>,
         prompt: LogPosition,
         assignment: Assignment,
-        creator: AccountId,
+        membership: Membership,
         registries: Registries,
     ) -> Self {
         Self {
@@ -210,46 +208,21 @@ impl LiveGame {
             log,
             prompt,
             assignment,
-            creator,
-            members: Vec::new(),
+            membership,
             registries,
         }
     }
 
-    /// This live game with `members`, in the order they joined, as they are
-    /// stored.
+    /// The campaign's creator and members.
     #[must_use]
-    pub fn with_members(mut self, members: Vec<Member>) -> Self {
-        self.members = members;
-        self
-    }
-
-    /// The account that created the game.
-    #[must_use]
-    pub fn creator(&self) -> AccountId {
-        self.creator
-    }
-
-    /// Every member, in the order they joined.
-    #[must_use]
-    pub fn members(&self) -> &[Member] {
-        &self.members
+    pub fn membership(&self) -> &Membership {
+        &self.membership
     }
 
     /// Add `member` at the end of the members, unless their account is one
     /// already. Returns whether it was added.
     pub fn join(&mut self, member: Member) -> bool {
-        if self.is_member(member.account) {
-            return false;
-        }
-        self.members.push(member);
-        true
-    }
-
-    /// Whether `account` is a member.
-    #[must_use]
-    pub fn is_member(&self, account: AccountId) -> bool {
-        self.members.iter().any(|member| member.account == account)
+        self.membership.join(member)
     }
 
     /// The current state.
@@ -294,8 +267,7 @@ impl LiveGame {
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
         Standing {
-            creator: self.creator,
-            members: &self.members,
+            membership: &self.membership,
             stage: Stage::Playing {
                 assigned: &self.assignment,
                 prompt_waiting: self.prompt_waiting(),
@@ -311,8 +283,8 @@ impl LiveGame {
         ServerMessage::Hello {
             build: crate::build_id().to_string(),
             you: account,
-            creator: self.creator,
-            members: self.members.clone(),
+            creator: self.membership.creator,
+            members: self.membership.members.clone(),
             assigned: self.assignment.clone(),
             online,
             prompt: self.prompt(),
@@ -451,14 +423,13 @@ impl LiveGame {
         investigator: InvestigatorId,
         to: AccountId,
     ) -> Result<Reassigned, ReassignRefusal> {
-        permission::reassign(
-            self.creator,
-            &self.members,
-            &self.assignment,
-            self.prompt_waiting(),
-            by,
-            investigator,
-            to,
+        permission::check(self.standing(), by, Command::Reassign { investigator, to }).map_err(
+            |refused| match refused {
+                permission::Refused::Reassign(refusal) => refusal,
+                other => unreachable!(
+                "reassign: a game being played refuses a reassignment only as one, not {other:?}"
+            ),
+            },
         )?;
         let assignment = self
             .assignment

@@ -34,6 +34,7 @@ use leptos::prelude::*;
 use leptos::task;
 use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
+use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, LogPosition, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
@@ -306,7 +307,7 @@ impl Table {
     async fn started_with(session: &TestSession, events: Vec<Event>) -> Self {
         let table = Self::over(live_game(session, events), session).await;
         for (you, client) in table.each() {
-            let online = common::all_online(table.live.members());
+            let online = common::all_online(&table.live.membership().members);
             common::arrives(&client.board, table.live.hello_for(you, online)).await;
         }
         table
@@ -419,7 +420,7 @@ fn live_game(session: &TestSession, events: Vec<Event>) -> LiveGame {
         vec![LogBatch::start(events)],
         LogPosition(0),
         tabs::assignment(),
-        YOU,
+        Membership::new(YOU, Vec::new()),
         cards::TEST_REGISTRIES,
     )
 }

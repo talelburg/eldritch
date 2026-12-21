@@ -63,8 +63,8 @@ fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
         .clone()
         .filter(|_| {
             matches!(
-                (state.creator, state.you),
-                (Some(creator), Some(you)) if permission::delete(creator, you).is_ok()
+                (state.membership.as_ref(), state.you),
+                (Some(membership), Some(you)) if permission::delete(membership.creator, you).is_ok()
             )
         })
         .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));

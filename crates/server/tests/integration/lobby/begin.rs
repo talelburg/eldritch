@@ -89,6 +89,7 @@ async fn opening_the_link_between_begin_and_start_makes_a_member_without_an_inve
         let (_, view, joined) = recv_page(ws).await;
         assert!(!joined);
         let names: Vec<&str> = view
+            .membership
             .members
             .iter()
             .map(|member| member.display_name.as_str())

@@ -6,12 +6,12 @@
 //! they are picks, on the campaign page its investigators, Daisy first, and
 //! in a game the assignment.
 
-use cards::decks::WeaknessChoice;
 use cards::impls::{
     agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
 };
 
 use super::*;
+use crate::fixtures;
 
 const TAL: AccountId = AccountId(1);
 const SAM: AccountId = AccountId(2);
@@ -24,27 +24,17 @@ const SENDERS: [AccountId; 4] = [TAL, SAM, ALEX, JO];
 const DAISY_ID: InvestigatorId = InvestigatorId(1);
 const ROLAND_ID: InvestigatorId = InvestigatorId(2);
 
-fn members() -> Vec<Member> {
-    [(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex")]
-        .into_iter()
-        .map(|(account, name)| Member {
-            account,
-            display_name: name.to_string(),
-        })
-        .collect()
-}
-
-fn pick(investigator: CardCode, account: AccountId) -> Pick {
-    Pick {
-        investigator,
-        account,
-        weakness: WeaknessChoice::Fixed,
-    }
+/// Tal's campaign, with Sam and Alex.
+fn membership() -> Membership {
+    fixtures::membership(TAL, &[(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex")])
 }
 
 /// Sam's Daisy in position 1, then Tal's Roland.
 fn picks() -> Vec<Pick> {
-    vec![pick(daisy_walker::CODE, SAM), pick(roland_banks::CODE, TAL)]
+    vec![
+        fixtures::pick(daisy_walker::CODE, SAM),
+        fixtures::pick(roland_banks::CODE, TAL),
+    ]
 }
 
 /// Sam's Daisy in position 1, then Tal's Roland, on the campaign page.
@@ -60,20 +50,18 @@ fn investigators() -> Vec<CampaignInvestigator> {
 }
 
 fn on_the_page<'a>(
-    members: &'a [Member],
+    membership: &'a Membership,
     investigators: &'a [CampaignInvestigator],
 ) -> Standing<'a> {
     Standing {
-        creator: TAL,
-        members,
+        membership,
         stage: Stage::CampaignPage { investigators },
     }
 }
 
-fn in_lobby<'a>(members: &'a [Member], picks: &'a [Pick]) -> Standing<'a> {
+fn in_lobby<'a>(membership: &'a Membership, picks: &'a [Pick]) -> Standing<'a> {
     Standing {
-        creator: TAL,
-        members,
+        membership,
         stage: Stage::Lobby { picks },
     }
 }
@@ -84,10 +72,13 @@ fn assigned() -> Assignment {
     Assignment::from_iter([(DAISY_ID, SAM), (ROLAND_ID, TAL)])
 }
 
-fn playing<'a>(members: &'a [Member], assigned: &'a Assignment, finished: bool) -> Standing<'a> {
+fn playing<'a>(
+    membership: &'a Membership,
+    assigned: &'a Assignment,
+    finished: bool,
+) -> Standing<'a> {
     Standing {
-        creator: TAL,
-        members,
+        membership,
         stage: Stage::Playing {
             assigned,
             prompt_waiting: !finished,
@@ -132,10 +123,10 @@ fn lobby_non_member() -> Result<(), (Refused, RefusalKind)> {
     not_yours(LobbyRefusal::SenderNotAMember)
 }
 
-/// The verdicts of `command` sent to the lobby of [`members`] and [`picks`].
+/// The verdicts of `command` sent to the lobby of [`membership`] and [`picks`].
 fn in_the_lobby(command: LobbyCommand<'_>) -> Vec<Result<(), (Refused, RefusalKind)>> {
-    let (members, picks) = (members(), picks());
-    verdicts(in_lobby(&members, &picks), Command::Lobby(command))
+    let (membership, picks) = (membership(), picks());
+    verdicts(in_lobby(&membership, &picks), Command::Lobby(command))
 }
 
 #[test]
@@ -185,14 +176,14 @@ fn only_the_creator_may_begin_the_campaign() {
     );
 }
 
-/// The verdicts of `command` sent to the campaign page of [`members`] and
+/// The verdicts of `command` sent to the campaign page of [`membership`] and
 /// [`investigators`].
 fn on_the_campaign_page(
     command: CampaignPageCommand<'_>,
 ) -> Vec<Result<(), (Refused, RefusalKind)>> {
-    let (members, investigators) = (members(), investigators());
+    let (membership, investigators) = (membership(), investigators());
     verdicts(
-        on_the_page(&members, &investigators),
+        on_the_page(&membership, &investigators),
         Command::CampaignPage(command),
     )
 }
@@ -270,10 +261,10 @@ fn only_the_creator_may_remove_a_member() {
 
 #[test]
 fn the_creator_and_the_holder_may_reassign_an_investigator_and_nobody_else() {
-    let (members, assigned) = (members(), assigned());
+    let (membership, assigned) = (membership(), assigned());
     assert_eq!(
         verdicts(
-            playing(&members, &assigned, false),
+            playing(&membership, &assigned, false),
             Command::Reassign {
                 investigator: DAISY_ID,
                 to: ALEX
@@ -308,11 +299,11 @@ fn only_the_creator_may_delete_the_campaign() {
 }
 
 /// What the creator, Tal, is told of `command` sent to the lobby of
-/// [`members`] and `picks`.
+/// [`membership`] and `picks`.
 fn tals(picks: &[Pick], command: LobbyCommand<'_>) -> Result<(), (Refused, RefusalKind)> {
-    let members = members();
+    let membership = membership();
     with_kind(check(
-        in_lobby(&members, picks),
+        in_lobby(&membership, picks),
         TAL,
         Command::Lobby(command),
     ))
@@ -333,7 +324,10 @@ fn taking_an_investigator_already_taken_is_not_possible_now() {
 fn a_fifth_take_is_not_possible_now() {
     let full = [
         picks(),
-        vec![pick(agnes_baker::CODE, SAM), pick(skids_otoole::CODE, SAM)],
+        vec![
+            fixtures::pick(agnes_baker::CODE, SAM),
+            fixtures::pick(skids_otoole::CODE, SAM),
+        ],
     ]
     .concat();
     assert_eq!(
@@ -361,11 +355,11 @@ fn beginning_with_nobody_picked_is_not_possible_now() {
 }
 
 /// What the creator, Tal, is told of `command` sent to the campaign page of
-/// [`members`] and [`investigators`].
+/// [`membership`] and [`investigators`].
 fn tals_on_the_page(command: CampaignPageCommand<'_>) -> Result<(), (Refused, RefusalKind)> {
-    let (members, investigators) = (members(), investigators());
+    let (membership, investigators) = (membership(), investigators());
     with_kind(check(
-        on_the_page(&members, &investigators),
+        on_the_page(&membership, &investigators),
         TAL,
         Command::CampaignPage(command),
     ))
@@ -443,7 +437,7 @@ fn begun_for_each_member() -> [Result<(), (Refused, RefusalKind)>; 4] {
 
 #[test]
 fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
-    let (members, investigators, assigned) = (members(), investigators(), assigned());
+    let (membership, investigators, assigned) = (membership(), investigators(), assigned());
     for command in [
         LobbyCommand::Take(&agnes_baker::CODE),
         LobbyCommand::GiveUp(&daisy_walker::CODE),
@@ -453,7 +447,7 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
     ] {
         assert_eq!(
             verdicts(
-                on_the_page(&members, &investigators),
+                on_the_page(&membership, &investigators),
                 Command::Lobby(command)
             ),
             begun_for_each_member(),
@@ -462,7 +456,7 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
     }
     assert_eq!(
         verdicts(
-            playing(&members, &assigned, false),
+            playing(&membership, &assigned, false),
             Command::Lobby(LobbyCommand::Take(&agnes_baker::CODE)),
         ),
         begun_for_each_member()
@@ -471,7 +465,7 @@ fn a_lobby_command_once_the_campaign_has_begun_is_not_possible_now() {
 
 #[test]
 fn a_campaign_page_command_in_the_lobby_or_during_a_game_is_not_possible_now() {
-    let (members, picks, assigned) = (members(), picks(), assigned());
+    let (membership, picks, assigned) = (membership(), picks(), assigned());
     let for_members = |refusal: CampaignPageRefusal| {
         let member = || page_refusal(refusal.clone(), RefusalKind::NotNow);
         [
@@ -483,14 +477,14 @@ fn a_campaign_page_command_in_the_lobby_or_during_a_game_is_not_possible_now() {
     };
     assert_eq!(
         verdicts(
-            in_lobby(&members, &picks),
+            in_lobby(&membership, &picks),
             Command::CampaignPage(CampaignPageCommand::Start)
         ),
         for_members(CampaignPageRefusal::NotBegun)
     );
     assert_eq!(
         verdicts(
-            playing(&members, &assigned, false),
+            playing(&membership, &assigned, false),
             Command::CampaignPage(CampaignPageCommand::Start)
         ),
         for_members(CampaignPageRefusal::Started)
@@ -499,7 +493,7 @@ fn a_campaign_page_command_in_the_lobby_or_during_a_game_is_not_possible_now() {
 
 #[test]
 fn a_reassignment_with_no_game_being_played_is_not_possible_now() {
-    let (members, picks, investigators) = (members(), picks(), investigators());
+    let (membership, picks, investigators) = (membership(), picks(), investigators());
     let reassign = Command::Reassign {
         investigator: DAISY_ID,
         to: ALEX,
@@ -514,9 +508,9 @@ fn a_reassignment_with_no_game_being_played_is_not_possible_now() {
             RefusalKind::NotYours,
         )),
     ];
-    assert_eq!(verdicts(in_lobby(&members, &picks), reassign), expected);
+    assert_eq!(verdicts(in_lobby(&membership, &picks), reassign), expected);
     assert_eq!(
-        verdicts(on_the_page(&members, &investigators), reassign),
+        verdicts(on_the_page(&membership, &investigators), reassign),
         expected
     );
 }
@@ -528,9 +522,9 @@ fn tal_reassigns(
     to: AccountId,
     finished: bool,
 ) -> Result<(), (Refused, RefusalKind)> {
-    let (members, assigned) = (members(), assigned());
+    let (membership, assigned) = (membership(), assigned());
     with_kind(check(
-        playing(&members, &assigned, finished),
+        playing(&membership, &assigned, finished),
         TAL,
         Command::Reassign { investigator, to },
     ))

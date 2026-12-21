@@ -7,6 +7,7 @@ use axum::Json;
 use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
 use protocol::lobby::Member;
+use protocol::membership::Membership;
 use protocol::{
     AccountId, CampaignId, CreateCampaignRequest, CreateCampaignResponse, EntryInvestigator,
     GameEntry, GameEntryState, ListedGame, UnresumableCause, UnresumableSummary,
@@ -265,8 +266,7 @@ fn listed(game: StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> L
     ListedGame {
         campaign_id: game.campaign_id,
         scenario_id,
-        creator: game.creator,
-        members,
+        membership: Membership::new(game.creator, members),
         last_activity: game.last_activity,
     }
 }

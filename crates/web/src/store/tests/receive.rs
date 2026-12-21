@@ -93,11 +93,13 @@ fn a_hello_seating_a_card_that_is_not_an_investigator_is_a_version_mismatch() {
 fn lobby_frame(build: &str, joined: bool) -> String {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        ACCOUNT_1,
-        vec![Member {
-            account: ACCOUNT_1,
-            display_name: "Tal".to_string(),
-        }],
+        Membership::new(
+            ACCOUNT_1,
+            vec![Member {
+                account: ACCOUNT_1,
+                display_name: "Tal".to_string(),
+            }],
+        ),
     );
     lobby.join(Member {
         account: AccountId(2),
@@ -124,7 +126,7 @@ fn a_lobby_from_this_build_shows_the_lobby() {
     assert_eq!(s.screen, Screen::Lobby);
     assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.you, Some(AccountId(2)));
-    assert_eq!(s.lobby.map(|lobby| lobby.members.len()), Some(2));
+    assert_eq!(s.lobby.map(|lobby| lobby.membership.members.len()), Some(2));
     assert!(s.joined);
 }
 
@@ -224,11 +226,13 @@ fn a_lobby_that_started_while_this_client_was_away_opens_as_the_board() {
 fn page_frame(build: &str, joined: bool) -> String {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        ACCOUNT_1,
-        vec![Member {
-            account: ACCOUNT_1,
-            display_name: "Tal".to_string(),
-        }],
+        Membership::new(
+            ACCOUNT_1,
+            vec![Member {
+                account: ACCOUNT_1,
+                display_name: "Tal".to_string(),
+            }],
+        ),
     );
     lobby.join(Member {
         account: AccountId(2),

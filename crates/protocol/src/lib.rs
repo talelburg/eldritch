@@ -24,9 +24,12 @@ use serde::{Deserialize, Serialize};
 pub mod campaign_page;
 pub mod card_area;
 pub mod event_log;
+#[cfg(test)]
+mod fixtures;
 pub mod live;
 pub mod lobby;
 pub mod logged_answer;
+pub mod membership;
 pub mod permission;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
@@ -34,6 +37,7 @@ use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
+use crate::membership::Membership;
 use crate::permission::RefusalKind;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
@@ -592,11 +596,11 @@ impl GameEntry {
                 lead: false,
             })
             .collect();
-        let names = mentioned_names(view.creator, &investigators, &[], &view.members);
+        let names = mentioned_names(&view.membership, &investigators, &[]);
         Self {
             campaign_id,
             scenario_id: view.scenario_id.clone(),
-            creator: view.creator,
+            creator: view.membership.creator,
             investigators,
             names,
             last_activity: created_at,
@@ -622,11 +626,11 @@ impl GameEntry {
                 lead: view.lead == seated.investigator,
             })
             .collect();
-        let names = mentioned_names(view.creator, &investigators, &[], &view.members);
+        let names = mentioned_names(&view.membership, &investigators, &[]);
         Self {
             campaign_id,
             scenario_id: view.scenario_id.clone(),
-            creator: view.creator,
+            creator: view.membership.creator,
             investigators,
             names,
             last_activity: created_at,
@@ -655,16 +659,11 @@ impl GameEntry {
             })
             .collect();
         let summary = live.summary_for(account);
-        let names = mentioned_names(
-            listed.creator,
-            &investigators,
-            &summary.waiting_for(),
-            &listed.members,
-        );
+        let names = mentioned_names(&listed.membership, &investigators, &summary.waiting_for());
         Self {
             campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
-            creator: listed.creator,
+            creator: listed.membership.creator,
             investigators,
             names,
             last_activity: listed.last_activity,
@@ -681,11 +680,11 @@ impl GameEntry {
         investigators: Vec<EntryInvestigator>,
         summary: UnresumableSummary,
     ) -> Self {
-        let names = mentioned_names(listed.creator, &investigators, &[], &listed.members);
+        let names = mentioned_names(&listed.membership, &investigators, &[]);
         Self {
             campaign_id: listed.campaign_id,
             scenario_id: listed.scenario_id,
-            creator: listed.creator,
+            creator: listed.membership.creator,
             investigators,
             names,
             last_activity: listed.last_activity,
@@ -712,10 +711,8 @@ pub struct ListedGame {
     pub campaign_id: CampaignId,
     /// The scenario it plays.
     pub scenario_id: ScenarioId,
-    /// The account that created it.
-    pub creator: AccountId,
-    /// Every account the game has, each with its display name.
-    pub members: Vec<Member>,
+    /// Its campaign's creator and members, each with its display name.
+    pub membership: Membership,
     /// When the game last moved, in unix millis.
     pub last_activity: i64,
 }
@@ -825,16 +822,15 @@ impl From<&ReplayFailure> for ReplayCause {
 /// `members`: its creator, each investigator's holder, then each account
 /// in `also`.
 fn mentioned_names(
-    creator: AccountId,
+    membership: &Membership,
     investigators: &[EntryInvestigator],
     also: &[AccountId],
-    members: &[Member],
 ) -> Vec<Member> {
     let mut mentioned = Vec::new();
     let holders = investigators
         .iter()
         .filter_map(|investigator| investigator.holder);
-    for account in iter::once(creator)
+    for account in iter::once(membership.creator)
         .chain(holders)
         .chain(also.iter().copied())
     {
@@ -844,7 +840,12 @@ fn mentioned_names(
     }
     mentioned
         .into_iter()
-        .filter_map(|account| members.iter().find(|member| member.account == account))
+        .filter_map(|account| {
+            membership
+                .members
+                .iter()
+                .find(|member| member.account == account)
+        })
         .cloned()
         .collect()
 }
@@ -977,11 +978,13 @@ mod id_tests {
 
 #[cfg(test)]
 mod tests {
+    use cards::impls::roland_banks;
     use game_core::state::GameStateBuilder;
     use game_core::test_support;
 
     use super::*;
     use crate::event_log::{BatchHeader, MultiPick};
+    use crate::fixtures;
 
     #[test]
     fn hello_round_trips_through_json() {
@@ -1151,11 +1154,7 @@ mod tests {
     fn a_lobby_round_trips_through_json_under_its_stable_tag() {
         let view = lobby::Lobby::new(
             ScenarioId::new("the-gathering"),
-            AccountId(1),
-            vec![Member {
-                account: AccountId(1),
-                display_name: "Tal".to_string(),
-            }],
+            fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )
         .view();
         let msg = ServerMessage::Lobby {
@@ -1169,6 +1168,10 @@ mod tests {
         assert!(
             json.starts_with(r#"{"lobby":{"build":"a1b2c3""#),
             "the tag and the build key a client of any build reads: {json}"
+        );
+        assert!(
+            json.contains(r#""creator":1,"members":[{"account":1,"display_name":"Tal"}]"#),
+            "the membership sits flat beside the view's own fields: {json}"
         );
         let back: ServerMessage = serde_json::from_str(&json).expect("deserialize");
         let ServerMessage::Lobby {
@@ -1187,17 +1190,13 @@ mod tests {
     fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
         let view = CampaignPageView {
             scenario_id: ScenarioId::new("the-gathering"),
-            creator: AccountId(1),
-            members: vec![Member {
-                account: AccountId(1),
-                display_name: "Tal".to_string(),
-            }],
+            membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
             investigators: vec![campaign_page::CampaignInvestigator {
-                investigator: CardCode::new("01001"),
+                investigator: roland_banks::CODE,
                 holder: AccountId(1),
                 weakness: WeaknessChoice::Fixed,
             }],
-            lead: CardCode::new("01001"),
+            lead: roland_banks::CODE,
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

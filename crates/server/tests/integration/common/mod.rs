@@ -23,6 +23,7 @@ use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignRecord, InvestigatorId};
 use game_core::test_support;
 use protocol::campaign_page::Start;
+use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, CampaignId, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};
@@ -223,7 +224,11 @@ pub(crate) async fn store_game(
     tx.commit().await.expect("commit the game");
     // Stored without a lobby, so no member row either: the first account to
     // open its link joins it.
-    new_game.into_session(pool.clone(), campaign_id, creator, Vec::new())
+    new_game.into_session(
+        pool.clone(),
+        campaign_id,
+        Membership::new(creator, Vec::new()),
+    )
 }
 
 /// Answer `session`'s live prompt with `response`, as the [`TEST_ACCOUNT`] for

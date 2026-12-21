@@ -19,6 +19,7 @@ use game_core::state::CampaignRecord;
 use serde::{Deserialize, Serialize};
 
 use crate::campaign_page::{CampaignInvestigator, CampaignPage};
+use crate::membership::Membership;
 use crate::permission::{self, LobbyCommand, RefusalKind, Stage, Standing};
 use crate::AccountId;
 
@@ -31,22 +32,19 @@ pub const MAX_PICKS: usize = 4;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lobby {
     scenario_id: ScenarioId,
-    creator: AccountId,
-    /// In the order they joined, the creator first.
-    members: Vec<Member>,
+    membership: Membership,
     /// In the order they were taken.
     picks: Vec<Pick>,
 }
 
 impl Lobby {
-    /// A lobby of `scenario_id` as it is stored: created by `creator`, with
-    /// `members` in the order they joined, and nothing picked.
+    /// A lobby of `scenario_id` as it is stored, with its `membership` and
+    /// nothing picked.
     #[must_use]
-    pub fn new(scenario_id: ScenarioId, creator: AccountId, members: Vec<Member>) -> Self {
+    pub fn new(scenario_id: ScenarioId, membership: Membership) -> Self {
         Self {
             scenario_id,
-            creator,
-            members,
+            membership,
             picks: Vec::new(),
         }
     }
@@ -59,41 +57,30 @@ impl Lobby {
         self
     }
 
-    /// The account that created the campaign, which controls the lobby.
+    /// The campaign's creator, who controls the lobby, and its members.
     #[must_use]
-    pub fn creator(&self) -> AccountId {
-        self.creator
+    pub fn membership(&self) -> &Membership {
+        &self.membership
     }
 
     /// Add `member` at the end of the members, unless their account is one
     /// already. Returns whether it was added.
     pub fn join(&mut self, member: Member) -> bool {
-        if self.is_member(member.account) {
-            return false;
-        }
-        self.members.push(member);
-        true
-    }
-
-    /// Whether `account` is a member.
-    #[must_use]
-    pub fn is_member(&self, account: AccountId) -> bool {
-        self.members.iter().any(|member| member.account == account)
+        self.membership.join(member)
     }
 
     /// What the permission check reads of this lobby.
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
         Standing {
-            creator: self.creator,
-            members: &self.members,
+            membership: &self.membership,
             stage: Stage::Lobby { picks: &self.picks },
         }
     }
 
     /// Refuses `command` from `account` as [`permission::check`] does.
     fn allow(&self, account: AccountId, command: LobbyCommand<'_>) -> Result<(), LobbyRefusal> {
-        permission::lobby(self.creator, &self.members, &self.picks, account, command)
+        permission::check_lobby(self.standing(), account, command)
     }
 
     /// `account` takes `investigator`, after every pick already taken.
@@ -175,7 +162,7 @@ impl Lobby {
     /// `account` stops being a member, and every pick of its is given up as
     /// [`give_up`](Self::give_up) gives one up.
     fn depart(&mut self, account: AccountId) {
-        self.members.retain(|member| member.account != account);
+        self.membership.remove(account);
         self.picks.retain(|pick| pick.account != account);
     }
 
@@ -212,8 +199,7 @@ impl Lobby {
             .ok_or(LobbyRefusal::NoPicks)?;
         Ok(CampaignPage::new(
             self.scenario_id.clone(),
-            self.creator,
-            self.members.clone(),
+            self.membership.clone(),
             investigators,
             lead,
             record,
@@ -225,8 +211,7 @@ impl Lobby {
     pub fn view(&self) -> LobbyView {
         LobbyView {
             scenario_id: self.scenario_id.clone(),
-            creator: self.creator,
-            members: self.members.clone(),
+            membership: self.membership.clone(),
             picks: self.picks.clone(),
         }
     }
@@ -339,10 +324,9 @@ pub struct Pick {
 pub struct LobbyView {
     /// The scenario the campaign begins with.
     pub scenario_id: ScenarioId,
-    /// The account that created the campaign, which controls the lobby.
-    pub creator: AccountId,
-    /// Every member, in the order they joined.
-    pub members: Vec<Member>,
+    /// The campaign's creator, who controls the lobby, and its members.
+    #[serde(flatten)]
+    pub membership: Membership,
     /// The picks, in the order they were taken.
     pub picks: Vec<Pick>,
 }
@@ -352,49 +336,24 @@ impl LobbyView {
     #[must_use]
     pub fn standing(&self) -> Standing<'_> {
         Standing {
-            creator: self.creator,
-            members: &self.members,
+            membership: &self.membership,
             stage: Stage::Lobby { picks: &self.picks },
         }
-    }
-
-    /// The display name of the member `account`, if it is one.
-    #[must_use]
-    pub fn member_name(&self, account: AccountId) -> Option<&str> {
-        self.members
-            .iter()
-            .find(|member| member.account == account)
-            .map(|member| member.display_name.as_str())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures;
     use cards::impls::{
         agnes_baker, automatic_45, daisy_walker, roland_banks, skids_otoole, wendy_adams,
     };
 
-    fn member(account: i64, name: &str) -> Member {
-        Member {
-            account: AccountId(account),
-            display_name: name.to_string(),
-        }
-    }
-
-    fn pick(investigator: CardCode, account: i64) -> Pick {
-        Pick {
-            investigator,
-            account: AccountId(account),
-            weakness: WeaknessChoice::Fixed,
-        }
-    }
-
     fn tals_lobby() -> Lobby {
         Lobby::new(
             ScenarioId::new("the-gathering"),
-            AccountId(1),
-            vec![member(1, "Tal")],
+            fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )
     }
 
@@ -402,7 +361,7 @@ mod tests {
     /// Agnes picked.
     fn three_picked() -> Lobby {
         let mut lobby = tals_lobby();
-        lobby.join(member(2, "Sam"));
+        lobby.join(fixtures::member(AccountId(2), "Sam"));
         lobby
             .take(AccountId(2), daisy_walker::CODE)
             .expect("Daisy is free");
@@ -418,21 +377,30 @@ mod tests {
     #[test]
     fn a_new_member_joins_at_the_end() {
         let mut lobby = tals_lobby();
-        assert!(lobby.join(member(2, "Sam")));
-        assert_eq!(lobby.view().members, [member(1, "Tal"), member(2, "Sam")]);
+        assert!(lobby.join(fixtures::member(AccountId(2), "Sam")));
+        assert_eq!(
+            lobby.view().membership.members,
+            [
+                fixtures::member(AccountId(1), "Tal"),
+                fixtures::member(AccountId(2), "Sam")
+            ]
+        );
     }
 
     #[test]
     fn a_member_joining_again_changes_nothing() {
         let mut lobby = tals_lobby();
-        assert!(!lobby.join(member(1, "Tal")));
-        assert_eq!(lobby.view().members, [member(1, "Tal")]);
+        assert!(!lobby.join(fixtures::member(AccountId(1), "Tal")));
+        assert_eq!(
+            lobby.view().membership.members,
+            [fixtures::member(AccountId(1), "Tal")]
+        );
     }
 
     #[test]
     fn a_new_lobby_has_no_picks() {
         let view = tals_lobby().view();
-        assert_eq!(view.creator, AccountId(1));
+        assert_eq!(view.membership.creator, AccountId(1));
         assert!(view.picks.is_empty());
     }
 
@@ -442,9 +410,9 @@ mod tests {
         assert_eq!(
             view.picks,
             [
-                pick(daisy_walker::CODE, 2),
-                pick(roland_banks::CODE, 1),
-                pick(agnes_baker::CODE, 1)
+                fixtures::pick(daisy_walker::CODE, AccountId(2)),
+                fixtures::pick(roland_banks::CODE, AccountId(1)),
+                fixtures::pick(agnes_baker::CODE, AccountId(1))
             ]
         );
     }
@@ -486,7 +454,10 @@ mod tests {
         let view = lobby.view();
         assert_eq!(
             view.picks,
-            [pick(daisy_walker::CODE, 2), pick(agnes_baker::CODE, 1)]
+            [
+                fixtures::pick(daisy_walker::CODE, AccountId(2)),
+                fixtures::pick(agnes_baker::CODE, AccountId(1))
+            ]
         );
     }
 
@@ -546,10 +517,10 @@ mod tests {
             [
                 Pick {
                     weakness: WeaknessChoice::Random,
-                    ..pick(daisy_walker::CODE, 2)
+                    ..fixtures::pick(daisy_walker::CODE, AccountId(2))
                 },
-                pick(roland_banks::CODE, 1),
-                pick(agnes_baker::CODE, 1)
+                fixtures::pick(roland_banks::CODE, AccountId(1)),
+                fixtures::pick(agnes_baker::CODE, AccountId(1))
             ]
         );
     }

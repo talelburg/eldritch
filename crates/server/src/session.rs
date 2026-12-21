@@ -28,6 +28,7 @@ use protocol::event_log::{Answered, LogBatch};
 use protocol::live::{catch_panic, Committed, LiveGame, Refused};
 use protocol::lobby::Member;
 use protocol::logged_answer::{self, LoggedAnswer, ReplayFailure};
+use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
     UnresumableCause,
@@ -254,15 +255,14 @@ impl NewGame {
 
     /// The live session of the game, at the mulligan prompt, once it is
     /// [stored](Self::store) under the campaign `campaign_id`, with that
-    /// campaign's `creator` and `members` in the order they joined, writing
-    /// its later answers and reassignments to `db`.
+    /// campaign's `membership`, writing its later answers and reassignments
+    /// to `db`.
     #[must_use]
     pub fn into_session(
         self,
         db: SqlitePool,
         campaign_id: CampaignId,
-        creator: AccountId,
-        members: Vec<Member>,
+        membership: Membership,
     ) -> GameSession {
         let log = vec![LogBatch::start(self.opened.events)];
         GameSession {
@@ -274,10 +274,9 @@ impl NewGame {
                 log,
                 LogPosition::default(),
                 self.assignment,
-                creator,
+                membership,
                 self.registries,
-            )
-            .with_members(members),
+            ),
             db,
         }
     }
@@ -292,8 +291,7 @@ pub(crate) struct StoredGame {
     row: GameRow,
     campaign_id: CampaignId,
     holders: Vec<(CardCode, AccountId)>,
-    creator: AccountId,
-    members: Vec<Member>,
+    membership: Membership,
     actions: Vec<ActionRow>,
 }
 
@@ -567,15 +565,14 @@ impl GameSession {
             .await?
             .ok_or(sqlx::Error::RowNotFound)?;
         let holders = campaign::holders(db, &campaign_id).await?;
-        let members = campaign::named_members(db, &campaign_id).await?;
+        let membership = Membership::new(creator, campaign::named_members(db, &campaign_id).await?);
         let actions = store::load_actions(db, game_id).await?;
         Ok(Some(StoredGame {
             game_id: game_id.clone(),
             row,
             campaign_id,
             holders,
-            creator,
-            members,
+            membership,
             actions,
         }))
     }
@@ -608,8 +605,7 @@ impl GameSession {
             row,
             campaign_id,
             holders,
-            creator,
-            members,
+            membership,
             actions,
         } = stored;
         let unresumable = |reason| SessionError::Unresumable {
@@ -698,10 +694,9 @@ impl GameSession {
                 log,
                 LogPosition(i64::from(seq)),
                 assignment,
-                creator,
+                membership,
                 registries,
-            )
-            .with_members(members),
+            ),
             db,
         })
     }

@@ -18,6 +18,7 @@ use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
 use leptos::task;
 use protocol::lobby::{Lobby, LobbyView, Member};
+use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, ClientMessage, ServerMessage};
 use web::store::{self, ClientState};
 
@@ -61,17 +62,19 @@ pub(crate) fn tals_lobby_with_picks(picks: &[(&str, AccountId)]) -> LobbyView {
 pub(crate) fn tals_lobby(picks: &[(&str, AccountId)]) -> Lobby {
     let mut lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        YOU,
-        vec![
-            Member {
-                account: YOU,
-                display_name: "Tal".to_string(),
-            },
-            Member {
-                account: SAM,
-                display_name: "Sam".to_string(),
-            },
-        ],
+        Membership::new(
+            YOU,
+            vec![
+                Member {
+                    account: YOU,
+                    display_name: "Tal".to_string(),
+                },
+                Member {
+                    account: SAM,
+                    display_name: "Sam".to_string(),
+                },
+            ],
+        ),
     );
     for (investigator, account) in picks {
         lobby

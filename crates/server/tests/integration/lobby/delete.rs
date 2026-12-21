@@ -106,7 +106,7 @@ async fn a_members_or_a_signed_out_delete_is_refused_and_deletes_nothing() {
     assert!(listed_for(members.addr, &members.campaign_id, OTHER_ACCOUNT).await);
     let mut again = common::connect_as(members.addr, &members.campaign_id, OTHER_ACCOUNT).await;
     let (_, view, _) = recv_lobby(&mut again).await;
-    assert_eq!(view.members.len(), 2, "the lobby is as it was");
+    assert_eq!(view.membership.members.len(), 2, "the lobby is as it was");
 }
 
 #[tokio::test]

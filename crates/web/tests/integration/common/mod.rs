@@ -22,6 +22,7 @@ use leptos::task;
 use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::lobby::Member;
+use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, CampaignId, ClientMessage, LogPosition, ServerMessage};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
@@ -990,7 +991,7 @@ impl Harness {
                 Vec::new(),
                 LogPosition::default(),
                 you_hold(Some(&state), Some(&outcome)),
-                YOU,
+                Membership::new(YOU, Vec::new()),
                 cards::TEST_REGISTRIES,
             ),
         }

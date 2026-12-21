@@ -18,6 +18,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignLog, CampaignRecord};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
 use protocol::lobby::{Lobby, LobbyView, Member, Pick};
+use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::Campaign;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
@@ -211,7 +212,7 @@ pub(crate) async fn lobby(
     scenario_id: ScenarioId,
     creator: AccountId,
 ) -> Result<Lobby, sqlx::Error> {
-    let members = named_members(db, campaign_id).await?;
+    let membership = Membership::new(creator, named_members(db, campaign_id).await?);
     let picks = investigators(db, campaign_id)
         .await?
         .into_iter()
@@ -221,7 +222,7 @@ pub(crate) async fn lobby(
             weakness: seated.weakness,
         })
         .collect();
-    Ok(Lobby::new(scenario_id, creator, members).with_picks(picks))
+    Ok(Lobby::new(scenario_id, membership).with_picks(picks))
 }
 
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
@@ -248,8 +249,7 @@ pub(crate) async fn page_view(
     })?;
     Ok(CampaignPageView {
         scenario_id,
-        creator,
-        members: named_members(db, campaign_id).await?,
+        membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
         lead: CardCode::new(lead),
     })
@@ -271,8 +271,7 @@ pub(crate) async fn campaign_page(
     let view = page_view(db, campaign_id, scenario_id, creator).await?;
     Ok(CampaignPage::new(
         view.scenario_id,
-        view.creator,
-        view.members,
+        view.membership,
         view.investigators,
         view.lead,
         record,

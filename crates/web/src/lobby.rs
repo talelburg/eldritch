@@ -61,7 +61,7 @@ fn LobbyHeader() -> impl IntoView {
         store.with(|s| {
             s.lobby
                 .iter()
-                .flat_map(|lobby| lobby.members.iter())
+                .flat_map(|lobby| lobby.membership.members.iter())
                 .map(|member| member.display_name.clone())
                 .collect::<Vec<_>>()
         })
@@ -123,6 +123,7 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
         })
     });
     let removes = lobby
+        .membership
         .members
         .iter()
         .filter(|member| allowed(LobbyCommand::Remove(member.account)))
@@ -135,7 +136,7 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
     let delete = s
         .campaign_id
         .clone()
-        .filter(|_| permission::delete(lobby.creator, you).is_ok())
+        .filter(|_| permission::delete(lobby.membership.creator, you).is_ok())
         .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
     leave.into_iter().chain(removes).chain(delete).collect()
 }
@@ -223,7 +224,7 @@ fn LobbyJoinedBanner() -> impl IntoView {
     let text = Signal::derive(move || {
         store.with(|s| {
             let lobby = s.lobby.as_ref().filter(|_| s.joined)?;
-            let creator = lobby.member_name(lobby.creator)?;
+            let creator = lobby.membership.member_name(lobby.membership.creator)?;
             Some(format!(
                 "You've joined {creator}'s campaign: you're a member of it now. \
                  Add an investigator, or just watch as a viewer."
@@ -290,6 +291,7 @@ fn holding(s: &ClientState, investigator: &CardCode) -> Holding {
     }
     Holding::Held(
         lobby
+            .membership
             .member_name(pick.account)
             .unwrap_or_default()
             .to_string(),
@@ -443,7 +445,8 @@ fn BeginFooter() -> impl IntoView {
                 },
                 Offer::LeftOut => Footer::Waiting {
                     creator: lobby
-                        .member_name(lobby.creator)
+                        .membership
+                        .member_name(lobby.membership.creator)
                         .unwrap_or_default()
                         .to_string(),
                 },

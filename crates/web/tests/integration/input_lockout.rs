@@ -13,6 +13,7 @@ use game_core::scenario::ScenarioId;
 use leptos::prelude::*;
 use leptos::task;
 use protocol::lobby::{Lobby, Member};
+use protocol::membership::Membership;
 use protocol::SignInMethod;
 use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus, Screen};
@@ -70,11 +71,13 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
     // A lobby renders only with one in the store, which no other screen reads.
     let lobby = Lobby::new(
         ScenarioId::new("the-gathering"),
-        common::YOU,
-        vec![Member {
-            account: common::YOU,
-            display_name: "Tal".to_string(),
-        }],
+        Membership::new(
+            common::YOU,
+            vec![Member {
+                account: common::YOU,
+                display_name: "Tal".to_string(),
+            }],
+        ),
     )
     .view();
     for (screen, status, sel) in [

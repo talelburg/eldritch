@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{LobbyRefusal, LobbyView, Member, MAX_PICKS};
+use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
     AccountId, Applied, Assignment, CampaignId, GameEntry, LogPosition, Refusal, ServerMessage,
@@ -163,12 +164,9 @@ pub struct ClientState {
     /// a prompt, and a Pass, only for the investigators [`you`](Self::you)
     /// hold.
     pub assigned: Assignment,
-    /// The account that created the started game, from `Hello`. `None` before
-    /// the first `Hello`.
-    pub creator: Option<AccountId>,
-    /// Every member of the started game, in the order they joined: from
-    /// `Hello`, then replaced by each `Members`.
-    pub members: Vec<Member>,
+    /// The started game's creator and members, from `Hello`, its members
+    /// then replaced by each `Members`. `None` before the first `Hello`.
+    pub membership: Option<Membership>,
     /// The accounts with a live connection to the started game: from
     /// `Hello`, then replaced by each `Presence`. An account not in it is
     /// offline.
@@ -282,10 +280,10 @@ impl ClientState {
     /// The display name of the member `account`, or [`SOMEONE`] for an
     /// account this client doesn't know as one.
     fn member_name(&self, account: AccountId) -> &str {
-        self.members
-            .iter()
-            .find(|member| member.account == account)
-            .map_or(SOMEONE, |member| member.display_name.as_str())
+        self.membership
+            .as_ref()
+            .and_then(|membership| membership.member_name(account))
+            .unwrap_or(SOMEONE)
     }
 
     /// The display name of `holder`, the account holding an investigator, or
@@ -347,8 +345,7 @@ impl ClientState {
     #[must_use]
     pub fn standing(&self) -> Option<Standing<'_>> {
         Some(Standing {
-            creator: self.creator?,
-            members: &self.members,
+            membership: self.membership.as_ref()?,
             stage: Stage::Playing {
                 assigned: &self.assigned,
                 prompt_waiting: matches!(self.outcome, Some(EngineOutcome::AwaitingInput { .. })),
@@ -377,7 +374,8 @@ impl ClientState {
                     .is_err_and(|refused| refused.kind() == RefusalKind::NotYours)
             })
             .map(|(investigator, _)| {
-                let to = self
+                let to = standing
+                    .membership
                     .members
                     .iter()
                     .filter(|member| verdict(investigator, member.account).is_ok())
@@ -655,8 +653,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             log,
         } => {
             state.you = Some(you);
-            state.creator = Some(creator);
-            state.members = members;
+            state.membership = Some(Membership::new(creator, members));
             state.assigned = assigned;
             state.lobby = None;
             let from_page = state.campaign_page.take().is_some();
@@ -722,7 +719,11 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
         }
-        ServerMessage::Members(members) => state.members = members,
+        ServerMessage::Members(members) => {
+            if let Some(membership) = &mut state.membership {
+                membership.members = members;
+            }
+        }
         ServerMessage::Presence(online) => state.online = online,
         ServerMessage::Assigned {
             by,
@@ -811,7 +812,7 @@ pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Opti
     Some(match refusal {
         LobbyRefusal::Taken { investigator, by } => {
             let holder = lobby
-                .and_then(|lobby| lobby.member_name(*by))
+                .and_then(|lobby| lobby.membership.member_name(*by))
                 .unwrap_or("another member");
             format!("{} was just taken by {holder}.", name(investigator))
         }

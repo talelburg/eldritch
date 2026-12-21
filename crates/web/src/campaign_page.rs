@@ -62,7 +62,7 @@ fn PageHeader() -> impl IntoView {
         store.with(|s| {
             s.campaign_page
                 .iter()
-                .flat_map(|page| page.members.iter())
+                .flat_map(|page| page.membership.members.iter())
                 .map(|member| member.display_name.clone())
                 .collect::<Vec<_>>()
         })
@@ -78,7 +78,7 @@ fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
     else {
         return Vec::new();
     };
-    permission::delete(page.creator, you)
+    permission::delete(page.membership.creator, you)
         .is_ok()
         .then(|| delete_campaign::delete_entry(store, campaign_id.clone()))
         .into_iter()
@@ -93,7 +93,7 @@ fn PageJoinedBanner() -> impl IntoView {
     let text = Signal::derive(move || {
         store.with(|s| {
             let page = s.campaign_page.as_ref().filter(|_| s.joined)?;
-            let creator = page.member_name(page.creator)?;
+            let creator = page.membership.member_name(page.membership.creator)?;
             Some(format!(
                 "You've joined {creator}'s campaign. You can watch: investigators can't be added yet."
             ))
@@ -149,7 +149,8 @@ fn NextScenario() -> impl IntoView {
                 Offer::Enabled | Offer::Disabled(_) => Next::Start,
                 Offer::LeftOut => Next::Waiting {
                     creator: page
-                        .member_name(page.creator)
+                        .membership
+                        .member_name(page.membership.creator)
                         .unwrap_or_default()
                         .to_string(),
                 },
@@ -212,7 +213,9 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             let text = format!(
                 "{} ({})",
                 names::card_name(cards, &seated.investigator),
-                page.member_name(seated.holder).unwrap_or_default()
+                page.membership
+                    .member_name(seated.holder)
+                    .unwrap_or_default()
             );
             Some((text, page.lead == seated.investigator))
         })

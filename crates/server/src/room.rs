@@ -330,7 +330,7 @@ impl GameRoom {
             RoomGame::Live(session) => {
                 // As the lobby's below: nobody else to tell if a send fails.
                 if joined && session.join(member) {
-                    let members = session.live().members().to_vec();
+                    let members = session.live().membership().members.clone();
                     let _ = self.tx.send(RoomEvent::Members(Arc::new(members)));
                 }
                 if came_online {
@@ -383,13 +383,13 @@ impl GameRoom {
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
         let state = self.state.lock().await;
         let first = match &state.game {
-            RoomGame::Live(session) if session.live().is_member(account) => {
+            RoomGame::Live(session) if session.live().membership().is_member(account) => {
                 session.live().hello_for(account, state.online())
             }
-            RoomGame::Lobby(lobby) if lobby.is_member(account) => {
+            RoomGame::Lobby(lobby) if lobby.membership().is_member(account) => {
                 lobby_message(account, lobby.view(), false)
             }
-            RoomGame::CampaignPage(page) if page.is_member(account) => {
+            RoomGame::CampaignPage(page) if page.membership().is_member(account) => {
                 page_message(account, page.view(), false)
             }
             RoomGame::Live(_) | RoomGame::Lobby(_) | RoomGame::CampaignPage(_) => {
@@ -672,8 +672,7 @@ impl GameRoom {
         let session = new_game.into_session(
             self.db.clone(),
             self.campaign_id.clone(),
-            page.creator(),
-            page.view().members,
+            page.membership().clone(),
         );
         let live = Arc::new(session.live().clone());
         state.game = RoomGame::Live(Box::new(session));
@@ -795,6 +794,7 @@ pub(crate) fn page_message(you: AccountId, view: CampaignPageView, joined: bool)
 #[cfg(test)]
 mod tests {
     use cards::impls::roland_banks;
+    use protocol::membership::Membership;
     use scenarios::night_of_the_zealot;
     use sqlx::sqlite::SqlitePoolOptions;
     use tokio::sync::broadcast::error::{RecvError, TryRecvError};
@@ -848,7 +848,8 @@ mod tests {
             .expect("store Sam's membership");
         let (tal_id, sam_id) = (tal.account, sam.account);
         let scenario_id = campaign::first_scenario(&notz);
-        let game = RoomGame::Lobby(Lobby::new(scenario_id, tal_id, vec![tal, sam]));
+        let membership = Membership::new(tal_id, vec![tal, sam]);
+        let game = RoomGame::Lobby(Lobby::new(scenario_id, membership));
         TalsLobby {
             room: GameRoom::new(
                 campaign_id,

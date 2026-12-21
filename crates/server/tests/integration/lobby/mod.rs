@@ -109,7 +109,8 @@ pub(crate) async fn begin_seen_by_both(members: &mut TwoMembers) -> CampaignPage
 
 /// The members a view lists, by display name, in the order it lists them.
 pub(crate) fn member_names(view: &LobbyView) -> Vec<&str> {
-    view.members
+    view.membership
+        .members
         .iter()
         .map(|member| member.display_name.as_str())
         .collect()
@@ -333,7 +334,10 @@ async fn opening_the_link_makes_the_second_account_a_member_and_both_see_it() {
     let mut tester_ws = common::connect(addr, &campaign_id).await;
     let (you, view, joined) = recv_lobby(&mut tester_ws).await;
     assert_eq!(you, tester);
-    assert_eq!(view.creator, tester, "the account that created it");
+    assert_eq!(
+        view.membership.creator, tester,
+        "the account that created it"
+    );
     assert_eq!(
         member_names(&view),
         [TEST_ACCOUNT],
