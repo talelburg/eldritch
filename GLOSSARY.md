@@ -313,8 +313,16 @@ Where a campaign is between Begin campaign and its end, whenever no game is bein
 _Avoid_: "Lobby", which is over once the campaign begins.
 
 **Ready**:
-An investigator's holder saying their deck is settled for the next scenario. Importing a deck takes it back. Begin campaign and Start wait until every investigator playing is ready. Comes with #1664.
+An investigator's holder saying their deck is settled for the next scenario. It holds for one scenario only: importing a deck, handing the investigator to another member, sitting them out, and the scenario finishing each take it back, while seating and the lead don't. Begin campaign and Start wait until every investigator playing is ready. An investigator added after Begin campaign is dealt their random basic weakness the first time they are marked ready. Comes with #1664.
 _Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
+
+**Used investigator**:
+An investigator who has been seated by a Start in this campaign, from that Start on, whether or not the game finished. `glossary/Campaign_Play.md`: *"he or she must choose an investigator not previously used during this campaign."* Removing one who isn't used yet costs nothing; a used one who stops playing **sits out** instead, keeping their record, and can return unless killed or insane. A used investigator can never be added again. The Gathering's Resolution 3 offers Lita to one who isn't used yet. Comes with #1664.
+_Avoid_: "Joined" for used: an investigator added on the campaign page has joined, and isn't used until a Start seats them.
+
+**Sitting out**:
+A living **used investigator** who isn't playing the next scenario. Their holder or the creator sits them out and brings them back, and they keep their place in the seating, their record and their basic weakness, which stays out of the pool. A member who leaves holding a used investigator leaves them sitting out, still held. `glossary/Campaign_Play.md`: *"players can freely drop in and out of the campaign in between scenarios."* Comes with #1664.
+_Avoid_: "Left" or "removed" for the investigator: those are a member's. An investigator not yet used is removed, not sat out.
 
 **Pick**:
 An investigator a member has picked in a lobby by importing a **decklist** for them. It belongs to the member who picked it, and only they can give it up or import another deck in its place. At Begin campaign the picks become the campaign's investigators, in the order picked, each held by the member who picked it and dealt a random basic weakness. **#1664 changes this:** the campaign page takes picks of investigators not yet used in the campaign. Once the investigator has played, the creator can hand them to someone else too. This note then replaces the entry.
