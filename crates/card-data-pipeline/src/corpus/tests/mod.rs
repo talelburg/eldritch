@@ -57,6 +57,7 @@ fn raw_card(code: &str) -> RawCard {
         enemy_horror: None,
         health_per_investigator: None,
         subtype_code: None,
+        is_unique: None,
         encounter_code: None,
         undeclared: BTreeMap::new(),
     }

@@ -99,6 +99,7 @@ fn play_auto_succeed_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Event {
             class: Class::Rogue,
             cost: Some(0),

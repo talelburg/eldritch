@@ -56,6 +56,7 @@ fn asset_metadata(code: &'static str, name: &'static str, uses: Option<Uses>) ->
         back_text: None,
         pack_code: "test".to_string(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Asset {
             class: Class::Neutral,
             cost: Some(0),

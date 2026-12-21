@@ -15,6 +15,7 @@ fn card(code: &'static str, kind: CardKind) -> CardMetadata {
         back_text: None,
         pack_code: "core".to_owned(),
         weakness: None,
+        is_unique: false,
         kind,
     }
 }

@@ -95,6 +95,7 @@ pub fn test_card_metadata(code: impl Into<CardCode>, name: &str, kind: CardKind)
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind,
     }
 }
@@ -175,6 +176,7 @@ pub(crate) fn test_enemy(id: u32, name: impl Into<String>) -> Enemy {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 2,
             evade: 2,

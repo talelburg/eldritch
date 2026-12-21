@@ -70,6 +70,7 @@ fn metadata(code: &'static str, weakness: bool) -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: weakness.then_some(WeaknessKind::Other),
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,

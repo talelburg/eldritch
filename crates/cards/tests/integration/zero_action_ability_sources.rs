@@ -164,6 +164,7 @@ fn ward_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_test".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Treachery {
             surge: false,
             peril: false,

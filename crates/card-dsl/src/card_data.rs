@@ -311,6 +311,12 @@ pub struct CardMetadata {
     /// Orthogonal to card type — a weakness may be a Treachery, Enemy, or
     /// Asset.
     pub weakness: Option<WeaknessKind>,
+    /// Whether the card is unique. `glossary/Unique.md`: *"A card with the
+    /// \[unique\] symbol before its card title is a unique card. There can be
+    /// no more than one instance of each unique card, by title, in play at any
+    /// given time."* The rule names no card type, so any card may be unique.
+    // TODO(#1657): nothing enforces the limit yet.
+    pub is_unique: bool,
     /// Type-specific data.
     pub kind: CardKind,
 }

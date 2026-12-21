@@ -241,6 +241,7 @@ fn permission_registry() -> &'static CardRegistry {
         back_text: None,
         pack_code: "test".to_string(),
         weakness: None,
+        is_unique: false,
         kind,
     };
     MockRegistry::new()

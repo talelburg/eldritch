@@ -54,6 +54,7 @@ fn enemy_metadata(
         back_text: None,
         pack_code: "_synth".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight,
             evade,

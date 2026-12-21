@@ -43,6 +43,7 @@ fn metadata(code: &str, weakness: Option<WeaknessKind>, kind: CardKind) -> CardM
         back_text: None,
         pack_code: "test".to_string(),
         weakness,
+        is_unique: false,
         kind,
     }
 }

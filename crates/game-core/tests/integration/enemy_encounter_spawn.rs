@@ -35,6 +35,7 @@ fn synth_enemy_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_synth".into(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 1,
             evade: 1,

@@ -129,6 +129,7 @@ fn build_card(
         back_text: raw.back_text,
         pack_code,
         weakness,
+        is_unique: raw.is_unique.unwrap_or(false),
         kind,
     })
 }

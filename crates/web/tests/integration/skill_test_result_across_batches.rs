@@ -93,6 +93,7 @@ fn probe_monster_metadata() -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Enemy {
             fight: 3,
             evade: 2,

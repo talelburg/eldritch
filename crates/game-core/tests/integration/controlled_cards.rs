@@ -47,6 +47,7 @@ fn asset(code: &str, traits: &[&str]) -> CardMetadata {
         back_text: None,
         pack_code: "_mock".to_owned(),
         weakness: None,
+        is_unique: false,
         kind: CardKind::Asset {
             class: Class::Neutral,
             cost: Some(0),
