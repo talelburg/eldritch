@@ -23,7 +23,15 @@ fn asked(handle: &BoardHandle) -> Vec<String> {
 #[wasm_bindgen_test]
 async fn the_creator_ends_a_played_campaign_from_the_menu_once_confirmed() {
     let mut handle = mount_page(used_page(|record| record).view(), YOU, false).await;
-    assert_eq!(open_menu(&handle, HEADER).await, ["End campaign", "Delete"]);
+    assert_eq!(
+        open_menu(&handle, HEADER).await,
+        [
+            "Remove Sam",
+            "Hand the creator's role to Sam",
+            "End campaign",
+            "Delete"
+        ]
+    );
 
     choose(&handle, HEADER, "End campaign").await;
     assert_eq!(asked(&handle), [ASKS]);

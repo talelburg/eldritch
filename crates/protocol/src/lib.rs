@@ -164,6 +164,35 @@ pub enum ClientMessage {
         /// The answer.
         answer: OfferAnswer,
     },
+    /// The holder or the creator hands an investigator to another member on
+    /// the campaign page:
+    /// [`CampaignPage::hand_over`](campaign_page::CampaignPage::hand_over).
+    HandOver {
+        /// The investigator's card code.
+        investigator: CardCode,
+        /// The member who holds them from now on.
+        to: AccountId,
+    },
+    /// Leave the campaign from its page:
+    /// [`CampaignPage::leave`](campaign_page::CampaignPage::leave). Every
+    /// socket of the sender's to the campaign is then closed with
+    /// [`CLOSE_NO_LONGER_A_MEMBER`].
+    LeaveCampaign,
+    /// The creator removes a member from the campaign on its page:
+    /// [`CampaignPage::remove_member`](campaign_page::CampaignPage::remove_member).
+    /// Every socket of the removed account's to the campaign is then closed
+    /// with [`CLOSE_NO_LONGER_A_MEMBER`].
+    RemoveMember {
+        /// The member removed.
+        member: AccountId,
+    },
+    /// The creator hands the creator's role to another member on the
+    /// campaign page:
+    /// [`CampaignPage::hand_over_creator`](campaign_page::CampaignPage::hand_over_creator).
+    HandOverCreator {
+        /// The member who is the creator from now on.
+        to: AccountId,
+    },
     /// Start the next scenario from the campaign page:
     /// [`CampaignPage::start`](campaign_page::CampaignPage::start). Every
     /// connected member is then sent a `Hello`.

@@ -692,11 +692,11 @@ pub(crate) async fn save_record(
     }
 }
 
-/// Store `view`'s investigators, seating, ready marks, who sits out and the
-/// lead as the campaign `campaign_id`'s, on `db`. An investigator the view no
-/// longer has is deleted, and each one it has keeps its holder, its deck and
-/// the scenario it was first seated for. One it adds is stored first, with
-/// [`add_investigator`].
+/// Store `view`'s investigators, seating, holders, ready marks, who sits out,
+/// the lead and the creator as the campaign `campaign_id`'s, on `db`. An
+/// investigator the view no longer has is deleted, and each one it has keeps
+/// its deck and the scenario it was first seated for. One it adds is stored
+/// first, with [`add_investigator`].
 ///
 /// # Errors
 ///
@@ -722,10 +722,11 @@ pub(crate) async fn save_page(
     .await?;
     for (position, seated) in (0_i64..).zip(&view.investigators) {
         sqlx::query(
-            "UPDATE campaign_investigators SET position = ?, ready = ?, sitting_out = ? \
-             WHERE campaign_id = ? AND investigator = ?",
+            "UPDATE campaign_investigators SET position = ?, holder = ?, ready = ?, \
+             sitting_out = ? WHERE campaign_id = ? AND investigator = ?",
         )
         .bind(position)
+        .bind(seated.holder.0)
         .bind(seated.ready)
         .bind(seated.sitting_out)
         .bind(campaign_id.as_str())
@@ -733,8 +734,9 @@ pub(crate) async fn save_page(
         .execute(&mut *db)
         .await?;
     }
-    sqlx::query("UPDATE campaigns SET lead = ? WHERE campaign_id = ?")
+    sqlx::query("UPDATE campaigns SET lead = ?, creator = ? WHERE campaign_id = ?")
         .bind(view.lead.as_ref().map(CardCode::as_str))
+        .bind(view.membership.creator.0)
         .bind(campaign_id.as_str())
         .execute(&mut *db)
         .await?;

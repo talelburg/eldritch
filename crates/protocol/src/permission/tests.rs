@@ -91,8 +91,8 @@ fn on_the_page<'a>(
         membership,
         stage: Stage::CampaignPage {
             investigators,
-            offers: &[],
             scenario_built: true,
+            offers: &[],
             ended: false,
         },
     }
@@ -467,8 +467,8 @@ fn tal_starts(
             membership: &membership,
             stage: Stage::CampaignPage {
                 investigators,
-                offers: &[],
                 scenario_built,
+                offers: &[],
                 ended: false,
             },
         },
@@ -1159,6 +1159,231 @@ fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() 
     );
 }
 
+/// Story 44: between scenarios, as mid-game, the creator or the holder hands
+/// an investigator to any member.
+#[test]
+fn the_holder_or_the_creator_may_hand_an_investigator_to_another_member() {
+    assert_eq!(
+        on_a_page_with(
+            &used(investigators()),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        daisys_holder_or_the_creator()
+    );
+    assert_eq!(
+        on_a_page_with(
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        daisys_holder_or_the_creator(),
+        "one not used yet too"
+    );
+}
+
+#[test]
+fn handing_an_investigator_to_their_holder_or_a_non_member_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: SAM
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::AlreadyHolds {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: JO
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOver {
+                investigator: &wendy_adams::CODE,
+                to: ALEX
+            }
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotSeated {
+            investigator: wendy_adams::CODE
+        })
+    );
+}
+
+/// Decision 4: the holder of an investigator who has left can't give it to
+/// anyone, but the creator can, which is how it returns.
+#[test]
+fn the_creator_may_hand_on_an_investigator_whose_holder_has_left() {
+    let without_sam = fixtures::membership(TAL, &[(TAL, "Tal"), (ALEX, "Alex")]);
+    assert_eq!(
+        tal_on(
+            &without_sam,
+            &with_daisy(|daisy| daisy.sitting_out = true),
+            CampaignPageCommand::HandOver {
+                investigator: &daisy_walker::CODE,
+                to: ALEX
+            }
+        ),
+        Ok(())
+    );
+}
+
+/// Story 49: a campaign never loses its creator.
+#[test]
+fn every_member_but_the_creator_may_leave_the_campaign() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::Leave),
+        [
+            page_refusal(CampaignPageRefusal::CreatorStays, RefusalKind::NotYours),
+            Ok(()),
+            Ok(()),
+            page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
+        ]
+    );
+}
+
+#[test]
+fn only_the_creator_may_remove_a_member_from_the_campaign() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::RemoveMember(ALEX)),
+        creator_only_on_the_page()
+    );
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveMember(TAL)
+        ),
+        page_refusal(CampaignPageRefusal::CreatorStays, RefusalKind::NotYours)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::RemoveMember(JO)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+}
+
+/// Story 48: the creator hands the role to another member.
+#[test]
+fn only_the_creator_may_hand_the_role_to_another_member() {
+    assert_eq!(
+        on_the_campaign_page(CampaignPageCommand::HandOverCreator(SAM)),
+        creator_only_on_the_page()
+    );
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOverCreator(JO)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotAMember)
+    );
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::HandOverCreator(TAL)
+        ),
+        not_now_on_the_page(CampaignPageRefusal::AlreadyCreator)
+    );
+}
+
+#[test]
+fn only_the_creator_may_end_the_campaign() {
+    assert_eq!(
+        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
+        creator_only_on_the_page()
+    );
+}
+
+#[test]
+fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
+    let membership = membership();
+    assert_eq!(
+        tal_on(
+            &membership,
+            &investigators(),
+            CampaignPageCommand::EndCampaign
+        ),
+        not_now_on_the_page(CampaignPageRefusal::NotStartedYet)
+    );
+}
+
+#[test]
+fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
+    let membership = membership();
+    let investigators = used(investigators());
+    let ended = Standing {
+        membership: &membership,
+        stage: Stage::CampaignPage {
+            investigators: &investigators,
+            scenario_built: true,
+            offers: &[],
+            ended: true,
+        },
+    };
+    let ended_for_every_member = [
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        not_now_on_the_page(CampaignPageRefusal::Ended),
+        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
+    ];
+    for command in [
+        CampaignPageCommand::MoveInSeating(&daisy_walker::CODE, Direction::Later),
+        CampaignPageCommand::SetLead(&roland_banks::CODE),
+        CampaignPageCommand::SetReady {
+            investigator: &daisy_walker::CODE,
+            ready: false,
+        },
+        CampaignPageCommand::SitOut(&daisy_walker::CODE),
+        CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
+        CampaignPageCommand::AddInvestigator(&wendy_adams::CODE),
+        CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE),
+        CampaignPageCommand::HandOver {
+            investigator: &daisy_walker::CODE,
+            to: ALEX,
+        },
+        CampaignPageCommand::Leave,
+        CampaignPageCommand::RemoveMember(ALEX),
+        CampaignPageCommand::HandOverCreator(SAM),
+        CampaignPageCommand::Start,
+        CampaignPageCommand::AnswerOffer {
+            offer: 0,
+            answer: &OfferAnswer::Declined,
+        },
+        CampaignPageCommand::EndCampaign,
+    ] {
+        assert_eq!(
+            verdicts(ended, Command::CampaignPage(command)),
+            ended_for_every_member,
+            "{command:?}"
+        );
+    }
+}
+
 /// Lita Chantler offered to `investigator`, or to nobody, at position 0, with
 /// `answer`.
 fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> AskedOffer {
@@ -1333,70 +1558,4 @@ fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
         Some(accepted(daisy_walker::CODE)),
     )];
     assert_eq!(start_waits(&ready, &answered, true), []);
-}
-
-#[test]
-fn only_the_creator_may_end_the_campaign() {
-    assert_eq!(
-        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
-        creator_only_on_the_page()
-    );
-}
-
-#[test]
-fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
-    let membership = membership();
-    assert_eq!(
-        tal_on(
-            &membership,
-            &investigators(),
-            CampaignPageCommand::EndCampaign
-        ),
-        not_now_on_the_page(CampaignPageRefusal::NotStartedYet)
-    );
-}
-
-#[test]
-fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
-    let membership = membership();
-    let investigators = used(investigators());
-    let ended = Standing {
-        membership: &membership,
-        stage: Stage::CampaignPage {
-            investigators: &investigators,
-            offers: &[],
-            scenario_built: true,
-            ended: true,
-        },
-    };
-    let ended_for_every_member = [
-        not_now_on_the_page(CampaignPageRefusal::Ended),
-        not_now_on_the_page(CampaignPageRefusal::Ended),
-        not_now_on_the_page(CampaignPageRefusal::Ended),
-        page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours),
-    ];
-    for command in [
-        CampaignPageCommand::MoveInSeating(&daisy_walker::CODE, Direction::Later),
-        CampaignPageCommand::SetLead(&roland_banks::CODE),
-        CampaignPageCommand::SetReady {
-            investigator: &daisy_walker::CODE,
-            ready: false,
-        },
-        CampaignPageCommand::SitOut(&daisy_walker::CODE),
-        CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE),
-        CampaignPageCommand::AddInvestigator(&wendy_adams::CODE),
-        CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE),
-        CampaignPageCommand::Start,
-        CampaignPageCommand::AnswerOffer {
-            offer: 0,
-            answer: &OfferAnswer::Declined,
-        },
-        CampaignPageCommand::EndCampaign,
-    ] {
-        assert_eq!(
-            verdicts(ended, Command::CampaignPage(command)),
-            ended_for_every_member,
-            "{command:?}"
-        );
-    }
 }

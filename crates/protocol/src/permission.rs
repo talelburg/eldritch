@@ -152,6 +152,19 @@ pub enum CampaignPageCommand<'a> {
         /// The answer.
         answer: &'a OfferAnswer,
     },
+    /// Hand `investigator` to the member `to`, who holds them from then on.
+    HandOver {
+        /// The investigator who changes hands.
+        investigator: &'a CardCode,
+        /// The member who would hold them.
+        to: AccountId,
+    },
+    /// The sender leaves the campaign.
+    Leave,
+    /// Remove the member from the campaign.
+    RemoveMember(AccountId),
+    /// Hand the creator's role to the member.
+    HandOverCreator(AccountId),
     /// Start the next scenario.
     Start,
     /// End the campaign: no command is taken from then on.
@@ -555,15 +568,7 @@ fn campaign_page(
                 investigator: investigator.clone(),
             })
     };
-    let holder_or_creator = |seated: &CampaignInvestigator| {
-        if account == seated.holder || account == membership.creator {
-            Ok(())
-        } else {
-            Err(CampaignPageRefusal::NotHolder {
-                investigator: seated.investigator.clone(),
-            })
-        }
-    };
+    let holder_or_creator = |seated| holder_or_creator(membership, account, seated);
     match command {
         CampaignPageCommand::MoveInSeating(investigator, direction) => {
             creator_only()?;
@@ -629,6 +634,15 @@ fn campaign_page(
         CampaignPageCommand::AnswerOffer { offer, answer } => {
             answerable(page, account, offer, answer)
         }
+        CampaignPageCommand::HandOver { investigator, to } => hand_over(
+            membership,
+            account,
+            &investigators[position(investigator)?],
+            to,
+        ),
+        CampaignPageCommand::Leave
+        | CampaignPageCommand::RemoveMember(_)
+        | CampaignPageCommand::HandOverCreator(_) => members(membership, account, command),
         CampaignPageCommand::Start => {
             creator_only()?;
             start_waits(investigators, page.offers, page.scenario_built)
@@ -702,6 +716,99 @@ fn answerable(
             })
         }
         OfferAnswer::Accepted { .. } | OfferAnswer::Declined => Ok(()),
+    }
+}
+
+/// [`campaign_page`] of a command that changes `membership`: leaving,
+/// removing a member and handing the creator's role on. The creator never
+/// departs, so a campaign never loses its creator: they hand the role on
+/// first.
+fn members(
+    membership: &Membership,
+    account: AccountId,
+    command: CampaignPageCommand<'_>,
+) -> Result<(), CampaignPageRefusal> {
+    let creator = membership.creator;
+    let creator_only = || {
+        if account == creator {
+            Ok(())
+        } else {
+            Err(CampaignPageRefusal::NotCreator)
+        }
+    };
+    match command {
+        CampaignPageCommand::Leave => {
+            if account == creator {
+                Err(CampaignPageRefusal::CreatorStays)
+            } else {
+                Ok(())
+            }
+        }
+        CampaignPageCommand::RemoveMember(removed) => {
+            creator_only()?;
+            if removed == creator {
+                return Err(CampaignPageRefusal::CreatorStays);
+            }
+            member(membership, removed)
+        }
+        CampaignPageCommand::HandOverCreator(to) => {
+            creator_only()?;
+            member(membership, to)?;
+            if to == creator {
+                Err(CampaignPageRefusal::AlreadyCreator)
+            } else {
+                Ok(())
+            }
+        }
+        // Every other command leaves the membership alone, and
+        // `campaign_page` checks it.
+        _ => Ok(()),
+    }
+}
+
+/// Refuses `account` unless they hold `seated` or are the creator of
+/// `membership`.
+fn holder_or_creator(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+) -> Result<(), CampaignPageRefusal> {
+    if account == seated.holder || account == membership.creator {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotHolder {
+            investigator: seated.investigator.clone(),
+        })
+    }
+}
+
+/// [`campaign_page`] of `account` handing `seated` to `to`, as a
+/// reassignment during a game: the creator or the holder, to any other
+/// member (GLOSSARY **Reassignment**). Any investigator, used or not, playing
+/// or not: the creator hands on one whose holder has left.
+fn hand_over(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+    to: AccountId,
+) -> Result<(), CampaignPageRefusal> {
+    holder_or_creator(membership, account, seated)?;
+    member(membership, to)?;
+    if to == seated.holder {
+        Err(CampaignPageRefusal::AlreadyHolds {
+            investigator: seated.investigator.clone(),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+/// Refuses `account` unless they are a member of `membership`.
+fn member(membership: &Membership, account: AccountId) -> Result<(), CampaignPageRefusal> {
+    if membership.is_member(account) {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotAMember)
     }
 }
 

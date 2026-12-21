@@ -15,7 +15,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
-use protocol::campaign_page::{CampaignPage, CampaignPageRefusal};
+use protocol::campaign_page::CampaignPageRefusal;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
@@ -332,19 +332,19 @@ enum Outbound {
 /// built for its account, or its close.
 fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
     let message = match event {
+        RoomEvent::Departed {
+            account: departing, ..
+        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
+        // Every other connection is sent the lobby or the page without the
+        // departed.
+        RoomEvent::Departed { left, .. } => return outbound(*left, account),
         RoomEvent::Applied(committed) => ServerMessage::Applied(committed.applied_for(account)),
         RoomEvent::Started { live, online } => live.hello_for(account, (*online).clone()),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
         RoomEvent::Deleted => return Outbound::Close(Close::CAMPAIGN_DELETED),
-        RoomEvent::Departed {
-            account: departing, ..
-        } if departing == account => return Outbound::Close(Close::NO_LONGER_A_MEMBER),
-        // Every other connection is sent the lobby without the departed.
-        RoomEvent::Lobby(view) | RoomEvent::Departed { view, .. } => {
-            room::lobby_message(account, (*view).clone(), false)
-        }
+        RoomEvent::Lobby(view) => room::lobby_message(account, (*view).clone(), false),
         RoomEvent::CampaignPage(view) => room::page_message(account, (*view).clone(), false),
     };
     Outbound::Send(Box::new(message))
@@ -518,41 +518,40 @@ async fn handle_client_message(
             Ok(ClientMessage::MoveInSeating {
                 investigator,
                 direction,
-            }) => {
-                on_page(room, account, |page| {
+            }) => room
+                .change_page(account, |page| {
                     page.move_in_seating(account, &investigator, direction)
                 })
                 .await
-            }
-            Ok(ClientMessage::SetLead { investigator }) => {
-                on_page(room, account, |page| page.set_lead(account, &investigator)).await
-            }
-            Ok(ClientMessage::SitOut { investigator }) => {
-                on_page(room, account, |page| page.sit_out(account, &investigator)).await
-            }
-            Ok(ClientMessage::ReturnToPlay { investigator }) => {
-                on_page(room, account, |page| {
-                    page.return_to_play(account, &investigator)
-                })
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::SetLead { investigator }) => room
+                .change_page(account, |page| page.set_lead(account, &investigator))
                 .await
-            }
+                .err()
+                .map(page_refused),
             Ok(ClientMessage::AddInvestigator { pasted }) => room
                 .add_investigator(&state.arkham_build, account, &pasted)
                 .await
                 .err()
                 .map(page_refused),
-            Ok(ClientMessage::RemoveInvestigator { investigator }) => {
-                on_page(room, account, |page| {
-                    page.remove_investigator(account, &investigator)
-                })
+            Ok(
+                message @ (ClientMessage::SitOut { .. }
+                | ClientMessage::ReturnToPlay { .. }
+                | ClientMessage::RemoveInvestigator { .. }
+                | ClientMessage::HandOver { .. }
+                | ClientMessage::HandOverCreator { .. }
+                | ClientMessage::LeaveCampaign
+                | ClientMessage::RemoveMember { .. }),
+            ) => change_who_plays(room, account, message)
                 .await
-            }
-            Ok(ClientMessage::AnswerOffer { offer, answer }) => {
-                on_page(room, account, |page| {
-                    page.answer_offer(account, offer, answer)
-                })
+                .err()
+                .map(page_refused),
+            Ok(ClientMessage::AnswerOffer { offer, answer }) => room
+                .change_page(account, |page| page.answer_offer(account, offer, answer))
                 .await
-            }
+                .err()
+                .map(page_refused),
             // Accepted, the departing account's own connections close, this
             // one among them, through the room's `Departed`.
             Ok(ClientMessage::Leave) => room
@@ -576,18 +575,55 @@ async fn handle_client_message(
     }
 }
 
-/// Apply `command` to `room`'s campaign page for `account`, through
-/// [`CampaignRoom::change_page`]: nothing to reply once accepted, and the
-/// refusal to the sender alone otherwise.
-async fn on_page(
+/// Apply the campaign page command `message`, from a connection signed in as
+/// `account`, that changes who plays, who holds an investigator, or who is a
+/// member or the creator: each its [`CampaignPage`] function of the same
+/// name. Accepted, a departing account's own connections close, the sender's
+/// among them if it left, through the room's `Departed`.
+///
+/// [`CampaignPage`]: protocol::campaign_page::CampaignPage
+///
+/// # Errors
+///
+/// As [`CampaignRoom::change_page`].
+async fn change_who_plays(
     room: &CampaignRoom,
     account: AccountId,
-    command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
-) -> Option<Disposition> {
-    room.change_page(account, command)
-        .await
-        .err()
-        .map(page_refused)
+    message: ClientMessage,
+) -> Result<(), CampaignPageRefusal> {
+    match message {
+        ClientMessage::SitOut { investigator } => {
+            room.change_page(account, |page| page.sit_out(account, &investigator))
+                .await
+        }
+        ClientMessage::ReturnToPlay { investigator } => {
+            room.change_page(account, |page| page.return_to_play(account, &investigator))
+                .await
+        }
+        ClientMessage::RemoveInvestigator { investigator } => {
+            room.change_page(account, |page| {
+                page.remove_investigator(account, &investigator)
+            })
+            .await
+        }
+        ClientMessage::HandOver { investigator, to } => {
+            room.change_page(account, |page| page.hand_over(account, &investigator, to))
+                .await
+        }
+        ClientMessage::HandOverCreator { to } => {
+            room.change_page(account, |page| page.hand_over_creator(account, to))
+                .await
+        }
+        ClientMessage::LeaveCampaign => {
+            room.depart_page(account, account, |page| page.leave(account))
+                .await
+        }
+        ClientMessage::RemoveMember { member } => {
+            room.depart_page(account, member, |page| page.remove_member(account, member))
+                .await
+        }
+        other => unreachable!("change_who_plays: {other:?} changes nobody"),
+    }
 }
 
 /// The reply refusing a lobby command for `reason`, to its sender alone.

@@ -338,6 +338,26 @@ async fn removing_the_investigator_lita_was_given_to_resets_the_answer() {
     assert_eq!(view.offers, [lita_offered(None, None)], "as stored");
 }
 
+/// Story 39 and 46: a member who leaves holding the investigator Lita was
+/// given, not yet used, takes them out of the campaign, and the answer is
+/// unanswered again.
+#[tokio::test]
+async fn the_answer_is_reset_when_the_holder_of_the_investigator_given_lita_leaves() {
+    let mut members = scenario_result::begun_of(&KILLING_CAMPAIGN).await;
+    let _ = scenario_result::finish(&mut members).await;
+    let _ = sam_adds_wendy(&mut members).await;
+    let _ = answered_by(&mut members, true, accepted(wendy_adams::CODE)).await;
+
+    common::send(&mut members.sam_ws, &ClientMessage::LeaveCampaign).await;
+    let (_, view, _) = recv_page(&mut members.tal_ws).await;
+    assert_eq!(view.offers, [lita_offered(None, None)]);
+    assert_eq!(
+        page_now(&members).await.offers,
+        [lita_offered(None, None)],
+        "as stored"
+    );
+}
+
 /// Every offer the page asks is declined by whoever answers it, the holder
 /// of the investigator it names, or Tal, the creator, for one naming nobody,
 /// and both sockets read the page each answer brings: for a test whose next

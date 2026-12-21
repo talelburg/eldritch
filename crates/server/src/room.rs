@@ -50,9 +50,6 @@ pub(crate) struct CampaignRoom {
     /// record from. `None` for one this build doesn't know, whose room holds
     /// [`RoomStage::Unresumable`].
     campaign: Option<Campaign>,
-    /// The campaign's creator: the one account that may delete it, whatever
-    /// the room holds.
-    creator: AccountId,
     /// The lobby, the campaign page or the current game, and who is
     /// connected to it, behind a mutex so changes serialize across
     /// connections.
@@ -72,6 +69,10 @@ pub(crate) struct CampaignRoom {
 pub(crate) struct RoomState {
     /// The stage the campaign is at.
     pub(crate) stage: RoomStage,
+    /// The campaign's creator: the one account that may delete it, whatever
+    /// the stage. Kept here, under the lock, since the campaign page hands
+    /// the role on.
+    creator: AccountId,
     /// How many live connections each account has attached, holding only
     /// accounts with at least one: the accounts **online**. Session state,
     /// never stored, so a room loaded afresh starts with nobody online.
@@ -79,10 +80,12 @@ pub(crate) struct RoomState {
 }
 
 impl RoomState {
-    /// A room's state holding `stage`, with nobody connected.
-    fn new(stage: RoomStage) -> Self {
+    /// A room's state holding `stage` of a campaign `creator` created, with
+    /// nobody connected.
+    fn new(stage: RoomStage, creator: AccountId) -> Self {
         Self {
             stage,
+            creator,
             connections: BTreeMap::new(),
         }
     }
@@ -233,17 +236,32 @@ pub(crate) enum RoomEvent {
     /// An account of the started game came online or went offline, and these
     /// are the accounts online now.
     Presence(Arc<BTreeSet<AccountId>>),
-    /// `account` left the lobby or was removed from it, which now reads like
-    /// `view`. Every connection of `account`'s closes, and every other one is
-    /// sent the lobby.
+    /// `account` left the lobby or the campaign page, or was removed from
+    /// it, and `left` is what is left. Every connection of `account`'s
+    /// closes, and every other one is sent `left`, a [`RoomEvent::Lobby`] or
+    /// a [`RoomEvent::CampaignPage`].
     Departed {
         /// The account that is no longer a member.
         account: AccountId,
-        /// The lobby without it.
-        view: Arc<LobbyView>,
+        /// The lobby or the page without it.
+        left: Box<RoomEvent>,
     },
     /// The creator deleted the campaign. Every connection closes.
     Deleted,
+}
+
+impl RoomEvent {
+    /// This event, as [`RoomEvent::Departed`] if `departing` is an account
+    /// that is no longer a member.
+    fn departing(self, departing: Option<AccountId>) -> Self {
+        match departing {
+            Some(account) => Self::Departed {
+                account,
+                left: Box::new(self),
+            },
+            None => self,
+        }
+    }
 }
 
 /// Why [`CampaignRoom::attach`] attached no connection.
@@ -368,8 +386,7 @@ impl CampaignRoom {
         Self {
             campaign_id,
             campaign,
-            creator,
-            state: Mutex::new(RoomState::new(stage)),
+            state: Mutex::new(RoomState::new(stage, creator)),
             tx,
             db,
             registries,
@@ -646,11 +663,7 @@ impl CampaignRoom {
             )
         })?;
         *lobby = changed;
-        let view = Arc::new(view);
-        let event = match departing {
-            Some(account) => RoomEvent::Departed { account, view },
-            None => RoomEvent::Lobby(view),
-        };
+        let event = RoomEvent::Lobby(Arc::new(view)).departing(departing);
         // Sent under the room's lock, which a connection attaching also holds
         // while it subscribes. A send fails only when no connection is
         // subscribed, and the one that sent this command is.
@@ -754,7 +767,27 @@ impl CampaignRoom {
         sender: AccountId,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
-        self.apply_to_page(sender, None, command).await
+        self.apply_to_page(sender, None, None, command).await
+    }
+
+    /// Apply `command`, which makes `departing` no longer a member of the
+    /// campaign, to the room's page, as [`change_page`](Self::change_page)
+    /// applies a command. The membership's row goes in the transaction that
+    /// stores the page, and the room broadcasts [`RoomEvent::Departed`], which
+    /// closes every connection of `departing`'s and sends everyone else the
+    /// new page.
+    ///
+    /// # Errors
+    ///
+    /// As [`change_page`](Self::change_page).
+    pub(crate) async fn depart_page(
+        &self,
+        sender: AccountId,
+        departing: AccountId,
+        command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
+    ) -> Result<(), CampaignPageRefusal> {
+        self.apply_to_page(sender, None, Some(departing), command)
+            .await
     }
 
     /// The holder `sender` marks `investigator` ready on the room's page, or
@@ -812,7 +845,7 @@ impl CampaignRoom {
             link,
             decklist,
         };
-        self.apply_to_page(sender, Some(&added), |page| {
+        self.apply_to_page(sender, Some(&added), None, |page| {
             page.add_investigator(sender, added.decklist.clone())
         })
         .await
@@ -833,12 +866,16 @@ impl CampaignRoom {
     }
 
     /// Apply `command` to a copy of the room's page, store it, with the row
-    /// of the investigator whose deck `added` is if it added one, then
-    /// replace the page and broadcast it.
+    /// of the investigator whose deck `added` is if it added one, and
+    /// dropping `departing`'s membership if there is one, then replace the
+    /// page and broadcast it: as [`RoomEvent::Departed`] if an account
+    /// departed, and as [`RoomEvent::CampaignPage`] otherwise. The room's
+    /// creator follows the page's, which a handover of the role changes.
     async fn apply_to_page(
         &self,
         sender: AccountId,
         added: Option<&ImportedDeck>,
+        departing: Option<AccountId>,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
         let mut state = self.state.lock().await;
@@ -852,7 +889,7 @@ impl CampaignRoom {
         let answers = changed
             .offer_answers()
             .filter(|answers| Some(answers) != page.offer_answers().as_ref());
-        self.store_page(&view, record, answers.as_ref(), added)
+        self.store_page(&view, record, answers.as_ref(), added, departing)
             .await
             .map_err(|error| {
                 self.failed(
@@ -863,11 +900,15 @@ impl CampaignRoom {
                     &error,
                 )
             })?;
+        let creator = changed.membership().creator;
         *page = changed;
+        state.creator = creator;
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent this
         // command is.
-        let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
+        let _ = self
+            .tx
+            .send(RoomEvent::CampaignPage(Arc::new(view)).departing(departing));
         Ok(())
     }
 
@@ -908,16 +949,18 @@ impl CampaignRoom {
         Ok(())
     }
 
-    /// Store `view`'s investigators, seating, ready marks and lead, with the
-    /// row of the investigator whose deck `added` is if one was added,
-    /// `record` if it changed and `answers` to the offers if they changed,
-    /// in one transaction.
+    /// Store `view`'s investigators, seating, holders, ready marks, lead and
+    /// creator, with the row of the investigator whose deck `added` is if one
+    /// was added, `record` if it changed and `answers` to the offers if they
+    /// changed, and drop `departing`'s membership if there is one, in one
+    /// transaction.
     async fn store_page(
         &self,
         view: &CampaignPageView,
         record: Option<&CampaignRecord>,
         answers: Option<&OfferAnswers>,
         added: Option<&ImportedDeck>,
+        departing: Option<AccountId>,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
         if let Some(deck) = added {
@@ -936,6 +979,9 @@ impl CampaignRoom {
         }
         if let Some(answers) = answers {
             campaign::save_offer_answers(&mut tx, &self.campaign_id, answers).await?;
+        }
+        if let Some(account) = departing {
+            campaign::remove_member(&mut tx, &self.campaign_id, account).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -1085,7 +1131,7 @@ impl CampaignRoom {
         // is stored either way.
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
         if finished {
-            match self.stage_after_a_finish().await {
+            match self.stage_after_a_finish(state.creator).await {
                 Ok(after) => state.stage = after,
                 Err(error) => tracing::error!(
                     campaign_id = self.campaign_id.as_str(),
@@ -1103,8 +1149,8 @@ impl CampaignRoom {
     /// next scenario is the one the sequence names after the stored results,
     /// with the merged record's log. A record or a result this build can't
     /// read, or no next scenario, leaves the campaign unresumable instead, as
-    /// a load would.
-    async fn stage_after_a_finish(&self) -> Result<RoomStage, SessionError> {
+    /// a load would. `creator` is the room's.
+    async fn stage_after_a_finish(&self, creator: AccountId) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
             .as_ref()
@@ -1115,7 +1161,7 @@ impl CampaignRoom {
             &self.campaign_id,
             campaign,
             self.registries,
-            self.creator,
+            creator,
             &stored,
         )
         .await?;
@@ -1201,7 +1247,7 @@ impl CampaignRoom {
         if matches!(state.stage, RoomStage::Deleted) {
             return Err(DeleteError::Deleted);
         }
-        if permission::delete(self.creator, account).is_err() {
+        if permission::delete(state.creator, account).is_err() {
             return Err(DeleteError::NotCreator);
         }
         campaign::delete(&self.db, &self.campaign_id)
