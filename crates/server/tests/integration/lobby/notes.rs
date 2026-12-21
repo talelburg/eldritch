@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 
 use super::import::{edited, only_pick, serve_deck};
 use super::{deck_link, import, recv_lobby, tal_and_sam_at_the_gathering, TwoMembers};
-use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
 use crate::common;
+use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
 
 /// Sam pastes `pasted` into the new-investigator box; returns the imported
 /// deck as Sam's socket and as Tal's are each sent it.
@@ -131,7 +131,11 @@ async fn a_starter_deck_has_no_notes_or_warnings() {
 
         for deck in seen {
             assert!(deck.decklist.notes.is_empty(), "{id}: {:?}", deck.decklist);
-            assert!(deck.decklist.warnings.is_empty(), "{id}: {:?}", deck.decklist);
+            assert!(
+                deck.decklist.warnings.is_empty(),
+                "{id}: {:?}",
+                deck.decklist
+            );
         }
     }
 }

@@ -339,7 +339,17 @@ async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, s
     .await?;
     rows.into_iter()
         .map(
-            |(investigator, holder, weakness, decklist, taboo, link, deck_name, notes, warnings)| {
+            |(
+                investigator,
+                holder,
+                weakness,
+                decklist,
+                taboo,
+                link,
+                deck_name,
+                notes,
+                warnings,
+            )| {
                 let investigator = CardCode::new(investigator);
                 let deck = DeckColumns {
                     decklist,

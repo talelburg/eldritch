@@ -38,7 +38,7 @@ async fn paste_and_import(handle: &BoardHandle, sel: impl Fn(&str) -> String, te
 
 /// `view` with `investigator`'s pick holding an imported deck named `name`
 /// of Roland's .38 Special 01006 and two Knives 01086.
-fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
+pub(super) fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
     let pick = view
         .picks
         .iter_mut()
