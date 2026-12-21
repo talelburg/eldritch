@@ -909,7 +909,7 @@ impl CampaignRoom {
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
         if finished {
             match self.stage_after_a_finish().await {
-                Ok(stage) => state.stage = stage,
+                Ok(after) => state.stage = after,
                 Err(error) => tracing::error!(
                     campaign_id = self.campaign_id.as_str(),
                     %error,
