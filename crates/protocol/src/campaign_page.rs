@@ -348,6 +348,11 @@ impl CampaignPage {
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::SetReady`],
     /// and [`CampaignPageRefusal::WeaknessPoolShortfall`] when the remaining
     /// pool is empty.
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
     pub fn set_ready(
         &mut self,
         account: AccountId,
@@ -459,6 +464,11 @@ impl CampaignPage {
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::HandOver`].
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
     pub fn hand_over(
         &mut self,
         account: AccountId,
@@ -558,6 +568,10 @@ impl CampaignPage {
     ///
     /// [`permission::check`]'s refusal of
     /// [`CampaignPageCommand::AnswerOffer`].
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an offer the page doesn't ask.
     pub fn answer_offer(
         &mut self,
         account: AccountId,
@@ -587,6 +601,11 @@ impl CampaignPage {
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::SitOut`].
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
     pub fn sit_out(
         &mut self,
         account: AccountId,
@@ -608,6 +627,11 @@ impl CampaignPage {
     ///
     /// [`permission::check`]'s refusal of
     /// [`CampaignPageCommand::ReturnToPlay`].
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
     pub fn return_to_play(
         &mut self,
         account: AccountId,
