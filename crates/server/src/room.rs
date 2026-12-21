@@ -924,36 +924,25 @@ impl CampaignRoom {
     /// read from the database, which the finishing answer's transaction left
     /// holding the merged record, the new result and no current game. Its
     /// next scenario is the one the sequence names after the stored results,
-    /// with the merged record's log. A result this build can't read, or no
-    /// next scenario, leaves the campaign unresumable instead, as a load
-    /// would.
+    /// with the merged record's log. A record or a result this build can't
+    /// read, or no next scenario, leaves the campaign unresumable instead, as
+    /// a load would.
     async fn stage_after_a_finish(&self) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
             .as_ref()
             .expect("stage_after_a_finish: a room playing a game knows its campaign");
-        let mut db = self.db.acquire().await?;
-        let record = campaign::record_in(&mut db, &self.campaign_id).await?;
-        drop(db);
-        let scenario_id =
-            match campaign::page_scenario(&self.db, &self.campaign_id, campaign, &record).await? {
-                Ok(scenario_id) => scenario_id,
-                Err(reason) => {
-                    return Ok(RoomStage::Unresumable {
-                        game_id: None,
-                        reason: Box::new(reason),
-                    })
-                }
-            };
-        let page = campaign::campaign_page(
-            &self.db,
-            &self.campaign_id,
-            scenario_id,
-            self.creator,
-            record,
-        )
-        .await?;
-        Ok(RoomStage::CampaignPage(Box::new(page)))
+        let stored = campaign::stored_record(&self.db, &self.campaign_id).await?;
+        let page =
+            campaign::read_page(&self.db, &self.campaign_id, campaign, self.creator, &stored)
+                .await?;
+        Ok(match page {
+            Ok(page) => RoomStage::CampaignPage(Box::new(page)),
+            Err(reason) => RoomStage::Unresumable {
+                game_id: None,
+                reason: Box::new(reason),
+            },
+        })
     }
 
     /// **Reassign** `investigator` to the member `to` in the room's live game,

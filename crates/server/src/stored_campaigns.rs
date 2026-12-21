@@ -89,25 +89,14 @@ impl Loader for StoredCampaigns {
                     .await?
                     .ok_or(sqlx::Error::RowNotFound)?,
             ),
-            RowStage::CampaignPage(record) => match record.read() {
-                Ok(record) => {
-                    match campaign::page_scenario(&self.db, campaign_id, &campaign, &record).await?
-                    {
-                        Ok(scenario_id) => StoredStage::CampaignPage(Box::new(
-                            campaign::campaign_page(
-                                &self.db,
-                                campaign_id,
-                                scenario_id,
-                                row.creator,
-                                record,
-                            )
-                            .await?,
-                        )),
-                        Err(reason) => StoredStage::Unreadable(reason),
-                    }
+            RowStage::CampaignPage(record) => {
+                match campaign::read_page(&self.db, campaign_id, &campaign, row.creator, record)
+                    .await?
+                {
+                    Ok(page) => StoredStage::CampaignPage(Box::new(page)),
+                    Err(reason) => StoredStage::Unreadable(reason),
                 }
-                Err(reason) => StoredStage::Unreadable(reason),
-            },
+            }
             RowStage::Lobby => match campaign::first_scenario(&campaign) {
                 Ok(scenario_id) => StoredStage::Lobby(
                     campaign::lobby(&self.db, campaign_id, scenario_id, row.creator).await?,

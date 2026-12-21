@@ -121,8 +121,8 @@ impl CampaignRow {
 /// # Errors
 ///
 /// [`UnresumableReason::NoNextScenario`] if the sequence names none: the
-/// campaign is over, which has no page yet (#1671), so it is listed as
-/// unresumable and stays deletable.
+/// campaign is over, which has no page yet, so it is listed as unresumable
+/// and stays deletable. TODO(#1671): a finished campaign's page.
 pub(crate) fn next_scenario(
     campaign: &Campaign,
     played: &[PlayedScenario],
@@ -146,6 +146,35 @@ pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, Unresuma
     next_scenario(campaign, &[], &CampaignLog::default())
 }
 
+/// The campaign page of the campaign `campaign_id`, of `campaign` and created
+/// by `creator`, whose row stores `stored` as its record: read from the
+/// database, with the record read, and the scenario [`page_scenario`] names.
+///
+/// # Errors
+///
+/// The outer error if the database failed, as [`campaign_page`]. The inner
+/// one if the record or a stored result doesn't read, or the sequence names
+/// no scenario: the campaign is unresumable, and stays listed and deletable.
+pub(crate) async fn read_page(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    creator: AccountId,
+    stored: &StoredRecord,
+) -> Result<Result<CampaignPage, UnresumableReason>, sqlx::Error> {
+    let record = match stored.read() {
+        Ok(record) => record,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let scenario_id = match page_scenario(db, campaign_id, campaign, &record).await? {
+        Ok(scenario_id) => scenario_id,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    campaign_page(db, campaign_id, scenario_id, creator, record)
+        .await
+        .map(Ok)
+}
+
 /// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
 /// campaign page, whose stored record is `record`: what its sequence names
 /// after its stored results, with the record's log.
@@ -155,7 +184,7 @@ pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, Unresuma
 /// The outer error if the database failed. The inner one if a stored result
 /// doesn't read, or the sequence names no scenario: the campaign is
 /// unresumable, and stays listed and deletable.
-pub(crate) async fn page_scenario(
+async fn page_scenario(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     campaign: &Campaign,
@@ -295,7 +324,7 @@ pub(crate) async fn page_view(
 /// # Errors
 ///
 /// As [`page_view`].
-pub(crate) async fn campaign_page(
+async fn campaign_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
@@ -665,18 +694,31 @@ pub(crate) async fn record_in(
     db: &mut SqliteConnection,
     campaign_id: &CampaignId,
 ) -> Result<CampaignRecord, sqlx::Error> {
+    stored_record(db, campaign_id)
+        .await?
+        .read()
+        .map_err(|reason| sqlx::Error::Decode(format!("campaigns.record: {reason}").into()))
+}
+
+/// The campaign record of the campaign `campaign_id` as its row stores it,
+/// not yet read, read on `db`.
+///
+/// # Errors
+///
+/// The database failed, or no record is stored: the campaign is in its lobby.
+pub(crate) async fn stored_record(
+    db: impl sqlx::Executor<'_, Database = Sqlite>,
+    campaign_id: &CampaignId,
+) -> Result<StoredRecord, sqlx::Error> {
     let (format, json): (Option<i64>, Option<String>) =
         sqlx::query_as("SELECT record_format, record FROM campaigns WHERE campaign_id = ?")
             .bind(campaign_id.as_str())
             .fetch_one(db)
             .await?;
-    let stored = format
+    format
         .zip(json)
         .map(|(format, json)| StoredRecord { format, json })
-        .ok_or_else(|| sqlx::Error::Decode("campaigns.record is NULL during a game".into()))?;
-    stored
-        .read()
-        .map_err(|reason| sqlx::Error::Decode(format!("campaigns.record: {reason}").into()))
+        .ok_or_else(|| sqlx::Error::Decode("campaigns.record is NULL during a game".into()))
 }
 
 /// Store `record` as the campaign `campaign_id`'s, with its format version,
