@@ -1,11 +1,12 @@
 //! [`LiveGame`] driven from outside: built from a staged board and its settled
-//! prompt, then submitted to and committed.
+//! prompt, then submitted to and committed, or replayed as a reload does.
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl;
+use cards::impls::evidence;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{
@@ -14,11 +15,16 @@ use game_core::engine::{
 use game_core::event::Event;
 use game_core::rng::RngState;
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId, Phase};
-use game_core::test_support::{self, location, seat, MockRegistry, TEST_REGISTRIES};
+use game_core::state::{
+    ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    SkillKind,
+};
+use game_core::test_support::{
+    self, enemy, location, seat, MockRegistry, TestSession, TEST_REGISTRIES,
+};
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
-use protocol::logged_answer::{LoggedResponse, Unrecordable};
+use protocol::logged_answer::{self, LoggedAnswer, LoggedResponse, ReplayFailure, Unrecordable};
 use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignEntry, CampaignId, ListedCampaign, LogPosition, Refusal,
@@ -698,4 +704,255 @@ fn a_finished_game_everyone_left_stars_whoever_led_last() {
 
     let starred: Vec<bool> = entry.investigators.iter().map(|i| i.lead).collect();
     assert_eq!(starred, [false, true]);
+}
+
+// Replaying a logged answer, as a reload does (ADR 0022).
+
+/// [`at_turn_menu`]'s game taking a resource: the game it committed to, and
+/// the answer and RNG checkpoint a host stored for it.
+fn took_a_resource() -> (LiveGame, LoggedAnswer, u64) {
+    let mut live = at_turn_menu();
+    let accepted = live
+        .submit(HOLDER, TURN_MENU, take_a_resource(live.state()))
+        .expect("the engine accepts it");
+    let answer = accepted.answer().clone();
+    let draws = accepted.draws();
+    let _ = live.commit(accepted);
+    (live, answer, draws)
+}
+
+/// Replay `answer` with `draws` on [`at_turn_menu`]'s game, which must fail,
+/// and return why.
+fn replay_fails(answer: &LoggedAnswer, draws: u64) -> ReplayFailure {
+    at_turn_menu()
+        .replay(answer, draws)
+        .expect_err("the answer doesn't replay")
+}
+
+/// `replayed` stands where `played` does: the same state, outcome, event log
+/// and prompt.
+fn assert_same_game(replayed: &LiveGame, played: &LiveGame) {
+    assert_eq!(replayed.state(), played.state());
+    assert_eq!(replayed.outcome(), played.outcome());
+    assert_eq!(replayed.log(), played.log());
+    assert_eq!(replayed.prompt(), played.prompt());
+}
+
+#[test]
+fn a_replayed_answer_leaves_the_game_where_committing_it_did() {
+    let (played, answer, draws) = took_a_resource();
+
+    let replayed = at_turn_menu()
+        .replay(&answer, draws)
+        .expect("the answer replays");
+
+    assert_same_game(&replayed, &played);
+}
+
+#[test]
+fn a_logged_pick_finds_its_option_by_label_not_by_id() {
+    let (played, mut answer, draws) = took_a_resource();
+    // As if a PR had reordered the turn menu: the logged pick now carries the
+    // id that is End turn's, but still names Gain resource.
+    let end_turn = common::turn_option(
+        at_turn_menu().state(),
+        TEST_REGISTRIES.cards,
+        &TurnAction::EndTurn,
+    );
+    let LoggedResponse::PickSingle { option } = &mut answer.response else {
+        panic!("logged as {:?}", answer.response);
+    };
+    option.id = end_turn;
+
+    let replayed = at_turn_menu()
+        .replay(&answer, draws)
+        .expect("the answer replays");
+
+    assert_same_game(&replayed, &played);
+}
+
+#[test]
+fn a_logged_pick_the_prompt_no_longer_offers_does_not_replay() {
+    let (_, mut answer, draws) = took_a_resource();
+    // As if a PR had renamed the option.
+    let LoggedResponse::PickSingle { option } = &mut answer.response else {
+        panic!("logged as {:?}", answer.response);
+    };
+    option.label = "Take a resource".to_owned();
+
+    let failure = replay_fails(&answer, draws);
+
+    assert!(
+        matches!(
+            &failure,
+            ReplayFailure::OptionNotFound { option, matches: 0 }
+                if option.label == "Take a resource"
+        ),
+        "the pick finds no option, got {failure:?}"
+    );
+}
+
+#[test]
+fn an_answer_to_a_changed_prompt_does_not_replay() {
+    let (_, mut answer, draws) = took_a_resource();
+    // As if the turn menu had been asked of someone else when it was logged.
+    answer.prompt.responder = Responder::Investigator(INV2);
+
+    let failure = replay_fails(&answer, draws);
+
+    assert!(
+        matches!(
+            &failure,
+            ReplayFailure::PromptChanged { recorded, now: Some(now) }
+                if recorded.responder == Responder::Investigator(INV2)
+                    && now.responder == Responder::Investigator(INV)
+        ),
+        "the prompt differs, got {failure:?}"
+    );
+}
+
+#[test]
+fn an_answer_to_a_game_awaiting_none_does_not_replay() {
+    let (_, answer, draws) = took_a_resource();
+    let finished = two_seats(EngineOutcome::Done, Some(ScenarioEnding::NoResolution));
+
+    let failure = finished
+        .replay(&answer, draws)
+        .expect_err("the answer doesn't replay");
+
+    assert_eq!(
+        failure,
+        ReplayFailure::PromptChanged {
+            recorded: answer.prompt,
+            now: None,
+        }
+    );
+}
+
+#[test]
+fn an_answer_logged_for_an_investigator_the_prompt_doesnt_ask_does_not_replay() {
+    let (_, mut answer, draws) = took_a_resource();
+    // As if the answer had been logged for someone whose turn it isn't.
+    answer.investigator = InvestigatorId(99);
+
+    let failure = replay_fails(&answer, draws);
+
+    assert!(
+        matches!(failure, ReplayFailure::Rejected(_)),
+        "the engine rejects the answer, got {failure:?}"
+    );
+}
+
+#[test]
+fn an_answer_that_now_draws_differently_does_not_replay() {
+    let (played, answer, draws) = took_a_resource();
+    assert_eq!(draws, played.state().rng.draws);
+
+    // As if the answer had drawn once more when it was logged.
+    let failure = replay_fails(&answer, draws + 1);
+
+    assert_eq!(
+        failure,
+        ReplayFailure::Draws {
+            recorded: draws + 1,
+            now: draws,
+        }
+    );
+}
+
+#[test]
+fn an_answer_the_engine_now_panics_on_does_not_replay() {
+    let live = probe_in_hand();
+    let request = common::prompt_request(&live);
+    let play = request
+        .options
+        .iter()
+        .find(|option| option.label == "Play Mock Probe")
+        .expect("the turn menu offers the probe's play")
+        .id;
+    // As if the probe's play had been logged by a build where it didn't
+    // panic.
+    let answer = logged_answer::record(request, INV, &InputResponse::PickSingle(play))
+        .expect("the play is offered");
+
+    let failure = live
+        .replay(&answer, 0)
+        .expect_err("the answer doesn't replay");
+
+    assert_eq!(
+        failure,
+        ReplayFailure::Panicked("the probe panics".to_owned())
+    );
+}
+
+/// Two copies of Evidence! 01022 in hand, *"Fast. Play after you defeat an
+/// enemy."*, are offered as one option once a Fight defeats an enemy, so the
+/// logged pick of one finds exactly one match when the game is replayed.
+#[test]
+fn a_game_that_played_one_of_two_copies_in_hand_replays() {
+    const ENEMY: EnemyId = EnemyId(100);
+    let registries = cards::TEST_REGISTRIES;
+    let window = TestSession::new(
+        GameStateBuilder::new()
+            .with_registries(registries)
+            .open_turn(INV)
+            .with_seat(
+                seat(1)
+                    .at(HERE)
+                    .skill(SkillKind::Combat, 4)
+                    .hand([evidence::CODE, evidence::CODE])
+                    .resources(2),
+            )
+            .with_enemy(enemy(ENEMY).fight(1).health(1).engaged_with(INV))
+            .with_location(location(HERE).clues(2))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .build(),
+        registries,
+    )
+    .take(&TurnAction::Fight {
+        investigator: INV,
+        enemy: ENEMY,
+    })
+    .commit(&[]);
+    let before = LiveGame::new(
+        window.state().clone(),
+        test_support::awaiting_request(window.prompt().clone()),
+        start_log(),
+        TURN_MENU,
+        holder_holds_inv(),
+        Membership::new(HOLDER, Vec::new()),
+        registries,
+    );
+    let evidence = common::prompt_request(&before)
+        .options
+        .iter()
+        .find(|option| {
+            option.target
+                == Some(OptionTarget::HandCardByCode {
+                    investigator: INV,
+                    code: evidence::CODE,
+                })
+        })
+        .expect("the window offers Evidence!")
+        .id;
+    let mut played = before.clone();
+    let accepted = played
+        .submit(
+            HOLDER,
+            TURN_MENU,
+            PlayerAction::ResolveInput {
+                investigator: INV,
+                response: InputResponse::PickSingle(evidence),
+            },
+        )
+        .expect("the engine accepts it");
+    let answer = accepted.answer().clone();
+    let draws = accepted.draws();
+    let _ = played.commit(accepted);
+    let hand = &played.state().investigators[&INV].hand;
+    assert_eq!(hand, &[evidence::CODE], "one copy was played");
+
+    let replayed = before.replay(&answer, draws).expect("the answer replays");
+
+    assert_same_game(&replayed, &played);
 }

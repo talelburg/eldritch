@@ -9,7 +9,10 @@
 //! [`Accepted`] answer's logged form, then commits it and sends each
 //! connection the [`Committed::applied_for`] its account.
 //! [`LiveGame::reassign`] decides a reassignment the same way, and
-//! [`LiveGame::commit_reassignment`] makes it.
+//! [`LiveGame::commit_reassignment`] makes it. [`LiveGame::replay`] advances
+//! the game by an answer from its action log, as a reload does, running ADR
+//! 0022's replay checks and then the fold a commit runs, so a reloaded game
+//! can't drift from the one that was played.
 //!
 //! Every answer names the [`LogPosition`] of the prompt it answers, and
 //! [`LiveGame::submit`] refuses any position but the current one before the
@@ -37,7 +40,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
-use crate::logged_answer::{self, LoggedAnswer, Unrecordable};
+use crate::logged_answer::{self, LoggedAnswer, ReplayFailure, Unrecordable};
 use crate::membership::Membership;
 use crate::permission::{self, Command, Stage, Standing};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
@@ -393,18 +396,17 @@ impl LiveGame {
     /// the type can't tie the two together, so committing a stale answer
     /// installs that answer's state.
     pub fn commit(&mut self, accepted: Accepted) -> Committed {
+        let answered = self.prompt;
         // Decided before the state and outcome move on: the header reads the
         // game and the prompt the answer was given to.
         let what = Answered::of(&self.state, &self.outcome, &accepted.answer.response);
-        let answered = self.prompt;
-        self.prompt = answered.next();
         self.state = accepted.state.clone();
-        self.outcome = accepted.outcome.clone();
-        self.log.push(LogBatch::answer(
-            accepted.answer.investigator,
+        self.advance(
+            &accepted.answer,
             what.clone(),
+            accepted.outcome.clone(),
             accepted.events.clone(),
-        ));
+        );
         Committed(Applied {
             answered,
             by: accepted.answer.investigator,
@@ -415,6 +417,72 @@ impl LiveGame {
             events: accepted.events,
             outcome: accepted.outcome,
         })
+    }
+
+    /// Advance the game by `answer`, an answer from its action log, which left
+    /// the RNG at `draws`: what a reload does with each logged answer, in
+    /// order, on the game started again from its creation inputs.
+    ///
+    /// It runs ADR 0022's replay checks in order: the prompt the game awaits
+    /// is the one `answer` was logged against, each logged pick finds its
+    /// option ([`logged_answer::replay`]), the engine accepts it without
+    /// panicking (its responder check against the logged investigator
+    /// included), and the RNG stands at `draws` after it. An answer that
+    /// passes advances the game exactly as [`commit`](Self::commit) does. No
+    /// account is checked: whoever gave the answer held its investigator when
+    /// it was accepted.
+    ///
+    /// The game is consumed, as the engine consumes the state it applies to,
+    /// so a reload clones nothing per answer. A game whose log stops
+    /// replaying is one its host can't resume.
+    ///
+    /// # Errors
+    ///
+    /// The [`ReplayFailure`] of the first check `answer` fails.
+    pub fn replay(mut self, answer: &LoggedAnswer, draws: u64) -> Result<Self, ReplayFailure> {
+        let EngineOutcome::AwaitingInput { request, .. } = &self.outcome else {
+            return Err(ReplayFailure::PromptChanged {
+                recorded: answer.prompt.clone(),
+                now: None,
+            });
+        };
+        let action = logged_answer::replay(request, answer)?;
+        // Decided before the apply consumes the state, as in `commit`.
+        let what = Answered::of(&self.state, &self.outcome, &answer.response);
+        // Moved into the engine: a panic or a failed check loses it, and the
+        // game with it.
+        let state = self.state;
+        let registries = self.registries;
+        let result = catch_panic(|| engine::apply(state, Action::Player(action), registries))
+            .map_err(ReplayFailure::Panicked)?;
+        if let EngineOutcome::Rejected { reason } = &result.outcome {
+            return Err(ReplayFailure::Rejected(reason.to_string()));
+        }
+        if result.state.rng.draws != draws {
+            return Err(ReplayFailure::Draws {
+                recorded: draws,
+                now: result.state.rng.draws,
+            });
+        }
+        self.state = result.state;
+        self.advance(answer, what, result.outcome, result.events);
+        Ok(self)
+    }
+
+    /// The fold a commit and a replay share, once the state `answer` left is
+    /// installed: move to the next prompt, which `outcome` asks, and log
+    /// `events` under `what`, the header decided before the answer applied.
+    fn advance(
+        &mut self,
+        answer: &LoggedAnswer,
+        what: Answered,
+        outcome: EngineOutcome,
+        events: Vec<Event>,
+    ) {
+        self.prompt = self.prompt.next();
+        self.outcome = outcome;
+        self.log
+            .push(LogBatch::answer(answer.investigator, what, events));
     }
 
     /// Decide `by`'s **reassignment** of `investigator` to the member `to`:
