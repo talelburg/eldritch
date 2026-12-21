@@ -20,7 +20,7 @@ use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use game_core::scenario::ScenarioId;
 use leptos::task;
-use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member};
+use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::{AccountId, CampaignId, ClientMessage, ServerMessage};
 use web::store::{self, ClientState};
@@ -100,6 +100,25 @@ pub(crate) fn imported(investigator: &str, name: &str) -> ImportedDeck {
             warnings: Vec::new(),
         },
     }
+}
+
+/// `view`'s pick of `investigator`.
+///
+/// # Panics
+///
+/// If nobody has picked `investigator`.
+pub(crate) fn pick_of<'a>(view: &'a mut LobbyView, investigator: &str) -> &'a mut Pick {
+    view.picks
+        .iter_mut()
+        .find(|pick| pick.investigator.as_str() == investigator)
+        .expect("the investigator is picked")
+}
+
+/// `view` with `investigator`'s pick holding the [`imported`] deck named
+/// `name`.
+pub(crate) fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
+    pick_of(&mut view, investigator).deck = imported(investigator, name);
+    view
 }
 
 /// Where the lobby's ⋯ menu sits, for [`crate::more_menu`]'s helpers.

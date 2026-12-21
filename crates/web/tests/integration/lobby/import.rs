@@ -5,7 +5,7 @@
 use card_dsl::card_data::CardCode;
 use cards::decklist::UnplayableCard;
 use leptos::task;
-use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView};
+use protocol::lobby::{DeckRefusal, LobbyRefusal};
 use protocol::{ClientMessage, ServerMessage};
 use serde_json::{json, Value};
 use wasm_bindgen::JsCast as _;
@@ -13,8 +13,8 @@ use wasm_bindgen_test::*;
 use web_sys::HtmlInputElement;
 
 use super::{
-    click, entry, imported, mount_lobby, sent, tals_lobby_with_picks, tals_lobby_with_sam, texts,
-    DAISY, ROLAND, SAM,
+    click, entry, mount_lobby, sent, tals_lobby_with_picks, tals_lobby_with_sam, texts,
+    with_imported, DAISY, ROLAND, SAM,
 };
 use crate::common::{self, arrives, BoardHandle, YOU};
 
@@ -31,18 +31,6 @@ async fn paste_and_import(handle: &BoardHandle, sel: impl Fn(&str) -> String, te
         .set_value(text);
     click(handle, &sel("button.import"));
     task::tick().await;
-}
-
-/// `view` with `investigator`'s pick holding the [`imported`] deck named
-/// `name`.
-pub(super) fn with_imported(mut view: LobbyView, investigator: &str, name: &str) -> LobbyView {
-    let pick = view
-        .picks
-        .iter_mut()
-        .find(|pick| pick.investigator.as_str() == investigator)
-        .expect("the investigator is picked");
-    pick.deck = imported(investigator, name);
-    view
 }
 
 #[wasm_bindgen_test]

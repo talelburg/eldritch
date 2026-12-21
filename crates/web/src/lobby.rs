@@ -306,10 +306,11 @@ fn NewInvestigator() -> impl IntoView {
     }
 }
 
-/// What an import box sends of `pasted`: a link as it is, and JSON trimmed
-/// to the fields the server reads ([`DeckJson`]), so a deck with a long
-/// guide still fits the server's cap on a message. `None` for text that
-/// starts as JSON does but isn't an arkham.build deck.
+/// What an import box sends of `pasted`: a link as it is, and JSON trimmed.
+///
+/// The JSON keeps only the fields the server reads ([`DeckJson`]), so a deck
+/// with a long guide still fits the server's cap on a message. `None` for
+/// text that starts as JSON does but isn't an arkham.build deck.
 #[must_use]
 pub fn import_text(pasted: &str) -> Option<String> {
     let pasted = pasted.trim();

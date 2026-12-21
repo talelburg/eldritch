@@ -6,20 +6,16 @@ use cards::impls::paranoia;
 use protocol::lobby::LobbyView;
 use wasm_bindgen_test::*;
 
-use super::import::with_imported;
-use super::{entry, mount_lobby, tals_lobby_with_picks, texts, DAISY, ROLAND, SAM};
+use super::{
+    entry, mount_lobby, pick_of, tals_lobby_with_picks, texts, with_imported, DAISY, ROLAND, SAM,
+};
 use crate::common::YOU;
 
 /// `view` with `investigator`'s imported deck noting Lita and Paranoia left
 /// out, and warning of arkham.build's `too_few_cards` and taboo list 9.
 fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
     let mut view = with_imported(view, investigator, "Noted");
-    let pick = view
-        .picks
-        .iter_mut()
-        .find(|pick| pick.investigator.as_str() == investigator)
-        .expect("the investigator is picked");
-    let decklist = &mut pick.deck.decklist;
+    let decklist = &mut pick_of(&mut view, investigator).deck.decklist;
     decklist.notes = vec![
         DeckNote::LitaLeftOut,
         DeckNote::BasicWeaknessLeftOut {
