@@ -295,7 +295,7 @@ pub struct GameState {
     /// ([`AcknowledgeDrawFrame`](crate::state::AcknowledgeDrawFrame)). And it
     /// gates the `Confirm` with which the lead starts the scenario's setup once
     /// the mulligans are done
-    /// ([`ScenarioSetupFrame`](crate::state::ScenarioSetupFrame)).
+    /// ([`ScenarioSetupFrame`]).
     pub interactive_acknowledge: bool,
 }
 
