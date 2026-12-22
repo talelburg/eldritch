@@ -229,7 +229,7 @@ fn a_forced_ability_that_reaches_a_resolution_point_ends_the_game_there() {
         session.state().ending,
         Some(ScenarioEnding::Resolution(ResolutionId::new(1)))
     );
-    // The one stack assertion here, a deliberate exception to standards.md
+    // The one stack assertion here, a deliberate exception to standards-testing.md
     // § Test layering: a fired timing point leaves nothing to resolve.
     assert!(
         session.state().continuations.is_empty(),

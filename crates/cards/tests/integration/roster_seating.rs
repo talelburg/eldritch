@@ -3,7 +3,7 @@
 //! payload.
 //!
 //! Integration test so it can run against `cards::TEST_REGISTRIES` (per the test layering in
-//! `docs/agents/standards.md`). The playable-gate tests run against the
+//! `docs/agents/standards-testing.md`). The playable-gate tests run against the
 //! production `cards::REGISTRY` instead, since `TEST_REGISTRIES` accepts every
 //! code.
 

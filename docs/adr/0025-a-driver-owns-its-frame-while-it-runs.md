@@ -42,7 +42,7 @@ Seventeen drivers take their frame owned:
 
 A new frame kind is written owned unless it shares one of those blockers.
 
-**The two conventions are a transitional state, and it ends when the last driver in that list takes its frame owned.** Then three parts go together: this list and its paragraph; the paragraph of `docs/agents/standards.md` (*Emit a timing point in tail position*) that opens *"Arming before emitting binds only an old-convention driver"*; and the paragraph of [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) that opens *"Emitting in tail position after advancing the cursor binds only old-convention drivers"*, which each keep only what they say of an owned driver.
+**The two conventions are a transitional state, and it ends when the last driver in that list takes its frame owned.** Then three parts go together: this list and its paragraph; the paragraph of `docs/agents/standards-engine.md` (*Emit a timing point in tail position*) that opens *"Arming before emitting binds only an old-convention driver"*; and the paragraph of [ADR 0003](0003-emitting-a-timing-point-queues-abilities.md) that opens *"Emitting in tail position after advancing the cursor binds only old-convention drivers"*, which each keep only what they say of an owned driver.
 
 ## Why `Keep(frame, outcome)` waits
 

@@ -54,7 +54,7 @@ Nothing on the board says who led last, so the engine notes it, in a second fiel
 
 **An ability that names who may act is offered to that group, not to the lead.** The Barrier 01109's objective: *"When the round ends, investigators in the hallway may, as a group, spend the requisite number of clues to advance."* `glossary/Costs.md` scopes a group cost the same way: *"each investigator (or each investigator in the group defined by the ability) may contribute to paying the cost."* The lead's *"final arbiter in choosing among those options"* breaks ties among options. It does not let a lead in the Parlor act for a group in the Hallway that they are not part of.
 
-The mechanism is an act or agenda reaction's eligibility, with no new DSL primitive, since `docs/agents/standards.md`'s threshold wants two consumers and 01109 is the only act or agenda reaction in the corpus. The trigger scan tries the investigators in player order and binds the first whose candidate passes the matcher and the initiation gate. 01109's eligibility holds only for the first investigator in the Hallway in player order. An ability that names no group passes on the first try, so it goes to the lead as before.
+The mechanism is an act or agenda reaction's eligibility, with no new DSL primitive, since `docs/agents/standards-engine.md`'s threshold wants two consumers and 01109 is the only act or agenda reaction in the corpus. The trigger scan tries the investigators in player order and binds the first whose candidate passes the matcher and the initiation gate. 01109's eligibility holds only for the first investigator in the Hallway in player order. An ability that names no group passes on the first try, so it goes to the lead as before.
 
 **The cost is a fall-through.** An act or agenda reaction whose eligibility fails for the lead for any other reason is offered to the next investigator in player order rather than to nobody. 01109's other condition, that the Hallway can afford the clues, fails for every investigator alike, so no corpus card pays this cost. A card whose eligibility depends on who is asked, for a reason other than naming a group, is where this mechanism is reconsidered.
 
@@ -68,7 +68,7 @@ This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-boa
 
 **Rotate the seating at creation so the lead is its first entry**, and keep the first-active proxy. It is the smallest change, but it makes the lead field redundant with `seating[0]`: two sources of truth for one fact.
 
-**A declarative `offered_to` field on the ability** for The Barrier's group. It has one consumer, which falls under `standards.md`'s threshold, and a card-local eligibility already expresses it.
+**A declarative `offered_to` field on the ability** for The Barrier's group. It has one consumer, which falls under `standards-engine.md`'s threshold, and a card-local eligibility already expresses it.
 
 **Collapse the lead into a plain named investigator on the wire.** Equally cheap, but the host could no longer show that the lead is deciding, which is the one thing that tells a player why a prompt arrived at their seat.
 

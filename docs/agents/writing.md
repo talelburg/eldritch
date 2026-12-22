@@ -10,7 +10,7 @@ What this file is defending against is **accretion**, not length. The citation-h
 
 `CLAUDE.md` loads into every session, so residency is a recurring tax on all work, including the work it has nothing to say about. Two routes admit a rule, and a candidate meeting neither belongs in a pointed-at doc.
 
-**Route one — would an agent go wrong before it knew to look this up?** A pointer is safe exactly when the agent has already arrived somewhere that names it: an agent with a card module open will find the `EventTiming` convention from `docs/agents/standards.md`, so the convention does not need to ride along in every session. A rule the agent needs *before* it knows what the task is has nowhere else to live.
+**Route one — would an agent go wrong before it knew to look this up?** A pointer is safe exactly when the agent has already arrived somewhere that names it: an agent with a card module open will find the `EventTiming` convention from `docs/agents/standards-engine.md`, so the convention does not need to ride along in every session. A rule the agent needs *before* it knows what the task is has nowhere else to live.
 
 **Route two — would an agent violate this from confidence rather than ignorance?** The card-text and rules citation mandate is the motivating case. Nothing in a rules question prompts an agent to check whether the sources are vendored; the reflex is to reach for `WebFetch`, and by the time it has fired the answer is a summary, which is a wrong rules clause. A rule that only works if it is read *before* the wrong move is made cannot sit behind a pointer.
 

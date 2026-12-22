@@ -12,7 +12,7 @@
 //!
 //! A shape with no variant goes to a card-local native, [`Effect::Native`] or
 //! [`Condition::Native`]. It graduates to a variant once a second card wants
-//! it (`docs/agents/standards.md` → Don't add DSL primitives speculatively).
+//! it (`docs/agents/standards-engine.md` → Don't add DSL primitives speculatively).
 //! [`Condition::Native`]'s doc names the predicates waiting on that promotion.
 //!
 //! # Free-function builders
@@ -857,7 +857,7 @@ pub enum EventPattern {
         /// controller* **before** a candidate is minted, so an eligibility
         /// predicate — which runs afterwards — can never widen it back out.
         ///
-        /// Two consumers clear `standards.md`'s threshold, both reacting to
+        /// Two consumers clear `standards-engine.md`'s threshold, both reacting to
         /// somebody else's test: Lita Chantler 01117 (*"\[reaction\] When an
         /// investigator at your location successfully attacks a
         /// \[\[Monster\]\] enemy: That investigator deals +1 damage."*) and
@@ -943,7 +943,7 @@ pub enum EventPattern {
     /// **The name deliberately does not mirror its condition.** Mirroring it
     /// would mean a general "damage was assigned to self" pattern carrying the
     /// damage source, and that is a DSL primitive no second card wants yet — the
-    /// threshold `docs/agents/standards.md` sets for adding one. This name says
+    /// threshold `docs/agents/standards-engine.md` sets for adding one. This name says
     /// what the *card* declares, which is the narrower thing: an enemy
     /// **attack** dealing damage to self. The generalization waits for the card
     /// that contests it.
@@ -1095,7 +1095,7 @@ pub enum EventPattern {
     /// The condition's own resolution is the disengage and the exhaust, so an
     /// `after` ability sees the enemy already evaded.
     ///
-    /// One hand-written consumer in the corpus, below `standards.md`'s
+    /// One hand-written consumer in the corpus, below `standards-engine.md`'s
     /// threshold for a new pattern; a trigger has no card-local alternative,
     /// and Earl Sawyer 02218 (Dunwich) prints the same condition: *"\[reaction\]
     /// After you evade an enemy, exhaust Earl Sawyer: Draw 1 card."*
@@ -1113,7 +1113,7 @@ pub enum EventPattern {
     /// the card."* — so it is played from hand in this cell, as Dodge 01023 is
     /// in an attack's.
     ///
-    /// One Core consumer, below `standards.md`'s threshold for a new pattern; a
+    /// One Core consumer, below `standards-engine.md`'s threshold for a new pattern; a
     /// play timing has no card-local alternative, and three cards outside the
     /// Core print the same condition: Leo Anderson 04001's *"\[reaction\] After
     /// your turn begins: Play an \[\[Ally\]\] asset, reducing its cost by 1."*,
@@ -1142,7 +1142,7 @@ pub enum EventPattern {
     /// \[cultist\], \[tablet\], or \[elder_thing\] symbol is revealed during
     /// a test you are performing: You get +1 skill value for this test."* The
     /// symbol narrowing arrives with the Candles. Wendy is its only corpus
-    /// consumer, so it is a spec-approved exception to `standards.md`'s
+    /// consumer, so it is a spec-approved exception to `standards-engine.md`'s
     /// DSL-primitive threshold.
     ChaosTokenRevealed,
 }
@@ -1436,7 +1436,7 @@ pub enum Phase {
 /// The declaration is checked against the trigger word in the card module's
 /// own verbatim card-text block, and the module's prose names the cell it
 /// resolves in — by reading, not by parsing. Both conventions, and why there
-/// is no automated check, are in `docs/agents/standards.md` → Match a card's
+/// is no automated check, are in `docs/agents/standards-engine.md` → Match a card's
 /// declared `EventTiming` to its quoted trigger word.
 ///
 /// - [`When`](Self::When) — interrupts the condition, resolving *before* its
@@ -2320,7 +2320,7 @@ pub enum Effect {
     /// evaluator rejects loudly on an unknown tag or absent registry.
     ///
     /// **A pattern a second card wants graduates to a variant**
-    /// (`docs/agents/standards.md`). *"Place N doom on the current agenda"* was
+    /// (`docs/agents/standards-engine.md`). *"Place N doom on the current agenda"* was
     /// one: Ancient Evils 01166 and Silver Twilight Acolyte 01102 both place
     /// doom through [`PlaceDoomOnCurrentAgenda`](Self::PlaceDoomOnCurrentAgenda).
     /// Reach for that variant, not a fresh tag.
@@ -2400,7 +2400,7 @@ pub enum Effect {
     /// in a fresh `when` cell. *"Return it to the bag"* needs nothing: a drawn
     /// token never leaves the bag, so the redraw can draw the same token.
     /// Rejected with no test in flight. Wendy is its only consumer, a
-    /// spec-approved exception to `standards.md`'s DSL-primitive threshold.
+    /// spec-approved exception to `standards-engine.md`'s DSL-primitive threshold.
     RevealChaosToken,
     /// Put the card with this printed `code` into the controller's threat
     /// area as a fresh in-play instance. The Revelation of persistent
@@ -2901,7 +2901,7 @@ pub enum Stat {
     /// evaluator resolves it to the test's own skill as it records the
     /// row. A constant modifier has no test to name, so the sweep never
     /// matches it. Lucky! is its only corpus consumer, so it is a
-    /// spec-approved exception to `standards.md`'s DSL-primitive threshold.
+    /// spec-approved exception to `standards-engine.md`'s DSL-primitive threshold.
     TestedSkill,
 }
 

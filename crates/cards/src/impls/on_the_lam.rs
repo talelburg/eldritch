@@ -27,7 +27,7 @@
 //!
 //! A card-local native rather than a DSL effect: `Effect::Restrict` is a
 //! constant marker the evaluator refuses at resolution, and On the Lam is the
-//! one card registering a lasting restriction (`docs/agents/standards.md`'s
+//! one card registering a lasting restriction (`docs/agents/standards-engine.md`'s
 //! two-consumer threshold), so it calls the engine's exit directly, as Mind
 //! over Matter 01036 does for its substitution.
 //!

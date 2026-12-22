@@ -28,7 +28,7 @@ found, and documented rather than closed, by a later test author
 > `Trigger::Revelation` (it would push nothing and never trip the bug); only the
 > real 01007 self-places into the threat area with 3 clues.
 
-`docs/agents/standards.md` already forbids this on the production side —
+`docs/agents/standards-engine.md` already forbids this on the production side —
 *"Never silently approximate a card"* — for the reason that the playability gate
 would hand a player a card the simulator resolves incorrectly. A fixture does
 something narrower and harder to see: it hands a *reviewer* a test that reads as
@@ -187,7 +187,7 @@ reaches first.
 
 ## Consequences
 
-**`docs/agents/standards.md` § Test layering owns the operative rule and cites
+**`docs/agents/standards-testing.md` § Test layering owns the operative rule and cites
 this ADR**; the ADR owns the reasoning. That section names
 `crates/scenarios/tests/` as a layer, and names the state builder by its type,
 `GameStateBuilder`, a production type re-exported from `test_support`.

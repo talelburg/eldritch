@@ -9,7 +9,7 @@
 //!
 //! The discard is a card-local native over
 //! [`NativeCx::discard_all_resources`], a single consumer of "discard resources"
-//! (`docs/agents/standards.md`, the DSL-primitive threshold). It announces
+//! (`docs/agents/standards-engine.md`, the DSL-primitive threshold). It announces
 //! [`ResourcesDiscarded`](game_core::event::Event::ResourcesDiscarded), not a
 //! payment.
 //!
