@@ -149,6 +149,9 @@ pub enum CampaignPageCommand<'a> {
     /// Add the investigator an imported deck plays, held by the sender, at
     /// the end of the seating.
     AddInvestigator(&'a CardCode),
+    /// Update the sender's investigator's deck: both the check, before it
+    /// fetches anything, and the confirm.
+    UpdateDeck(&'a CardCode),
     /// Remove the investigator, not yet used, from the campaign.
     RemoveInvestigator(&'a CardCode),
     /// Answer the offer at position `offer` among the last result's offers,
@@ -630,11 +633,7 @@ fn campaign_page(
         }
         CampaignPageCommand::SetReady { investigator, .. } => {
             let seated = &investigators[position(investigator)?];
-            if seated.holder != account {
-                return Err(CampaignPageRefusal::NotHolder {
-                    investigator: investigator.clone(),
-                });
-            }
+            holder(account, seated)?;
             playing(seated)
         }
         CampaignPageCommand::SitOut(investigator) => {
@@ -665,6 +664,11 @@ fn campaign_page(
             room_to_play(investigators)
         }
         CampaignPageCommand::AddInvestigator(investigator) => addable(investigators, investigator),
+        CampaignPageCommand::UpdateDeck(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder(account, seated)?;
+            alive(seated)
+        }
         CampaignPageCommand::RemoveInvestigator(investigator) => {
             let seated = &investigators[position(investigator)?];
             holder_or_creator(seated)?;
@@ -749,11 +753,7 @@ fn answerable(
             OfferAnswer::Declined => Ok(()),
         };
     };
-    if seated(named)?.holder != account {
-        return Err(CampaignPageRefusal::NotHolder {
-            investigator: named.clone(),
-        });
-    }
+    holder(account, seated(named)?)?;
     match answer {
         OfferAnswer::Accepted { investigator } if investigator != named => {
             Err(CampaignPageRefusal::NotOffered {
@@ -808,6 +808,17 @@ fn members(
         // Every other command leaves the membership alone, and
         // `campaign_page` checks it.
         _ => Ok(()),
+    }
+}
+
+/// Refuses `account` unless they hold `seated`.
+fn holder(account: AccountId, seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    if account == seated.holder {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotHolder {
+            investigator: seated.investigator.clone(),
+        })
     }
 }
 

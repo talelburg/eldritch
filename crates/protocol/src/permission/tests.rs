@@ -67,6 +67,7 @@ fn seated(picks: Vec<Pick>) -> Vec<CampaignInvestigator> {
             investigator: pick.investigator,
             holder: pick.account,
             decklist: pick.deck.decklist,
+            link: pick.deck.link,
             ready: pick.ready,
             sitting_out: false,
             first_seated_for: None,
@@ -288,7 +289,7 @@ fn only_the_creator_may_set_the_lead() {
 }
 
 #[test]
-fn only_its_holder_may_mark_an_investigator_ready_or_take_the_mark_back() {
+fn only_its_holder_may_mark_an_investigator_ready_take_the_mark_back_or_update_their_deck() {
     let not_holder = || {
         page_refusal(
             CampaignPageRefusal::NotHolder {
@@ -297,19 +298,25 @@ fn only_its_holder_may_mark_an_investigator_ready_or_take_the_mark_back() {
             RefusalKind::NotYours,
         )
     };
-    for ready in [true, false] {
+    let daisy = daisy_walker::CODE;
+    let set_ready = |ready| CampaignPageCommand::SetReady {
+        investigator: &daisy,
+        ready,
+    };
+    for command in [
+        set_ready(true),
+        set_ready(false),
+        CampaignPageCommand::UpdateDeck(&daisy),
+    ] {
         assert_eq!(
-            on_the_campaign_page(CampaignPageCommand::SetReady {
-                investigator: &daisy_walker::CODE,
-                ready
-            }),
+            on_the_campaign_page(command),
             [
                 not_holder(),
                 Ok(()),
                 not_holder(),
                 page_refusal(CampaignPageRefusal::SenderNotAMember, RefusalKind::NotYours)
             ],
-            "ready: {ready}"
+            "{command:?}"
         );
     }
 }
@@ -882,6 +889,34 @@ fn a_killed_or_insane_investigator_can_neither_sit_out_nor_return() {
             }
         }
     }
+}
+
+#[test]
+fn a_living_investigators_deck_is_updated_whether_or_not_they_play_or_were_used() {
+    let investigator = daisy_walker::CODE;
+    let update = CampaignPageCommand::UpdateDeck(&investigator);
+    let sams = |investigators: &[CampaignInvestigator]| {
+        on_a_page_with(investigators, update).swap_remove(1)
+    };
+    assert_eq!(sams(&investigators()), Ok(()), "not used yet");
+    assert_eq!(sams(&with_daisy(|_| ())), Ok(()), "playing");
+    assert_eq!(
+        sams(&with_daisy(|daisy| daisy.sitting_out = true)),
+        Ok(()),
+        "sitting out"
+    );
+    assert_eq!(
+        sams(&with_daisy(|daisy| daisy.fate = InvestigatorFate::Killed)),
+        not_now_on_the_page(CampaignPageRefusal::Killed {
+            investigator: investigator.clone()
+        })
+    );
+    assert_eq!(
+        sams(&with_daisy(|daisy| daisy.fate = InvestigatorFate::Insane)),
+        not_now_on_the_page(CampaignPageRefusal::Insane {
+            investigator: investigator.clone()
+        })
+    );
 }
 
 #[test]

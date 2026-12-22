@@ -25,7 +25,8 @@ use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
 use serde::{Deserialize, Serialize};
 
-use crate::lobby::{DeckRefusal, Direction, Member};
+use crate::deck_update::DeckUpdate;
+use crate::lobby::{DeckRefusal, Direction, ImportedDeck, Member};
 use crate::membership::Membership;
 use crate::offer::{self, AskedOffer, OfferAnswer, OfferAnswers};
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
@@ -410,7 +411,7 @@ impl CampaignPage {
         Ok(())
     }
 
-    /// `account` adds the investigator `decklist` plays, held by them, at the
+    /// `account` adds the investigator `deck` plays, held by them, at the
     /// end of the seating: unready, and as their record entry stands. A new
     /// investigator has none, so no experience and no trauma
     /// (`glossary/Campaign_Play.md`: *"That player begins as if it were his
@@ -426,8 +427,9 @@ impl CampaignPage {
     pub fn add_investigator(
         &mut self,
         account: AccountId,
-        decklist: Decklist,
+        deck: ImportedDeck,
     ) -> Result<(), CampaignPageRefusal> {
+        let ImportedDeck { link, decklist, .. } = deck;
         let investigator = decklist.investigator.clone();
         self.allow(account, CampaignPageCommand::AddInvestigator(&investigator))?;
         let fate = self.record.investigator_entry(&investigator).fate;
@@ -435,12 +437,95 @@ impl CampaignPage {
             investigator,
             holder: account,
             decklist,
+            link,
             ready: false,
             sitting_out: false,
             first_seated_for: None,
             fate,
         });
         self.keep_a_lead_playing();
+        Ok(())
+    }
+
+    /// The investigator `investigator`, if `account` may update their deck:
+    /// what the server asks before it fetches the deck to check, and where it
+    /// reads the link the campaign keeps.
+    ///
+    /// # Errors
+    ///
+    /// [`permission::check`]'s refusal of [`CampaignPageCommand::UpdateDeck`].
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
+    pub fn updatable(
+        &self,
+        account: AccountId,
+        investigator: &CardCode,
+    ) -> Result<&CampaignInvestigator, CampaignPageRefusal> {
+        self.allow(account, CampaignPageCommand::UpdateDeck(investigator))?;
+        Ok(self
+            .investigators
+            .iter()
+            .find(|seated| seated.investigator == *investigator)
+            .expect("updatable: the check found the row"))
+    }
+
+    /// The holder `account` checks `deck` against the one `investigator` has.
+    /// Returns the update a confirm applies
+    /// ([`update_deck`](Self::update_deck)), and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`updatable`](Self::updatable), and
+    /// [`CampaignPageRefusal::DeckRefused`] for another investigator's deck.
+    pub fn check_update(
+        &self,
+        account: AccountId,
+        investigator: &CardCode,
+        deck: ImportedDeck,
+    ) -> Result<DeckUpdate, CampaignPageRefusal> {
+        let seated = self.updatable(account, investigator)?;
+        if deck.decklist.investigator != *investigator {
+            return Err(CampaignPageRefusal::DeckRefused(
+                DeckRefusal::OtherInvestigator {
+                    investigator: deck.decklist.investigator,
+                },
+            ));
+        }
+        Ok(DeckUpdate {
+            deck,
+            compared_with: seated.decklist.clone(),
+        })
+    }
+
+    /// The holder `account` gives `investigator` the deck of `update`, the
+    /// one their connection checked last, if it holds one. It replaces their
+    /// decklist and its link, and takes their ready mark back.
+    ///
+    /// # Errors
+    ///
+    /// As [`updatable`](Self::updatable), and
+    /// [`CampaignPageRefusal::CheckAgain`] without an `update`, with one for
+    /// another investigator, or once `investigator`'s decklist is no longer
+    /// the one it was compared with.
+    pub fn update_deck(
+        &mut self,
+        account: AccountId,
+        investigator: &CardCode,
+        update: Option<&DeckUpdate>,
+    ) -> Result<(), CampaignPageRefusal> {
+        let current = &self.updatable(account, investigator)?.decklist;
+        let deck = &update
+            .filter(|update| update.compared_with == *current)
+            .ok_or(CampaignPageRefusal::CheckAgain)?
+            .deck;
+        if let Some(seated) = self.investigator_mut(investigator) {
+            seated.decklist = deck.decklist.clone();
+            seated.link.clone_from(&deck.link);
+            seated.ready = false;
+        }
         Ok(())
     }
 
@@ -784,8 +869,7 @@ pub struct Start {
 /// One of a campaign's investigators, from Begin campaign or added on the
 /// campaign page.
 ///
-/// Who holds them, the deck their pick or the add box imported, whether they
-/// are ready, whether they sit the next scenario out, the scenario they were
+/// Who holds them, the deck imported for them last, whether they are ready, whether they sit the next scenario out, the scenario they were
 /// first seated for and their fate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignInvestigator {
@@ -793,8 +877,12 @@ pub struct CampaignInvestigator {
     pub investigator: CardCode,
     /// The member who answers for them.
     pub holder: AccountId,
-    /// The deck their pick, or the add box, imported.
+    /// The deck imported for them last: by their pick or the add box, then by
+    /// each update.
     pub decklist: Decklist,
+    /// The arkham.build link that deck was fetched from, which an update
+    /// checks unless another is pasted, or `None` for pasted JSON.
+    pub link: Option<String>,
     /// Whether their holder has marked them ready: their deck is settled for
     /// the next scenario. A finished scenario takes every mark back.
     pub ready: bool,
@@ -844,8 +932,8 @@ pub enum CampaignPageRefusal {
     NotCreator,
     /// The account sending the command isn't a member of the campaign.
     SenderNotAMember,
-    /// The command is the investigator's holder's alone, marking them ready
-    /// and answering an offer naming them, or their holder's and the
+    /// The command is the investigator's holder's alone, marking them ready,
+    /// updating their deck and answering an offer naming them, or their holder's and the
     /// creator's, sitting them out, returning them and handing them over.
     NotHolder {
         /// The investigator named.
@@ -944,8 +1032,13 @@ pub enum CampaignPageRefusal {
         /// Who holds them.
         by: AccountId,
     },
-    /// The deck pasted into the add box couldn't be read or imported.
+    /// The deck pasted into the add box, or checked for an update, couldn't be
+    /// read or imported, or is for another investigator than the one updated.
     DeckRefused(DeckRefusal),
+    /// The confirmed deck isn't one to apply: the connection keeps no checked
+    /// deck of that number for the investigator, or their deck has changed
+    /// since the check. The holder checks again.
+    CheckAgain,
     /// Marking a late joiner ready draws their random basic weakness, and the
     /// pool less the copies investigators still alive hold has none left.
     WeaknessPoolShortfall(PoolShortfall),
@@ -1017,6 +1110,7 @@ impl CampaignPageRefusal {
             | Self::Used { .. }
             | Self::Taken { .. }
             | Self::DeckRefused(_)
+            | Self::CheckAgain
             | Self::WeaknessPoolShortfall(_)
             | Self::NotAMember
             | Self::AlreadyHolds { .. }

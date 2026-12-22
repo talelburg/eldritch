@@ -458,6 +458,7 @@ pub(crate) async fn investigators(
             investigator: row.pick.investigator,
             holder: row.pick.account,
             decklist: row.pick.deck.decklist,
+            link: row.pick.deck.link,
             ready: row.pick.ready,
             sitting_out: row.sitting_out,
             first_seated_for: row.first_seated_for.map(ScenarioId::new),
@@ -490,7 +491,7 @@ struct InvestigatorRow {
     first_seated_for: Option<String>,
 }
 
-/// The columns that store a pick's imported deck.
+/// The columns that store an investigator's imported deck.
 struct DeckColumns {
     decklist: String,
     taboo: Option<i64>,
@@ -498,6 +499,26 @@ struct DeckColumns {
     deck_name: String,
     notes: String,
     warnings: String,
+}
+
+impl DeckColumns {
+    /// The columns that store `deck`.
+    ///
+    /// # Errors
+    ///
+    /// Its cards, notes or warnings don't serialize.
+    fn of(deck: &ImportedDeck) -> Result<Self, sqlx::Error> {
+        let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
+        let decklist = &deck.decklist;
+        Ok(Self {
+            decklist: serde_json::to_string(&decklist.cards).map_err(encode)?,
+            taboo: decklist.taboo.map(i64::from),
+            link: deck.link.clone(),
+            deck_name: deck.name.clone(),
+            notes: serde_json::to_string(&decklist.notes).map_err(encode)?,
+            warnings: serde_json::to_string(&decklist.warnings).map_err(encode)?,
+        })
+    }
 }
 
 /// The campaign `campaign_id`'s investigators as picks, in seating order: each
@@ -716,7 +737,8 @@ pub(crate) async fn save_record(
 /// the lead and the creator as the campaign `campaign_id`'s, on `db`. An
 /// investigator the view no longer has is deleted, and each one it has keeps
 /// its deck and the scenario it was first seated for. One it adds is stored
-/// first, with [`add_investigator`].
+/// first, with [`add_investigator`], and a deck it updates is stored by
+/// [`update_deck`].
 ///
 /// # Errors
 ///
@@ -825,11 +847,7 @@ async fn insert_investigator(
     position: i64,
     pick: &Pick,
 ) -> Result<(), sqlx::Error> {
-    let deck = &pick.deck;
-    let encode = |error: serde_json::Error| sqlx::Error::Encode(error.into());
-    let decklist = serde_json::to_string(&deck.decklist.cards).map_err(encode)?;
-    let notes = serde_json::to_string(&deck.decklist.notes).map_err(encode)?;
-    let warnings = serde_json::to_string(&deck.decklist.warnings).map_err(encode)?;
+    let deck = DeckColumns::of(&pick.deck)?;
     sqlx::query(
         "INSERT INTO campaign_investigators \
          (campaign_id, investigator, holder, position, \
@@ -840,16 +858,51 @@ async fn insert_investigator(
     .bind(pick.investigator.as_str())
     .bind(pick.account.0)
     .bind(position)
-    .bind(decklist)
-    .bind(deck.decklist.taboo.map(i64::from))
-    .bind(deck.link.as_deref())
-    .bind(deck.name.as_str())
-    .bind(notes)
-    .bind(warnings)
+    .bind(deck.decklist)
+    .bind(deck.taboo)
+    .bind(deck.link)
+    .bind(deck.deck_name)
+    .bind(deck.notes)
+    .bind(deck.warnings)
     .bind(pick.ready)
     .execute(&mut *db)
     .await?;
     Ok(())
+}
+
+/// Store `deck` as the one the campaign `campaign_id`'s investigator it plays
+/// has, in place of the deck stored for them, on `db`. [`save_page`] then
+/// stores the ready mark the update took back.
+///
+/// # Errors
+///
+/// The database failed, the campaign has no such investigator, or the
+/// decklist doesn't serialize.
+pub(crate) async fn update_deck(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    deck: &ImportedDeck,
+) -> Result<(), sqlx::Error> {
+    let columns = DeckColumns::of(deck)?;
+    let updated = sqlx::query(
+        "UPDATE campaign_investigators SET decklist = ?, taboo = ?, link = ?, deck_name = ?, \
+         notes = ?, warnings = ? WHERE campaign_id = ? AND investigator = ?",
+    )
+    .bind(columns.decklist)
+    .bind(columns.taboo)
+    .bind(columns.link)
+    .bind(columns.deck_name)
+    .bind(columns.notes)
+    .bind(columns.warnings)
+    .bind(campaign_id.as_str())
+    .bind(deck.decklist.investigator.as_str())
+    .execute(&mut *db)
+    .await?;
+    if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(sqlx::Error::RowNotFound)
+    }
 }
 
 /// The holder of the investigator `code` among a campaign's

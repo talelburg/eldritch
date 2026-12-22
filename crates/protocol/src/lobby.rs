@@ -248,6 +248,7 @@ impl Lobby {
                 investigator: pick.investigator.clone(),
                 holder: pick.account,
                 decklist: pick.deck.decklist.clone(),
+                link: pick.deck.link.clone(),
                 ready: pick.ready,
                 sitting_out: false,
                 first_seated_for: None,
