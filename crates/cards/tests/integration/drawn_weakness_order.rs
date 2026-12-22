@@ -17,8 +17,9 @@
 //!   01101, an enemy with no Revelation, spawns; and Dark Memory 01013, an
 //!   event, does nothing when drawn.
 //!
-//! No implemented card draws several cards at will, so each test resolves a
-//! "draw N" effect for the drawer.
+//! Each test resolves a "draw N" effect for the drawer, so it draws as many
+//! cards as it is about. Cryptic Research 01043's draw of 3 is in
+//! `cryptic_research.rs`.
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, InvestigatorTarget};

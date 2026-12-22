@@ -12,7 +12,9 @@ use cards::codes::{
 };
 use cards::decklist::{ImportRefusal, UnplayableCard};
 use cards::impls::{
-    automatic_45, daisy_walker, lita_chantler, paranoia, roland_banks, wendy_adams,
+    automatic_45, blinding_light_2, bulletproof_vest, cryptic_research, daisy_walker,
+    elder_sign_amulet, hot_streak, leo_de_luca_1, lita_chantler, lucky_2, paranoia, roland_banks,
+    wendy_adams,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -171,6 +173,41 @@ async fn each_starter_deck_imports_from_a_link_and_from_pasted_json_and_start_se
             assert_eq!(roster, [(investigator, seated)], "{id} from {pasted:.40}");
         }
     }
+}
+
+/// A deck upgraded with cards that cost experience. No investigator could
+/// legally hold all seven, but import checks only that each can be played.
+#[tokio::test]
+async fn a_deck_holding_experience_cards_imports_and_start_seats_it() {
+    let upgrades = [
+        cryptic_research::CODE,
+        leo_de_luca_1::CODE,
+        hot_streak::CODE,
+        blinding_light_2::CODE,
+        lucky_2::CODE,
+        bulletproof_vest::CODE,
+        elder_sign_amulet::CODE,
+    ];
+    let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
+    let link = serve_deck(
+        &members,
+        "daisyUpgraded12",
+        edited(DAISY_STARTER, |deck| {
+            for code in &upgrades {
+                deck["slots"][code.as_str()] = json!(1);
+            }
+        }),
+    );
+    let mut listed = codes(DAISY_STARTER_CARDS);
+    listed.extend(upgrades.clone());
+    listed.sort();
+
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+    assert_eq!(imported_cards(&view), listed);
+
+    let roster = begin_and_start(&mut members).await;
+    listed.push(paranoia::CODE);
+    assert_eq!(roster, [(daisy_walker::CODE, listed)]);
 }
 
 #[tokio::test]

@@ -35,7 +35,7 @@ At the end of this step a group can play The Gathering as a campaign with import
 | [#1662](https://github.com/talelburg/eldritch/issues/1662) — decks are imported from arkham.build; the default decks go | ✅ PR #1731 |
 | [#1663](https://github.com/talelburg/eldritch/issues/1663) — a finished scenario's result is stored, and the next Start copies it | ✅ PR #1736 |
 | [#1664](https://github.com/talelburg/eldritch/issues/1664) — the campaign page: ready marks, joining and leaving, Lita's offer | ✅ PR #1744 |
-| [#1673](https://github.com/talelburg/eldritch/issues/1673) — the seven XP cards that need nothing new, so that a first upgrade can be played | ⏳ |
+| [#1673](https://github.com/talelburg/eldritch/issues/1673) — the first seven XP cards, so that a first upgrade can be played | ✅ PR #1749 |
 
 Then in any order, as their blockers allow:
 

@@ -32,8 +32,7 @@
 
 use crate::common::attacker;
 use card_dsl::card_data::CardCode;
-use cards::codes;
-use cards::impls::{flashlight, guard_dog};
+use cards::impls::{bulletproof_vest, flashlight, guard_dog};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::OptionTarget;
@@ -395,12 +394,12 @@ fn only_guard_dogs_reaction_is_offered_not_another_controlled_soaker() {
     let enemy_id = EnemyId(7);
     let inv_id = INV;
     let state = soak_state(
-        &[guard_dog::CODE, codes::BULLETPROOF_VEST],
+        &[guard_dog::CODE, bulletproof_vest::CODE],
         0,
         vec![attacker(7, 2, 0).health(3)],
     );
     let dog = state.in_play(INV, guard_dog::CODE);
-    let vest = state.in_play(INV, codes::BULLETPROOF_VEST);
+    let vest = state.in_play(INV, bulletproof_vest::CODE);
 
     let session = TestSession::new(state, TEST_REGISTRIES)
         .take(&TurnAction::EndTurn)

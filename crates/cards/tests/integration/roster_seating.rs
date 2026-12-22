@@ -134,10 +134,7 @@ fn seated_investigator_carries_its_card_code() {
 /// Why starting a game with Roland 01001 and `deck` is refused under
 /// [`REGISTRIES`].
 fn refused_reason(deck: &[CardCode]) -> String {
-    for code in [
-        codes::UNIMPLEMENTED_SHOTGUN,
-        codes::UNIMPLEMENTED_HOT_STREAK,
-    ] {
+    for code in [codes::UNIMPLEMENTED_SHOTGUN, codes::UNIMPLEMENTED_FIRE_AXE] {
         assert!(
             !cards::REGISTRY.is_playable(&code),
             "{code} is implemented now; pick another unimplemented card"
@@ -165,7 +162,7 @@ fn refuses_a_deck_with_two_unimplemented_cards_and_names_both() {
     let reason = refused_reason(&[
         codes::UNIMPLEMENTED_SHOTGUN,
         magnifying_glass::CODE,
-        codes::UNIMPLEMENTED_HOT_STREAK,
+        codes::UNIMPLEMENTED_FIRE_AXE,
         codes::UNIMPLEMENTED_SHOTGUN,
     ]);
     assert!(
@@ -174,9 +171,9 @@ fn refuses_a_deck_with_two_unimplemented_cards_and_names_both() {
         codes::UNIMPLEMENTED_SHOTGUN
     );
     assert!(
-        reason.contains(codes::UNIMPLEMENTED_HOT_STREAK.as_str()),
+        reason.contains(codes::UNIMPLEMENTED_FIRE_AXE.as_str()),
         "reason names {}: {reason}",
-        codes::UNIMPLEMENTED_HOT_STREAK
+        codes::UNIMPLEMENTED_FIRE_AXE
     );
     assert_eq!(
         reason

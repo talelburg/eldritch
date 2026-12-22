@@ -10,7 +10,7 @@
 //! assigned to an asset must be assigned to the investigator."*
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{beat_cop, guard_dog, holy_rosary, roland_banks};
+use cards::impls::{beat_cop, bulletproof_vest, guard_dog, holy_rosary, roland_banks};
 use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::enumerate::TurnAction;
@@ -181,8 +181,8 @@ fn more_damage_than_the_assets_can_take_is_all_asked_for() {
 /// deal.
 #[test]
 fn horror_no_asset_can_take_is_assigned_before_the_prompt() {
-    let session = attacked(&[codes::BULLETPROOF_VEST]);
-    let vest = session.state().card(INV, codes::BULLETPROOF_VEST);
+    let session = attacked(&[bulletproof_vest::CODE]);
+    let vest = session.state().card(INV, bulletproof_vest::CODE);
 
     assert_eq!(
         session.prompt().prompt,
@@ -255,7 +255,7 @@ fn a_deal_no_asset_can_take_is_not_asked_about() {
 /// and by Retaliate, as by an attack of opportunity.
 #[test]
 fn every_kind_of_attack_names_its_enemy() {
-    let session = with_priest([codes::BULLETPROOF_VEST])
+    let session = with_priest([bulletproof_vest::CODE])
         .session()
         .take(&TurnAction::EndTurn);
     assert_eq!(
@@ -264,7 +264,7 @@ fn every_kind_of_attack_names_its_enemy() {
         "the Enemy phase"
     );
 
-    let session = with_priest([codes::BULLETPROOF_VEST])
+    let session = with_priest([bulletproof_vest::CODE])
         .session()
         .take(&TurnAction::Fight {
             investigator: INV,
@@ -400,7 +400,7 @@ fn a_wrong_assignment_is_refused_and_the_deal_still_waits() {
         ),
     ];
     for (what, response, expected) in wrong {
-        let session = dealt(&[codes::BULLETPROOF_VEST], 5);
+        let session = dealt(&[bulletproof_vest::CODE], 5);
         assert_eq!(
             session.prompt().kind,
             InputKind::Assign(HarmAmount::new(5, 0))
@@ -414,8 +414,8 @@ fn a_wrong_assignment_is_refused_and_the_deal_still_waits() {
 /// again.
 #[test]
 fn a_refused_assignment_can_be_corrected() {
-    let session = attacked(&[codes::BULLETPROOF_VEST]);
-    let vest = session.state().card(INV, codes::BULLETPROOF_VEST);
+    let session = attacked(&[bulletproof_vest::CODE]);
+    let vest = session.state().card(INV, bulletproof_vest::CODE);
 
     let session = session.answer_as(INV, InputResponse::Assign { shares: vec![] });
     session.expect_rejected();

@@ -38,13 +38,6 @@ pub const PARALLEL_ROLAND: CardCode = CardCode::from_static("90024");
 /// entry's `subtype_code` is `basicweakness`. Outside the corpus.
 pub const OVERZEALOUS: CardCode = CardCode::from_static("03040");
 
-/// Hot Streak (01057), a Rogue event deliberately left unimplemented.
-pub const UNIMPLEMENTED_HOT_STREAK: CardCode = CardCode::from_static("01057");
-
-/// Bulletproof Vest (01094), a neutral asset with no impl module, printing 4
-/// health and no sanity.
-pub const BULLETPROOF_VEST: CardCode = CardCode::from_static("01094");
-
 /// Study (01111), The Gathering's starting location.
 pub const STUDY: CardCode = CardCode::from_static("01111");
 
