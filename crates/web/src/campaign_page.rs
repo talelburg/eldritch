@@ -561,6 +561,9 @@ struct Seated {
     fate: Option<&'static str>,
     /// Alive and sitting out the next scenario.
     sitting_out: bool,
+    /// "Deck not updated since" the last finished scenario, or `None` unless
+    /// they earned experience there and weren't updated since.
+    not_updated: Option<String>,
     /// The basic weaknesses they were dealt, shown until their first Start:
     /// none once used.
     weaknesses: Vec<CardCode>,
@@ -570,7 +573,8 @@ struct Seated {
 
 /// One position of the seating, from 0: the investigator sitting there, with
 /// their portrait, named with their holder, their trauma and fate where they
-/// have any, and "Sitting out" if they sit out; for one playing, their
+/// have any, "Sitting out" if they sit out, and the reminder that their deck
+/// wasn't updated since the last finished scenario; for one playing, their
 /// [`ReadyMark`] and the ★ if they lead. One alive has their deck's warnings
 /// under the rest. The holder gets [`UpdateDeck`], the holder and the creator
 /// the [`PlayingControls`], and the creator also the [`SeatingControls`].
@@ -628,6 +632,9 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 trauma: record.and_then(|r| trauma_words(r.physical_trauma, r.mental_trauma)),
                 fate: fate_words(seated.fate),
                 sitting_out: seated.sitting_out && seated.fate == InvestigatorFate::Alive,
+                not_updated: page.not_updated_since(seated).map(|scenario| {
+                    format!("Deck not updated since {}", names::scenario_name(scenario))
+                }),
                 weaknesses: record
                     .filter(|_| !seated.is_used())
                     .map(|r| r.basic_weaknesses.clone())
@@ -671,6 +678,13 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 seated
                     .with(|s| s.as_ref().and_then(|s| s.fate))
                     .map(|fate| view! { <span class="position-fate">{fate}</span> })
+            }}
+            {move || {
+                seated
+                    .with(|s| s.as_ref().and_then(|s| s.not_updated.clone()))
+                    .map(|reminder| {
+                        view! { <span class="position-not-updated">{reminder}</span> }
+                    })
             }}
             {move || {
                 seated
