@@ -2,12 +2,12 @@
 //! compares the deck now on arkham.build with the one they have, then a
 //! confirm, which gives them exactly the deck checked.
 //!
-//! The rules are [`CampaignPage`]'s:
-//! [`check_update`](CampaignPage::check_update) and
-//! [`update_deck`](CampaignPage::update_deck). The [`DeckUpdate`] a check
-//! makes stays with the connection that asked for it, and a [`CheckNumber`]
-//! ties each answer and each confirm to one check, so nobody confirms a deck
-//! they weren't shown.
+//! The rules are [`CampaignPage`]'s, in its
+//! [`check_update`](crate::campaign_page::CampaignPage::check_update) and
+//! [`update_deck`](crate::campaign_page::CampaignPage::update_deck). The
+//! [`DeckUpdate`] a check makes stays with the connection that asked for it,
+//! and a [`CheckNumber`] ties each answer and each confirm to one check, so
+//! nobody confirms a deck they weren't shown.
 //!
 //! [`CampaignPage`]: crate::campaign_page::CampaignPage
 
