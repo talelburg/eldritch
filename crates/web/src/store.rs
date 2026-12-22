@@ -153,8 +153,9 @@ pub struct ClientState {
     /// the board. Set by the `Applied` that leaves the game awaiting setup, by
     /// the `Hello` of a game awaiting it that this client hadn't seen await it,
     /// and by each Read the introduction. Cleared by its Close, for the account
-    /// holding the lead once setup starts, and for everyone by an ending and by
-    /// a `CampaignPage`.
+    /// that held the lead before setup started and still does once it starts,
+    /// and for everyone by an ending, by a `CampaignPage` and by the `Hello` of
+    /// another game that isn't awaiting setup.
     ///
     /// It says nothing of whether the scenario has an introduction, which its
     /// module does.
@@ -761,20 +762,26 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             outcome,
             log,
         } => {
-            state.you = Some(you);
-            state.membership = Some(Membership::new(creator, members));
-            state.assigned = assigned;
-            state.lobby = None;
             let from_page = state.campaign_page.take().is_some();
             // The event log only grows, so a log that doesn't continue the one
             // held is another game's.
             let same_game = !from_page && log.starts_with(&state.log);
+            // Read before this frame's account and assignment replace the ones
+            // it was seen under.
+            let last_seen = if same_game {
+                SetupWait::seen_by(state)
+            } else {
+                SetupWait::NotWaiting
+            };
+            state.you = Some(you);
+            state.membership = Some(Membership::new(creator, members));
+            state.assigned = assigned;
+            state.lobby = None;
             if !same_game {
                 state.introduction_open = false;
                 state.introduction_page = 0;
             }
-            let awaited_setup = same_game && awaits_setup(state);
-            settle_introduction(state, &s, awaited_setup);
+            settle_introduction(state, &s, last_seen);
             state.start_strip = from_page.then(|| start_strip(state, &s));
             state.online = online;
             state.last_submit = None;
@@ -864,8 +871,8 @@ fn reduce_applied(state: &mut ClientState, applied: Applied) {
         ..
     } = applied;
     state.resolution_open = live::finished(&game, &outcome).is_some();
-    let awaited_setup = awaits_setup(state);
-    settle_introduction(state, &game, awaited_setup);
+    let last_seen = SetupWait::seen_by(state);
+    settle_introduction(state, &game, last_seen);
     state.outcome = Some(outcome);
     state.game = Some(*game);
     state.prompt = prompt;
@@ -874,24 +881,43 @@ fn reduce_applied(state: &mut ClientState, applied: Applied) {
     state.abandon_asked &= matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
 }
 
-/// Whether the game `state` holds awaits its setup.
-fn awaits_setup(state: &ClientState) -> bool {
-    state.game.as_ref().is_some_and(GameState::awaits_setup)
+/// Whom the game this client last saw was waiting for to start setup.
+#[derive(Clone, Copy, PartialEq)]
+enum SetupWait {
+    /// No one: it wasn't awaiting setup, or this client held no such game.
+    NotWaiting,
+    /// This account, which held the lead.
+    ForYou,
+    /// Another account.
+    ForAnother,
+}
+
+impl SetupWait {
+    fn seen_by(state: &ClientState) -> Self {
+        if state.starts_setup() {
+            SetupWait::ForYou
+        } else if state.game.as_ref().is_some_and(GameState::awaits_setup) {
+            SetupWait::ForAnother
+        } else {
+            SetupWait::NotWaiting
+        }
+    }
 }
 
 /// Open or close `state`'s copy of the introduction as `game` arrives,
-/// `awaited_setup` if this client last saw the same game awaiting setup.
+/// `last_seen` being what this client last saw of the same game.
 ///
 /// It opens when the game comes to await setup. Once setup starts it closes for
-/// the account holding the lead, and stays as it was for everyone else. An
+/// the account that held the lead before and still does, and stays as it was
+/// for everyone else: an account given the lead since may be mid-page. An
 /// ending closes every copy.
-fn settle_introduction(state: &mut ClientState, game: &GameState, awaited_setup: bool) {
+fn settle_introduction(state: &mut ClientState, game: &GameState, last_seen: SetupWait) {
     let awaits = game.awaits_setup();
-    if awaits && !awaited_setup {
+    if awaits && last_seen == SetupWait::NotWaiting {
         state.introduction_open = true;
     }
-    let started = awaited_setup && !awaits;
-    if game.ending.is_some() || (started && state.holds_the_lead(game)) {
+    let you_started = !awaits && last_seen == SetupWait::ForYou && state.holds_the_lead(game);
+    if game.ending.is_some() || you_started {
         state.introduction_open = false;
     }
 }

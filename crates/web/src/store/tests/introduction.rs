@@ -54,9 +54,20 @@ fn arrives(s: &mut ClientState, message: &ServerMessage) {
     );
 }
 
-/// `s` connects as `you` to the game resting at `session`, `answers` answers
-/// into its log.
+/// `s` connects as `you` to the game resting at `session`, whose event log is
+/// `log`.
 fn connects_to(s: &mut ClientState, you: AccountId, session: &TestSession, log: Vec<LogBatch>) {
+    connects_to_assigned(s, you, session, log, signed_in(you).assigned);
+}
+
+/// [`connects_to`], with the investigators now assigned as `assigned`.
+fn connects_to_assigned(
+    s: &mut ClientState,
+    you: AccountId,
+    session: &TestSession,
+    log: Vec<LogBatch>,
+    assigned: Assignment,
+) {
     let prompt = i64::try_from(log.len()).expect("a short log") - 1;
     arrives(
         s,
@@ -65,7 +76,7 @@ fn connects_to(s: &mut ClientState, you: AccountId, session: &TestSession, log: 
             you,
             creator: ACCOUNT_1,
             members: Vec::new(),
-            assigned: signed_in(you).assigned,
+            assigned,
             online: BTreeSet::from(EVERYONE),
             prompt: LogPosition(prompt),
             state: Box::new(session.state().clone()),
@@ -183,13 +194,24 @@ fn a_dropped_connection_leaves_it_open_or_closed_as_it_was() {
     }
 }
 
-/// The lead started setup from another tab.
+/// The lead's connection dropped after they pressed the button, or they pressed
+/// it in another tab.
 #[test]
 fn a_reconnect_after_setup_started_closes_the_leads_copy() {
     let mut s = opened_by(ACCOUNT_1, &awaiting_setup(), 2);
     drops(&mut s);
     connects_to(&mut s, ACCOUNT_1, &in_round_one(), log_after(3));
     assert!(!s.introduction_open);
+}
+
+/// Account 1 started setup, and then the lead was reassigned to account 2.
+#[test]
+fn a_reconnect_leaves_the_copy_of_whoever_was_given_the_lead_after_setup_started() {
+    let mut s = opened_by(ACCOUNT_2, &awaiting_setup(), 2);
+    drops(&mut s);
+    let both = Assignment::all_to(ACCOUNT_2, [InvestigatorId(1), InvestigatorId(2)]);
+    connects_to_assigned(&mut s, ACCOUNT_2, &in_round_one(), log_after(3), both);
+    assert!(s.introduction_open);
 }
 
 #[test]
