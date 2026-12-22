@@ -1998,6 +1998,7 @@ impl Effect {
             | Effect::AttachSelfToLocation
             | Effect::TakeControl { .. }
             | Effect::GainAdditionalAction { .. }
+            | Effect::LoseActions(_)
             | Effect::AdditionalActionWhileInPlay { .. }
             | Effect::AdditionalSlots { .. }
             | Effect::TreatRevealedToken { .. }
@@ -2701,6 +2702,15 @@ pub enum Effect {
         /// What the additional action may be used for. `None` is any action.
         restriction: Option<AdditionalActionRestriction>,
     },
+    /// The controller loses this many actions this turn, never more than they
+    /// have left. `glossary/Action.md` (FAQ 1.10): *"If an effect causes an
+    /// investigator to lose one or more actions, that investigator has that many
+    /// fewer standard actions to take that turn (the investigator’s three
+    /// standard actions are the ones that are "lost" first). If an investigator
+    /// only has additional actions remaining, those are then lost, in an order
+    /// of the investigator’s choosing."* Blinding Light 01066 and 01069: *"…
+    /// lose 1 action this turn"*.
+    LoseActions(u8),
 }
 
 /// What an additional action may be spent on.
@@ -3365,6 +3375,11 @@ pub enum EnemyTarget {
     /// The enemy the enclosing [`Effect::ForEach`] over an [`EnemySet`] is
     /// currently running its body for. Valid only inside such a body.
     Each,
+    /// *"the enemy just evaded"* (Blinding Light 01066 and 01069): the enemy
+    /// the evade test in flight is against. Valid only while an evade test is
+    /// resolving, as its success clause is. An effect on an enemy that has
+    /// since left play does nothing.
+    JustEvaded,
 }
 
 impl EnemyTarget {
@@ -3956,6 +3971,13 @@ pub fn gain_resources(target: InvestigatorTarget, amount: u8) -> Effect {
 #[must_use]
 pub fn gain_additional_action() -> Effect {
     Effect::GainAdditionalAction { restriction: None }
+}
+
+/// Build an [`Effect::LoseActions`]: the controller loses `count` actions this
+/// turn.
+#[must_use]
+pub fn lose_actions(count: u8) -> Effect {
+    Effect::LoseActions(count)
 }
 
 /// Build an unrestricted [`Effect::AdditionalActionWhileInPlay`], the constant

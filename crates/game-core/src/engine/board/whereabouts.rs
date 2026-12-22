@@ -270,7 +270,6 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::DiscardFromHand { .. }
         | NativeOp::RemoveDiscardPileFromGame { .. }
         | NativeOp::ReshuffleEncounterDiscard
-        | NativeOp::LoseActions { .. }
         | NativeOp::RoundEndAdvance { .. }
         | NativeOp::SubstituteSkillUntilEndOfRound { .. }
         | NativeOp::RestrictUntilEndOfRound { .. }

@@ -62,7 +62,7 @@ use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
     DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin, EffectPrompt, EmitStep,
     EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame,
-    RecordedModifier, ResolvedTest, Status,
+    RecordedModifier, ResolvedTest, SkillTestFollowUp, Status,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -1041,26 +1041,14 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::DealDamageToEnemy { target, amount } => {
             deal_damage_to_enemy_effect(cx, &eval_ctx, target, *amount)
         }
-        Effect::Disengage { target } => match resolve_enemy_target(&eval_ctx, target) {
-            Ok(enemy) => {
-                engagement::disengage_from(cx, enemy, eval_ctx.controller);
-                EngineOutcome::Done
-            }
-            Err(reason) => EngineOutcome::Rejected {
-                reason: reason.into(),
-            },
-        },
+        Effect::Disengage { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
+            engagement::disengage_from(cx, enemy, eval_ctx.controller);
+        }),
         // The shared evade exit, which queues the coordinator-owned
-        // `EnemyEvaded` (ADR 0003): returned as is, with no work after it.
-        Effect::AutoEvade { target } => match resolve_enemy_target(&eval_ctx, target) {
-            Ok(enemy) => {
-                actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
-                EngineOutcome::Done
-            }
-            Err(reason) => EngineOutcome::Rejected {
-                reason: reason.into(),
-            },
-        },
+        // `EnemyEvaded` (ADR 0003), with no work after it.
+        Effect::AutoEvade { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
+            actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
+        }),
         Effect::Heal {
             kind,
             target,
@@ -1174,6 +1162,10 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::TakeControl { code } => dispatch::take_control(cx, eval_ctx.controller, code),
         Effect::GainAdditionalAction { restriction } => {
             take::gain_additional_action(cx, eval_ctx.controller, restriction.clone());
+            EngineOutcome::Done
+        }
+        Effect::LoseActions(count) => {
+            take::lose_actions(cx, eval_ctx.controller, *count);
             EngineOutcome::Done
         }
         Effect::AdditionalActionWhileInPlay { .. } => EngineOutcome::Rejected {
@@ -2329,9 +2321,29 @@ fn deal_effect(
     combat::deal_harm(cx, target_id, damage, horror, source, direct)
 }
 
-/// Resolve [`Effect::DealDamageToEnemy`]: ground the chosen enemy (already bound
-/// by `ground_chosen_targets`) and deal direct damage via the existing
-/// `combat::deal_damage_to_enemy`, attributed to the controller so defeat
+/// Run `act` on the enemy `target` names (a chosen one is already bound by
+/// `ground_chosen_targets`). One that has left play is a no-op, and a target
+/// with no enemy to name is rejected.
+fn with_target_enemy(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    target: &EnemyTarget,
+    act: impl FnOnce(&mut Cx, EnemyId),
+) -> EngineOutcome {
+    match resolve_enemy_target(cx.state, eval_ctx, target) {
+        Ok(Some(enemy)) => {
+            act(cx, enemy);
+            EngineOutcome::Done
+        }
+        Ok(None) => EngineOutcome::Done,
+        Err(reason) => EngineOutcome::Rejected {
+            reason: reason.into(),
+        },
+    }
+}
+
+/// Resolve [`Effect::DealDamageToEnemy`]: deal direct damage to the target enemy
+/// via `combat::deal_damage_to_enemy`, attributed to the controller so defeat
 /// triggers fire. `amount == 0` is a no-op.
 fn deal_damage_to_enemy_effect(
     cx: &mut Cx,
@@ -2342,16 +2354,9 @@ fn deal_damage_to_enemy_effect(
     if amount == 0 {
         return EngineOutcome::Done;
     }
-    let enemy = match resolve_enemy_target(eval_ctx, target) {
-        Ok(e) => e,
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: reason.into(),
-            }
-        }
-    };
-    combat::deal_damage_to_enemy(cx, enemy, amount, Some(eval_ctx.controller));
-    EngineOutcome::Done
+    with_target_enemy(cx, eval_ctx, target, |cx, enemy| {
+        combat::deal_damage_to_enemy(cx, enemy, amount, Some(eval_ctx.controller));
+    })
 }
 
 /// Resolve [`Effect::Heal`]: ground the chosen investigator and reduce its
@@ -2992,15 +2997,28 @@ fn resolve_location_target(
     }
 }
 
-fn resolve_enemy_target(ctx: &EvalContext, target: &EnemyTarget) -> Result<EnemyId, &'static str> {
+/// Resolve an [`EnemyTarget`] to the enemy it names. `Ok(None)` is an enemy
+/// that has left play, so the effect on it does nothing.
+fn resolve_enemy_target(
+    state: &GameState,
+    ctx: &EvalContext,
+    target: &EnemyTarget,
+) -> Result<Option<EnemyId>, &'static str> {
     match target {
-        EnemyTarget::Chosen(_) => ctx.chosen_enemy().ok_or(
+        EnemyTarget::Chosen(_) => ctx.chosen_enemy().map(Some).ok_or(
             "EnemyTarget::Chosen resolved before target-grounding bound it \
              (ground_chosen_targets should run first)",
         ),
         EnemyTarget::Each => ctx
             .each_enemy()
+            .map(Some)
             .ok_or("EnemyTarget::Each outside a ForEach body over enemies"),
+        EnemyTarget::JustEvaded => match state.current_skill_test().map(|test| &test.follow_up) {
+            Some(SkillTestFollowUp::Evade { enemy }) => {
+                Ok(Some(*enemy).filter(|enemy| state.enemies.contains_key(enemy)))
+            }
+            _ => Err("EnemyTarget::JustEvaded with no evade test in flight"),
+        },
     }
 }
 

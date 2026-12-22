@@ -22,30 +22,18 @@
 //! succeeds or fails.
 //!
 //! The damage resolves inside the test too, at step 7, once the enemy is
-//! evaded: the native reads the evaded enemy off the in-flight test's
-//! follow-up, the one place *"the enemy just evaded"* is named.
+//! evaded: [`EnemyTarget::JustEvaded`] reads the evaded enemy off the test in
+//! flight. If that enemy has left play by then, there is nothing to damage.
 
-use card_dsl::card_data::{SkillKind, CardCode};
-use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
+use card_dsl::card_data::{CardCode, SkillKind};
+use card_dsl::dsl::{self, Ability, ChaosSymbol, EnemyTarget, RevealClause};
 use game_core::card_registry::CardRecord;
-use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::SkillTestFollowUp;
 
 /// `ArkhamDB` code for Blinding Light.
 pub const CODE: CardCode = CardCode::from_static("01066");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
-pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
-    .effects(&[(DAMAGE_EVADED, damage_evaded), (LOSE_ACTION, lose_action)]);
-
-/// *"If you succeed, deal 1 damage to the enemy just evaded."*
-const DAMAGE_EVADED: &str = "01066:damage-evaded";
-/// *"… lose 1 action this turn."*
-///
-/// Public so a test can lose an action the way the card does, by resolving
-/// `dsl::native(LOSE_ACTION)`; the native fn itself stays private.
-pub const LOSE_ACTION: &str = "01066:lose-action";
+pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 /// On play, an Evade testing `[willpower]` in place of `[agility]`: 1 damage
 /// to the evaded enemy on success, and 1 action lost if a non-elder-sign symbol
@@ -57,41 +45,9 @@ pub fn abilities() -> Vec<Ability> {
             .testing(SkillKind::Willpower)
             .with_reveal_clause(RevealClause {
                 symbols: ChaosSymbol::ALL_BUT_ELDER_SIGN.to_vec(),
-                effect: Box::new(dsl::native(LOSE_ACTION)),
+                effect: Box::new(dsl::lose_actions(1)),
             })
-            .on_success(dsl::native(DAMAGE_EVADED)),
+            .on_success(dsl::deal_damage_to_enemy(EnemyTarget::JustEvaded, 1)),
         dsl::seq([]),
     )]
-}
-
-/// *"If you succeed, deal 1 damage to the enemy just evaded."* Runs as the
-/// evade test's success clause, so the test is still in flight and its
-/// follow-up names the enemy it evaded. Any other context is an engine fault,
-/// rejected loudly rather than guessed at.
-fn damage_evaded(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let enemy = match cx.state().current_skill_test().map(|t| &t.follow_up) {
-        Some(SkillTestFollowUp::Evade { enemy }) => *enemy,
-        other => {
-            return EngineOutcome::Rejected {
-                reason: format!(
-                    "{DAMAGE_EVADED} runs only as an evade test's success clause \
-                     (follow-up was {other:?})"
-                )
-                .into(),
-            }
-        }
-    };
-    // The enemy may have left play while the test resolved; then there is no
-    // enemy just evaded to damage.
-    if cx.state().enemies.contains_key(&enemy) {
-        cx.deal_damage_to_enemy(enemy, 1, Some(ctx.controller));
-    }
-    EngineOutcome::Done
-}
-
-/// *"… lose 1 action this turn."* The reveal clause's effect, so it runs with
-/// the evading investigator as its controller.
-fn lose_action(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.lose_actions(ctx.controller, 1);
-    EngineOutcome::Done
 }

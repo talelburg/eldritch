@@ -31,6 +31,10 @@
 //! core, `holy_rosary_rcore` if a revised-core variant lands. Codes
 //! are the disambiguator at the registry level; filenames just stay
 //! greppable.
+//!
+//! An upgrade whose lower-level version has a module takes its level as the
+//! suffix: `lucky` for the level-0 card, `lucky_2` for the 2-experience one.
+//! An upgrade with no such module takes the plain name, as `hot_streak` does.
 
 use game_core::card_registry::CardRecord;
 
@@ -65,10 +69,13 @@ cards! {
     baseball_bat,
     beat_cop,
     blinding_light,
+    blinding_light_2,
+    bulletproof_vest,
     burglary,
     cellar,
     cover_up,
     crypt_chill,
+    cryptic_research,
     cunning_distraction,
     daisy_walker,
     daisys_tote_bag,
@@ -81,6 +88,7 @@ cards! {
     dr_milan_christopher,
     drawn_to_the_flame,
     dynamite_blast,
+    elder_sign_amulet,
     elusive,
     emergency_cache,
     evidence,
@@ -97,14 +105,17 @@ cards! {
     heirloom_of_hyperborea,
     holy_rosary,
     hospital_debts,
+    hot_streak,
     hyperawareness,
     hypochondria,
     knife,
     leather_coat,
     leo_de_luca,
+    leo_de_luca_1,
     lita_chantler,
     look_what_i_found,
     lucky,
+    lucky_2,
     machete,
     magnifying_glass,
     manual_dexterity,
