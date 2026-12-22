@@ -441,6 +441,7 @@ impl CampaignPage {
             ready: false,
             sitting_out: false,
             first_seated_for: None,
+            deck_updated: false,
             fate,
         });
         self.keep_a_lead_playing();
@@ -502,7 +503,8 @@ impl CampaignPage {
 
     /// The holder `account` gives `investigator` the deck of `update`, the
     /// one their connection checked last, if it holds one. It replaces their
-    /// decklist and its link, and takes their ready mark back.
+    /// decklist and its link, takes their ready mark back, and marks their
+    /// deck updated.
     ///
     /// # Errors
     ///
@@ -525,6 +527,7 @@ impl CampaignPage {
             seated.decklist = deck.decklist.clone();
             seated.link.clone_from(&deck.link);
             seated.ready = false;
+            seated.deck_updated = true;
         }
         Ok(())
     }
@@ -893,6 +896,11 @@ pub struct CampaignInvestigator {
     /// one has. Set is what **used** means (GLOSSARY **Used investigator**),
     /// and nothing unsets it.
     pub first_seated_for: Option<ScenarioId>,
+    /// Whether their holder has confirmed an update of their deck since the
+    /// last finished scenario, one with the same cards included. A finished
+    /// scenario takes it back. The reminder on their row reads it, through
+    /// [`CampaignPageView::not_updated_since`].
+    pub deck_updated: bool,
     /// Their fate, as the campaign record keeps it: a killed or insane
     /// investigator stays a row and never plays again.
     /// [`CampaignPage::new`] reads it from the record.
@@ -1180,6 +1188,26 @@ impl CampaignPageView {
                 }
             },
         }
+    }
+
+    /// The last finished scenario, if the deck of `seated` hasn't been
+    /// updated since and they have experience from it to spend: what their
+    /// row reminds every member of. It blocks nothing, since their holder may
+    /// be saving the experience. `None` for one killed or insane, who never
+    /// plays again.
+    #[must_use]
+    pub fn not_updated_since(&self, seated: &CampaignInvestigator) -> Option<&ScenarioId> {
+        if seated.deck_updated || seated.fate != InvestigatorFate::Alive {
+            return None;
+        }
+        let happened = self.what_happened.as_ref()?;
+        happened
+            .investigators
+            .iter()
+            .filter(|played| played.investigator == seated.investigator)
+            .filter_map(|played| played.experience.as_ref())
+            .any(|experience| experience.total >= 1)
+            .then_some(&happened.scenario)
     }
 }
 

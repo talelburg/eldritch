@@ -462,6 +462,7 @@ pub(crate) async fn investigators(
             ready: row.pick.ready,
             sitting_out: row.sitting_out,
             first_seated_for: row.first_seated_for.map(ScenarioId::new),
+            deck_updated: row.deck_updated,
             fate: InvestigatorFate::default(),
         })
         .collect())
@@ -481,6 +482,7 @@ type PickColumns = (
     bool,
     bool,
     Option<String>,
+    bool,
 );
 
 /// A `campaign_investigators` row: the pick it stores, and what only the
@@ -489,6 +491,7 @@ struct InvestigatorRow {
     pick: Pick,
     sitting_out: bool,
     first_seated_for: Option<String>,
+    deck_updated: bool,
 }
 
 /// The columns that store an investigator's imported deck.
@@ -547,7 +550,7 @@ async fn investigator_rows(
 ) -> Result<Vec<InvestigatorRow>, sqlx::Error> {
     let rows: Vec<PickColumns> = sqlx::query_as(
         "SELECT investigator, holder, decklist, taboo, link, deck_name, notes, warnings, ready, \
-         sitting_out, first_seated_for \
+         sitting_out, first_seated_for, deck_updated \
          FROM campaign_investigators WHERE campaign_id = ? ORDER BY position",
     )
     .bind(campaign_id.as_str())
@@ -567,6 +570,7 @@ async fn investigator_rows(
                 ready,
                 sitting_out,
                 first_seated_for,
+                deck_updated,
             )| {
                 let investigator = CardCode::new(investigator);
                 let deck = DeckColumns {
@@ -586,6 +590,7 @@ async fn investigator_rows(
                     },
                     sitting_out,
                     first_seated_for,
+                    deck_updated,
                 })
             },
         )
@@ -736,9 +741,9 @@ pub(crate) async fn save_record(
 /// Store `view`'s investigators, seating, holders, ready marks, who sits out,
 /// the lead and the creator as the campaign `campaign_id`'s, on `db`. An
 /// investigator the view no longer has is deleted, and each one it has keeps
-/// its deck and the scenario it was first seated for. One it adds is stored
-/// first, with [`add_investigator`], and a deck it updates is stored by
-/// [`update_deck`].
+/// its deck, whether that was updated and the scenario it was first seated
+/// for. One it adds is stored first, with [`add_investigator`], and a deck it
+/// updates is stored by [`update_deck`].
 ///
 /// # Errors
 ///
@@ -871,8 +876,8 @@ async fn insert_investigator(
 }
 
 /// Store `deck` as the one the campaign `campaign_id`'s investigator it plays
-/// has, in place of the deck stored for them, on `db`. [`save_page`] then
-/// stores the ready mark the update took back.
+/// has, in place of the deck stored for them, and that it was updated, on
+/// `db`. [`save_page`] then stores the ready mark the update took back.
 ///
 /// # Errors
 ///
@@ -886,7 +891,8 @@ pub(crate) async fn update_deck(
     let columns = DeckColumns::of(deck)?;
     let updated = sqlx::query(
         "UPDATE campaign_investigators SET decklist = ?, taboo = ?, link = ?, deck_name = ?, \
-         notes = ?, warnings = ? WHERE campaign_id = ? AND investigator = ?",
+         notes = ?, warnings = ?, deck_updated = 1 \
+         WHERE campaign_id = ? AND investigator = ?",
     )
     .bind(columns.decklist)
     .bind(columns.taboo)
@@ -1061,10 +1067,11 @@ pub(crate) async fn stored_record(
 }
 
 /// Store `record` as the campaign `campaign_id`'s, with its format version,
-/// let go of its current game, and take back every investigator's ready mark,
-/// on `db`: what the transaction of the answer that finished the game writes.
-/// The campaign is back on its campaign page (ADR 0026), where each holder
-/// marks their investigator ready for the next scenario.
+/// let go of its current game, and take back every investigator's ready mark
+/// and that their deck was updated, on `db`: what the transaction of the
+/// answer that finished the game writes. The campaign is back on its campaign
+/// page (ADR 0026), where each holder updates their investigator's deck and
+/// marks them ready for the next scenario.
 ///
 /// # Errors
 ///
@@ -1087,10 +1094,12 @@ pub(crate) async fn finish(
     if updated.rows_affected() != 1 {
         return Err(sqlx::Error::RowNotFound.into());
     }
-    sqlx::query("UPDATE campaign_investigators SET ready = 0 WHERE campaign_id = ?")
-        .bind(campaign_id.as_str())
-        .execute(&mut *db)
-        .await?;
+    sqlx::query(
+        "UPDATE campaign_investigators SET ready = 0, deck_updated = 0 WHERE campaign_id = ?",
+    )
+    .bind(campaign_id.as_str())
+    .execute(&mut *db)
+    .await?;
     Ok(())
 }
 

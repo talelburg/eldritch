@@ -26,6 +26,7 @@ fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
         ready: true,
         sitting_out: false,
         first_seated_for: None,
+        deck_updated: false,
         fate: InvestigatorFate::Alive,
     }
 }

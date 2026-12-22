@@ -1387,6 +1387,7 @@ mod tests {
                 ready: true,
                 sitting_out: false,
                 first_seated_for: Some(ScenarioId::new("the-gathering")),
+                deck_updated: true,
                 fate: InvestigatorFate::Alive,
             }],
             lead: Some(roland_banks::CODE),
