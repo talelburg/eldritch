@@ -473,6 +473,8 @@ impl CampaignPage {
     }
 
     /// The holder `account` checks `deck` against the one `investigator` has.
+    /// `fixed_link` is whether the deck's link stays on this version
+    /// ([`CheckedDeck::fixed_link`](crate::deck_update::CheckedDeck::fixed_link)).
     /// Returns the update a confirm applies
     /// ([`update_deck`](Self::update_deck)), and changes nothing.
     ///
@@ -485,6 +487,7 @@ impl CampaignPage {
         account: AccountId,
         investigator: &CardCode,
         deck: ImportedDeck,
+        fixed_link: bool,
     ) -> Result<DeckUpdate, CampaignPageRefusal> {
         let seated = self.updatable(account, investigator)?;
         if deck.decklist.investigator != *investigator {
@@ -496,6 +499,7 @@ impl CampaignPage {
         }
         Ok(DeckUpdate {
             deck,
+            fixed_link,
             compared_with: seated.decklist.clone(),
         })
     }

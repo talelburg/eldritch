@@ -368,6 +368,60 @@ async fn confirming_applies_the_deck_shown_though_a_newer_one_is_served_and_take
     );
 }
 
+/// An `ArkhamDB` deck or published decklist, by its number, and an old share
+/// link always give the version they gave, whatever its id. A deck's own link
+/// on arkham.build finds its newest version, and JSON has no link at all.
+#[tokio::test]
+async fn a_checked_deck_says_whether_its_link_stays_on_one_version() {
+    let mut members = begun().await;
+    let daisy = || Answer::Json(starter(DAISY_STARTER));
+    members
+        .arkham_build
+        .answer(Endpoint::Decklist, "31415", daisy());
+    members
+        .arkham_build
+        .history("p38oldShareAbcd", vec![starter(DAISY_STARTER)]);
+
+    for (pasted, fixed) in [
+        (deck_link(DAISY_STARTER), true),
+        (
+            "https://arkham.build/decklist/view/31415/daisy-starter".to_string(),
+            true,
+        ),
+        (
+            "https://arkham.build/share/p38oldShareAbcd".to_string(),
+            true,
+        ),
+        (format!("https://arkham.build/share/{DAISY_STARTER}"), true),
+        (deck_link(DAISYS_DECK), false),
+        (starter(DAISY_STARTER).to_string(), false),
+    ] {
+        let checked = sam_checks_daisy(&mut members, Some(&pasted)).await;
+        assert_eq!(checked.fixed_link, fixed, "{pasted}");
+        assert_eq!(checked.difference, DeckDifference::default(), "{pasted}");
+    }
+    let kept = sam_checks_daisy(&mut members, None).await;
+    assert!(
+        !kept.fixed_link,
+        "the link the campaign keeps is her deck's"
+    );
+}
+
+/// Sam's deck of the same cards is on another link, so the campaign keeps that
+/// link from then on.
+#[tokio::test]
+async fn confirming_the_same_cards_keeps_the_newly_pasted_link() {
+    let mut members = begun().await;
+    let link = serve_deck(&members, "daisyElsewhere1", starter(DAISY_STARTER));
+
+    let checked = sam_checks_daisy(&mut members, Some(&link)).await;
+    assert_eq!(checked.difference, DeckDifference::default());
+    let view = sam_confirms_daisy(&mut members, FIRST).await;
+
+    assert_eq!(row(&view, &daisy_walker::CODE).link, Some(link));
+    assert_eq!(page_now(&members).await, view);
+}
+
 /// Sam pastes another link, and the campaign keeps it: the next check of
 /// nothing pasted reads it. Then Sam pastes JSON, which has no link, so there
 /// is nothing for the next to read.

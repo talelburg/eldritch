@@ -30,7 +30,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
-use crate::arkham_build::{ArkhamBuild, FetchedDeck};
+use crate::arkham_build::{self, ArkhamBuild, FetchedDeck};
 use crate::session::{
     ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
 };
@@ -921,8 +921,11 @@ impl CampaignRoom {
             .read_deck(arkham_build, &pasted)
             .await
             .map_err(CampaignPageRefusal::DeckRefused)?;
-        self.read_page(sender, |page| page.check_update(sender, investigator, deck))
-            .await
+        let fixed_link = deck.link.as_deref().is_some_and(arkham_build::is_fixed);
+        self.read_page(sender, |page| {
+            page.check_update(sender, investigator, deck, fixed_link)
+        })
+        .await
     }
 
     /// Give `investigator` the deck of `update`, the one `sender`'s connection

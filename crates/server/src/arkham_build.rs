@@ -129,6 +129,12 @@ impl ArkhamBuild {
     }
 }
 
+/// Whether `link`, as [`FetchedDeck::link`] gives it, always finds the version
+/// it found, so an upgrade needs another link.
+pub(crate) fn is_fixed(link: &str) -> bool {
+    DeckLink::parse(link).is_some_and(|link| link.is_fixed())
+}
+
 /// A deck read from a paste: what the importer reads of it, with its name
 /// and, when it was fetched, its link.
 #[derive(Debug, Clone)]
@@ -236,6 +242,14 @@ impl DeckLink {
         } else {
             Endpoint::Deck
         }
+    }
+
+    /// Whether the link stays on one version. Only a deck's own arkham.build
+    /// link finds its upgrades: each version of an `ArkhamDB` deck has its own
+    /// number, and an old share is one version, though its id is fetched from
+    /// the same API path as a deck's.
+    fn is_fixed(&self) -> bool {
+        self.path == LinkPath::Share || self.endpoint() != Endpoint::History
     }
 
     /// The link as the lobby shows and stores it: arkham.build's own, with

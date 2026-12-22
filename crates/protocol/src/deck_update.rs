@@ -38,6 +38,8 @@ impl CheckNumber {
 pub struct DeckUpdate {
     /// The deck checked.
     pub deck: ImportedDeck,
+    /// As [`CheckedDeck::fixed_link`].
+    pub fixed_link: bool,
     /// The investigator's decklist it was compared with: a confirm is refused
     /// once they have another.
     pub compared_with: Decklist,
@@ -49,6 +51,7 @@ impl DeckUpdate {
     pub fn checked(&self) -> CheckedDeck {
         CheckedDeck {
             deck: self.deck.clone(),
+            fixed_link: self.fixed_link,
             difference: DeckDifference::between(&self.compared_with, &self.deck.decklist),
         }
     }
@@ -60,6 +63,10 @@ impl DeckUpdate {
 pub struct CheckedDeck {
     /// The deck, with its notes and warnings.
     pub deck: ImportedDeck,
+    /// Whether the deck's link stays on this version, so an upgrade has
+    /// another link: an `ArkhamDB` deck's, a published decklist's or an old
+    /// share link. Pasted JSON has no link to stay anywhere.
+    pub fixed_link: bool,
     /// How its cards differ from those the investigator has.
     pub difference: DeckDifference,
 }
