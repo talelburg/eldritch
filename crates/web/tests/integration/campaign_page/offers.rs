@@ -20,7 +20,7 @@ use crate::common::YOU;
 use crate::lobby::{click, sent, texts, AGNES, DAISY, ROLAND, SAM};
 
 /// Lita Chantler 01117.
-const LITA: &str = "01117";
+pub(super) const LITA: &str = "01117";
 
 /// Lita offered as the result's first offer to `investigator`, or to
 /// nobody, answered with `answer` so far.
@@ -35,7 +35,7 @@ fn lita_offered(investigator: Option<&str>, answer: Option<OfferAnswer>) -> Aske
 
 /// Sam's Daisy and Tal's Roland, both used and ready, after a scenario that
 /// offered Lita to Daisy, answered with `answer` so far.
-fn offered_to_daisy(answer: Option<OfferAnswer>) -> CampaignPageView {
+pub(super) fn offered_to_daisy(answer: Option<OfferAnswer>) -> CampaignPageView {
     let mut view = used_page();
     view.offers = vec![lita_offered(Some(DAISY), answer)];
     view
@@ -55,7 +55,8 @@ fn offered_to_nobody(answer: Option<OfferAnswer>) -> CampaignPageView {
     view
 }
 
-fn accepted(investigator: &str) -> OfferAnswer {
+/// Accepted for `investigator`.
+pub(super) fn accepted(investigator: &str) -> OfferAnswer {
     OfferAnswer::Accepted {
         investigator: CardCode::new(investigator),
     }

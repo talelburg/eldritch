@@ -64,15 +64,17 @@ pub struct Decklist {
     pub warnings: Vec<DeckWarning>,
 }
 
-/// A card [`import`] left out of a deck's list, shown beside the deck.
+/// A card [`import`] left out of a deck's list, because the campaign supplies
+/// it. The lobby shows each beside the deck; between scenarios it is read
+/// against the campaign record, which may already hold the card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "note", rename_all = "snake_case")]
 pub enum DeckNote {
-    /// The list holds Lita Chantler 01117, whom the investigator hasn't
-    /// earned.
+    /// The list holds Lita Chantler 01117, whom an investigator has only by
+    /// earning her.
     LitaLeftOut,
     /// The list holds the basic weakness `card`, as arkham.build's draw button
-    /// puts one in place of the `01000` placeholder: Begin campaign draws the
+    /// puts one in place of the `01000` placeholder: the campaign draws the
     /// investigator's instead.
     BasicWeaknessLeftOut {
         /// The basic weakness the list holds.

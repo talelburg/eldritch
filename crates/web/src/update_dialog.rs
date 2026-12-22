@@ -12,10 +12,12 @@
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::{DeckNote, Decklist};
+use cards::impls::lita_chantler;
 use game_core::card_registry::CardRegistry;
 use leptos::{html, prelude::*};
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
-use protocol::deck_update::{CheckNumber, CheckedDeck, UpdateAnswer};
+use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
 use protocol::lobby::DeckRefusal;
 use protocol::permission::CampaignPageCommand;
 use protocol::ClientMessage;
@@ -305,15 +307,30 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
     }
 }
 
-/// What a check read: the deck's name and its warnings, in the lobby's words,
-/// then the cards it adds and those it removes.
-///
-/// Its notes aren't shown: the lobby's words for one are about Begin campaign's
-/// draw. TODO(#1753): word them for this page.
+/// What a check read: the deck's name, its warnings, in the lobby's words, and
+/// its notes, read against the page as it stands ([`note_lines`]). Then come the
+/// cards it adds and those it removes, or, with the same cards, that it has
+/// them, and that its link won't find an upgrade when it won't.
 #[component]
 fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
+    let store = store::use_store();
     let cards = registry::use_cards();
-    let CheckedDeck { deck, difference } = checked;
+    let CheckedDeck {
+        deck,
+        fixed_link,
+        difference,
+    } = checked;
+    let same_cards = (difference == DeckDifference::default()).then(|| {
+        let name = names::card_name(cards, &deck.decklist.investigator);
+        view! {
+            <p class="same-cards">{format!("Same cards as the deck {name} has.")}</p>
+            {fixed_link.then(|| view! {
+                <p class="fixed-link">
+                    "This link doesn't follow upgrades. Paste the upgraded deck's link."
+                </p>
+            })}
+        }
+    });
     let warnings = lobby::warning_lines(cards, &deck.decklist);
     let changed = |label: &'static str, class: &'static str, copies| {
         let lines = copies_lines(cards, copies);
@@ -326,14 +343,68 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
             }
         })
     };
+    let decklist = deck.decklist;
+    let notes = Memo::new(move |_| {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()
+                .map(|page| note_lines(cards, page, &decklist))
+                .unwrap_or_default()
+        })
+    });
     view! {
         <p class="deck-name">{deck.name}</p>
         {lobby::lines("deck-warnings", warnings)}
+        {move || lobby::lines("deck-notes", notes.get())}
+        {same_cards}
         <div class="deck-difference">
             {changed("Added", "cards-added", &difference.added)}
             {changed("Removed", "cards-removed", &difference.removed)}
         </div>
     }
+}
+
+/// A line for each note of the checked `decklist` that says something `page`
+/// doesn't already settle for its investigator: a basic weakness left out that
+/// isn't the one the campaign record keeps for them, and Lita Chantler 01117
+/// left out while they have neither earned nor accepted her. An accepted offer
+/// reaches the record only at Start.
+fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist) -> Vec<String> {
+    let investigator = &decklist.investigator;
+    let name = names::card_name(cards, investigator);
+    let record = page.records.get(investigator);
+    let weaknesses = record.map_or(&[][..], |record| &record.basic_weaknesses);
+    let has_lita = record.is_some_and(|record| record.earned_cards.contains(&lita_chantler::CODE))
+        || page
+            .offers
+            .iter()
+            .any(|offer| offer.card == lita_chantler::CODE && offer.accepted_for(investigator));
+    decklist
+        .notes
+        .iter()
+        .filter_map(|note| match note {
+            DeckNote::LitaLeftOut => (!has_lita).then(|| {
+                let lita = names::card_name(cards, &lita_chantler::CODE);
+                format!("{lita} is left out: {name} hasn't earned her.")
+            }),
+            DeckNote::BasicWeaknessLeftOut { card, .. } if weaknesses.contains(card) => None,
+            DeckNote::BasicWeaknessLeftOut { name: listed, .. } => Some(match weaknesses {
+                [] => format!(
+                    "{listed} is left out: {name}'s weakness is drawn at their first ready mark."
+                ),
+                drawn => {
+                    let drawn: Vec<String> = drawn
+                        .iter()
+                        .map(|card| names::card_name(cards, card))
+                        .collect();
+                    format!(
+                        "{listed} is left out: {name}'s weakness is {}.",
+                        drawn.join(" and ")
+                    )
+                }
+            }),
+        })
+        .collect()
 }
 
 /// A line for each card of `copies` with its count, naming it from `cards`:

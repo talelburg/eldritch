@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::{DeckNote, ImportRefusal, UnplayableCard};
+use cards::impls::{haunted, paranoia};
 use game_core::engine::EngineOutcome;
 use game_core::state::{GameStateBuilder, InvestigatorFate};
 use game_core::test_support::seat;
@@ -18,17 +19,19 @@ use leptos::task;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
 use protocol::lobby::DeckRefusal;
+use protocol::offer::OfferAnswer;
 use protocol::{ClientMessage, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::store::{self, ConnStatus};
 use web_sys::{HtmlButtonElement, HtmlInputElement};
 
+use super::offers::{accepted, offered_to_daisy, LITA};
 use super::{mount_page, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
 use crate::lobby::notes::{warn, WARNINGS};
-use crate::lobby::{click, imported, sent, texts, DAISY, SAM};
+use crate::lobby::{click, imported, sent, texts, DAISY, ROLAND, SAM};
 
 /// The button on a row.
 const UPDATE: &str = ".seating-position button.update-deck";
@@ -96,11 +99,21 @@ fn box_of(handle: &BoardHandle) -> HtmlInputElement {
 fn upgrade() -> UpdateAnswer {
     UpdateAnswer::Checked(CheckedDeck {
         deck: imported(DAISY, "Daisy, upgraded"),
+        fixed_link: false,
         difference: DeckDifference {
             added: BTreeMap::from([(CardCode::new("01040"), 1), (CardCode::new("01043"), 2)]),
             removed: BTreeMap::from([(CardCode::new("01030"), 1)]),
         },
     })
+}
+
+/// [`upgrade`] with `edit` made to the deck it checked.
+fn upgrade_with(edit: impl FnOnce(&mut CheckedDeck)) -> UpdateAnswer {
+    let UpdateAnswer::Checked(mut checked) = upgrade() else {
+        unreachable!("upgrade: it answers with a checked deck");
+    };
+    edit(&mut checked);
+    UpdateAnswer::Checked(checked)
 }
 
 /// The server answers the check numbered `check`, or its confirm.
@@ -220,18 +233,76 @@ async fn the_difference_lists_each_card_with_its_count_and_its_level_above_zero(
     assert!(!disabled(&handle, "use-deck"));
 }
 
-/// Warnings are the lobby's, and don't stop the update. A note isn't shown:
-/// the lobby words it for Begin campaign.
+/// The site has no upgrade yet, or Sam pasted another link to the same deck,
+/// which confirming keeps.
+#[wasm_bindgen_test]
+async fn a_deck_with_the_same_cards_says_so_and_can_be_used() {
+    let (mut handle, check) = opened_on_daisy().await;
+
+    answers(
+        &handle,
+        check,
+        upgrade_with(|checked| checked.difference = DeckDifference::default()),
+    )
+    .await;
+
+    assert_eq!(
+        texts(&handle, &dialog(".same-cards")),
+        ["Same cards as the deck Daisy Walker has."]
+    );
+    assert!(texts(&handle, &dialog(".fixed-link")).is_empty());
+    assert_eq!(difference(&handle), [Vec::<String>::new(), Vec::new()]);
+    click(&handle, &dialog("button.use-deck"));
+    task::tick().await;
+    assert!(matches!(
+        sent(&mut handle),
+        ClientMessage::ConfirmDeckUpdate { check: confirmed, .. } if confirmed == check
+    ));
+}
+
+/// An upgrade of a deck whose link stays on one version has another link,
+/// which matters only when this one brought nothing.
+#[wasm_bindgen_test]
+async fn the_same_cards_on_a_link_that_doesnt_follow_upgrades_asks_for_the_upgraded_decks() {
+    let (mut handle, check) = opened_on_daisy().await;
+
+    answers(
+        &handle,
+        check,
+        upgrade_with(|checked| {
+            checked.difference = DeckDifference::default();
+            checked.fixed_link = true;
+        }),
+    )
+    .await;
+    assert_eq!(texts(&handle, &dialog(".same-cards")).len(), 1);
+    assert_eq!(
+        texts(&handle, &dialog(".fixed-link")),
+        ["This link doesn't follow upgrades. Paste the upgraded deck's link."]
+    );
+
+    let (check, _) = paste_and_check(&mut handle, KEPT_LINK).await;
+    answers(
+        &handle,
+        check,
+        upgrade_with(|checked| checked.fixed_link = true),
+    )
+    .await;
+    assert!(texts(&handle, &dialog(".same-cards")).is_empty());
+    assert!(texts(&handle, &dialog(".fixed-link")).is_empty());
+}
+
+/// Warnings are the lobby's, and don't stop the update.
 #[wasm_bindgen_test]
 async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
     let (handle, check) = opened_on_daisy().await;
-    let mut answer = upgrade();
-    if let UpdateAnswer::Checked(checked) = &mut answer {
-        warn(&mut checked.deck.decklist);
-        checked.deck.decklist.notes = vec![DeckNote::LitaLeftOut];
-    }
 
-    answers(&handle, check, answer).await;
+    answers(
+        &handle,
+        check,
+        upgrade_with(|checked| warn(&mut checked.deck.decklist)),
+    )
+    .await;
 
     assert_eq!(texts(&handle, &dialog(".deck-warnings li")), WARNINGS);
     assert_eq!(
@@ -239,7 +310,114 @@ async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
         ["Use it anyway"]
     );
     assert!(!disabled(&handle, "use-deck"));
-    assert!(!texts(&handle, ".update-dialog")[0].contains("Lita"));
+}
+
+/// The notes the dialog shows on the page of `view` for Daisy's upgrade, when
+/// its list held what `notes` name.
+async fn notes_on(view: CampaignPageView, notes: Vec<DeckNote>) -> Vec<String> {
+    let (handle, check) = opened(view).await;
+    answers(
+        &handle,
+        check.expect("opening checked the link"),
+        upgrade_with(|checked| checked.deck.decklist.notes = notes),
+    )
+    .await;
+    texts(&handle, &dialog(".deck-notes li"))
+}
+
+/// The note that the list held Haunted 01098.
+fn haunted_left_out() -> DeckNote {
+    DeckNote::BasicWeaknessLeftOut {
+        card: haunted::CODE,
+        name: "Haunted".to_string(),
+    }
+}
+
+/// [`PICKS`]' page, with Daisy's record holding `weaknesses`.
+fn dealt(weaknesses: Vec<CardCode>) -> CampaignPageView {
+    let mut view = tals_page_with(&PICKS);
+    view.records
+        .get_mut(&CardCode::new(DAISY))
+        .expect("the page has Daisy's record")
+        .basic_weaknesses = weaknesses;
+    view
+}
+
+/// arkham.build's list may name the weakness the campaign drew her, which
+/// then matches. An investigator added since Begin campaign and never marked
+/// ready has none yet.
+#[wasm_bindgen_test]
+async fn a_listed_weakness_is_noted_unless_it_is_the_one_the_campaign_drew() {
+    for (weaknesses, expected) in [
+        (vec![haunted::CODE], vec![]),
+        (
+            vec![paranoia::CODE],
+            vec!["Haunted is left out: Daisy Walker's weakness is Paranoia."],
+        ),
+        (
+            vec![],
+            vec![
+                "Haunted is left out: Daisy Walker's weakness is drawn at their first ready mark.",
+            ],
+        ),
+    ] {
+        assert_eq!(
+            notes_on(dealt(weaknesses), vec![haunted_left_out()]).await,
+            expected
+        );
+    }
+}
+
+/// An accepted offer reaches the record at Start, and until then the page
+/// holds it. Roland's Lita, earned or accepted, isn't Daisy's.
+#[wasm_bindgen_test]
+async fn lita_is_noted_unless_she_is_earned_or_accepted_for_this_investigator() {
+    let earned_by = |investigator| {
+        let mut view = used_page();
+        view.records
+            .get_mut(&CardCode::new(investigator))
+            .expect("the page has their record")
+            .earned_cards = vec![CardCode::new(LITA)];
+        view
+    };
+    let not_earned = "Lita Chantler is left out: Daisy Walker hasn't earned her.";
+    for (view, expected) in [
+        (used_page(), vec![not_earned]),
+        (earned_by(DAISY), vec![]),
+        (earned_by(ROLAND), vec![not_earned]),
+        (offered_to_daisy(None), vec![not_earned]),
+        (
+            offered_to_daisy(Some(OfferAnswer::Declined)),
+            vec![not_earned],
+        ),
+        (offered_to_daisy(Some(accepted(DAISY))), vec![]),
+        (offered_to_daisy(Some(accepted(ROLAND))), vec![not_earned]),
+    ] {
+        let offers = view.offers.clone();
+        assert_eq!(
+            notes_on(view, vec![DeckNote::LitaLeftOut]).await,
+            expected,
+            "{offers:?}"
+        );
+    }
+}
+
+/// Sam accepts Lita in another tab while the dialog shows the note.
+#[wasm_bindgen_test]
+async fn a_note_goes_once_the_page_says_lita_is_accepted() {
+    let (handle, check) = opened(offered_to_daisy(None)).await;
+    answers(
+        &handle,
+        check.expect("opening checked the link"),
+        upgrade_with(|checked| checked.deck.decklist.notes = vec![DeckNote::LitaLeftOut]),
+    )
+    .await;
+    assert_eq!(texts(&handle, &dialog(".deck-notes li")).len(), 1);
+
+    page_arrives(&handle, offered_to_daisy(Some(accepted(DAISY)))).await;
+
+    assert!(texts(&handle, &dialog(".deck-notes li")).is_empty());
+    assert!(!disabled(&handle, "use-deck"), "the deck is still shown");
 }
 
 #[wasm_bindgen_test]
