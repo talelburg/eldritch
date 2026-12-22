@@ -49,7 +49,7 @@ enum StoredStage {
     /// its place if this build can't resume it: the page the game was started
     /// from, or why this build can't read that.
     Game {
-        game: StoredGame,
+        game: Box<StoredGame>,
         page: Result<Box<CampaignPage>, UnresumableReason>,
     },
     /// Why this build can't read it: the campaign it plays, its record or a
@@ -95,9 +95,11 @@ impl Loader for StoredCampaigns {
             RowStage::Game(game_id) => StoredStage::Game {
                 // The campaign's row references its current game's, so it is
                 // there.
-                game: GameSession::read(&self.db, game_id)
-                    .await?
-                    .ok_or(sqlx::Error::RowNotFound)?,
+                game: Box::new(
+                    GameSession::read(&self.db, game_id)
+                        .await?
+                        .ok_or(sqlx::Error::RowNotFound)?,
+                ),
                 page: read_page().await?.map(Box::new),
             },
             RowStage::CampaignPage(_) => match read_page().await? {
@@ -135,7 +137,7 @@ impl Loader for StoredCampaigns {
             StoredStage::Game { game, page } => {
                 let summary = game.summarizer();
                 match (
-                    GameSession::rebuild(self.db.clone(), self.registries, game),
+                    GameSession::rebuild(self.db.clone(), self.registries, *game),
                     page,
                 ) {
                     (Ok(session), _) => RoomStage::Live(Box::new(session)),

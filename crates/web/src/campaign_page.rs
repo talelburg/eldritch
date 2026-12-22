@@ -28,7 +28,7 @@
 //!
 //! The page of a campaign whose current game the server can't resume has a
 //! notice in the next scenario's place, saying where the game stopped and
-//! why, with the creator's Abandon ([`UnresumableNotice`]). The last scenario
+//! why, with the creator's Abandon. The last scenario
 //! and the investigators' rows stay, and nothing else can be done until the
 //! game is abandoned.
 //!
