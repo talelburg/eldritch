@@ -579,6 +579,18 @@ fn a_page_over_an_unfinished_game_takes_the_screen() {
     assert_eq!(s.screen, Screen::CampaignPage);
 }
 
+/// The game was abandoned while this client's copy of the introduction was open.
+#[test]
+fn a_page_that_replaces_the_board_closes_the_introduction() {
+    let mut s = ClientState::default();
+    arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+    s.introduction_open = true;
+
+    arrives(&mut s, &page_naming("the-gathering"));
+
+    assert!(!s.introduction_open);
+}
+
 #[test]
 fn a_new_games_hello_replaces_the_finished_board_its_resolution_and_the_held_page() {
     let mut s = just_finished();

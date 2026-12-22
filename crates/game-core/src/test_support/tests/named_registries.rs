@@ -111,6 +111,7 @@ static STAMP_MODULE: ScenarioModule = ScenarioModule {
     resolution: stamp,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 

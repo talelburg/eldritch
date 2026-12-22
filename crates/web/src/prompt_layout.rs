@@ -594,14 +594,16 @@ fn seat_rank(state: &ClientState, id: InvestigatorId) -> (usize, InvestigatorId)
 }
 
 /// Whether the prompt's text stays off a strip: on the open turn, which the
-/// turn control on the board already offers (ADR 0011), and while a decision
+/// turn control on the board already offers (ADR 0011), while a decision
 /// modal, the card modal or the drawn card's modal is up, which shows the text
-/// itself or the card it names.
+/// itself or the card it names, and while this account is asked to start the
+/// scenario's setup, which the strip's button says.
 pub(crate) fn suppresses_text(state: &ClientState, request: &InputRequest) -> bool {
     matches!(request.target, Some(OptionTarget::TurnControl(_)))
         || decision::modal_is_live(state)
         || card_modal::modal_is_live(state)
         || drawn_card::modal_is_live(state)
+        || state.starts_setup()
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use cards::decklist::ImportRefusal;
 use cards::weakness_pool::PoolShortfall;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{EngineOutcome, InputRequest, Responder};
+use game_core::engine::{self, EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::investigator::InvestigatorId;
@@ -115,6 +115,10 @@ const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 /// from `reduce`; `screen` and `status` are driven by the transport, and by
 /// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag per overlay, dialog or banner, each set independently of the others"
+)]
 pub struct ClientState {
     /// The campaign the page's address names, which its invite link sends.
     /// Set by the transport, not by `reduce`.
@@ -145,6 +149,16 @@ pub struct ClientState {
     /// the resolution, cleared by the overlay's buttons and by the `Hello` of
     /// a game that isn't finished.
     pub resolution_open: bool,
+    /// Whether this client's copy of the scenario's introduction is open over
+    /// the board. Set by the `Applied` that leaves the game awaiting setup, by
+    /// the `Hello` of a game awaiting it that this client hadn't seen await it,
+    /// and by each Read the introduction. Cleared by its Close, for the account
+    /// holding the lead once setup starts, and for everyone by an ending and by
+    /// a `CampaignPage`.
+    ///
+    /// It says nothing of whether the scenario has an introduction, which its
+    /// module does.
+    pub introduction_open: bool,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
@@ -247,6 +261,32 @@ impl ClientState {
     #[must_use]
     pub fn finished(&self) -> Option<ScenarioEnding> {
         live::finished(self.game.as_ref()?, self.outcome.as_ref()?)
+    }
+
+    /// Whether the game on the board has reached its introduction and no ending:
+    /// from the last mulligan on. An ending's resolution can change the campaign
+    /// log that picks the introduction, so a later read could show another one.
+    #[must_use]
+    pub fn introduction_is_readable(&self) -> bool {
+        self.screen == Screen::Board
+            && self
+                .game
+                .as_ref()
+                .is_some_and(|game| game.current_mulligan().is_none() && game.ending.is_none())
+    }
+
+    /// Whether the game awaits this account to start the scenario's setup: it
+    /// holds the lead investigator, and the game is at that prompt.
+    #[must_use]
+    pub fn starts_setup(&self) -> bool {
+        self.game
+            .as_ref()
+            .is_some_and(|game| game.awaits_setup() && self.holds_the_lead(game))
+    }
+
+    /// Whether this account holds the investigator leading `game`.
+    fn holds_the_lead(&self, game: &GameState) -> bool {
+        engine::the_lead(game).is_some_and(|lead| self.holds(lead))
     }
 
     /// Leave the finished game for the campaign page held behind it. `false`,
@@ -722,6 +762,14 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.assigned = assigned;
             state.lobby = None;
             let from_page = state.campaign_page.take().is_some();
+            // The event log only grows, so a log that doesn't continue the one
+            // held is another game's.
+            let same_game = !from_page && log.starts_with(&state.log);
+            if !same_game {
+                state.introduction_open = false;
+            }
+            let awaited_setup = same_game && awaits_setup(state);
+            settle_introduction(state, &s, awaited_setup);
             state.start_strip = from_page.then(|| start_strip(state, &s));
             state.online = online;
             state.last_submit = None;
@@ -799,7 +847,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
 
 /// Fold an `Applied` into the client state: the game after the answer, and the
 /// answer's batch of the event log. The answer that finishes the game opens its
-/// resolution.
+/// resolution, and the one that leaves it awaiting setup opens its introduction.
 fn reduce_applied(state: &mut ClientState, applied: Applied) {
     let Applied {
         by,
@@ -811,12 +859,36 @@ fn reduce_applied(state: &mut ClientState, applied: Applied) {
         ..
     } = applied;
     state.resolution_open = live::finished(&game, &outcome).is_some();
+    let awaited_setup = awaits_setup(state);
+    settle_introduction(state, &game, awaited_setup);
     state.outcome = Some(outcome);
     state.game = Some(*game);
     state.prompt = prompt;
     let header = BatchHeader::Answer { by, what };
     state.log.push(LogBatch { header, events });
     state.abandon_asked &= matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
+}
+
+/// Whether the game `state` holds awaits its setup.
+fn awaits_setup(state: &ClientState) -> bool {
+    state.game.as_ref().is_some_and(GameState::awaits_setup)
+}
+
+/// Open or close `state`'s copy of the introduction as `game` arrives,
+/// `awaited_setup` if this client last saw the same game awaiting setup.
+///
+/// It opens when the game comes to await setup. Once setup starts it closes for
+/// the account holding the lead, and stays as it was for everyone else. An
+/// ending closes every copy.
+fn settle_introduction(state: &mut ClientState, game: &GameState, awaited_setup: bool) {
+    let awaits = game.awaits_setup();
+    if awaits && !awaited_setup {
+        state.introduction_open = true;
+    }
+    let started = awaited_setup && !awaits;
+    if game.ending.is_some() || (started && state.holds_the_lead(game)) {
+        state.introduction_open = false;
+    }
 }
 
 /// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
@@ -826,6 +898,7 @@ fn reduce_applied(state: &mut ClientState, applied: Applied) {
 /// a new connection sent it.
 fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
     state.lobby = None;
+    state.introduction_open = false;
     let unresumable = view.unresumable.is_some();
     // The page's first frame says whether opening it joined: one that ends a
     // lobby doesn't, whatever the lobby's said.

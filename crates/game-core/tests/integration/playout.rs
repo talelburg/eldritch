@@ -61,6 +61,7 @@ static PAUSES_MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, cx| cx.deal_harm(INV, 1, 0),
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 

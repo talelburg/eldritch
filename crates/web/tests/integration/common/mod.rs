@@ -978,11 +978,16 @@ impl Harness {
     pub(crate) async fn mount(state: GameState, outcome: EngineOutcome) -> Self {
         // The real corpus, not the synthetic registry: the engine runs the
         // real cards, and the board renders their faces.
-        let board = mount_board(
-            hello(state.clone(), outcome.clone()),
-            cards::TEST_REGISTRIES,
-        )
-        .await;
+        Self::mount_with(state, outcome, cards::TEST_REGISTRIES).await
+    }
+
+    /// [`mount`](Self::mount) over `registries`, for a test of a scenario.
+    pub(crate) async fn mount_with(
+        state: GameState,
+        outcome: EngineOutcome,
+        registries: Registries,
+    ) -> Self {
+        let board = mount_board(hello(state.clone(), outcome.clone()), registries).await;
         Self {
             board,
             live: LiveGame::new(
@@ -992,7 +997,7 @@ impl Harness {
                 LogPosition::default(),
                 you_hold(Some(&state), Some(&outcome)),
                 Membership::new(YOU, Vec::new()),
-                cards::TEST_REGISTRIES,
+                registries,
             ),
         }
     }

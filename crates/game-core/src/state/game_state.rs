@@ -11,7 +11,7 @@ use crate::scenario::{ScenarioEnding, ScenarioId};
 use crate::state::continuation::{
     AdvanceDeck, AdvanceReverseFrame, AdvanceStep, Assignment, Continuation, ContinuationStack,
     DealDamageFrame, EncounterCardFrame, EncounterDrawFrame, Frame as _, HandSizeDiscard,
-    InFlightSkillTest, MulliganFrame,
+    InFlightSkillTest, MulliganFrame, ScenarioSetupFrame, ScenarioSetupStep,
 };
 use crate::state::{
     CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
@@ -884,6 +884,19 @@ impl GameState {
     #[must_use]
     pub fn setup_has_finished(&self) -> bool {
         self.round_position.is_some()
+    }
+
+    /// Whether the game is waiting for the lead investigator to start the
+    /// scenario's setup: from the last mulligan until they confirm.
+    ///
+    /// A client recognises that prompt by this, since the prompt itself names
+    /// no anchor (ADR 0011). Only the top frame counts: the setup frame is on
+    /// the stack beneath the mulligans too.
+    #[must_use]
+    pub fn awaits_setup(&self) -> bool {
+        self.continuations
+            .top_of::<ScenarioSetupFrame>()
+            .is_some_and(|frame| frame.step == ScenarioSetupStep::AwaitConfirm)
     }
 
     /// The campaign record: what the campaign carries from one scenario to the

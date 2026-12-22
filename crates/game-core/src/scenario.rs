@@ -33,7 +33,7 @@ use card_dsl::dsl::TokenOutcome;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{EngineOutcome, ResolutionCx, SetupCx};
-use crate::state::{ChaosToken, GameState, InvestigatorId, LocationId};
+use crate::state::{CampaignLog, ChaosToken, GameState, InvestigatorId, LocationId};
 
 /// Stable, serializable identifier for a scenario.
 ///
@@ -198,6 +198,24 @@ pub struct MapCell {
     pub row: u16,
 }
 
+/// One line of a campaign guide's page, verbatim, and how the guide sets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuideLine {
+    /// A title or a section's heading.
+    Heading(&'static str),
+    /// A paragraph.
+    Paragraph(&'static str),
+    /// A bullet of a list.
+    Bullet(&'static str),
+    /// A bullet under the [`Bullet`](Self::Bullet) before it.
+    SubBullet(&'static str),
+}
+
+/// A run of a scenario's introduction or Setup, in the guide's order, which
+/// ends where the guide sends the reader elsewhere (*"Continue to Intro 3."*)
+/// or at the end of Setup.
+pub type Passage = &'static [GuideLine];
+
 /// What a scenario's campaign guide prints for one of its endings, verbatim.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolutionText {
@@ -274,6 +292,15 @@ pub struct ScenarioModule {
     /// share its place. `&[]` leaves every location to the client's own
     /// placement.
     pub map_cells: &'static [(CardCode, MapCell)],
+    /// The passages of the campaign guide a campaign with this log reads before
+    /// setup, in reading order: the scenario's introduction, then its Setup
+    /// instructions. An introduction the guide tells this group to skip is left
+    /// out.
+    ///
+    /// Presentation only: the engine never reads it, and what setup does is
+    /// [`setup`](Self::setup)'s. Empty for a scenario with no guide (test
+    /// fixtures).
+    pub introduction: fn(&CampaignLog) -> Vec<Passage>,
     /// The text the campaign guide prints for each ending, "no resolution"
     /// included, in the printed order. Presentation only: the engine never
     /// reads it, and what an ending does is
@@ -360,6 +387,7 @@ mod tests {
         resolution: |_, _| EngineOutcome::Done,
         layout: &[],
         map_cells: &[],
+        introduction: |_| Vec::new(),
         resolution_texts: &[],
     };
 

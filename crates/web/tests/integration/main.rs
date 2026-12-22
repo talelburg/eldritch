@@ -45,6 +45,7 @@ mod hand_images;
 mod in_play_card;
 mod in_play_images;
 mod input_lockout;
+mod introduction;
 mod investigator_panel;
 mod lobby;
 mod location_card;

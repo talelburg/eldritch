@@ -23,6 +23,7 @@ use crate::event_log::EventLogView;
 #[cfg(target_arch = "wasm32")]
 use crate::home::HomeView;
 use crate::interaction::{self, ConfirmAnchor, MultiSelect, PendingOptions};
+use crate::introduction_overlay::IntroductionOverlay;
 #[cfg(target_arch = "wasm32")]
 use crate::lobby::LobbyScreen;
 use crate::prompt_layout::{OpenTab, OpenTabSignal, WaitingAboveBoard};
@@ -156,9 +157,10 @@ pub fn provide_board_contexts(store: Store) {
     provide_context(OpenTabSignal(open_tab));
 }
 
-/// The main column: a finished game's strip and resolution overlay, then the
-/// board and its in-game modals inside the lockout wrapper, then the lock
-/// banner, then the pre-game screens and the overlays.
+/// The main column: a finished game's strip and resolution overlay and the
+/// scenario's introduction, then the board and its in-game modals inside the
+/// lockout wrapper, then the lock banner, then the pre-game screens and the
+/// overlays.
 ///
 /// A component rather than inline tags so a headless test can mount the exact
 /// composition the app does. The web tests' `mount_board` mounts it, so every
@@ -173,8 +175,9 @@ pub fn provide_board_contexts(store: Store) {
 ///
 /// The wrapper also swallows the repeat clicks of a double-click on a button
 /// (`swallow_repeat_button_click`), so every board test mounts that guard too.
-/// The resolution overlay has the same guard: it opens under the pointer that
-/// gave the game's last answer.
+/// The two story overlays have the same guard: the introduction opens under the
+/// pointer that kept the last opening hand, and the resolution under the one
+/// that gave the game's last answer.
 ///
 /// [`ClientState::locks`]: crate::store::ClientState::locks
 #[component]
@@ -182,9 +185,10 @@ pub fn MainColumn() -> impl IntoView {
     let store = store::use_store();
     view! {
         <div class="main-column">
-            <div class="resolution-layer" on:click:capture=|ev| swallow_repeat_button_click(&ev)>
+            <div class="story-layer" on:click:capture=|ev| swallow_repeat_button_click(&ev)>
                 <ResolutionStrip/>
                 <ResolutionOverlay/>
+                <IntroductionOverlay/>
             </div>
             <div
                 class="board-lock"

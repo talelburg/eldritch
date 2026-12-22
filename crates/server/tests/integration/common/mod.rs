@@ -71,6 +71,7 @@ pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 
@@ -88,6 +89,7 @@ pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 
@@ -99,6 +101,7 @@ static TEST_MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 

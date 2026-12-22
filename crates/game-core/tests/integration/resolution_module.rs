@@ -176,6 +176,7 @@ const fn module(
         resolution,
         layout: &[],
         map_cells: &[],
+        introduction: |_| Vec::new(),
         resolution_texts: &[],
     }
 }

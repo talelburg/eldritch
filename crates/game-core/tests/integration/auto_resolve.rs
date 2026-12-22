@@ -135,6 +135,7 @@ static SYMBOL_MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
 
