@@ -313,7 +313,7 @@ Where a campaign is between Begin campaign and its end, whenever no game is bein
 _Avoid_: "Lobby", which is over once the campaign begins.
 
 **Ready**:
-An investigator's holder saying their deck is settled for the next scenario. It holds for one scenario only: importing a deck, handing the investigator to another member, sitting them out, and the scenario finishing each take it back, while seating and the lead don't. Begin campaign and Start wait until every investigator playing is ready. An investigator added after Begin campaign is dealt their random basic weakness the first time they are marked ready.
+An investigator's holder saying their deck is settled for the next scenario. It holds for one scenario only: importing a deck, updating it, handing the investigator to another member, sitting them out, and the scenario finishing each take it back, while seating and the lead don't. Begin campaign and Start wait until every investigator playing is ready. An investigator added after Begin campaign is dealt their random basic weakness the first time they are marked ready.
 _Avoid_: Reading it as a rules term: a card in play that isn't exhausted is also **ready**.
 
 **Used investigator**:
