@@ -2,11 +2,10 @@
 //! banner, until the next first frame says what the campaign is at now.
 
 use card_dsl::card_data::CardCode;
-use protocol::ServerMessage;
 use wasm_bindgen_test::*;
 use web::store::ConnStatus;
 
-use super::{mount_page, tals_page_with, PICKS};
+use super::{mount_page, page_arrives, tals_page_with, PICKS};
 use crate::common::{self, YOU};
 use crate::lobby::connection::{connection_becomes, locked};
 use crate::lobby::{texts, DAISY, ROLAND, SAM};
@@ -65,16 +64,7 @@ async fn reconnecting_unlocks_the_page_as_the_server_now_has_it() {
     // Tal reordered the seating from another tab while this one was away.
     let mut moved = tals_page_with(&[(ROLAND, YOU), (DAISY, SAM)]);
     moved.lead = Some(CardCode::new(DAISY));
-    common::arrives(
-        &handle,
-        ServerMessage::CampaignPage {
-            build: protocol::build_id().to_string(),
-            you: YOU,
-            view: moved,
-            joined: false,
-        },
-    )
-    .await;
+    page_arrives(&handle, moved, YOU).await;
 
     assert!(!locked(&handle, ".campaign-page button.start"));
     assert!(texts(&handle, ".lock-banner").is_empty());

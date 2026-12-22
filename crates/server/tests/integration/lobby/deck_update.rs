@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 
 use super::abandon::abandon_seen_by_both;
 use super::adding::sam_adds_wendy;
+use super::notes::{half_done_warning, leave_half_done};
 use super::offers::{accepted, answered_by, seated_deck, tal_starts};
 use super::{
     assert_still_open, begin_seen_by_both, deck_link, edited, import_seen_by_both, page_now,
@@ -180,15 +181,24 @@ async fn send_confirm(ws: &mut Client, check: CheckNumber, investigator: &CardCo
     .await;
 }
 
-/// Sam confirms the check numbered `check` of Daisy: both sockets read the
-/// page it brings, and Sam's then the answer. Returns the view Tal's socket
-/// was sent.
+/// [`sam_confirms`] the check numbered `check` of Daisy.
 pub(super) async fn sam_confirms_daisy(
     members: &mut TwoMembers,
     check: CheckNumber,
 ) -> CampaignPageView {
+    sam_confirms(members, check, &daisy_walker::CODE).await
+}
+
+/// Sam confirms the check numbered `check` of `investigator`: both sockets
+/// read the page it brings, and Sam's then the answer. Returns the view Tal's
+/// socket was sent.
+async fn sam_confirms(
+    members: &mut TwoMembers,
+    check: CheckNumber,
+    investigator: &CardCode,
+) -> CampaignPageView {
     let view = page_seen_by_both(members, false, async |ws| {
-        send_confirm(ws, check, &daisy_walker::CODE).await;
+        send_confirm(ws, check, investigator).await;
     })
     .await;
     assert_eq!(
@@ -210,9 +220,7 @@ async fn assert_check_again(ws: &mut Client, check: CheckNumber, investigator: &
 
 /// `view`'s row for `investigator`.
 fn row<'a>(view: &'a CampaignPageView, investigator: &CardCode) -> &'a CampaignInvestigator {
-    view.investigators
-        .iter()
-        .find(|seated| seated.investigator == *investigator)
+    view.investigator(investigator)
         .expect("the page has the investigator")
 }
 
@@ -268,17 +276,12 @@ async fn a_check_tells_only_its_sender_what_the_newest_version_changes_and_store
 async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
     let mut members = begun().await;
     let mut flagged = upgraded();
-    flagged["problem"] = json!("too_few_cards");
+    leave_half_done(&mut flagged);
     flagged["taboo_id"] = json!(9);
     let link = serve_deck(&members, "daisyFlagged12", flagged);
 
     let checked = sam_checks_daisy(&mut members, Some(&link)).await;
-    let warnings = [
-        DeckWarning::Problem {
-            problem: "too_few_cards".to_string(),
-        },
-        DeckWarning::TabooNotApplied,
-    ];
+    let warnings = [half_done_warning(), DeckWarning::TabooNotApplied];
     assert_eq!(checked.deck.decklist.warnings, warnings);
 
     let view = sam_confirms_daisy(&mut members, FIRST).await;
@@ -602,7 +605,7 @@ async fn a_confirm_after_a_second_tab_updated_the_investigator_is_refused() {
 }
 
 /// Tal starts between Sam's check and confirm. The game goes on with the
-/// deck Daisy had, and once it is abandoned the deck checked before it is gone.
+/// deck Daisy had.
 #[tokio::test]
 async fn a_confirm_after_start_is_refused_and_the_game_keeps_the_deck_it_seated() {
     let mut members = begun().await;
@@ -623,6 +626,8 @@ async fn a_confirm_after_start_is_refused_and_the_game_keeps_the_deck_it_seated(
     let _ = recv_hello(&mut reopened).await;
 }
 
+/// Start drops the deck Sam checked, so once the game is abandoned there is
+/// none to confirm.
 #[tokio::test]
 async fn a_deck_checked_before_a_game_cant_be_confirmed_after_it_is_abandoned() {
     let mut members = begun().await;
@@ -734,6 +739,10 @@ async fn an_investigator_sitting_out_or_not_used_yet_can_be_updated() {
     let _ = sam_adds_wendy(&mut members).await;
     let answer = check(&mut members.sam_ws, FIRST, &wendy_adams::CODE, None).await;
     assert_eq!(checked(answer).difference, DeckDifference::default());
+    let view = sam_confirms(&mut members, FIRST, &wendy_adams::CODE).await;
+    let wendy = row(&view, &wendy_adams::CODE);
+    assert_eq!(wendy.first_seated_for, None, "not used yet");
+    assert!(wendy.deck_updated);
 
     let _ = page_seen_by_both(&mut members, false, async |ws| {
         sit_out(ws, &daisy_walker::CODE).await;

@@ -107,3 +107,18 @@ pub(crate) async fn mount_page(
     task::tick().await;
     handle
 }
+
+/// The page of `view` arrives on the socket of `you`, who was a member
+/// already.
+pub(crate) async fn page_arrives(handle: &BoardHandle, view: CampaignPageView, you: AccountId) {
+    common::arrives(
+        handle,
+        ServerMessage::CampaignPage {
+            build: protocol::build_id().to_string(),
+            you,
+            view,
+            joined: false,
+        },
+    )
+    .await;
+}

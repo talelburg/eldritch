@@ -27,7 +27,7 @@ use web::store::{self, ConnStatus};
 use web_sys::{HtmlButtonElement, HtmlInputElement};
 
 use super::offers::{accepted, offered_to_daisy, LITA};
-use super::{mount_page, tals_page_with, used_page, PICKS};
+use super::{mount_page, page_arrives, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
 use crate::lobby::notes::{warn, WARNINGS};
@@ -119,20 +119,6 @@ fn upgrade_with(edit: impl FnOnce(&mut CheckedDeck)) -> UpdateAnswer {
 /// The server answers the check numbered `check`, or its confirm.
 async fn answers(handle: &BoardHandle, check: CheckNumber, answer: UpdateAnswer) {
     arrives(handle, ServerMessage::DeckUpdate { check, answer }).await;
-}
-
-/// The page of `view` arrives on Sam's socket.
-async fn page_arrives(handle: &BoardHandle, view: CampaignPageView) {
-    arrives(
-        handle,
-        ServerMessage::CampaignPage {
-            build: protocol::build_id().to_string(),
-            you: SAM,
-            view,
-            joined: false,
-        },
-    )
-    .await;
 }
 
 /// Whether the dialog's button `class` is disabled.
@@ -414,7 +400,7 @@ async fn a_note_goes_once_the_page_says_lita_is_accepted() {
     .await;
     assert_eq!(texts(&handle, &dialog(".deck-notes li")).len(), 1);
 
-    page_arrives(&handle, offered_to_daisy(Some(accepted(DAISY)))).await;
+    page_arrives(&handle, offered_to_daisy(Some(accepted(DAISY))), SAM).await;
 
     assert!(texts(&handle, &dialog(".deck-notes li")).is_empty());
     assert!(!disabled(&handle, "use-deck"), "the deck is still shown");
@@ -435,7 +421,7 @@ async fn using_the_deck_confirms_its_check_and_the_dialog_closes_once_confirmed(
         } => assert_eq!((confirmed, investigator.as_str()), (check, DAISY)),
         other => panic!("expected a ConfirmDeckUpdate, got {other:?}"),
     }
-    page_arrives(&handle, tals_page_with(&PICKS)).await;
+    page_arrives(&handle, tals_page_with(&PICKS), SAM).await;
     assert!(is_open(&handle), "someone else's change is no answer");
     for button in ["use-deck", "check-deck", "cancel-update"] {
         assert!(disabled(&handle, button), "{button} waits for the answer");
@@ -587,7 +573,7 @@ async fn the_dialog_closes_when_the_game_starts() {
     answers(&handle, check, upgrade()).await;
     assert!(!is_open(&handle));
 
-    page_arrives(&handle, used_page()).await;
+    page_arrives(&handle, used_page(), SAM).await;
     assert!(!is_open(&handle), "nor once the page is back");
 }
 
@@ -601,7 +587,7 @@ async fn the_dialog_closes_once_the_investigator_isnt_this_accounts_to_update() 
     ended.ended = true;
     for view in [handed_over, removed, ended] {
         let (handle, _) = opened_on_daisy().await;
-        page_arrives(&handle, view).await;
+        page_arrives(&handle, view, SAM).await;
         assert!(!is_open(&handle));
     }
 }
@@ -613,7 +599,7 @@ async fn the_dialog_stays_on_its_investigator_when_the_seating_moves() {
     let mut moved = tals_page_with(&PICKS);
     moved.investigators.swap(0, 1);
 
-    page_arrives(&handle, moved).await;
+    page_arrives(&handle, moved, SAM).await;
 
     assert_eq!(
         texts(&handle, &dialog("h2")),
@@ -638,7 +624,7 @@ async fn a_dropped_connection_ends_the_check_and_asks_for_a_new_one() {
         }
         assert!(!disabled(&handle, "cancel-update"));
 
-        page_arrives(&handle, tals_page_with(&PICKS)).await;
+        page_arrives(&handle, tals_page_with(&PICKS), SAM).await;
         assert_eq!(
             texts(&handle, &dialog(".deck-refusal p")),
             ["Check the deck again before using it."],

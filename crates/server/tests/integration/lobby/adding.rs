@@ -11,15 +11,14 @@
 //! Those that need a used investigator finish the finishing scenario first.
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::DeckWarning;
 use cards::impls::{amnesia, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
 use cards::weakness_pool::PoolShortfall;
 use game_core::state::InvestigatorRecord;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::DeckRefusal;
 use protocol::ClientMessage;
-use serde_json::json;
 
+use super::notes::{half_done_warning, leave_half_done};
 use super::{
     begin_seen_by_both, deck_link, edited, page_now, page_seen_by_both, pick_seen_by_both,
     recv_page, recv_page_refusal, rows, serve_deck, set_ready, tal_and_sam_at_the_gathering, Row,
@@ -125,9 +124,7 @@ async fn an_investigator_added_after_a_scenario_is_unready_at_the_end_with_no_ex
 #[tokio::test]
 async fn an_added_decks_problem_is_a_warning_both_members_are_sent_and_a_restart_keeps() {
     let mut members = rolands_campaign().await;
-    let half_done = edited(WENDY_STARTER, |deck| {
-        deck["problem"] = json!("too_few_cards");
-    });
+    let half_done = edited(WENDY_STARTER, leave_half_done);
     let link = serve_deck(&members, "wendyHalfDone1", half_done);
 
     add_investigator(&mut members.sam_ws, &link).await;
@@ -142,9 +139,7 @@ async fn an_added_decks_problem_is_a_warning_both_members_are_sent_and_a_restart
         assert_eq!(view.investigators[1].investigator, wendy_adams::CODE);
         assert_eq!(
             view.investigators[1].decklist.warnings,
-            [DeckWarning::Problem {
-                problem: "too_few_cards".to_string()
-            }]
+            [half_done_warning()]
         );
     }
 }

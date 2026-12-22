@@ -11,7 +11,7 @@ use protocol::{AccountId, Assignment, ClientMessage, LogPosition, ServerMessage}
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, Screen};
 
-use super::{mount_page, tals_page_with, PICKS};
+use super::{mount_page, page_arrives, tals_page_with, PICKS};
 use crate::common::{self, YOU};
 use crate::lobby::{click, mount_lobby, sent, tals_lobby_with_picks, texts, SAM};
 
@@ -53,16 +53,7 @@ async fn every_other_member_sees_whom_the_page_waits_on() {
 async fn begin_campaign_moves_a_member_in_the_lobby_to_the_campaign_page() {
     let handle = mount_lobby(tals_lobby_with_picks(&PICKS), SAM, false).await;
 
-    common::arrives(
-        &handle,
-        ServerMessage::CampaignPage {
-            build: protocol::build_id().to_string(),
-            you: SAM,
-            view: tals_page_with(&PICKS),
-            joined: false,
-        },
-    )
-    .await;
+    page_arrives(&handle, tals_page_with(&PICKS), SAM).await;
 
     assert!(texts(&handle, ".lobby").is_empty(), "the lobby is gone");
     assert_eq!(
@@ -75,16 +66,7 @@ async fn begin_campaign_moves_a_member_in_the_lobby_to_the_campaign_page() {
 async fn a_member_who_joined_in_the_lobby_is_not_told_to_watch_on_the_campaign_page() {
     let handle = mount_lobby(tals_lobby_with_picks(&PICKS), SAM, true).await;
 
-    common::arrives(
-        &handle,
-        ServerMessage::CampaignPage {
-            build: protocol::build_id().to_string(),
-            you: SAM,
-            view: tals_page_with(&PICKS),
-            joined: false,
-        },
-    )
-    .await;
+    page_arrives(&handle, tals_page_with(&PICKS), SAM).await;
 
     assert!(texts(&handle, ".campaign-page .joined-banner").is_empty());
 }
