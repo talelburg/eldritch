@@ -65,7 +65,9 @@ pub struct Decklist {
 }
 
 /// A card [`import`] left out of a deck's list, because the campaign supplies
-/// it. The lobby shows each beside the deck; between scenarios it is read
+/// it.
+///
+/// The lobby shows each beside the deck; between scenarios it is read
 /// against the campaign record, which may already hold the card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "note", rename_all = "snake_case")]
