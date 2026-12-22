@@ -60,10 +60,10 @@ pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
 }
 
 /// The menu's entries for `state`: Read the introduction if it is offered
-/// (`has_introduction`), the reassignments, then for the creator Abandon, and
+/// (`offers_introduction`), the reassignments, then for the creator Abandon, and
 /// Delete campaign, which a finished game offers too.
-fn entries(store: Store, state: &ClientState, has_introduction: bool) -> Vec<MenuEntry> {
-    let introduction = has_introduction.then(|| {
+fn entries(store: Store, state: &ClientState, offers_introduction: bool) -> Vec<MenuEntry> {
+    let introduction = offers_introduction.then(|| {
         MenuEntry::action(introduction_overlay::READ, move || {
             introduction_overlay::open(store);
         })
