@@ -108,16 +108,6 @@ async fn mount_finished_with_page() -> BoardHandle {
     handle
 }
 
-/// Click the button of `handle` under `within` labelled `label`.
-async fn press(handle: &BoardHandle, within: &str, label: &str) {
-    let button = common::all(&handle.root, &format!("{within} button"))
-        .into_iter()
-        .find(|button| button.text_content().as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("a button of {within} labelled {label}"));
-    common::click(&button);
-    task::tick().await;
-}
-
 /// The texts `sel` matches in the overlay.
 fn in_overlay(handle: &BoardHandle, sel: &str) -> Vec<String> {
     texts(handle, &format!("{OVERLAY} {sel}"))
@@ -245,7 +235,7 @@ async fn a_player_looks_at_the_board_reads_again_and_continues() {
     let handle = mount_finished_with_page().await;
     assert!(texts(&handle, STRIP).is_empty(), "the overlay says it");
 
-    press(&handle, OVERLAY, "Look at the board").await;
+    common::press(&handle, OVERLAY, "Look at the board").await;
     assert!(!is_open(&handle));
     assert_eq!(
         texts(&handle, &format!("{STRIP} .strip-title")),
@@ -253,10 +243,10 @@ async fn a_player_looks_at_the_board_reads_again_and_continues() {
     );
     assert_eq!(texts(&handle, ".board .game").len(), 1);
 
-    press(&handle, STRIP, "Read the resolution").await;
+    common::press(&handle, STRIP, "Read the resolution").await;
     assert!(is_open(&handle));
 
-    press(&handle, OVERLAY, "Continue to the campaign page").await;
+    common::press(&handle, OVERLAY, "Continue to the campaign page").await;
     assert!(!is_open(&handle));
     assert!(texts(&handle, STRIP).is_empty());
     assert!(texts(&handle, ".resolution").is_empty());
@@ -268,12 +258,12 @@ async fn the_strip_names_an_ending_with_no_resolution_and_continues_too() {
     let handle = mount_finished(ScenarioEnding::NoResolution).await;
     page_arrives(&handle, page(), YOU).await;
 
-    press(&handle, OVERLAY, "Look at the board").await;
+    common::press(&handle, OVERLAY, "Look at the board").await;
     assert_eq!(
         texts(&handle, &format!("{STRIP} .strip-title")),
         ["The Gathering is over: no resolution reached."]
     );
-    press(&handle, STRIP, "Continue to the campaign page").await;
+    common::press(&handle, STRIP, "Continue to the campaign page").await;
     assert_eq!(texts(&handle, ".campaign-page").len(), 1);
 }
 
@@ -296,9 +286,9 @@ async fn the_overlay_and_the_strip_work_while_the_connection_is_down() {
     task::tick().await;
 
     common::assert_live(&common::one(&handle.root, OVERLAY), "the overlay");
-    press(&handle, OVERLAY, "Look at the board").await;
+    common::press(&handle, OVERLAY, "Look at the board").await;
     common::assert_live(&common::one(&handle.root, STRIP), "the strip");
-    press(&handle, STRIP, "Continue to the campaign page").await;
+    common::press(&handle, STRIP, "Continue to the campaign page").await;
     assert_eq!(texts(&handle, ".campaign-page").len(), 1);
 }
 
@@ -336,7 +326,7 @@ async fn the_campaign_page_opens_the_same_text_with_only_close() {
     let handle = mount_page(page(), SAM, false).await;
     assert!(!is_open(&handle));
 
-    press(&handle, ".what-happened", "Read the resolution").await;
+    common::press(&handle, ".what-happened", "Read the resolution").await;
 
     assert_eq!(in_overlay(&handle, "h2"), ["Resolution 1"]);
     assert_eq!(in_overlay(&handle, ".resolution-story p").len(), 1);
@@ -358,7 +348,7 @@ async fn the_campaign_page_keeps_the_short_name_of_an_ending_with_no_resolution(
     view.what_happened.as_mut().expect("it is after one").ending = ScenarioEnding::NoResolution;
     let handle = mount_page(view, SAM, false).await;
 
-    press(&handle, ".what-happened", "Read the resolution").await;
+    common::press(&handle, ".what-happened", "Read the resolution").await;
 
     let [last_scenario] = &texts(&handle, ".what-happened")[..] else {
         panic!("the page tells of one scenario");
@@ -379,7 +369,7 @@ async fn an_ended_campaigns_page_opens_its_last_resolution() {
     view.ended = true;
     let handle = mount_page(view, SAM, false).await;
 
-    press(&handle, ".what-happened", "Read the resolution").await;
+    common::press(&handle, ".what-happened", "Read the resolution").await;
 
     assert_eq!(in_overlay(&handle, "h2"), ["Resolution 1"]);
 }

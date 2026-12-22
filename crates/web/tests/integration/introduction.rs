@@ -1,13 +1,15 @@
 //! The introduction overlay: what the campaign guide prints before a scenario
 //! is set up, opened by the last mulligan, with the lead's button that starts
-//! setup, and read again from the lead's strip and the ⋯ menu. A guide that
-//! sends the reader from passage to passage has a page for each.
+//! setup, and read again from the lead's strip and the ⋯ menu.
+//!
+//! A guide that sends the reader from passage to passage has a page for each.
 //!
 //! Each game is Tal's, with Sam and Jo as members. Tal, [`YOU`], holds Roland
 //! Banks, who leads, Sam holds Daisy Walker, and Jo is a viewer. The scenario is
 //! The Gathering but where a test says otherwise.
 #![cfg(target_arch = "wasm32")]
 
+use game_core::action::InputResponse;
 use game_core::creation::CreationInputs;
 use game_core::engine::{self, EngineOutcome, InputRequest, Registries};
 use game_core::event::Event;
@@ -21,7 +23,7 @@ use leptos::task;
 use protocol::event_log::{Answered, LogBatch};
 use protocol::lobby::Member;
 use protocol::logged_answer::LoggedResponse;
-use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
+use protocol::{AccountId, Applied, Assignment, LogPosition, Refusal, ServerMessage};
 use scenarios::the_gathering;
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, ConnStatus};
@@ -163,16 +165,6 @@ fn buttons(handle: &BoardHandle, within: &str) -> Vec<String> {
     texts(handle, &format!("{within} button"))
 }
 
-/// Click the button `within` has labelled `label`.
-async fn press(handle: &BoardHandle, within: &str, label: &str) {
-    let button = common::all(&handle.root, &format!("{within} button"))
-        .into_iter()
-        .find(|button| button.text_content().as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("a button of {within} labelled {label}"));
-    common::click(&button);
-    task::tick().await;
-}
-
 /// The locations on the map, by name.
 fn on_the_map(handle: &BoardHandle) -> Vec<String> {
     common::all(&handle.root, ".map-location")
@@ -218,12 +210,25 @@ async fn the_lead_starts_setup_from_the_overlay_which_closes_once_the_board_is_t
     .await;
     assert_eq!(buttons(&h.board, OVERLAY), ["Close", SET_UP]);
 
-    press(&h.board, OVERLAY, SET_UP).await;
+    common::press(&h.board, OVERLAY, SET_UP).await;
     assert!(is_open(&h.board), "the server hasn't answered yet");
 
     h.pump().await;
     assert!(!is_open(&h.board));
     assert_eq!(on_the_map(&h.board), ["Study"]);
+}
+
+#[wasm_bindgen_test]
+async fn a_refused_setup_leaves_the_overlay_up_and_its_button_sends_again() {
+    let mut handle = opened_by(YOU, &awaiting_setup()).await;
+    common::press(&handle, OVERLAY, SET_UP).await;
+    assert_eq!(common::submitted(&mut handle), InputResponse::Confirm);
+
+    arrives(&handle, ServerMessage::Rejected(Refusal::Failed)).await;
+    assert!(is_open(&handle));
+
+    common::press(&handle, OVERLAY, SET_UP).await;
+    assert_eq!(common::submitted(&mut handle), InputResponse::Confirm);
 }
 
 #[wasm_bindgen_test]
@@ -235,7 +240,7 @@ async fn sam_has_only_close_and_reads_on_when_the_lead_starts_setup() {
     assert!(is_open(&handle));
     assert_eq!(on_the_map(&handle), ["Study"]);
 
-    press(&handle, OVERLAY, "Close").await;
+    common::press(&handle, OVERLAY, "Close").await;
     assert!(!is_open(&handle));
 }
 
@@ -243,7 +248,7 @@ async fn sam_has_only_close_and_reads_on_when_the_lead_starts_setup() {
 async fn sam_closing_early_sees_the_game_wait_for_the_lead() {
     let mut handle = opened_by(SAM, &awaiting_setup()).await;
 
-    press(&handle, OVERLAY, "Close").await;
+    common::press(&handle, OVERLAY, "Close").await;
 
     assert!(!is_open(&handle));
     assert!(handle.rx.try_recv().is_err(), "closing sends nothing");
@@ -263,17 +268,17 @@ async fn the_lead_closes_it_reads_it_again_and_starts_setup_from_the_strip() {
     )
     .await;
 
-    press(&h.board, OVERLAY, "Close").await;
+    common::press(&h.board, OVERLAY, "Close").await;
     assert!(!is_open(&h.board));
     assert!(on_the_map(&h.board).is_empty(), "setup hasn't started");
     assert_eq!(buttons(&h.board, STRIP), [SET_UP, READ]);
     assert!(h.absent(".lead-strip .prompt"), "the button says it");
 
-    press(&h.board, STRIP, READ).await;
+    common::press(&h.board, STRIP, READ).await;
     assert!(is_open(&h.board));
-    press(&h.board, OVERLAY, "Close").await;
+    common::press(&h.board, OVERLAY, "Close").await;
 
-    press(&h.board, STRIP, SET_UP).await;
+    common::press(&h.board, STRIP, SET_UP).await;
     h.pump().await;
     assert!(!is_open(&h.board));
     assert_eq!(on_the_map(&h.board), ["Study"]);
@@ -339,7 +344,7 @@ async fn while_disconnected_it_closes_and_does_not_start_setup() {
     let disabled = texts(&handle, &format!("{OVERLAY} button:disabled"));
     assert_eq!(disabled, [SET_UP]);
 
-    press(&handle, OVERLAY, "Close").await;
+    common::press(&handle, OVERLAY, "Close").await;
     assert!(!is_open(&handle));
 }
 
@@ -523,7 +528,7 @@ async fn the_campaign_log_picks_the_introduction_and_the_other_is_not_shown() {
 
         let mut read = headings(&handle);
         for _ in 0..2 {
-            press(&handle, OVERLAY, CONTINUE).await;
+            common::press(&handle, OVERLAY, CONTINUE).await;
             read.extend(headings(&handle));
         }
 
@@ -537,17 +542,17 @@ async fn continue_replaces_the_page_and_back_returns_to_it() {
     assert_eq!(headings(&handle), ["Two Roads"]);
     assert_eq!(buttons(&handle, OVERLAY), ["Close", CONTINUE]);
 
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
     assert_eq!(headings(&handle), ["Intro 2"]);
     assert_eq!(buttons(&handle, OVERLAY), [BACK, "Close", CONTINUE]);
 
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
     assert_eq!(headings(&handle), ["Setup"]);
     assert_eq!(buttons(&handle, OVERLAY), [BACK, "Close"]);
 
-    press(&handle, OVERLAY, BACK).await;
+    common::press(&handle, OVERLAY, BACK).await;
     assert_eq!(headings(&handle), ["Intro 2"]);
-    press(&handle, OVERLAY, BACK).await;
+    common::press(&handle, OVERLAY, BACK).await;
     assert_eq!(headings(&handle), ["Two Roads"]);
 }
 
@@ -561,16 +566,16 @@ async fn the_lead_starts_setup_from_the_last_page_and_no_other() {
     )
     .await;
     assert_eq!(buttons(&h.board, OVERLAY), ["Close", CONTINUE]);
-    press(&h.board, OVERLAY, CONTINUE).await;
+    common::press(&h.board, OVERLAY, CONTINUE).await;
     assert_eq!(buttons(&h.board, OVERLAY), [BACK, "Close", CONTINUE]);
     assert!(
         h.board.rx.try_recv().is_err(),
         "turning a page sends nothing"
     );
 
-    press(&h.board, OVERLAY, CONTINUE).await;
+    common::press(&h.board, OVERLAY, CONTINUE).await;
     assert_eq!(buttons(&h.board, OVERLAY), [BACK, "Close", SET_UP]);
-    press(&h.board, OVERLAY, SET_UP).await;
+    common::press(&h.board, OVERLAY, SET_UP).await;
     h.pump().await;
 
     assert!(!is_open(&h.board));
@@ -581,24 +586,24 @@ async fn the_lead_starts_setup_from_the_last_page_and_no_other() {
 async fn sam_stays_on_their_page_when_the_lead_starts_setup() {
     let waiting = two_roads();
     let handle = two_roads_opened_by(SAM, &waiting).await;
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
 
     answer_reaches(&handle, &waiting.confirm()).await;
 
     assert_eq!(headings(&handle), ["Intro 2"]);
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
     assert_eq!(headings(&handle), ["Setup"]);
 }
 
 #[wasm_bindgen_test]
 async fn reopening_returns_to_the_page_last_read() {
     let handle = two_roads_opened_by(YOU, &two_roads()).await;
-    press(&handle, OVERLAY, CONTINUE).await;
-    press(&handle, OVERLAY, "Close").await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, "Close").await;
 
-    press(&handle, STRIP, READ).await;
+    common::press(&handle, STRIP, READ).await;
     assert_eq!(headings(&handle), ["Intro 2"]);
-    press(&handle, OVERLAY, "Close").await;
+    common::press(&handle, OVERLAY, "Close").await;
 
     open_menu(&handle, BOARD_MENU).await;
     choose(&handle, BOARD_MENU, READ).await;
@@ -612,10 +617,10 @@ async fn pages_turn_while_disconnected_and_the_reconnect_keeps_the_page() {
     handle.store.update(|s| s.status = ConnStatus::Reconnecting);
     task::tick().await;
 
-    press(&handle, OVERLAY, CONTINUE).await;
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
     assert_eq!(headings(&handle), ["Setup"]);
-    press(&handle, OVERLAY, BACK).await;
+    common::press(&handle, OVERLAY, BACK).await;
     assert_eq!(headings(&handle), ["Intro 2"]);
     assert!(
         handle.rx.try_recv().is_err(),
@@ -632,7 +637,7 @@ async fn pages_turn_while_disconnected_and_the_reconnect_keeps_the_page() {
 async fn another_games_introduction_starts_at_the_first_page() {
     let waiting = two_roads();
     let handle = two_roads_opened_by(SAM, &waiting).await;
-    press(&handle, OVERLAY, CONTINUE).await;
+    common::press(&handle, OVERLAY, CONTINUE).await;
     handle.store.update(|s| s.status = ConnStatus::Reconnecting);
 
     let another = vec![Event::ScenarioStarted];
