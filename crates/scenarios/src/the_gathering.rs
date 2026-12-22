@@ -326,8 +326,9 @@ fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
 
 /// The introduction and Setup, verbatim from
 /// `data/campaign-guides/night-of-the-zealot/the_gathering.md`, in its order.
-/// The guide prints a row of encounter-set icons after the first bullet, which
-/// the text doesn't carry.
+///
+/// TODO(#1761): the guide prints a row of encounter-set icons after the first
+/// bullet, which the text doesn't carry.
 const INTRODUCTION: Passage = &[
     GuideLine::Heading("Part I: The Gathering"),
     GuideLine::Paragraph(
