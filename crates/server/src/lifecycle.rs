@@ -12,7 +12,6 @@ use protocol::membership::Membership;
 use protocol::{
     AccountId, CampaignEntry, CampaignEntryState, CampaignId, CreateCampaignRequest,
     CreateCampaignResponse, EntryInvestigator, ListedCampaign, UnresumableCause,
-    UnresumableSummary,
 };
 use serde_json::Value;
 
@@ -20,7 +19,7 @@ use crate::auth::SignedInAccount;
 use crate::campaign::RowStage;
 use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
-use crate::session::UnresumableReason;
+use crate::session::{self, UnresumableReason};
 use crate::store::{self, StartedGame};
 use crate::{auth, campaign, db, id, AppState};
 
@@ -144,12 +143,11 @@ pub(crate) async fn list_campaigns(
         if let Some(reason) = unreadable.filter(|reason| {
             !(ended_by_players && matches!(reason, UnresumableReason::NoNextScenario { .. }))
         }) {
-            entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
-                reason: reason.cause(),
-                logged_answers: 0,
-                created_build: None,
-                server_build: protocol::build_id().to_owned(),
-            });
+            entry.state = CampaignEntryState::Unresumable(session::unresumable_summary(
+                reason.cause(),
+                0,
+                None,
+            ));
         }
         entries.push(entry);
     }
@@ -277,12 +275,8 @@ async fn unresumable_entry(
         .await
         .map_err(|error| auth::internal_error("reading a campaign's investigators", &error))?;
     let investigators = inputs.investigators(&campaign_investigators);
-    let summary = UnresumableSummary {
-        reason: cause,
-        logged_answers: game.logged_answers,
-        created_build: Some(game.created_build.clone()),
-        server_build: protocol::build_id().to_owned(),
-    };
+    let summary =
+        session::unresumable_summary(cause, game.logged_answers, Some(game.created_build.clone()));
     Ok(CampaignEntry::of_unresumable(
         listed(&game, inputs.scenario_id, members),
         investigators,

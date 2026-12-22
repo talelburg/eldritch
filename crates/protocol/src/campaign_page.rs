@@ -30,7 +30,7 @@ use crate::membership::Membership;
 use crate::offer::{self, AskedOffer, OfferAnswer, OfferAnswers};
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
 use crate::scenario_result::{FinishedScenario, WhatHappened};
-use crate::{AccountId, Assignment};
+use crate::{AccountId, Assignment, UnresumableSummary};
 
 /// A campaign between Begin campaign and Start: who created it, its members,
 /// its investigators in seating order, its lead and its campaign record.
@@ -61,6 +61,10 @@ pub struct CampaignPage {
     /// can play it ([`with_ended`](Self::with_ended)). Every command is
     /// refused.
     ended: bool,
+    /// Why the campaign's current game can't be resumed, on the page shown
+    /// in the game's place ([`with_unresumable`](Self::with_unresumable)):
+    /// every page command is refused.
+    unresumable: Option<UnresumableSummary>,
 }
 
 impl CampaignPage {
@@ -97,6 +101,7 @@ impl CampaignPage {
             last_scenario: None,
             offers: Vec::new(),
             ended: false,
+            unresumable: None,
         };
         page.keep_a_lead_playing();
         page
@@ -240,6 +245,22 @@ impl CampaignPage {
         self
     }
 
+    /// This page of a campaign whose current game this build can't resume, for
+    /// `summary`: it takes no page command until the creator abandons the
+    /// game, since a rollback would bring the game back.
+    #[must_use]
+    pub fn with_unresumable(mut self, summary: UnresumableSummary) -> Self {
+        self.unresumable = Some(summary);
+        self
+    }
+
+    /// Why the campaign's current game can't be resumed, or `None` with no
+    /// current game.
+    #[must_use]
+    pub fn unresumable(&self) -> Option<&UnresumableSummary> {
+        self.unresumable.as_ref()
+    }
+
     /// The campaign's creator and members.
     #[must_use]
     pub fn membership(&self) -> &Membership {
@@ -265,11 +286,15 @@ impl CampaignPage {
     pub fn standing(&self) -> Standing<'_> {
         Standing {
             membership: &self.membership,
-            stage: Stage::CampaignPage {
-                investigators: &self.investigators,
-                offers: &self.offers,
-                scenario_built: self.scenario_built,
-                ended: self.ended,
+            stage: if self.unresumable.is_some() {
+                Stage::Unresumable
+            } else {
+                Stage::CampaignPage {
+                    investigators: &self.investigators,
+                    offers: &self.offers,
+                    scenario_built: self.scenario_built,
+                    ended: self.ended,
+                }
             },
         }
     }
@@ -735,6 +760,7 @@ impl CampaignPage {
                 .map(FinishedScenario::what_happened),
             offers: self.offers.clone(),
             ended: self.ended,
+            unresumable: self.unresumable.clone(),
         }
     }
 }
@@ -950,7 +976,8 @@ pub enum CampaignPageRefusal {
     },
     /// The campaign is still in its lobby: Begin campaign comes first.
     NotBegun,
-    /// The game has started.
+    /// The game has started, or is the campaign's current one and this build
+    /// can't resume it.
     Started,
     /// The investigators couldn't be seated, for this reason: the engine
     /// refused them. The game was not started, and the page is unchanged.
@@ -1035,6 +1062,11 @@ pub struct CampaignPageView {
     /// Whether the campaign has ended, by its players or because nobody at
     /// all can play it: the page then takes no command.
     pub ended: bool,
+    /// Where the campaign's current game stopped and why, when this build
+    /// can't resume it: the page then takes no command but the creator's
+    /// abandon. The home page's row shows the same value. `None` with no
+    /// current game.
+    pub unresumable: Option<UnresumableSummary>,
 }
 
 impl CampaignPageView {
@@ -1043,11 +1075,15 @@ impl CampaignPageView {
     pub fn standing(&self) -> Standing<'_> {
         Standing {
             membership: &self.membership,
-            stage: Stage::CampaignPage {
-                investigators: &self.investigators,
-                offers: &self.offers,
-                scenario_built: self.scenario_built,
-                ended: self.ended,
+            stage: if self.unresumable.is_some() {
+                Stage::Unresumable
+            } else {
+                Stage::CampaignPage {
+                    investigators: &self.investigators,
+                    offers: &self.offers,
+                    scenario_built: self.scenario_built,
+                    ended: self.ended,
+                }
             },
         }
     }

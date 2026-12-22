@@ -867,7 +867,7 @@ a { color: var(--accent); }
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1rem 1.5rem;
     display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; max-width: 24rem;
 }
-.confirm-question { flex-basis: 100%; margin: 0 0 0.5rem; }
+.confirm-question, .confirm-detail { flex-basis: 100%; margin: 0 0 0.5rem; }
 
 /* Joined banner: shown on the opening that made this account a member. */
 .joined-banner {

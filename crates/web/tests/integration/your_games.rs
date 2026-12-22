@@ -518,14 +518,15 @@ async fn a_member_who_created_none_of_the_campaigns_has_no_delete() {
     assert!(rows_with_a_menu(&handle).is_empty());
 }
 
-/// The only way to delete an unresumable game, which never opens a room.
+/// The only way to delete a campaign this server can't read, whose link opens
+/// nothing.
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn a_rows_delete_asks_first_then_deletes_that_campaign() {
     let mut handle = mount_page_as(TAL, tals_games_and_alexs_lobby()).await;
     let row = r#".game-row-item[data-game="g-stale"]"#;
 
-    assert_eq!(open_menu(&handle, row).await, ["Delete"]);
-    choose(&handle, row, "Delete").await;
+    assert_eq!(open_menu(&handle, row).await, ["Delete campaign"]);
+    choose(&handle, row, "Delete campaign").await;
 
     assert_eq!(
         texts(&handle, ".confirm-dialog .confirm-question"),

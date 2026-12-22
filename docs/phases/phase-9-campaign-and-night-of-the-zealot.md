@@ -41,7 +41,7 @@ Then in any order, as their blockers allow:
 
 | Issue | State |
 |---|---|
-| [#1665](https://github.com/talelburg/eldritch/issues/1665) — abandon an unfinished game, and the stranded-game notice | ⏳ |
+| [#1665](https://github.com/talelburg/eldritch/issues/1665) — abandon an unfinished game, and the unresumable-game notice | ✅ PR #1750 |
 | [#1666](https://github.com/talelburg/eldritch/issues/1666) — update a deck from arkham.build | ⏳ |
 | [#1667](https://github.com/talelburg/eldritch/issues/1667) — the resolution overlay | ⏳ |
 | [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ⏳ |

@@ -309,7 +309,7 @@ A campaign before it begins. A campaign has one lobby, once: creating the campai
 _Avoid_: "Table", which is the in-game board each account sees. "Session" too, which is the sign-in session and `GameSession`'s live game. A play of a scenario is a **game**. And "group": there is no persistent set of friends. Who you play with is whoever is a member of your games.
 
 **Campaign page**:
-Where a campaign is between Begin campaign and its end, whenever no game is being played: what the last scenario did, the next one with what it still waits for, and a row per investigator. The **creator** orders the seating, picks the lead and presses Start here, and Start creates the next scenario's game from what the campaign stored. Investigators sit out, join or change hands, and Lita is taken or declined here too, through commands rather than prompts. Decks are updated here once #1666 adds it.
+Where a campaign is between Begin campaign and its end, whenever no game is being played: what the last scenario did, the next one with what it still waits for, and a row per investigator. The **creator** orders the seating, picks the lead and presses Start here, and Start creates the next scenario's game from what the campaign stored. Investigators sit out, join or change hands, and Lita is taken or declined here too, through commands rather than prompts. A campaign whose current game is an **unresumable game** opens here too: a notice in the next scenario's place says where the game stopped and why, and the page takes no command until the creator **abandons** that game. Decks are updated here once #1666 adds it.
 _Avoid_: "Lobby", which is over once the campaign begins.
 
 **Ready**:
@@ -328,12 +328,16 @@ _Avoid_: "Left" or "removed" for the investigator: those are a member's. An inve
 A campaign that takes no more commands. Either its **creator** pressed **End campaign** after its first Start, which stores only when, or nobody at all can play it: no investigator is alive, and every investigator a deck can be imported for has been **used**. The second is worked out whenever the campaign is read. Nothing is stored about whether it was won or lost. Its page says it has ended, with no controls, until #1671 replaces that page. A campaign whose sequence has run out is not ended: it stays unresumable until #1671.
 _Avoid_: "Finished" for it, which is a game's word (**Finished game**). And "won" or "lost", which are worked out when shown and stored nowhere.
 
+**Abandon** (a game):
+The **creator** deletes the campaign's unfinished game, whether it is being played or is an **unresumable game**, and the campaign returns to its **campaign page**. The record is as it was before that game started, ready marks and holders are kept, and an investigator the game seated stays a **used investigator**. A **finished game** can't be abandoned.
+_Avoid_: "Abandon" without its object: a skill test is abandoned too. Also avoid it for **End campaign**, which keeps the campaign and takes no more commands, and for deleting the campaign, which removes every game and the campaign with them.
+
 **Pick**:
 An investigator a member has picked in a lobby by importing a **decklist** for them. It belongs to the member who picked it, and only they can give it up or import another deck in its place. At Begin campaign the picks become the campaign's investigators, in the order picked, each held by the member who picked it and dealt a random basic weakness. Between scenarios the campaign page's add box takes investigators not yet used in the campaign the same way. From Begin campaign on, the holder or the creator can hand any investigator to another member (**Reassignment**), so the one who picked them needn't hold them.
 _Avoid_: "Seat" for a pick, which **Seating** and **Account** both rule out. "Claim" too.
 
 **Creator**:
-The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign, Start and End campaign, removes a member from the lobby or the campaign page, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. The creator never leaves and is never removed: on the campaign page they hand the role to another member first, who has all of it from then on. #1665 adds abandoning an unfinished game.
+The account that created a campaign. Only the creator orders the seating, picks the lead investigator, presses Begin campaign, Start and End campaign, **abandons** an unfinished game, removes a member from the lobby or the campaign page, and deletes the campaign with its games. The players still choose the lead at the table (Appendix III step 3); the creator enters what they agreed. The creator never leaves and is never removed: on the campaign page they hand the role to another member first, who has all of it from then on.
 _Avoid_: "Host", which already names whoever runs the server and keeps the allowlist. And avoid "owner": the creator holds an investigator only by assignment, never by virtue of creating.
 
 **Member**:
@@ -341,7 +345,7 @@ An account that has opened a campaign's link; the link is the invitation, and th
 _Avoid_: Reading membership as control. A member answers prompts only for investigators assigned to them.
 
 **Reassignment**:
-Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. The new holder is stored on the campaign's investigator, the one place a holder is stored (ADR 0026), so it outlives the game: the next game starts with it, and abandoning this one (#1665) doesn't undo it. Between scenarios the campaign page hands an investigator over by the same rule, used or not, and the handover takes their ready mark back. Leaving or being removed applies in the lobby and on the campaign page. While a game is played, an account steps away by reassigning its investigators and stays a member.
+Moving an investigator, while the game is in progress, from the account that holds it to another member. The creator or the current holder does it, and it takes effect at once, so the new holder answers the prompt that is already waiting. It changes who answers, never what happens in the game. The new holder is stored on the campaign's investigator, the one place a holder is stored (ADR 0026), so it outlives the game: the next game starts with it, and abandoning this one doesn't undo it. Between scenarios the campaign page hands an investigator over by the same rule, used or not, and the handover takes their ready mark back. Leaving or being removed applies in the lobby and on the campaign page. While a game is played, an account steps away by reassigning its investigators and stays a member.
 _Avoid_: Bare "reassign", which **Assign / Place** already uses for damage and horror. Always give it an investigator as its object: "reassign Wendy". Also avoid "transfer" and "kick".
 
 **Stored game**:
@@ -365,8 +369,8 @@ The record of what was decided before round 1, as card codes and counts, in two 
 _Avoid_: "Seed" for it. The seed is the RNG input; the fingerprint is what Start and setup produced from it.
 
 **Unresumable game**:
-A stored game whose load fails: an unknown format version, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. A campaign this build can't read, one naming a campaign it doesn't know or whose record is of another format, is listed and kept the same way. **#1665 adds** that the campaign's creator can abandon it, which deletes it.
-_Avoid_: "Corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
+A stored game whose load fails: an unknown format version, a game that no longer starts from its inputs, a different setup fingerprint, a logged answer that no longer replays, or a rebuild that panics. It is kept, not deleted, so rolling the deploy back recovers it. Its campaign's link opens the **campaign page**, which says so, and the creator can **abandon** it, which deletes it for good. A campaign this build can't read, one naming a campaign it doesn't know or whose record is of another format, is listed and kept the same way, but its link opens nothing, and its game can't be abandoned.
+_Avoid_: "Stranded". Also "corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:
 A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone, so opening it shows its final board with nothing to answer. **#1671 changes this:** a finished game's board can't be opened again. The campaign's page tells what happened in it, and only the players connected as it ends can still look at the board.

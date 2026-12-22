@@ -119,10 +119,10 @@ async fn run(store: Store, cards: &'static CardRegistry, mut rx: UnboundedReceiv
                 }
                 return;
             }
-            // This server's build can't rebuild the game, and every attempt
+            // This server's build can't read the campaign, and every attempt
             // would fail the same way. Say so and stop: the link still names
-            // the game, and a rollback to an earlier build can resume it. The
-            // listing's entry for the game says where it stopped and why.
+            // the campaign, and a rollback to an earlier build can open it.
+            // The listing's entry for it says why.
             NextStep::Unresumable => {
                 store.update(|s| s.status = ConnStatus::Unresumable);
                 fetch_campaigns(store).await;

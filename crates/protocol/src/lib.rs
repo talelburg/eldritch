@@ -222,6 +222,12 @@ pub enum ClientMessage {
         /// The member who holds them from now on.
         to: AccountId,
     },
+    /// The creator abandons the campaign's unfinished game, which they
+    /// confirmed, whether or not the server's build can resume it: the game
+    /// is deleted and the campaign goes back to its campaign page. Every
+    /// connection is then sent [`ServerMessage::GameAbandoned`] and the
+    /// [`ServerMessage::CampaignPage`].
+    AbandonGame,
 }
 
 /// A message sent from the server to a client. Externally tagged for
@@ -290,8 +296,9 @@ pub enum ServerMessage {
         reason: LobbyRefusal,
     },
     /// The whole campaign page: the first message on a socket to a campaign
-    /// between Begin campaign and Start, and sent again to every connection
-    /// on Begin campaign and after each change to the page.
+    /// between Begin campaign and Start, or whose current game this build
+    /// can't resume, and sent again to every connection on Begin campaign,
+    /// after each change to the page and once a game is abandoned.
     CampaignPage {
         /// The server's [`build_id`], read first as `Hello`'s is: the
         /// `"campaign_page"` tag and this `"build"` key keep their names in
@@ -332,6 +339,21 @@ pub enum ServerMessage {
     /// online or goes offline: every account with a live connection to the
     /// game. It replaces the set the client had.
     Presence(BTreeSet<AccountId>),
+    /// Broadcast to every connection of a campaign when its creator abandons
+    /// its unfinished game, before the [`ServerMessage::CampaignPage`] it is
+    /// back on.
+    GameAbandoned {
+        /// The account that abandoned it.
+        by: AccountId,
+        /// The scenario the game played, which the campaign plays next.
+        scenario_id: ScenarioId,
+    },
+    /// Sent only to the connection whose [`ClientMessage::AbandonGame`] was
+    /// refused, never broadcast to the room. The game is unchanged.
+    AbandonRefused {
+        /// Why it was refused.
+        reason: AbandonRefusal,
+    },
     /// Sent only to the submitting client when its submit, or its
     /// reassignment, is refused.
     Rejected(Refusal),
@@ -420,8 +442,8 @@ pub enum Refusal {
     Engine(String),
     /// The frame didn't parse as a [`ClientMessage`]: a client bug.
     Malformed,
-    /// It answered a game still in its lobby, which has no prompt to answer:
-    /// a client bug.
+    /// No game is being played, so there is no prompt to answer: the answer
+    /// crossed the abandon of its game, or else a client bug.
     NotStarted,
     /// The engine accepted the answer, or the reassignment was allowed, but
     /// the store couldn't save it. Nothing changed, and the player may try
@@ -479,6 +501,39 @@ impl ReassignRefusal {
             Self::UnknownInvestigator | Self::NotAMember | Self::AlreadyHolds => {
                 RefusalKind::NotNow
             }
+        }
+    }
+}
+
+/// Why a [`ClientMessage::AbandonGame`] was refused: the body of
+/// [`ServerMessage::AbandonRefused`]. Nothing was deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AbandonRefusal {
+    /// The account asking isn't a member of the campaign.
+    SenderNotAMember,
+    /// Only the campaign's creator abandons its game.
+    NotCreator,
+    /// The campaign has no unfinished game: it finished, or was abandoned
+    /// already, or none has started.
+    NoUnfinishedGame,
+    /// The server's build can't read the campaign page the campaign would go
+    /// back to, so abandoning would delete the game and leave the campaign
+    /// stuck.
+    CampaignUnreadable,
+    /// It couldn't be stored. The creator may try again. The server logs the
+    /// cause; none of it crosses the wire.
+    Failed,
+}
+
+impl AbandonRefusal {
+    /// Which kind of refusal this is: abandoning is only the creator's, and
+    /// the rest turns on how the campaign stands.
+    #[must_use]
+    pub fn kind(self) -> RefusalKind {
+        match self {
+            Self::SenderNotAMember | Self::NotCreator => RefusalKind::NotYours,
+            Self::NoUnfinishedGame | Self::CampaignUnreadable | Self::Failed => RefusalKind::NotNow,
         }
     }
 }
@@ -961,12 +1016,14 @@ pub const CLOSE_UNAUTHENTICATED: u16 = 4401;
 /// `Hello`, may be a server restarting or a network drop, and is retried.
 pub const CLOSE_GAME_NOT_FOUND: u16 = 4404;
 
-/// The close code ending a game's WebSocket when the game exists but is an
-/// unresumable game: its stored rows can't be rebuilt by this server's build.
+/// The close code ending a campaign's WebSocket when this server's build can't
+/// read the campaign, whether or not it could resume its game.
 ///
 /// It fails the same way on every attempt until the build changes, so a
-/// client stops retrying. The game's link still names it, and a rollback can
-/// resume it.
+/// client stops retrying. The campaign's link still names it, and a rollback
+/// can bring it back. A campaign that reads, but whose game can't be resumed,
+/// isn't closed: its page carries
+/// [`unresumable`](campaign_page::CampaignPageView::unresumable).
 pub const CLOSE_UNRESUMABLE: u16 = 4410;
 
 /// The close code ending every WebSocket an account has open to a game it is no
@@ -1325,6 +1382,12 @@ mod tests {
                 }),
             }],
             ended: true,
+            unresumable: Some(UnresumableSummary {
+                reason: UnresumableCause::Version,
+                logged_answers: 3,
+                created_build: Some("older".to_string()),
+                server_build: "a1b2c3".to_string(),
+            }),
         };
         let msg = ServerMessage::CampaignPage {
             build: "a1b2c3".to_string(),

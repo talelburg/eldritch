@@ -182,8 +182,8 @@ async fn start_seats_the_basic_weakness_begin_campaign_dealt_each_investigator()
 
 /// Daisy's random basic weakness is dealt at Begin campaign, and the second
 /// Start seats it again, on a server restarted with an empty weakness pool, so
-/// a Start that drew would be refused. Clearing the campaign's current game
-/// stands in for abandoning the first, which nothing does yet.
+/// a Start that drew would be refused. The first game is abandoned between
+/// them.
 #[tokio::test]
 async fn every_start_seats_the_weakness_begin_campaign_drew_across_a_restart() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
@@ -204,11 +204,9 @@ async fn every_start_seats_the_weakness_begin_campaign_drew_across_a_restart() {
         .roster[0]
         .deck
         .clone();
-    sqlx::query("UPDATE campaigns SET current_game = NULL WHERE campaign_id = ?")
-        .bind(&members.campaign_id)
-        .execute(&members.pool)
-        .await
-        .expect("let go of the first game");
+    common::send(&mut members.tal_ws, &ClientMessage::AbandonGame).await;
+    let abandoned = common::recv_within(&mut members.tal_ws).await;
+    assert!(matches!(abandoned, ServerMessage::GameAbandoned { .. }));
 
     let restarted = common::spawn_server_on(members.pool.clone(), no_random_weakness()).await;
     let mut tal_ws = common::connect(restarted, &members.campaign_id).await;

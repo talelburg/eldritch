@@ -11,7 +11,10 @@ use crate::more_menu::{choose, open_menu};
 #[wasm_bindgen_test]
 async fn the_creators_menu_removes_each_other_member_and_deletes_and_has_no_leave() {
     let handle = mount_lobby(tals_lobby_with_sam(), YOU, false).await;
-    assert_eq!(open_menu(&handle, HEADER).await, ["Remove Sam", "Delete"]);
+    assert_eq!(
+        open_menu(&handle, HEADER).await,
+        ["Remove Sam", "Delete campaign"]
+    );
 }
 
 #[wasm_bindgen_test]

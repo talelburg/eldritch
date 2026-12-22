@@ -26,7 +26,7 @@ use crate::your_games;
 
 /// Every page command a member might send about Roland or Daisy, or about
 /// Sam, the member `sam`, End campaign among them.
-fn every_page_command(sam: AccountId) -> Vec<ClientMessage> {
+pub(crate) fn every_page_command(sam: AccountId) -> Vec<ClientMessage> {
     vec![
         ClientMessage::SetReady {
             investigator: daisy_walker::CODE,

@@ -26,7 +26,7 @@ use crate::campaign_page::{CampaignInvestigator, CampaignPageRefusal};
 use crate::lobby::{DeckRefusal, Direction, LobbyRefusal, Pick, MAX_PICKS};
 use crate::membership::Membership;
 use crate::offer::{AskedOffer, OfferAnswer};
-use crate::{AccountId, Assignment, ReassignRefusal};
+use crate::{AbandonRefusal, AccountId, Assignment, ReassignRefusal};
 
 /// What the check reads of a campaign: its creator and members, and its stage
 /// with what that stage holds.
@@ -69,6 +69,11 @@ pub enum Stage<'a> {
         /// hasn't.
         prompt_waiting: bool,
     },
+    /// On its campaign page, with a current game this build can't resume
+    /// (GLOSSARY **Unresumable game**). Every command but the creator's
+    /// abandon is refused as while a game is being played, since a rollback
+    /// brings the game back.
+    Unresumable,
 }
 
 /// A command the check decides: one per
@@ -87,6 +92,8 @@ pub enum Command<'a> {
         /// The member who would hold them.
         to: AccountId,
     },
+    /// Abandon the campaign's unfinished game, resumable or not.
+    Abandon,
 }
 
 /// A command to a campaign's lobby, each the
@@ -186,6 +193,9 @@ pub enum Refused {
     /// A reassignment sent to a campaign with no game being played, which the
     /// server sends as [`Refusal::NotStarted`](crate::Refusal::NotStarted).
     NotStarted,
+    /// An abandon's refusal, which the server sends as
+    /// [`ServerMessage::AbandonRefused`](crate::ServerMessage::AbandonRefused).
+    Abandon(AbandonRefusal),
     /// A delete from anyone but the campaign's creator.
     NotCreator,
 }
@@ -211,6 +221,7 @@ impl Refused {
             Self::CampaignPage(refusal) => refusal.kind(),
             Self::Reassign(refusal) => refusal.kind(),
             Self::NotStarted => RefusalKind::NotNow,
+            Self::Abandon(refusal) => refusal.kind(),
             Self::NotCreator => RefusalKind::NotYours,
         }
     }
@@ -225,9 +236,9 @@ impl Refused {
 ///
 /// The exact refusal: a lobby command's in [`Refused::Lobby`], as
 /// [`check_lobby`] gives it; a campaign page command's in
-/// [`Refused::CampaignPage`], as [`check_campaign_page`] gives it; and a
+/// [`Refused::CampaignPage`], as [`check_campaign_page`] gives it; a
 /// reassignment's in [`Refused::Reassign`], or [`Refused::NotStarted`] with no
-/// game being played.
+/// game being played; and an abandon's in [`Refused::Abandon`].
 pub fn check(
     standing: Standing<'_>,
     account: AccountId,
@@ -259,6 +270,31 @@ pub fn check(
                 to,
             )
             .map_err(Refused::Reassign)
+        }
+        Command::Abandon => abandon(standing, account).map_err(Refused::Abandon),
+    }
+}
+
+/// [`check`] of `account`'s abandon of the current game of the campaign
+/// `standing` describes: the creator's alone, while the game is unfinished. A
+/// game being played is unfinished while a prompt waits, one that has reached
+/// its ending included, and one this build can't resume always is, since a
+/// finished game is no longer the current one.
+fn abandon(standing: Standing<'_>, account: AccountId) -> Result<(), AbandonRefusal> {
+    if !standing.membership.is_member(account) {
+        return Err(AbandonRefusal::SenderNotAMember);
+    }
+    if account != standing.membership.creator {
+        return Err(AbandonRefusal::NotCreator);
+    }
+    match standing.stage {
+        Stage::Playing {
+            prompt_waiting: true,
+            ..
+        }
+        | Stage::Unresumable => Ok(()),
+        Stage::Playing { .. } | Stage::Lobby { .. } | Stage::CampaignPage { .. } => {
+            Err(AbandonRefusal::NoUnfinishedGame)
         }
     }
 }
@@ -294,7 +330,7 @@ pub fn check_campaign_page(
             scenario_built,
             ..
         } => (offers, scenario_built),
-        Stage::Lobby { .. } | Stage::Playing { .. } => (&[][..], false),
+        Stage::Lobby { .. } | Stage::Playing { .. } | Stage::Unresumable => (&[][..], false),
     };
     campaign_page(
         &OnThePage {
@@ -335,7 +371,9 @@ pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick],
     }
     match standing.stage {
         Stage::Lobby { picks } => Ok(picks),
-        Stage::CampaignPage { .. } | Stage::Playing { .. } => Err(LobbyRefusal::Begun),
+        Stage::CampaignPage { .. } | Stage::Playing { .. } | Stage::Unresumable => {
+            Err(LobbyRefusal::Begun)
+        }
     }
 }
 
@@ -349,7 +387,8 @@ pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick],
 /// [`CampaignPageRefusal::SenderNotAMember`] for anyone but a member,
 /// [`CampaignPageRefusal::NotBegun`] in the lobby,
 /// [`CampaignPageRefusal::Ended`] once the campaign has ended and
-/// [`CampaignPageRefusal::Started`] once a game is being played.
+/// [`CampaignPageRefusal::Started`] once a game is being played, or is the
+/// current one and can't be resumed.
 pub fn campaign_page_gate(
     standing: Standing<'_>,
     account: AccountId,
@@ -361,7 +400,7 @@ pub fn campaign_page_gate(
         Stage::CampaignPage { ended: true, .. } => Err(CampaignPageRefusal::Ended),
         Stage::CampaignPage { investigators, .. } => Ok(investigators),
         Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
-        Stage::Playing { .. } => Err(CampaignPageRefusal::Started),
+        Stage::Playing { .. } | Stage::Unresumable => Err(CampaignPageRefusal::Started),
     }
 }
 

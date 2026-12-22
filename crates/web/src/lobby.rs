@@ -117,8 +117,8 @@ pub(crate) fn CampaignHeader(
 
 /// The header's ⋯ entries for the store's signed-in account, each where
 /// [`permission::check`] allows its command: Leave, Remove `<member>` for each
-/// member, then Delete. So a member gets Leave alone, and the creator, who
-/// stays, gets Remove for each other member and Delete.
+/// member, then Delete campaign. So a member gets Leave alone, and the creator, who
+/// stays, gets Remove for each other member and Delete campaign.
 fn menu_entries(store: Store, s: &ClientState) -> Vec<MenuEntry> {
     let (Some(lobby), Some(you)) = (&s.lobby, s.you) else {
         return Vec::new();

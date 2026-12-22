@@ -1,5 +1,6 @@
 //! The board's ⋯ menu: Reassign `<investigator>`, over the members each may go
-//! to, then Delete for the creator.
+//! to, then for the creator Abandon, while the game is unfinished, and Delete
+//! campaign.
 //!
 //! The waiting strip's *Reassign `<investigator>`* control opens the same
 //! members for one investigator.
@@ -18,7 +19,7 @@ use protocol::ClientMessage;
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, Store};
-use crate::{delete_campaign, sender};
+use crate::{abandon, delete_campaign, sender};
 
 /// The board's ⋯ menu.
 #[component]
@@ -55,8 +56,8 @@ pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
     }
 }
 
-/// The menu's entries for `state`, then Delete for the creator, which a finished
-/// game offers too.
+/// The menu's entries for `state`: the reassignments, then for the creator
+/// Abandon, and Delete campaign, which a finished game offers too.
 fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
     let delete = state
         .campaign_id
@@ -77,6 +78,7 @@ fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
                 member_entries(state, investigator, members),
             )
         })
+        .chain(abandon::abandon_entry(store, state))
         .chain(delete)
         .collect()
 }

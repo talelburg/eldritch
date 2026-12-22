@@ -1,7 +1,8 @@
 //! What the room registry loads from: the campaigns the database stores.
 //!
 //! [`StoredCampaigns`] reads what the database holds under a campaign id, its
-//! lobby, its campaign page or its current game, and builds its room.
+//! lobby, its campaign page or its current game with the page it was started
+//! from, and builds its room.
 
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::campaign::{self, RowStage};
 use crate::room::{self, CampaignRoom, RoomStage};
 use crate::rooms::{Loader, RoomRegistry};
-use crate::session::{GameSession, SessionError, StoredGame, UnresumableReason};
+use crate::session::{self, GameSession, SessionError, StoredGame, UnresumableReason};
 use crate::Campaigns;
 
 /// The production [`Loader`]: a campaign's room is loaded from its stored
@@ -44,8 +45,13 @@ enum StoredStage {
     Lobby(Lobby),
     /// Its campaign page, read whole. Boxed: the record dwarfs a lobby.
     CampaignPage(Box<CampaignPage>),
-    /// Its current game's rows, to rebuild.
-    Game(StoredGame),
+    /// Its current game's rows, to rebuild, and the campaign page shown in
+    /// its place if this build can't resume it: the page the game was started
+    /// from, or why this build can't read that.
+    Game {
+        game: Box<StoredGame>,
+        page: Result<Box<CampaignPage>, UnresumableReason>,
+    },
     /// Why this build can't read it: the campaign it plays, its record or a
     /// result, or no next scenario for its page.
     Unreadable(UnresumableReason),
@@ -61,7 +67,9 @@ impl Loader for StoredCampaigns {
     /// [`StoredStage::Unreadable`], whatever its stage. A campaign page's
     /// next scenario is named from the stored results and the record's log,
     /// and a result this build can't read, or no next scenario, is
-    /// unreadable too.
+    /// unreadable too. A current game is stored with its campaign's page,
+    /// read the same way, and an unreadable page beside it stops nothing: the
+    /// game may still be played.
     ///
     /// # Errors
     ///
@@ -81,29 +89,23 @@ impl Loader for StoredCampaigns {
                 }))
             }
         };
+        let read_page =
+            || campaign::read_row_page(&self.db, campaign_id, &campaign, self.registries, &row);
         let stage = match row.stage() {
-            // The campaign's row references its current game's, so it is
-            // there.
-            RowStage::Game(game_id) => StoredStage::Game(
-                GameSession::read(&self.db, game_id)
-                    .await?
-                    .ok_or(sqlx::Error::RowNotFound)?,
-            ),
-            RowStage::CampaignPage(record) => {
-                match campaign::read_page(
-                    &self.db,
-                    campaign_id,
-                    &campaign,
-                    self.registries,
-                    row.creator,
-                    record,
-                )
-                .await?
-                {
-                    Ok(page) => StoredStage::CampaignPage(Box::new(page)),
-                    Err(reason) => StoredStage::Unreadable(reason),
-                }
-            }
+            RowStage::Game(game_id) => StoredStage::Game {
+                // The campaign's row references its current game's, so it is
+                // there.
+                game: Box::new(
+                    GameSession::read(&self.db, game_id)
+                        .await?
+                        .ok_or(sqlx::Error::RowNotFound)?,
+                ),
+                page: read_page().await?.map(Box::new),
+            },
+            RowStage::CampaignPage(_) => match read_page().await? {
+                Ok(page) => StoredStage::CampaignPage(Box::new(page)),
+                Err(reason) => StoredStage::Unreadable(reason),
+            },
             RowStage::Lobby => match campaign::first_scenario(&campaign) {
                 Ok(scenario_id) => StoredStage::Lobby(
                     campaign::lobby(&self.db, campaign_id, scenario_id, row.creator).await?,
@@ -119,9 +121,11 @@ impl Loader for StoredCampaigns {
         }))
     }
 
-    /// A current game this build can't resume, or a campaign it can't read,
-    /// still makes a room, which holds the reason: the campaign is listed and
-    /// can be deleted whatever its game is.
+    /// A current game this build can't resume makes a room on its campaign
+    /// page, which says why ([`CampaignPage::with_unresumable`]). A campaign
+    /// it can't read, whether or not it could resume its game, still makes a
+    /// room, which holds the reason: the campaign is listed and can be
+    /// deleted.
     ///
     /// # Errors
     ///
@@ -130,20 +134,45 @@ impl Loader for StoredCampaigns {
     /// get loads again.
     fn rebuild(&self, stored: Stored) -> Result<CampaignRoom, SessionError> {
         let game = match stored.stage {
-            StoredStage::Game(game) => {
-                match GameSession::rebuild(self.db.clone(), self.registries, game) {
-                    Ok(session) => RoomStage::Live(Box::new(session)),
-                    Err(SessionError::Unresumable { game_id, reason }) => RoomStage::Unresumable {
-                        game_id: Some(game_id),
-                        reason,
+            StoredStage::Game { game, page } => {
+                let created_build = game.created_build().to_owned();
+                let logged_answers = game.logged_answers();
+                match (
+                    GameSession::rebuild(self.db.clone(), self.registries, *game),
+                    page,
+                ) {
+                    (Ok(session), _) => RoomStage::Live(Box::new(session)),
+                    (Err(SessionError::Unresumable { game_id, reason }), Ok(page)) => {
+                        tracing::error!(
+                            campaign_id = stored.campaign_id.as_str(),
+                            game_id = game_id.as_str(),
+                            %reason,
+                            "showing the campaign page: this campaign's game is unresumable",
+                        );
+                        let page = page.with_unresumable(session::unresumable_summary(
+                            reason.cause(),
+                            logged_answers,
+                            Some(created_build),
+                        ));
+                        RoomStage::CampaignPage(Box::new(page))
+                    }
+                    (
+                        Err(SessionError::Unresumable {
+                            game_id,
+                            reason: game_reason,
+                        }),
+                        Err(reason),
+                    ) => RoomStage::Unreadable {
+                        game: Some((game_id, game_reason)),
+                        reason: Box::new(reason),
                     },
-                    Err(error) => return Err(error),
+                    (Err(error), _) => return Err(error),
                 }
             }
             StoredStage::Lobby(lobby) => RoomStage::Lobby(lobby),
             StoredStage::CampaignPage(page) => RoomStage::CampaignPage(page),
-            StoredStage::Unreadable(reason) => RoomStage::Unresumable {
-                game_id: None,
+            StoredStage::Unreadable(reason) => RoomStage::Unreadable {
+                game: None,
                 reason: Box::new(reason),
             },
         };
