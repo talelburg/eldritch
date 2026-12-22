@@ -10,10 +10,9 @@ use std::collections::BTreeMap;
 
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{self, ActionsAvailable, ChoiceOption, HarmAmount, OptionTarget};
-use game_core::scenario::ScenarioEnding;
 use game_core::state::enemy::Enemy;
 use game_core::state::investigator::{Investigator, InvestigatorId};
-use game_core::state::{CardInPlay, CardInstanceId, GameState};
+use game_core::state::{CardInPlay, CardInstanceId};
 use leptos::prelude::*;
 
 use crate::assign_layout;
@@ -30,7 +29,7 @@ use crate::pile::Pile;
 use crate::prompt_layout::{self, OpenTabSignal, Placement, PromptLayout, Tab};
 use crate::prompt_strip::PromptStrip;
 use crate::store::{self, ClientState};
-use crate::{decision, interaction, map, option_home, registry, scenario_row};
+use crate::{decision, interaction, map, names, option_home, registry, scenario_row};
 
 /// Read-only board. Always renders a status line (connection status +
 /// last rejection); renders the map and the dock when a game is present, else
@@ -54,7 +53,7 @@ pub fn BoardView() -> impl IntoView {
                 s.game.as_ref().map(|game| {
                     view! {
                         <BoardMenu/>
-                        {resolution_banner(game)}
+                        {resolution_banner(s)}
                         {scenario_row::scenario_row_view(game)}
                     }
                 })
@@ -410,25 +409,19 @@ fn hand_view(inv: &Investigator, held: bool) -> AnyView {
     view! { <div class="card-row">{slots}</div> }.into_any()
 }
 
-/// Scenario-ending banner — rendered only once `GameState.ending` latches.
-/// Read-only display of state, matching the pure-fn display pattern; keeps
-/// `board.rs` read-only (no new interactivity).
+/// The scenario-ending banner: from the moment the ending is reached until the
+/// game has finished resolving it, it says why its last prompts appear. Nothing
+/// at any other time; [`resolution_overlay`](crate::resolution_overlay) tells a
+/// finished game's ending.
 ///
-/// It names the ending rather than declaring a win or a loss. A scenario ends
-/// at a resolution point or at none, and that is what the player carries to the
-/// campaign guide's "do not read until end of game" section. Win and loss are a
-/// standalone-mode projection — *"they win if they complete a resolution on an
-/// act card"* — and which resolutions are favorable is scenario-local knowledge
-/// the campaign guide owns, not something this pure function can compute. See
-/// `docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`.
-fn resolution_banner(game: &GameState) -> impl IntoView {
-    game.ending.map(|ending| {
-        let text = match ending {
-            // `ResolutionId` renders as the campaign guide titles it,
-            // e.g. "Resolution 3".
-            ScenarioEnding::Resolution(id) => format!("Scenario ended — {id}"),
-            ScenarioEnding::NoResolution => "Scenario ended — no resolution reached".to_string(),
-        };
-        view! { <section class="resolution">{text}</section> }
+/// It names the ending rather than declaring a win or a loss
+/// (`docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`).
+fn resolution_banner(s: &ClientState) -> impl IntoView {
+    let ending = s.game.as_ref().and_then(|game| game.ending);
+    ending.filter(|_| s.finished().is_none()).map(|ending| {
+        let ending = names::ending_in_a_sentence(ending);
+        view! {
+            <section class="resolution">{format!("The scenario is ending: {ending}")}</section>
+        }
     })
 }

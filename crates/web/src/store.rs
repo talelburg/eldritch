@@ -9,13 +9,14 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
-use game_core::scenario::ScenarioId;
+use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::deck_update::CheckNumber;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
+use protocol::live;
 use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
@@ -38,8 +39,9 @@ pub enum Screen {
     Home,
     /// The campaign's lobby. Set by each `Lobby` frame.
     Lobby,
-    /// The campaign page, between Begin campaign and Start. Set by each
-    /// `CampaignPage` frame.
+    /// The campaign page, between Begin campaign and Start. Set by a
+    /// `CampaignPage` frame, unless the board shows a finished game, and by
+    /// Continue there.
     CampaignPage,
     /// The board. Set by each `Hello`, and up, empty, until the first frame
     /// says which screen the game is at.
@@ -133,9 +135,16 @@ pub struct ClientState {
     /// Cleared by `CampaignPage` and `Hello`.
     pub lobby: Option<LobbyView>,
     /// The campaign page, from the last `CampaignPage`, while the campaign is
-    /// between Begin campaign and Start, or its game can't be resumed. Cleared
-    /// by `Hello`.
+    /// between Begin campaign and Start, or its game can't be resumed. Held
+    /// behind the board, and kept up to date, while the board shows a finished
+    /// game. Cleared by `Hello`.
     pub campaign_page: Option<CampaignPageView>,
+    /// Whether the resolution overlay is open: over the board, for the
+    /// finished game it shows, or over the campaign page, for the last scenario
+    /// finished. Set by the `Applied` that finishes the game and by each Read
+    /// the resolution, cleared by the overlay's buttons and by the `Hello` of
+    /// a game that isn't finished.
+    pub resolution_open: bool,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
@@ -224,6 +233,31 @@ impl ClientState {
     #[must_use]
     pub fn locks(&self, screen: Screen) -> bool {
         self.screen != screen || self.status != ConnStatus::Connected
+    }
+
+    /// The ending of the **finished game** the board shows, while the board is
+    /// up and its game is finished.
+    #[must_use]
+    pub fn finished_on_the_board(&self) -> Option<ScenarioEnding> {
+        self.finished().filter(|_| self.screen == Screen::Board)
+    }
+
+    /// The ending of the game this client holds, if it is a **finished game**,
+    /// whichever screen is up.
+    #[must_use]
+    pub fn finished(&self) -> Option<ScenarioEnding> {
+        live::finished(self.game.as_ref()?, self.outcome.as_ref()?)
+    }
+
+    /// Leave the finished game for the campaign page held behind it. `false`,
+    /// with nothing changed, when no page is held.
+    pub fn continue_to_page(&mut self) -> bool {
+        if self.campaign_page.is_none() {
+            return false;
+        }
+        self.screen = Screen::CampaignPage;
+        self.resolution_open = false;
+        true
     }
 
     /// The banner that says why the screen that is up is locked, at the
@@ -555,8 +589,8 @@ pub enum Received {
     Hello,
     /// A `Lobby` from this client's build: the lobby is up, `Connected`.
     Lobby,
-    /// A `CampaignPage` from this client's build: the campaign page is up,
-    /// `Connected`.
+    /// A `CampaignPage` from this client's build: the campaign page is up, or
+    /// held behind a finished game's board, `Connected`.
     CampaignPage,
     /// Any other frame, reduced in.
     Message,
@@ -591,9 +625,9 @@ struct BuildOnly {
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
 /// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
 /// the board, a `Lobby` the lobby and a `CampaignPage` the campaign page, each
-/// setting the status `Connected`, in
-/// the same update as what they carry. A frame that doesn't parse is a
-/// wire-format skew too, and so is a `Hello` seating an investigator whose
+/// setting the status `Connected`, in the same update as what they carry. A
+/// `CampaignPage` leaves up a board showing a finished game, which its player
+/// leaves when they are ready. A frame that doesn't parse is a wire-format skew too, and so is a `Hello` seating an investigator whose
 /// card `cards` doesn't resolve to an investigator: the server's corpus isn't
 /// this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
@@ -639,7 +673,9 @@ pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Re
             state.status = ConnStatus::Connected;
         }
         Received::CampaignPage => {
-            state.screen = Screen::CampaignPage;
+            if state.finished_on_the_board().is_none() {
+                state.screen = Screen::CampaignPage;
+            }
             state.status = ConnStatus::Connected;
         }
         Received::Message | Received::VersionMismatch => {}
@@ -692,6 +728,9 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.toast = None;
             state.abandon_asked = false;
             state.update_dialog = None;
+            // A finished game here is the one already being read: a new game
+            // has just started.
+            state.resolution_open &= live::finished(&s, &outcome).is_some();
             state.game = Some(*s);
             state.outcome = Some(outcome);
             state.prompt = prompt;
@@ -734,23 +773,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         // state: a socket attaching can be sent an `Applied` its `Hello`
         // already includes.
         ServerMessage::Applied(Applied { answered, .. }) if answered < state.prompt => {}
-        ServerMessage::Applied(Applied {
-            by,
-            what,
-            prompt,
-            state: s,
-            events,
-            outcome,
-            ..
-        }) => {
-            state.outcome = Some(outcome);
-            state.game = Some(*s);
-            state.prompt = prompt;
-            let header = BatchHeader::Answer { by, what };
-            state.log.push(LogBatch { header, events });
-            state.abandon_asked &=
-                matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
-        }
+        ServerMessage::Applied(applied) => reduce_applied(state, applied),
         ServerMessage::GameAbandoned { by, scenario_id } => {
             reduce_abandoned(state, by, &scenario_id);
         }
@@ -772,6 +795,28 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
     }
+}
+
+/// Fold an `Applied` into the client state: the game after the answer, and the
+/// answer's batch of the event log. The answer that finishes the game opens its
+/// resolution.
+fn reduce_applied(state: &mut ClientState, applied: Applied) {
+    let Applied {
+        by,
+        what,
+        prompt,
+        state: game,
+        events,
+        outcome,
+        ..
+    } = applied;
+    state.resolution_open = live::finished(&game, &outcome).is_some();
+    state.outcome = Some(outcome);
+    state.game = Some(*game);
+    state.prompt = prompt;
+    let header = BatchHeader::Answer { by, what };
+    state.log.push(LogBatch { header, events });
+    state.abandon_asked &= matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
 }
 
 /// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
@@ -849,8 +894,8 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
             leptos::logging::error!("the server couldn't parse a frame this client sent");
             state.last_rejection = Some(CLIENT_BUG.into());
         }
-        // An answer that crossed the abandon of its game: the campaign page
-        // it left behind arrived first.
+        // An answer that crossed the abandon or the finish of its game: the
+        // campaign page it left behind arrived first.
         Refusal::NotStarted if state.campaign_page.is_some() => {}
         Refusal::NotStarted => {
             leptos::logging::error!("this client answered with no game being played");
@@ -1251,7 +1296,7 @@ fn abandon_refusal_text(state: &ClientState, reason: AbandonRefusal) -> String {
     match reason {
         // The answer that finished the game landed first, and its `Applied`
         // arrived before this.
-        AbandonRefusal::NoUnfinishedGame if state.campaign_page.is_none() => {
+        AbandonRefusal::NoUnfinishedGame if state.finished_on_the_board().is_some() => {
             "The game had already finished, so nothing was deleted."
         }
         // Another tab of this account's abandoned it first.

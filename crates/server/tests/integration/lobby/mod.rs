@@ -217,9 +217,8 @@ pub(crate) fn rows(view: &CampaignPageView) -> Vec<Row> {
 /// Every investigator's holder, Tal or Sam, marks them ready from their own
 /// socket, in the lobby or on the campaign page, and both sockets read the
 /// `Lobby` or `CampaignPage` each mark brings. One sitting out isn't marked:
-/// only those playing are. Who holds whom is read from the database: a socket
-/// that last saw a finished game's board was sent no view of the page it is
-/// back on.
+/// only those playing are. Who holds whom is read from the database, so a caller
+/// needs no view of the lobby or the page.
 pub(crate) async fn ready_everyone(members: &mut TwoMembers) {
     let held: Vec<(String, i64)> = sqlx::query_as(
         "SELECT investigator, holder FROM campaign_investigators \

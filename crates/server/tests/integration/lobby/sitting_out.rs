@@ -64,6 +64,7 @@ async fn an_investigator_who_sat_out_a_scenario_returns_with_their_trauma_unread
     assert_eq!(seated(&board), [roland_banks::CODE], "Daisy sits it out");
     let board = scenario_result::resign(&mut members, board, 1).await;
     assert!(board.state.ending.is_some(), "Roland resigned alone");
+    let _ = scenario_result::finish_page(&mut members).await;
 
     let view = page_seen_by_both(&mut members, false, async |ws| {
         return_to_play(ws, &daisy_walker::CODE).await;

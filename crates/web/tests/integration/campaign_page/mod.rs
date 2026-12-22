@@ -21,6 +21,7 @@ mod start;
 mod unresumable;
 mod warnings;
 mod what_happened;
+pub(crate) use what_happened::after_the_gathering_with;
 
 use game_core::scenario::ScenarioId;
 use game_core::state::CampaignRecord;
@@ -103,7 +104,7 @@ pub(crate) async fn mount_page(
     })
     .expect("a CampaignPage serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
-    let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
+    let handle = common::mount_board(client, scenarios::TEST_REGISTRIES).await;
     task::tick().await;
     handle
 }

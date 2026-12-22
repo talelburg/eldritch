@@ -465,3 +465,166 @@ fn an_applied_frame_is_reduced_without_touching_the_status() {
     assert_eq!(s.status, ConnStatus::Connected);
     assert_eq!(s.log.len(), 1, "the Applied's batch is logged");
 }
+
+/// [`sample_state`], ended at Resolution 1.
+fn ended_state() -> GameState {
+    let mut state = sample_state();
+    state.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
+    state
+}
+
+/// The frame of the `Applied` answering the prompt at log position 0, leaving
+/// `state` and `outcome`.
+fn applied_leaving(state: GameState, outcome: EngineOutcome) -> String {
+    serde_json::to_string(&ServerMessage::Applied(Applied {
+        state: Box::new(state),
+        outcome,
+        ..applied(1, Answered::Confirm)
+    }))
+    .expect("an Applied serializes")
+}
+
+/// Fold `frame` into `s`, which must read as one from this build.
+fn arrives(s: &mut ClientState, frame: &str) {
+    assert_ne!(
+        receive(s, &cards::TEST_REGISTRY, frame),
+        Received::VersionMismatch
+    );
+}
+
+/// A client on the board of a game being played, whose last answer has just
+/// finished it.
+fn just_finished() -> ClientState {
+    let mut s = ClientState::default();
+    arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+    arrives(&mut s, &applied_leaving(ended_state(), EngineOutcome::Done));
+    s
+}
+
+/// The [`page_frame`] with its page naming `scenario` as the next.
+fn page_naming(scenario: &str) -> String {
+    let frame = page_frame(protocol::build_id(), false);
+    let ServerMessage::CampaignPage {
+        build,
+        you,
+        mut view,
+        joined,
+    } = serde_json::from_str(&frame).expect("the frame parses")
+    else {
+        panic!("a CampaignPage");
+    };
+    view.scenario_id = ScenarioId::new(scenario);
+    serde_json::to_string(&ServerMessage::CampaignPage {
+        build,
+        you,
+        view,
+        joined,
+    })
+    .expect("a CampaignPage serializes")
+}
+
+/// The scenario the page `s` holds names as the next.
+fn page_names(s: &ClientState) -> Option<&str> {
+    s.campaign_page
+        .as_ref()
+        .map(|page| page.scenario_id.as_str())
+}
+
+#[test]
+fn a_page_over_a_finished_board_is_held_and_kept_up_to_date_behind_it() {
+    let mut s = just_finished();
+
+    for next in ["the-midnight-masks", "the-devourer-below"] {
+        arrives(&mut s, &page_naming(next));
+        assert_eq!(s.screen, Screen::Board);
+        assert!(!s.locks(Screen::Board));
+        assert_eq!(page_names(&s), Some(next));
+    }
+
+    assert!(s.continue_to_page());
+    assert_eq!(s.screen, Screen::CampaignPage);
+    assert_eq!(page_names(&s), Some("the-devourer-below"));
+    // The board is left for good: a later page keeps the campaign page up.
+    arrives(&mut s, &page_naming("the-midnight-masks"));
+    assert_eq!(s.screen, Screen::CampaignPage);
+}
+
+#[test]
+fn a_page_opening_a_new_connection_leaves_the_finished_board_up_and_connected() {
+    let mut s = just_finished();
+    s.status = s.status.retrying_after(SocketEnding::Disconnected);
+    assert!(s.resolution_open, "a dropped connection leaves it open");
+
+    arrives(&mut s, &page_naming("the-midnight-masks"));
+
+    assert_eq!(s.screen, Screen::Board);
+    assert_eq!(s.status, ConnStatus::Connected);
+    assert!(s.resolution_open);
+    assert_eq!(page_names(&s), Some("the-midnight-masks"));
+}
+
+#[test]
+fn a_page_over_an_unfinished_game_takes_the_screen() {
+    let mut s = ClientState::default();
+    arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+    // Its ending is reached, and still resolving.
+    let request = InputRequest::confirm("Continue");
+    arrives(
+        &mut s,
+        &applied_leaving(ended_state(), test_support::awaiting_request(request)),
+    );
+
+    arrives(&mut s, &page_naming("the-midnight-masks"));
+
+    assert_eq!(s.screen, Screen::CampaignPage);
+}
+
+#[test]
+fn a_new_games_hello_replaces_the_finished_board_its_resolution_and_the_held_page() {
+    let mut s = just_finished();
+    arrives(&mut s, &page_naming("the-midnight-masks"));
+
+    arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+
+    assert_eq!(s.screen, Screen::Board);
+    assert_eq!(s.finished_on_the_board(), None);
+    assert!(!s.resolution_open);
+    assert_eq!(s.campaign_page, None);
+}
+
+#[test]
+fn the_resolution_opens_on_the_answer_that_finishes_the_game_and_not_before_or_on_a_hello() {
+    let mut s = ClientState::default();
+    arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
+    let request = InputRequest::confirm("Continue");
+    arrives(
+        &mut s,
+        &applied_leaving(ended_state(), test_support::awaiting_request(request)),
+    );
+    assert!(!s.resolution_open, "the ending is still resolving");
+
+    assert!(just_finished().resolution_open);
+
+    let mut opened = ClientState::default();
+    let hello = hello_frame_of(protocol::build_id(), ended_state(), Vec::new());
+    arrives(&mut opened, &hello);
+    assert!(opened.finished_on_the_board().is_some());
+    assert!(!opened.resolution_open);
+}
+
+/// The server keeps the finished game while its campaign page can't be read,
+/// so a reconnect is sent that game again.
+#[test]
+fn a_reconnect_to_the_same_finished_game_leaves_the_resolution_open() {
+    let mut s = just_finished();
+    let hello = hello_frame_of(protocol::build_id(), ended_state(), Vec::new());
+    arrives(&mut s, &hello);
+    assert!(s.resolution_open);
+}
+
+#[test]
+fn with_no_page_held_there_is_none_to_continue_to() {
+    let mut s = just_finished();
+    assert!(!s.continue_to_page());
+    assert_eq!(s.screen, Screen::Board);
+}

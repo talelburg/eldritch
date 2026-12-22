@@ -111,6 +111,7 @@ static MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    resolution_texts: &[],
 };
 
 const SCENARIO: &str = "campaign-record-mock";

@@ -485,6 +485,9 @@ a { color: var(--accent); }
    box, so the board stays a flex child of .main-column, and no stacking context,
    so the modals inside it stack against the screens outside it by z-index. */
 .board-lock { display: contents; }
+/* A finished game's strip and overlay, outside that wrapper so they work while
+   the connection is down. No box of its own, as the wrapper has none. */
+.resolution-layer { display: contents; }
 /* Why the lobby or the board is locked. Above the in-game modals (28/29) and
    the lobby (30), below the sign-in screen and the version-mismatch card
    (38-42), which explain themselves. */
@@ -885,6 +888,26 @@ a { color: var(--accent); }
 .changed-cards { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 .update-choices { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
+/* The resolution of a finished scenario, over its final board or the campaign
+   page: the story, the guide's instructions and What happened, scrolling when
+   they don't fit. Above the board's modals (28/29), the event log and the
+   campaign page (30), and below the lock banner (35), which it leaves room for
+   at the top, the confirmations and the terminal overlays. */
+.resolution-backdrop { position: fixed; inset: 0; z-index: 33; background: var(--scrim-dialog); }
+.resolution-overlay {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 34;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1.2rem 1.6rem;
+    width: 44rem; max-width: calc(100vw - 2rem); max-height: calc(100vh - 6rem); overflow-y: auto;
+    box-sizing: border-box; line-height: 1.5;
+}
+.resolution-overlay h2 { margin: 0.2rem 0 0.6rem; color: var(--accent); font-size: 1.4rem; }
+.resolution-story p { margin: 0 0 0.8rem; font-style: italic; }
+.resolution-instructions, .resolution-happened ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+.resolution-instructions li { margin-bottom: 0.4rem; }
+.resolution-happened { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
+.resolution-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
+.what-happened .read-resolution { margin-top: 0.6rem; }
+
 /* Joined banner: shown on the opening that made this account a member. */
 .joined-banner {
     width: 100%; max-width: 60rem; background: var(--accent-soft); border: 1px solid var(--accent);
@@ -991,6 +1014,12 @@ a { color: var(--accent); }
     display: flex; align-items: center; gap: 0.75rem;
     background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 4px; padding: 0.4rem 1rem;
 }
+/* A finished game's strip, while its player looks at the board. */
+.resolution-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+    background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 4px; padding: 0.4rem 1rem;
+}
+.resolution-strip .strip-title { margin-right: auto; font-weight: 600; }
 .strip-roster { display: flex; gap: 0.75rem; list-style: none; margin: 0; padding: 0; }
 .start-strip .dismiss { margin-left: auto; }
 
@@ -1559,11 +1588,11 @@ a { color: var(--accent); }
 }
 .board-header > .scenario-row { grid-column: 2; grid-row: 1; min-width: 0; }
 .board-header > .board-menu { grid-column: 3; grid-row: 1; justify-self: end; }
-/* The scenario-ending banner floats just beneath the scenario row, centred
-   over the top of the map, so an ending moves neither the row nor the map and
-   leaves the act and agenda, which explain it, in view. Its band, 12, puts it
-   above the map's nodes and below the context menus. It takes the pointer
-   only within its own box. Toast-styled: the dark surface with a brass edge. */
+/* The scenario-ending banner, up while the ending resolves, floats just
+   beneath the scenario row, centred over the top of the map, so an ending moves
+   neither the row nor the map and leaves the act and agenda, which explain it,
+   in view. Its band, 12, puts it above the map's nodes and below the context
+   menus. It takes the pointer only within its own box. Toast-styled: the dark surface with a brass edge. */
 .resolution {
     position: absolute; top: calc(100% + 1rem); left: 50%; transform: translateX(-50%); z-index: 12;
     width: max-content; max-width: 90%; box-sizing: border-box;

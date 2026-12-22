@@ -39,6 +39,7 @@ pub mod popover;
 pub mod prompt_layout;
 pub mod prompt_strip;
 pub mod registry;
+pub mod resolution_overlay;
 pub mod scenario_row;
 pub mod sender;
 pub mod sign_in;

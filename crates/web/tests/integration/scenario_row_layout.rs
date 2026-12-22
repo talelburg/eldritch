@@ -12,10 +12,10 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use game_core::engine::EngineOutcome;
+use game_core::engine::InputRequest;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, GameStateBuilder};
-use game_core::test_support::seat;
+use game_core::test_support::{self, seat};
 use protocol::CampaignId;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
@@ -42,11 +42,12 @@ fn full_row() -> GameState {
     state
 }
 
-/// Mount the board on `state` as its creator, so the ⋯ menu shows (it offers
-/// Delete), as it does in the app, and return the board's `.game`.
+/// Mount the board on `state`, at a prompt, as its creator, so the ⋯ menu
+/// shows (it offers Delete), as it does in the app, and return the board's `.game`.
 async fn mount(state: GameState) -> BoardElement {
     common::inject_style();
-    let mut client = common::hello(state, EngineOutcome::Done);
+    let prompt = test_support::awaiting_request(InputRequest::confirm("Continue"));
+    let mut client = common::hello(state, prompt);
     client.campaign_id = Some(CampaignId::new("g-layout"));
     let board = common::mount_board(client, cards::TEST_REGISTRIES).await;
     assert!(
@@ -98,6 +99,7 @@ async fn the_scenario_row_is_as_tall_as_its_cards_and_the_map_starts_just_beneat
 async fn the_resolution_banner_floats_beneath_the_row_without_moving_the_row_or_the_map() {
     let playing = mount(full_row()).await;
     let mut ended = full_row();
+    // Reached, with a prompt of it still to answer.
     ended.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
     let over = mount(ended).await;
 

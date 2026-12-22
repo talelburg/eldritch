@@ -21,10 +21,10 @@
 //! carry their name and stats in `GameState` rather than reading the registry.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::engine::EngineOutcome;
+use game_core::engine::{EngineOutcome, InputRequest};
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
-use game_core::test_support::{clues, enemy, location, seat, Printed, Seat};
+use game_core::test_support::{self, clues, enemy, location, seat, Printed, Seat};
 use wasm_bindgen_test::*;
 use web::store::ClientState;
 
@@ -275,51 +275,34 @@ async fn empty_board_renders_placeholder_without_panels() {
     );
 }
 
-#[wasm_bindgen_test]
-async fn resolution_banner_names_the_resolution_point() {
+/// The words of the banner over the board of a game that has reached `ending`
+/// and still has a prompt of it to answer.
+async fn banner_while_resolving(ending: ScenarioEnding) -> String {
     let mut state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
         .with_seat(roland(1))
         .build();
-    state.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(3)));
+    state.ending = Some(ending);
+    let prompt = test_support::awaiting_request(InputRequest::confirm("Continue"));
+    let board = common::mount_game(state, prompt).await;
+    common::text_of(&board.root, ".resolution")
+}
 
-    let root = render_state(state).await;
-
-    // The banner names the ending the player takes to the campaign guide, not
-    // a win/loss verdict — R3 is agenda-invoked in The Gathering, and calling
-    // that "lost" is a standalone-mode projection this client does not make.
-    let html = common::one(&root, ".resolution").inner_html();
-    assert!(
-        html.contains("Resolution 3"),
-        "banner must name the resolution point: {html}"
-    );
-    assert!(
-        !html.contains("won") && !html.contains("lost"),
-        "banner must not adjudicate win/loss: {html}"
+/// It names the ending the player takes to the campaign guide, not a win or a
+/// loss.
+#[wasm_bindgen_test]
+async fn the_banner_says_the_scenario_is_ending_and_at_which_resolution() {
+    assert_eq!(
+        banner_while_resolving(ScenarioEnding::Resolution(ResolutionId::new(3))).await,
+        "The scenario is ending: Resolution 3"
     );
 }
 
 #[wasm_bindgen_test]
-async fn resolution_banner_renders_no_resolution_reached() {
-    let mut state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(roland(1))
-        .build();
-    state.ending = Some(ScenarioEnding::NoResolution);
-
-    let root = render_state(state).await;
-
-    // RR Elimination step 6's ending has its own campaign-guide entry ("If no
-    // resolution was reached"), and an investigator who got here by resigning
-    // is "not considered to have been defeated".
-    let html = common::one(&root, ".resolution").inner_html();
-    assert!(
-        html.contains("no resolution reached"),
-        "no-resolution banner text missing: {html}"
-    );
-    assert!(
-        !html.contains("lost"),
-        "no resolution reached is not a loss: {html}"
+async fn the_banner_says_the_scenario_is_ending_with_no_resolution_reached() {
+    assert_eq!(
+        banner_while_resolving(ScenarioEnding::NoResolution).await,
+        "The scenario is ending: no resolution reached"
     );
 }
 

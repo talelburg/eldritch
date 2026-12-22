@@ -12,7 +12,7 @@ use protocol::ClientMessage;
 
 use crate::confirm_dialog::ConfirmDialog;
 use crate::more_menu::MenuEntry;
-use crate::store::{self, ClientState, Store};
+use crate::store::{self, ClientState, Screen, Store};
 use crate::{names, sender};
 
 /// What the confirmation says abandoning does.
@@ -36,7 +36,11 @@ pub(crate) struct Abandonable {
 /// [`permission::check`] decides on the campaign page while the client shows
 /// one, and on the started game otherwise.
 pub(crate) fn abandonable(state: &ClientState) -> Option<Abandonable> {
-    let page = state.campaign_page.as_ref();
+    // One held behind a finished game's board isn't shown yet.
+    let page = state
+        .campaign_page
+        .as_ref()
+        .filter(|_| state.screen == Screen::CampaignPage);
     let (standing, scenario_id) = match page {
         Some(page) => (page.standing(), Some(&page.scenario_id)),
         None => (state.standing()?, state.game.as_ref()?.scenario_id.as_ref()),

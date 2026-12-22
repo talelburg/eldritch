@@ -1,7 +1,8 @@
 //! Display names for the web UI: an entity code or id as its printed name, or
 //! raw when it has none.
 //!
-//! It also words a skill test's outcome and an additional action's restriction.
+//! It also words a scenario's ending, a skill test's outcome and an additional
+//! action's restriction.
 //!
 //! UI display only — never used for engine input.
 
@@ -9,7 +10,7 @@ use card_dsl::card_data::{CardCode, CardKind, SkillKind};
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
-use game_core::scenario::ScenarioId;
+use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::ResolvedTest;
 
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
@@ -115,6 +116,28 @@ pub fn restriction_words(restriction: &AdditionalActionRestriction) -> String {
         AdditionalActionRestriction::ActivatedAbilityOn(_) => {
             "only for certain action abilities".to_owned()
         }
+    }
+}
+
+/// How a scenario ended, as the campaign guide titles it: "Resolution 1", or
+/// "No resolution reached".
+///
+/// It names the ending rather than declaring a win or a
+/// loss (`docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`).
+#[must_use]
+pub fn ending_title(ending: ScenarioEnding) -> String {
+    match ending {
+        ScenarioEnding::Resolution(resolution) => resolution.to_string(),
+        ScenarioEnding::NoResolution => "No resolution reached".to_owned(),
+    }
+}
+
+/// [`ending_title`], as it reads after a colon: "no resolution reached".
+#[must_use]
+pub fn ending_in_a_sentence(ending: ScenarioEnding) -> String {
+    match ending {
+        ScenarioEnding::Resolution(_) => ending_title(ending),
+        ScenarioEnding::NoResolution => "no resolution reached".to_owned(),
     }
 }
 

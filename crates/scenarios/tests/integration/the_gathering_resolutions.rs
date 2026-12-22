@@ -220,8 +220,8 @@ fn act_progression_and_ghoul_priest_defeat_reaches_r1() {
 /// home! No way are we burning it! (→R2)"* — is reachable down the same real
 /// path, because the act's reverse offers the choice rather than latching R1.
 ///
-/// The banner the player ends on is a pure function of this `ResolutionId`
-/// (`crates/web/tests/integration/board.rs::resolution_banner_names_the_resolution_point`),
+/// The story the players end on is looked up by this `ResolutionId`
+/// (`crates/web/tests/integration/resolution.rs::each_of_the_gatherings_endings_opens_with_its_own_story_and_instructions`),
 /// so pinning the id here is what pins the two endings apart on screen.
 #[test]
 fn picking_the_second_bullet_reaches_r2_down_the_same_path() {
@@ -1212,8 +1212,8 @@ fn a_resolution_the_guide_does_not_print_is_rejected() {
     );
 }
 
-/// The player gets to read the terminal agenda's reverse before the result panel
-/// replaces the board: the advance-flip acknowledge surfaces on the
+/// The player gets to read the terminal agenda's reverse before the
+/// resolution opens over the board: the advance-flip acknowledge surfaces on the
 /// terminal agenda exactly as it does on 01105 and 01106, and the ending is not
 /// latched until it is answered.
 #[test]
@@ -1238,8 +1238,8 @@ fn the_terminal_agendas_advance_flip_acknowledge_precedes_the_ending() {
     }
 
     // Then the flip: a single on-card option anchored to the agenda, with the
-    // ending still unlatched — the player reads the reverse before the result
-    // panel replaces the board.
+    // ending still unlatched — the player reads the reverse before the
+    // resolution opens over the board.
     let request = s.prompt();
     assert_eq!(request.prompt, "Agenda 3 advanced — acknowledge.");
     assert_eq!(request.options.len(), 1, "one option: {request:?}");

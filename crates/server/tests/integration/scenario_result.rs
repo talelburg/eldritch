@@ -208,8 +208,30 @@ pub(crate) async fn resign(
 }
 
 /// Start, and have Roland and Daisy both resign: the scenario finishes with no
-/// resolution reached. Returns the final board Tal's socket was sent.
+/// resolution reached, and both sockets are sent the campaign page after the
+/// final board. Returns the final board Tal's socket was sent.
 pub(crate) async fn finish(members: &mut TwoMembers) -> Board {
+    finish_to_the_page(members).await.0
+}
+
+/// [`finish`], with the page Tal's socket was sent after the final board.
+async fn finish_to_the_page(members: &mut TwoMembers) -> (Board, CampaignPageView) {
+    let board = finish_the_campaign(members).await;
+    let view = finish_page(members).await;
+    (board, view)
+}
+
+/// The campaign page both sockets are sent after the final board.
+pub(crate) async fn finish_page(members: &mut TwoMembers) -> CampaignPageView {
+    let (_, view, _) = lobby::recv_page(&mut members.tal_ws).await;
+    let (_, sams, _) = lobby::recv_page(&mut members.sam_ws).await;
+    assert_eq!(sams, view, "both are sent one page");
+    view
+}
+
+/// [`finish`] of a campaign's last scenario, after which the sequence names
+/// none: the final board is the last frame read.
+async fn finish_the_campaign(members: &mut TwoMembers) -> Board {
     let board = start(members).await;
     let board = resign(members, board, 2).await;
     assert!(
@@ -299,22 +321,22 @@ async fn a_finished_scenario_stores_one_result_merges_its_record_and_leaves_no_c
 }
 
 #[tokio::test]
-async fn a_connected_client_keeps_the_final_board_and_a_new_connection_gets_the_campaign_page() {
+async fn finishing_sends_every_connection_the_final_board_then_the_campaign_page() {
     let mut members = begun().await;
 
-    let _ = finish(&mut members).await;
+    let (_, view) = finish_to_the_page(&mut members).await;
 
-    let mut tal_again = common::connect(members.addr, &members.campaign_id).await;
-    let (_, view, joined) = lobby::recv_page(&mut tal_again).await;
+    assert_eq!(view.what_happened, Some(what_happened_with(1)));
     assert_eq!(
         view.scenario_id.as_str(),
         FOLLOWING_SCENARIO_ID,
         "the page names the scenario the sequence picks after the finished one"
     );
-    assert!(!joined);
-    // Nothing replaced the final board on either socket that saw it.
-    lobby::assert_still_open(&mut members.tal_ws).await;
-    lobby::assert_still_open(&mut members.sam_ws).await;
+    assert_eq!(
+        page_at(members.addr, &members.campaign_id).await,
+        view,
+        "a new connection is sent the same page"
+    );
 }
 
 #[tokio::test]
@@ -760,8 +782,11 @@ async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable()
     let _ = finish(&mut members).await;
     lobby::decline_every_offer(&mut members).await;
 
-    let _ = finish(&mut members).await;
+    let _ = finish_the_campaign(&mut members).await;
 
+    // No page follows the final board.
+    lobby::assert_still_open(&mut members.tal_ws).await;
+    lobby::assert_still_open(&mut members.sam_ws).await;
     for addr in [
         members.addr,
         common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await,
