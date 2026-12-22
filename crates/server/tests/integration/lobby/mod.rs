@@ -14,6 +14,7 @@ mod end_campaign;
 mod import;
 mod leave;
 mod members;
+mod not_updated;
 mod notes;
 mod offers;
 pub(crate) use offers::decline_every_offer;

@@ -23,7 +23,7 @@ fn daisy_not_ready() -> CampaignPageView {
 }
 
 /// Whether the creator's Start under `handle` is disabled.
-fn start_disabled(handle: &BoardHandle) -> bool {
+pub(super) fn start_disabled(handle: &BoardHandle) -> bool {
     common::one(&handle.root, ".campaign-page button.start")
         .dyn_into::<HtmlButtonElement>()
         .expect("a button")

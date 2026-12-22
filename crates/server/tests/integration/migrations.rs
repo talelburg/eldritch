@@ -400,3 +400,49 @@ async fn every_investigator_of_a_campaign_with_a_game_is_used_since_its_first_sc
         [(agnes_baker::CODE.to_string(), None)]
     );
 }
+
+/// A database from before a deck could be updated between scenarios, holding
+/// a campaign that finished one: nobody's deck was updated since. Both
+/// investigators are kept, ready mark included.
+#[tokio::test]
+async fn every_investigator_stored_before_deck_updates_is_kept_as_not_updated() {
+    let pool = migrated_to(21).await;
+    let tester = common::test_account(&pool).await;
+    let rows = format!(
+        "INSERT INTO campaigns (campaign_id, campaign, creator, lead, record, record_format, \
+         created_at) VALUES ('played', '{campaign}', {tester}, '{roland}', '{{}}', 1, 0); \
+         INSERT INTO campaign_members (campaign_id, account_id) VALUES ('played', {tester}); \
+         INSERT INTO campaign_investigators (campaign_id, investigator, holder, position, \
+         decklist, deck_name, ready, first_seated_for) VALUES \
+         ('played', '{roland}', {tester}, 0, '{{}}', 'a deck', 1, 'the-gathering'), \
+         ('played', '{daisy}', {tester}, 1, '{{}}', 'a deck', 0, 'the-gathering');",
+        tester = tester.0,
+        campaign = common::TEST_CAMPAIGN.id,
+        roland = roland_banks::CODE,
+        daisy = daisy_walker::CODE,
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&pool)
+        .await
+        .expect("store a campaign between scenarios");
+
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("migrate to the current schema");
+
+    let investigators: Vec<(String, bool, bool)> = sqlx::query_as(
+        "SELECT investigator, ready, deck_updated FROM campaign_investigators \
+         WHERE campaign_id = 'played' ORDER BY position",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read the investigators");
+    assert_eq!(
+        investigators,
+        [
+            (roland_banks::CODE.to_string(), true, false),
+            (daisy_walker::CODE.to_string(), false, false)
+        ]
+    );
+}

@@ -47,7 +47,7 @@ use crate::scenario_result;
 const DAISYS_DECK: &str = "daisyFirstVersion";
 
 /// The first check a connection makes.
-const FIRST: CheckNumber = CheckNumber(1);
+pub(super) const FIRST: CheckNumber = CheckNumber(1);
 
 /// The check after it.
 const SECOND: CheckNumber = CheckNumber(2);
@@ -160,7 +160,10 @@ fn checked(answer: UpdateAnswer) -> CheckedDeck {
 }
 
 /// [`check`] Sam's Daisy as [`FIRST`], which must find a deck.
-async fn sam_checks_daisy(members: &mut TwoMembers, pasted: Option<&str>) -> CheckedDeck {
+pub(super) async fn sam_checks_daisy(
+    members: &mut TwoMembers,
+    pasted: Option<&str>,
+) -> CheckedDeck {
     checked(check(&mut members.sam_ws, FIRST, &daisy_walker::CODE, pasted).await)
 }
 
@@ -180,7 +183,10 @@ async fn send_confirm(ws: &mut Client, check: CheckNumber, investigator: &CardCo
 /// Sam confirms the check numbered `check` of Daisy: both sockets read the
 /// page it brings, and Sam's then the answer. Returns the view Tal's socket
 /// was sent.
-async fn sam_confirms_daisy(members: &mut TwoMembers, check: CheckNumber) -> CampaignPageView {
+pub(super) async fn sam_confirms_daisy(
+    members: &mut TwoMembers,
+    check: CheckNumber,
+) -> CampaignPageView {
     let view = page_seen_by_both(members, false, async |ws| {
         send_confirm(ws, check, &daisy_walker::CODE).await;
     })

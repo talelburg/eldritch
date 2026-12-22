@@ -12,6 +12,7 @@ mod deck_update;
 mod ended;
 mod header;
 mod members;
+mod not_updated;
 mod offers;
 mod ready;
 mod seating;

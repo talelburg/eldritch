@@ -942,6 +942,7 @@ a { color: var(--accent); }
 .position-portrait { --marker-n: 3.5; display: flex; }
 .position-trauma { font-size: 0.85rem; }
 .position-fate { font-size: 0.85rem; color: var(--weakness); }
+.position-not-updated { font-size: 0.85rem; color: var(--muted); }
 /* A deck's warnings take a line of their own under the rest of the row. */
 .seating-position:has(> .deck-warnings) { flex-wrap: wrap; }
 .seating-position > .deck-warnings { flex-basis: 100%; margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }

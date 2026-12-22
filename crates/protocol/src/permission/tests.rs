@@ -71,6 +71,7 @@ fn seated(picks: Vec<Pick>) -> Vec<CampaignInvestigator> {
             ready: pick.ready,
             sitting_out: false,
             first_seated_for: None,
+            deck_updated: false,
             fate: InvestigatorFate::Alive,
         })
         .collect()
