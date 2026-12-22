@@ -1039,7 +1039,8 @@ mod tests {
 
     #[test]
     fn request_anchor_round_trips_on_the_wire() {
-        // The two option-less `Confirm` prompts differ only by this field
+        // The encounter draw and the skill-test acknowledgement, both
+        // option-less `Confirm`s, differ only by this field and their text
         // (ADR 0011), so it has to survive serialization.
         let req = InputRequest::confirm("Draw an encounter card").at(OptionTarget::EncounterDeck);
         let json = serde_json::to_string(&req).expect("serialize");

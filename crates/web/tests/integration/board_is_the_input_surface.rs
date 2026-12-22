@@ -7,8 +7,9 @@
 //! committed and whose `Applied` is folded back into the store, exactly as the
 //! transport would. So the assertions are about what
 //! a player can see and click, and the prompts are the ones the engine actually
-//! emits — including the two option-less `Confirm`s that are byte-identical but
-//! for their anchor, which is the collision the retired bar hid (ADR 0011).
+//! emits — including the encounter draw and the skill-test acknowledgement, two
+//! option-less `Confirm`s told apart by their anchor and not their text
+//! (ADR 0011).
 //!
 //! Registry-dependent (panels read investigator-card capacity): it provides the
 //! real corpus, `cards::TEST_REGISTRY`.
