@@ -2705,8 +2705,11 @@ pub enum Effect {
     /// The controller loses this many actions this turn, never more than they
     /// have left. `glossary/Action.md` (FAQ 1.10): *"If an effect causes an
     /// investigator to lose one or more actions, that investigator has that many
-    /// fewer standard actions to take that turn"*. Blinding Light 01066 and
-    /// 01069: *"… lose 1 action this turn"*.
+    /// fewer standard actions to take that turn (the investigator’s three
+    /// standard actions are the ones that are "lost" first). If an investigator
+    /// only has additional actions remaining, those are then lost, in an order
+    /// of the investigator’s choosing."* Blinding Light 01066 and 01069: *"…
+    /// lose 1 action this turn"*.
     LoseActions(u8),
 }
 

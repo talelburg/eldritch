@@ -1041,28 +1041,14 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::DealDamageToEnemy { target, amount } => {
             deal_damage_to_enemy_effect(cx, &eval_ctx, target, *amount)
         }
-        Effect::Disengage { target } => match resolve_enemy_target(cx.state, &eval_ctx, target) {
-            Ok(Some(enemy)) => {
-                engagement::disengage_from(cx, enemy, eval_ctx.controller);
-                EngineOutcome::Done
-            }
-            Ok(None) => EngineOutcome::Done,
-            Err(reason) => EngineOutcome::Rejected {
-                reason: reason.into(),
-            },
-        },
+        Effect::Disengage { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
+            engagement::disengage_from(cx, enemy, eval_ctx.controller);
+        }),
         // The shared evade exit, which queues the coordinator-owned
-        // `EnemyEvaded` (ADR 0003): returned as is, with no work after it.
-        Effect::AutoEvade { target } => match resolve_enemy_target(cx.state, &eval_ctx, target) {
-            Ok(Some(enemy)) => {
-                actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
-                EngineOutcome::Done
-            }
-            Ok(None) => EngineOutcome::Done,
-            Err(reason) => EngineOutcome::Rejected {
-                reason: reason.into(),
-            },
-        },
+        // `EnemyEvaded` (ADR 0003), with no work after it.
+        Effect::AutoEvade { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
+            actions::evade::evade_enemy(cx, eval_ctx.controller, enemy);
+        }),
         Effect::Heal {
             kind,
             target,
@@ -2335,10 +2321,30 @@ fn deal_effect(
     combat::deal_harm(cx, target_id, damage, horror, source, direct)
 }
 
-/// Resolve [`Effect::DealDamageToEnemy`]: resolve the target enemy (a chosen one
-/// is already bound by `ground_chosen_targets`) and deal direct damage via the existing
-/// `combat::deal_damage_to_enemy`, attributed to the controller so defeat
-/// triggers fire. `amount == 0`, or a target that has left play, is a no-op.
+/// Run `act` on the enemy `target` names (a chosen one is already bound by
+/// `ground_chosen_targets`). One that has left play is a no-op, and a target
+/// with no enemy to name is rejected.
+fn with_target_enemy(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    target: &EnemyTarget,
+    act: impl FnOnce(&mut Cx, EnemyId),
+) -> EngineOutcome {
+    match resolve_enemy_target(cx.state, eval_ctx, target) {
+        Ok(Some(enemy)) => {
+            act(cx, enemy);
+            EngineOutcome::Done
+        }
+        Ok(None) => EngineOutcome::Done,
+        Err(reason) => EngineOutcome::Rejected {
+            reason: reason.into(),
+        },
+    }
+}
+
+/// Resolve [`Effect::DealDamageToEnemy`]: deal direct damage to the target enemy
+/// via `combat::deal_damage_to_enemy`, attributed to the controller so defeat
+/// triggers fire. `amount == 0` is a no-op.
 fn deal_damage_to_enemy_effect(
     cx: &mut Cx,
     eval_ctx: &EvalContext,
@@ -2348,17 +2354,9 @@ fn deal_damage_to_enemy_effect(
     if amount == 0 {
         return EngineOutcome::Done;
     }
-    let enemy = match resolve_enemy_target(cx.state, eval_ctx, target) {
-        Ok(Some(enemy)) => enemy,
-        Ok(None) => return EngineOutcome::Done,
-        Err(reason) => {
-            return EngineOutcome::Rejected {
-                reason: reason.into(),
-            }
-        }
-    };
-    combat::deal_damage_to_enemy(cx, enemy, amount, Some(eval_ctx.controller));
-    EngineOutcome::Done
+    with_target_enemy(cx, eval_ctx, target, |cx, enemy| {
+        combat::deal_damage_to_enemy(cx, enemy, amount, Some(eval_ctx.controller));
+    })
 }
 
 /// Resolve [`Effect::Heal`]: ground the chosen investigator and reduce its

@@ -1,5 +1,5 @@
 //! Leo De Luca (Rogue ally asset, 01054), 1 experience: the upgrade of 01048,
-//! which costs 1 more and prints the same text.
+//! which prints the same text and costs 5 resources instead of 6.
 //!
 //! ```text
 //! Leo De Luca. The Louisiana Lion.

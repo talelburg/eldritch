@@ -16,8 +16,10 @@
 //! Ruling (<https://arkhamdb.com/card/01069>): *"The "If a symbol is
 //! revealed..." effect triggers during Step 3 of the Skill Test Timing."* So
 //! the horror is assigned, and any reaction to it resolves, before the
-//! evasion's result is determined. A reaction that defeats the enemy being
-//! evaded ends the test with no result.
+//! evasion's result is determined. If a reaction defeats the enemy being
+//! evaded, the engine abandons the test with no result: no rule settles that
+//! case, and [`DifficultyBasis`](game_core::state::DifficultyBasis) records the
+//! decision.
 
 use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{self, Ability, ChaosSymbol, EnemyTarget, InvestigatorTarget, RevealClause};

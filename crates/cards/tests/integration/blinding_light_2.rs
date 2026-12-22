@@ -226,7 +226,10 @@ fn the_horror_can_be_assigned_to_an_asset() {
     session.assert_at_turn_menu(INV);
     assert_eq!(horror(&session), 0);
     assert_eq!(
-        session.state().investigators[&INV].cards_in_play[0].accumulated_horror,
+        session
+            .state()
+            .card_in_play(INV, holy_rosary::CODE)
+            .accumulated_horror,
         1
     );
     assert_eq!(session.state().enemies[&ENEMY].damage, 2);
