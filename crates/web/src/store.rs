@@ -159,6 +159,10 @@ pub struct ClientState {
     /// It says nothing of whether the scenario has an introduction, which its
     /// module does.
     pub introduction_open: bool,
+    /// The page this client's copy of the introduction is on, counted from 0,
+    /// whether or not it is open. Set by the overlay's Back and Continue, and
+    /// returned to the first page by the `Hello` of another game.
+    pub introduction_page: usize,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
@@ -767,6 +771,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             let same_game = !from_page && log.starts_with(&state.log);
             if !same_game {
                 state.introduction_open = false;
+                state.introduction_page = 0;
             }
             let awaited_setup = same_game && awaits_setup(state);
             settle_introduction(state, &s, awaited_setup);

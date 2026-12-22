@@ -9,8 +9,9 @@
 //! module what it reads. A scenario whose module carries no introduction has no
 //! overlay and nothing that offers one.
 //!
-//! Every account closes its own copy, which sends nothing. The account holding
-//! the lead also has the button that starts setup.
+//! One [`Passage`] is one page. Every account turns and closes its own copy,
+//! which sends nothing and works while the connection is down. On the last page,
+//! the account holding the lead also has the button that starts setup.
 
 use game_core::action::InputResponse;
 use game_core::scenario::{GuideLine, Passage, ScenarioRegistry};
@@ -25,26 +26,38 @@ pub(crate) const SET_UP: &str = "Set up the scenario";
 /// What every way back to the overlay says.
 pub(crate) const READ: &str = "Read the introduction";
 
-/// The passage the overlay shows: the first of those the campaign log of the
-/// game on the board leads to, among `scenarios`. `None` before the last
-/// mulligan, once an ending is reached, and for a scenario that has none.
-///
-/// TODO(#1764): the passages after the first.
-fn passage(state: &ClientState, scenarios: ScenarioRegistry) -> Option<Passage> {
+/// A page of the overlay: a passage, and where it stands among the others.
+#[derive(Clone, Copy, PartialEq)]
+struct Page {
+    /// How many pages come before it.
+    index: usize,
+    is_last: bool,
+    passage: Passage,
+}
+
+/// The page this client's copy is on, among the passages the campaign log of the
+/// game on the board leads to in `scenarios`. `None` before the last mulligan,
+/// once an ending is reached, and for a scenario that has none.
+fn page(state: &ClientState, scenarios: ScenarioRegistry) -> Option<Page> {
     if !state.introduction_is_readable() {
         return None;
     }
     let game = state.game.as_ref()?;
     let module = (scenarios.module_for)(game.scenario_id.as_ref()?)?;
-    (module.introduction)(game.campaign_record().log())
-        .first()
-        .copied()
+    let passages = (module.introduction)(game.campaign_record().log());
+    let index = state.introduction_page;
+    let passage = *passages.get(index)?;
+    Some(Page {
+        index,
+        is_last: index + 1 == passages.len(),
+        passage,
+    })
 }
 
 /// Whether the game on the board has an introduction to read now, among
 /// `scenarios`.
 pub(crate) fn is_offered(state: &ClientState, scenarios: ScenarioRegistry) -> bool {
-    passage(state, scenarios).is_some()
+    page(state, scenarios).is_some()
 }
 
 /// Open this client's copy.
@@ -55,34 +68,51 @@ pub(crate) fn open(store: Store) {
 /// The overlay, while this client's copy is open and there is an introduction
 /// to read.
 ///
-/// Its lines and its buttons are separate parts, so that a frame that moves
-/// only the buttons keeps the reader's place.
+/// Turning the page rebuilds it, so each page starts at its top. The lead's
+/// button is a part of its own, so that a frame that moves only that keeps the
+/// reader's place.
 #[component]
 pub fn IntroductionOverlay() -> impl IntoView {
     let store = store::use_store();
     let scenarios = registry::use_scenarios();
     let shown = Memo::new(move |_| {
-        store.with(|s| {
-            s.introduction_open
-                .then(|| passage(s, *scenarios))
-                .flatten()
-        })
+        store.with(|s| s.introduction_open.then(|| page(s, *scenarios)).flatten())
     });
+    let turn_to = move |index| store.update(|s| s.introduction_page = index);
 
     move || {
-        shown.get().map(|passage| {
+        shown.get().map(|page| {
+            let Page {
+                index,
+                is_last,
+                passage,
+            } = page;
+            let back = index.checked_sub(1).map(|before| {
+                view! { <button class="back" on:click=move |_| turn_to(before)>"Back"</button> }
+            });
+            let onward = if is_last {
+                view! { <SetUpButton/> }.into_any()
+            } else {
+                view! {
+                    <button class="continue" on:click=move |_| turn_to(index + 1)>
+                        "Continue"
+                    </button>
+                }
+                .into_any()
+            };
             view! {
                 <div class="introduction-backdrop"></div>
                 <section class="introduction-overlay" role="dialog" aria-modal="true">
                     {passage_view(passage)}
                     <div class="introduction-choices">
+                        {back}
                         <button
                             class="close"
                             on:click=move |_| store.update(|s| s.introduction_open = false)
                         >
                             "Close"
                         </button>
-                        <SetUpButton/>
+                        {onward}
                     </div>
                 </section>
             }

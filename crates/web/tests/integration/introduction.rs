@@ -1,6 +1,7 @@
 //! The introduction overlay: what the campaign guide prints before a scenario
 //! is set up, opened by the last mulligan, with the lead's button that starts
-//! setup, and read again from the lead's strip and the ⋯ menu.
+//! setup, and read again from the lead's strip and the ⋯ menu. A guide that
+//! sends the reader from passage to passage has a page for each.
 //!
 //! Each game is Tal's, with Sam and Jo as members. Tal, [`YOU`], holds Roland
 //! Banks, who leads, Sam holds Daisy Walker, and Jo is a viewer. The scenario is
@@ -9,10 +10,11 @@
 
 use game_core::creation::CreationInputs;
 use game_core::engine::{self, EngineOutcome, InputRequest, Registries};
+use game_core::event::Event;
 use game_core::scenario::{
-    GuideLine, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
+    GuideLine, Passage, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{CampaignNote, GameState, InvestigatorId};
 use game_core::test_support::{self, TestSession};
 use leptos::prelude::*;
 use leptos::task;
@@ -43,16 +45,27 @@ const OVERLAY: &str = ".introduction-overlay";
 const STRIP: &str = ".lead-strip";
 const SET_UP: &str = "Set up the scenario";
 const READ: &str = "Read the introduction";
+const BACK: &str = "Back";
+const CONTINUE: &str = "Continue";
 
-/// A game of `scenario` under `registries` at its last mulligan, Daisy's.
-fn at_the_last_mulligan(scenario: &str, registries: Registries) -> TestSession {
+/// What a game of `scenario` is created from, in a campaign with an empty log.
+fn inputs_of(scenario: &str) -> CreationInputs {
     let roster = ["01001", "01002"].map(|code| test_support::roster_entry(code, vec![]));
-    let inputs = CreationInputs {
+    CreationInputs {
         scenario_id: ScenarioId::new(scenario),
         interactive_acknowledge: true,
         ..test_support::stock_inputs(roster.into())
-    };
-    let started = engine::start_game(&inputs, registries).expect("the game starts");
+    }
+}
+
+/// A game of `scenario` under `registries` at its last mulligan, Daisy's.
+fn at_the_last_mulligan(scenario: &str, registries: Registries) -> TestSession {
+    created_at_the_last_mulligan(&inputs_of(scenario), registries)
+}
+
+/// The game `inputs` create under `registries` at its last mulligan, Daisy's.
+fn created_at_the_last_mulligan(inputs: &CreationInputs, registries: Registries) -> TestSession {
+    let started = engine::start_game(inputs, registries).expect("the game starts");
     TestSession::new(started.state, registries).choose_from_hand(&[])
 }
 
@@ -71,14 +84,14 @@ fn resting_at(session: &TestSession) -> EngineOutcome {
     test_support::awaiting_request(session.prompt().clone())
 }
 
-/// The board as `you` sees it on opening the link while the game is at `state`
-/// with `outcome`.
-async fn mount_as(
+/// The `Hello` `you` connects with while the game is at `state` with `outcome`,
+/// its event log holding only what Start emitted, `start`.
+fn hello_to(
     you: AccountId,
     state: &GameState,
     outcome: EngineOutcome,
-    registries: Registries,
-) -> BoardHandle {
+    start: Vec<Event>,
+) -> ServerMessage {
     let members: Vec<Member> = [(YOU, "Tal"), (SAM, "Sam"), (JO, "Jo")]
         .into_iter()
         .map(|(account, name)| Member {
@@ -86,7 +99,7 @@ async fn mount_as(
             display_name: name.to_string(),
         })
         .collect();
-    let frame = serde_json::to_string(&ServerMessage::Hello {
+    ServerMessage::Hello {
         build: protocol::build_id().to_string(),
         you,
         creator: YOU,
@@ -96,9 +109,20 @@ async fn mount_as(
         prompt: LogPosition(0),
         state: Box::new(state.clone()),
         outcome,
-        log: vec![LogBatch::start(Vec::new())],
-    })
-    .expect("a Hello serializes");
+        log: vec![LogBatch::start(start)],
+    }
+}
+
+/// The board as `you` sees it on opening the link while the game is at `state`
+/// with `outcome`.
+async fn mount_as(
+    you: AccountId,
+    state: &GameState,
+    outcome: EngineOutcome,
+    registries: Registries,
+) -> BoardHandle {
+    let hello = hello_to(you, state, outcome, Vec::new());
+    let frame = serde_json::to_string(&hello).expect("a Hello serializes");
     let mut client = ClientState::default();
     store::receive(&mut client, registries.cards, &frame);
     common::mount_board(client, registries).await
@@ -422,4 +446,211 @@ async fn a_page_keeps_the_guides_order_and_each_lines_kind() {
     ]
     .map(|(kind, text)| (kind.to_owned(), text.to_owned()));
     assert_eq!(lines, printed);
+}
+
+/// The id of a made-up scenario with two introductions, of which the campaign
+/// log picks one.
+const TWO_ROADS: &str = "_introduction_two_roads";
+
+/// The note that leads to the first introduction.
+const BRIDGE_FELL: CampaignNote = CampaignNote::from_static("The bridge fell.");
+
+const CHECK: Passage = &[
+    GuideLine::Heading("Two Roads"),
+    GuideLine::Paragraph("If the bridge fell, read Intro 1. Otherwise, skip to Intro 2."),
+];
+const BY_WATER: Passage = &[
+    GuideLine::Heading("Intro 1"),
+    GuideLine::Paragraph("You go by water. Continue to Setup."),
+];
+const BY_LAND: Passage = &[
+    GuideLine::Heading("Intro 2"),
+    GuideLine::Paragraph("You go by land. Continue to Setup."),
+];
+const TWO_ROADS_SETUP: Passage = &[GuideLine::Heading("Setup"), GuideLine::Bullet("Begin.")];
+
+static TWO_ROADS_MODULE: ScenarioModule = ScenarioModule {
+    introduction: |log| {
+        let road = if log.is_recorded(&BRIDGE_FELL) {
+            BY_WATER
+        } else {
+            BY_LAND
+        };
+        vec![CHECK, road, TWO_ROADS_SETUP]
+    },
+    ..MIXED_MODULE
+};
+
+static TWO_ROADS_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
+    module_for: |id| (id.as_str() == TWO_ROADS).then_some(&TWO_ROADS_MODULE),
+};
+
+const TWO_ROADS_REGISTRIES: Registries = Registries {
+    scenarios: &TWO_ROADS_SCENARIOS,
+    ..cards::TEST_REGISTRIES
+};
+
+/// The made-up scenario, waiting for the lead to start setup, in a campaign
+/// whose log is empty.
+fn two_roads() -> TestSession {
+    at_the_last_mulligan(TWO_ROADS, TWO_ROADS_REGISTRIES).choose_from_hand(&[])
+}
+
+/// The board as `you` sees it on opening the link while the made-up scenario
+/// rests at `session`.
+async fn two_roads_opened_by(you: AccountId, session: &TestSession) -> BoardHandle {
+    let outcome = resting_at(session);
+    mount_as(you, session.state(), outcome, TWO_ROADS_REGISTRIES).await
+}
+
+/// The headings on the overlay's page. Each page of the made-up scenario has
+/// one.
+fn headings(handle: &BoardHandle) -> Vec<String> {
+    texts(handle, &format!("{OVERLAY} h2"))
+}
+
+#[wasm_bindgen_test]
+async fn the_campaign_log_picks_the_introduction_and_the_other_is_not_shown() {
+    let empty = inputs_of(TWO_ROADS);
+    let fell = CreationInputs {
+        campaign_record: empty.campaign_record.clone().with_note(BRIDGE_FELL),
+        ..empty.clone()
+    };
+    for (inputs, picked) in [(empty, "Intro 2"), (fell, "Intro 1")] {
+        let waiting =
+            created_at_the_last_mulligan(&inputs, TWO_ROADS_REGISTRIES).choose_from_hand(&[]);
+        let handle = two_roads_opened_by(SAM, &waiting).await;
+
+        let mut read = headings(&handle);
+        for _ in 0..2 {
+            press(&handle, OVERLAY, CONTINUE).await;
+            read.extend(headings(&handle));
+        }
+
+        assert_eq!(read, ["Two Roads", picked, "Setup"]);
+    }
+}
+
+#[wasm_bindgen_test]
+async fn continue_replaces_the_page_and_back_returns_to_it() {
+    let handle = two_roads_opened_by(SAM, &two_roads()).await;
+    assert_eq!(headings(&handle), ["Two Roads"]);
+    assert_eq!(buttons(&handle, OVERLAY), ["Close", CONTINUE]);
+
+    press(&handle, OVERLAY, CONTINUE).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+    assert_eq!(buttons(&handle, OVERLAY), [BACK, "Close", CONTINUE]);
+
+    press(&handle, OVERLAY, CONTINUE).await;
+    assert_eq!(headings(&handle), ["Setup"]);
+    assert_eq!(buttons(&handle, OVERLAY), [BACK, "Close"]);
+
+    press(&handle, OVERLAY, BACK).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+    press(&handle, OVERLAY, BACK).await;
+    assert_eq!(headings(&handle), ["Two Roads"]);
+}
+
+#[wasm_bindgen_test]
+async fn the_lead_starts_setup_from_the_last_page_and_no_other() {
+    let waiting = two_roads();
+    let mut h = Harness::mount_with(
+        waiting.state().clone(),
+        resting_at(&waiting),
+        TWO_ROADS_REGISTRIES,
+    )
+    .await;
+    assert_eq!(buttons(&h.board, OVERLAY), ["Close", CONTINUE]);
+    press(&h.board, OVERLAY, CONTINUE).await;
+    assert_eq!(buttons(&h.board, OVERLAY), [BACK, "Close", CONTINUE]);
+    assert!(
+        h.board.rx.try_recv().is_err(),
+        "turning a page sends nothing"
+    );
+
+    press(&h.board, OVERLAY, CONTINUE).await;
+    assert_eq!(buttons(&h.board, OVERLAY), [BACK, "Close", SET_UP]);
+    press(&h.board, OVERLAY, SET_UP).await;
+    h.pump().await;
+
+    assert!(!is_open(&h.board));
+    assert!(!h.state().awaits_setup());
+}
+
+#[wasm_bindgen_test]
+async fn sam_stays_on_their_page_when_the_lead_starts_setup() {
+    let waiting = two_roads();
+    let handle = two_roads_opened_by(SAM, &waiting).await;
+    press(&handle, OVERLAY, CONTINUE).await;
+
+    answer_reaches(&handle, &waiting.confirm()).await;
+
+    assert_eq!(headings(&handle), ["Intro 2"]);
+    press(&handle, OVERLAY, CONTINUE).await;
+    assert_eq!(headings(&handle), ["Setup"]);
+}
+
+#[wasm_bindgen_test]
+async fn reopening_returns_to_the_page_last_read() {
+    let handle = two_roads_opened_by(YOU, &two_roads()).await;
+    press(&handle, OVERLAY, CONTINUE).await;
+    press(&handle, OVERLAY, "Close").await;
+
+    press(&handle, STRIP, READ).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+    press(&handle, OVERLAY, "Close").await;
+
+    open_menu(&handle, BOARD_MENU).await;
+    choose(&handle, BOARD_MENU, READ).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+}
+
+#[wasm_bindgen_test]
+async fn pages_turn_while_disconnected_and_the_reconnect_keeps_the_page() {
+    let waiting = two_roads();
+    let mut handle = two_roads_opened_by(SAM, &waiting).await;
+    handle.store.update(|s| s.status = ConnStatus::Reconnecting);
+    task::tick().await;
+
+    press(&handle, OVERLAY, CONTINUE).await;
+    press(&handle, OVERLAY, CONTINUE).await;
+    assert_eq!(headings(&handle), ["Setup"]);
+    press(&handle, OVERLAY, BACK).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+    assert!(
+        handle.rx.try_recv().is_err(),
+        "turning a page sends nothing"
+    );
+
+    let hello = hello_to(SAM, waiting.state(), resting_at(&waiting), Vec::new());
+    arrives(&handle, hello).await;
+    assert_eq!(headings(&handle), ["Intro 2"]);
+}
+
+/// The game was abandoned and another started while Sam was away.
+#[wasm_bindgen_test]
+async fn another_games_introduction_starts_at_the_first_page() {
+    let waiting = two_roads();
+    let handle = two_roads_opened_by(SAM, &waiting).await;
+    press(&handle, OVERLAY, CONTINUE).await;
+    handle.store.update(|s| s.status = ConnStatus::Reconnecting);
+
+    let another = vec![Event::ScenarioStarted];
+    let hello = hello_to(SAM, waiting.state(), resting_at(&waiting), another);
+    arrives(&handle, hello).await;
+
+    assert_eq!(headings(&handle), ["Two Roads"]);
+}
+
+/// The next page's button comes up under the pointer that turned to it.
+#[wasm_bindgen_test]
+async fn a_double_click_on_continue_turns_one_page_and_does_not_start_setup() {
+    let mut handle = two_roads_opened_by(YOU, &two_roads()).await;
+    let last_button = format!("{OVERLAY} .introduction-choices button:last-child");
+    for page in ["Intro 2", "Setup"] {
+        click_counted(&common::one(&handle.root, &last_button), 1).await;
+        click_counted(&common::one(&handle.root, &last_button), 2).await;
+        assert_eq!(headings(&handle), [page]);
+    }
+    assert!(handle.rx.try_recv().is_err());
 }

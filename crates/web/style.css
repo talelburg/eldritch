@@ -892,7 +892,8 @@ a { color: var(--accent); }
 /* What the campaign guide prints, over the board. The resolution of a finished
    scenario, over its final board or the campaign page: the story, the guide's
    instructions and What happened. The introduction of one: the guide's page
-   from its title to the end of Setup. Each scrolls when it doesn't fit. Above the board's modals (28/29), the event log and the
+   from its title to the end of Setup, one passage at a time. Each scrolls when
+   it doesn't fit. Above the board's modals (28/29), the event log and the
    campaign page (30), and below the lock banner (35), which it leaves room for
    at the top, the confirmations and the terminal overlays. */
 :is(.resolution-backdrop, .introduction-backdrop) { position: fixed; inset: 0; z-index: 33; background: var(--scrim-dialog); }
