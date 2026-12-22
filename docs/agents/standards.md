@@ -1,8 +1,8 @@
 # Coding standards
 
-What this repo expects of the code itself. The `code-review` skill's **Standards** axis reads this file; so should anything else asking "how is code written here?"
+What this repo expects of the code itself. The `code-review` skill's **Standards** axis reads this file and the two it indexes; so should anything else asking "how is code written here?"
 
-The rules are in three files, each short enough for one `cat` to return whole. A review reads all three. Code that touches what a file covers is held to it, and nothing but review catches a miss:
+The rules are in three files, each short enough for one `cat` to return whole. Code that touches what a file covers is held to it, and for almost every rule only review catches a miss:
 
 | File | Covers |
 |---|---|

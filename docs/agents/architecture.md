@@ -1,6 +1,6 @@
 # Architecture
 
-How this repo is put together: what each crate may depend on, how state changes, how a card becomes behavior, and how the corpus is built. Orientation, not a coding standard — the rules an author follows are in [`standards.md`](standards.md).
+How this repo is put together: what each crate may depend on, how state changes, how a card becomes behavior, and how the corpus is built. Orientation, not a coding standard — the rules an author follows are in [`standards.md`](standards.md) and the two files it indexes.
 
 ## Crate layering — strict kernel/content separation
 
@@ -51,7 +51,7 @@ Every `apply` ends in an `EngineOutcome` (`crates/game-core/src/engine/outcome.r
 
 An `OnEvent` ability declares the **timing cell** its printed trigger word names (**Timing cell** in [`GLOSSARY.md`](../../GLOSSARY.md)). The conventions an author follows when writing one — checking the declared `EventTiming` against the quoted trigger word, and naming the cell in the module's prose — are in [`standards-engine.md`](standards-engine.md); the *why* is in [ADR 0008](../adr/0008-a-triggering-condition-resolves-inside-its-own-sequence.md), and which conditions are still caller-owned is `TimingEvent::condition_resolution` (`crates/game-core/src/engine/dispatch/emit.rs`). A condition an effect raises opens its `at` and `after` cells only once that whole effect has resolved, so an author who expects an "after" ability to fire between two aspects of one effect, or a test that asserts it, is wrong; which effect it waits for, and in what order the held cells open, is [ADR 0021](../adr/0021-an-effect-resolves-in-full-before-its-consequences.md).
 
-Cards are **Rust source** (typed, compiler-checked), not JSON: each is a module `crates/cards/src/impls/<name>.rs` exposing `CODE: CardCode`, `abilities() -> Vec<Ability>` and a `CARD` registration record listed in `impls::ALL`; the `impls` module header gives the add-a-card procedure. Cards needing primitives the DSL lacks get a Rust impl — and a primitive is added only once a second card wants the same pattern ([`standards.md`](standards.md)).
+Cards are **Rust source** (typed, compiler-checked), not JSON: each is a module `crates/cards/src/impls/<name>.rs` exposing `CODE: CardCode`, `abilities() -> Vec<Ability>` and a `CARD` registration record listed in `impls::ALL`; the `impls` module header gives the add-a-card procedure. Cards needing primitives the DSL lacks get a Rust impl — and a primitive is added only once a second card wants the same pattern ([`standards-engine.md`](standards-engine.md)).
 
 A card is **playable** iff it has a record in `cards::impls::ALL` (`cards::REGISTRY.is_playable(code)`); unimplemented cards appear in deckbuilding but are refused by the deck-import gate: scenario start rejects a roster whose investigator or deck holds one, naming every such code. `PlayCard` on an unimplemented card rejects loudly. On play: assets land in `cards_in_play` and stay (their `Trigger::Constant` abilities contribute via the registry while in play); events run their `OnPlay` effects then move to `discard` (emit `CardDiscarded { from: Zone::Hand, … }`), or to the bottom of the deck while their owner controls Wendy's Amulet 01014 (emit `CardPlacedOnBottomOfDeck` instead). Every other `CardType` rejects.
 

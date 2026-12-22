@@ -59,7 +59,7 @@ It runs `ci-local.sh` (in the foreground, as above) only after resolving a confl
 
 ## Review, and closing out
 
-After the last merge, the orchestrator updates the spec's row in its phase doc on the integration branch ([`docs/phases/README.md`](../phases/README.md) → Maintaining these docs). No ticket owns that row, and in PR #1755 it was still ⏳ when the review read it. Then the review runs on the integration branch, and its findings go to the user before `gh pr ready`, exactly as `CLAUDE.md` step 3 says for any PR. A single fix subagent may apply the fixes first.
+After the last merge, the orchestrator updates the spec's row in its phase doc on the integration branch ([`docs/phases/README.md`](../phases/README.md) → Maintaining these docs). This is the exception to `CLAUDE.md` step 2's rule that a phase-doc edit lands with its code: the row is the spec's, so no ticket owns it, and in PR #1755 it was still ⏳ when the review read it. Then the review runs on the integration branch, its Standards reviewer reading all three standards files, and its findings go to the user before `gh pr ready`, exactly as `CLAUDE.md` step 3 says for any PR. A single fix subagent may apply the fixes first.
 
 Once the PR merges, run `scripts/prune-agent-worktrees.sh --merged-pr <PR#>`, read its dry run, then run it again with `--apply`. After that, delete the ticket branches on the remote (`git push origin --delete <branch>`). Upstream's cleanup removes worktrees only, and the #925 ticket branches were still on the remote two runs later.
 
