@@ -94,7 +94,7 @@ impl ArkhamBuild {
             (_, deck) => deck,
         };
         let json = serde_json::from_value(deck).map_err(|_| DeckRefusal::NotADeck)?;
-        Ok(fetched(json, Some(link.canonical())))
+        Ok(fetched(json, Some(&link)))
     }
 
     /// The body of the API's answer for `link`.
@@ -129,12 +129,6 @@ impl ArkhamBuild {
     }
 }
 
-/// Whether `link`, as [`FetchedDeck::link`] gives it, always finds the version
-/// it found, so an upgrade needs another link.
-pub(crate) fn is_fixed(link: &str) -> bool {
-    DeckLink::parse(link).is_some_and(|link| link.is_fixed())
-}
-
 /// A deck read from a paste: what the importer reads of it, with its name
 /// and, when it was fetched, its link.
 #[derive(Debug, Clone)]
@@ -145,6 +139,9 @@ pub(crate) struct FetchedDeck {
     pub(crate) name: String,
     /// The link it was fetched from, or `None` for pasted JSON.
     pub(crate) link: Option<String>,
+    /// Whether that link always finds this version, so an upgrade needs
+    /// another link. Never for pasted JSON.
+    pub(crate) fixed_link: bool,
 }
 
 /// Which API path, and which kind of `share`, fetches a link's deck.
@@ -261,10 +258,11 @@ impl DeckLink {
 
 /// The deck `json` holds, fetched from `link` if it was. A deck with no
 /// name is named `""`.
-fn fetched(json: DeckJson, link: Option<String>) -> FetchedDeck {
+fn fetched(json: DeckJson, link: Option<&DeckLink>) -> FetchedDeck {
     FetchedDeck {
         deck: json.deck(),
         name: json.name.unwrap_or_default(),
-        link,
+        link: link.map(DeckLink::canonical),
+        fixed_link: link.is_some_and(DeckLink::is_fixed),
     }
 }

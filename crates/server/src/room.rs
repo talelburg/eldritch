@@ -30,7 +30,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
-use crate::arkham_build::{self, ArkhamBuild, FetchedDeck};
+use crate::arkham_build::{ArkhamBuild, FetchedDeck};
 use crate::session::{
     ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
 };
@@ -629,14 +629,22 @@ impl CampaignRoom {
     }
 
     /// The deck `pasted` names, read through `arkham_build`
-    /// ([`ArkhamBuild::read`]), then mapped and checked against the room's
-    /// card registry ([`decklist::import`]).
+    /// ([`ArkhamBuild::read`]), then imported
+    /// ([`import_fetched`](Self::import_fetched)).
     async fn read_deck(
         &self,
         arkham_build: &ArkhamBuild,
         pasted: &str,
     ) -> Result<ImportedDeck, DeckRefusal> {
-        let FetchedDeck { deck, name, link } = arkham_build.read(pasted).await?;
+        self.import_fetched(arkham_build.read(pasted).await?)
+    }
+
+    /// `fetched` mapped and checked against the room's card registry
+    /// ([`decklist::import`]).
+    fn import_fetched(&self, fetched: FetchedDeck) -> Result<ImportedDeck, DeckRefusal> {
+        let FetchedDeck {
+            deck, name, link, ..
+        } = fetched;
         let decklist =
             decklist::import(&deck, self.registries.cards).map_err(DeckRefusal::Import)?;
         Ok(ImportedDeck {
@@ -917,11 +925,14 @@ impl CampaignRoom {
         let pasted = pasted
             .or(link)
             .ok_or(CampaignPageRefusal::DeckRefused(DeckRefusal::NotALink))?;
-        let deck = self
-            .read_deck(arkham_build, &pasted)
+        let fetched = arkham_build
+            .read(&pasted)
             .await
             .map_err(CampaignPageRefusal::DeckRefused)?;
-        let fixed_link = deck.link.as_deref().is_some_and(arkham_build::is_fixed);
+        let fixed_link = fetched.fixed_link;
+        let deck = self
+            .import_fetched(fetched)
+            .map_err(CampaignPageRefusal::DeckRefused)?;
         self.read_page(sender, |page| {
             page.check_update(sender, investigator, deck, fixed_link)
         })
@@ -976,10 +987,11 @@ impl CampaignRoom {
     }
 
     /// Apply `command` to a copy of the room's page, store it, with the deck
-    /// `written` if it added an investigator or updated one's, and dropping `departing`'s membership if there is one, then replace the
-    /// page and broadcast it: as [`RoomEvent::Departed`] if an account
-    /// departed, and as [`RoomEvent::CampaignPage`] otherwise. The room's
-    /// creator follows the page's, which a handover of the role changes.
+    /// `written` if it added an investigator or updated one's, and dropping
+    /// `departing`'s membership if there is one, then replace the page and
+    /// broadcast it: as [`RoomEvent::Departed`] if an account departed, and as
+    /// [`RoomEvent::CampaignPage`] otherwise. The room's creator follows the
+    /// page's, which a handover of the role changes.
     async fn apply_to_page(
         &self,
         sender: AccountId,
