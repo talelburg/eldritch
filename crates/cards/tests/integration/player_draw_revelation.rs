@@ -95,19 +95,19 @@ fn drawing_a_non_weakness_leaves_it_in_hand() {
     assert_no_event!(session.events(), Event::CardRevealed { .. });
 }
 
-/// **A bearer defeated mid-resolution takes their weakness with them** (ADR
-/// 0002). The drawer's deck is empty, so the draw reshuffles their discard
-/// — Paranoia 01097 — back in, draws it, and then deals the deck-out horror
-/// first, which defeats them before Paranoia's Revelation resolves.
+/// **A bearer defeated before their weakness resolves takes it with them.**
+/// The drawer's deck is empty, so the draw reshuffles their discard — Paranoia
+/// 01097 — back in, draws it, and then deals the deck-out horror first, which
+/// defeats them before Paranoia's Revelation resolves.
 /// `glossary/Drawing_Cards.md`: *"that investigator shuffles his or her discard
 /// pile back into his or her deck, then draws the card, and upon completion of
 /// the entire draw takes one horror."*
 ///
-/// Paranoia is in limbo, so elimination step 1 removes it from the game with
-/// the rest of its bearer's cards; its Revelation never resolves, and its
-/// disposal does not file it into the discard pile step 1 has already removed.
+/// Paranoia is still in hand, waiting for the draw to complete, so elimination
+/// step 1 removes it from the game with the rest of its bearer's cards. It is
+/// never revealed, and its Revelation never resolves.
 #[test]
-fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
+fn a_drawn_weakness_whose_bearer_is_defeated_first_is_removed_from_the_game() {
     // Sanity 8: 7 horror already, so the deck-out horror is the eighth.
     let session = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -129,6 +129,7 @@ fn a_weakness_resolving_when_its_bearer_is_defeated_is_removed_from_the_game() {
     assert_eq!(inv.removed_from_game, vec![paranoia::CODE]);
     assert!(inv.discard.is_empty());
     assert!(inv.hand.is_empty());
+    assert_no_event!(session.events(), Event::CardRevealed { .. });
     assert_no_event!(session.events(), Event::ResourcesDiscarded { .. });
     assert_no_event!(session.events(), Event::CardDiscarded { .. });
 }

@@ -447,6 +447,8 @@ pub enum Continuation {
     AdditionalActionChoice(AdditionalActionChoiceFrame),
     /// See [`HandDiscardCostFrame`].
     HandDiscardCost(HandDiscardCostFrame),
+    /// See [`WaitingWeaknessesFrame`].
+    WaitingWeaknesses(WaitingWeaknessesFrame),
     /// See [`ClueAllocationFrame`].
     ClueAllocation(ClueAllocationFrame),
     /// See [`MythosPhaseFrame`].
@@ -510,6 +512,7 @@ impl_frame!(MoveEnter, MoveEnterFrame);
 impl_frame!(SlotDiscard, SlotDiscardFrame);
 impl_frame!(AdditionalActionChoice, AdditionalActionChoiceFrame);
 impl_frame!(HandDiscardCost, HandDiscardCostFrame);
+impl_frame!(WaitingWeaknesses, WaitingWeaknessesFrame);
 impl_frame!(ClueAllocation, ClueAllocationFrame);
 impl_frame!(MythosPhase, MythosPhaseFrame);
 impl_frame!(InvestigationPhase, InvestigationPhaseFrame);
@@ -851,6 +854,8 @@ impl Continuation {
                 // Marks an effect that is still resolving above it, so it is
                 // owed work exactly as that effect's frames are.
                 | Continuation::EffectBase(_)
+                // Owes the resolution of the weaknesses still waiting.
+                | Continuation::WaitingWeaknesses(_)
                 // Owes the scenario's setup, or the start of round 1.
                 | Continuation::ScenarioSetup(_)
         )
@@ -947,6 +952,17 @@ impl Continuation {
             // frame would leak the card out of every zone.
             | Continuation::SlotDiscard(_) => (
                 FrameActivity::Prompt,
+                ScenarioEndDisposition::Complete,
+            ),
+            // Weaknesses drawn together are a prompt while two or more wait, and
+            // the last one resolves unasked. Each *"must"* resolve, so they
+            // complete.
+            Continuation::WaitingWeaknesses(weaknesses) => (
+                if weaknesses.asks_the_order() {
+                    FrameActivity::Prompt
+                } else {
+                    FrameActivity::Driven
+                },
                 ScenarioEndDisposition::Complete,
             ),
             // A deal of damage is an assign prompt while it distributes; its
@@ -1226,6 +1242,7 @@ impl Continuation {
             | Continuation::MoveEnter(_)
             | Continuation::AdditionalActionChoice(_)
             | Continuation::HandDiscardCost(_)
+            | Continuation::WaitingWeaknesses(_)
             | Continuation::ClueAllocation(_)
             | Continuation::MythosPhase(_)
             | Continuation::InvestigationPhase(_)
@@ -3864,6 +3881,36 @@ pub struct HandDiscardCostFrame {
     pub investigator: InvestigatorId,
     /// The card whose ability the cost is for, which the prompt names.
     pub code: CardCode,
+}
+
+/// Weaknesses that entered an investigator's hand together, still to be
+/// revealed and resolved, in the order that investigator picks.
+///
+/// Pushed once the whole draw is in hand, or a search has taken its card. The
+/// `drive` loop meets it on top after the draw completes and again after each
+/// weakness has resolved in full (`cards::waiting_weaknesses::drive`): with two
+/// or more to pick from it asks which resolves next, and it starts a lone one
+/// unasked. Copies of one card in the discard pile are one pick.
+///
+/// It only names the weaknesses. The cards stay in their zones, a player's
+/// cards in hand, until each starts to resolve, so the frame holds none in
+/// limbo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingWeaknessesFrame {
+    /// Whose weaknesses they are, and who picks their order.
+    pub investigator: InvestigatorId,
+    /// The codes of the weaknesses still to resolve, in the order drawn. Two
+    /// copies of one card are two entries.
+    pub waiting: Vec<CardCode>,
+}
+
+impl WaitingWeaknessesFrame {
+    /// Whether the frame may rest as a prompt: two or more weaknesses wait. Its
+    /// driver still starts one unasked if all that wait are copies of one card
+    /// in the discard pile, which leave nothing to pick between.
+    pub(crate) fn asks_the_order(&self) -> bool {
+        self.waiting.len() > 1
+    }
 }
 
 /// An act's clues being paid as a group: who contributes how many.

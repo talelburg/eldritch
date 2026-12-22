@@ -1484,7 +1484,7 @@ fn draw_cards_effect(
 /// ([`OptionTarget::PlayerDeck`]). A `Chosen` target is
 /// already bound by [`ground_chosen_targets`]; the take + shuffle are the only
 /// mutations and run after the pick resolves. A weakness taken then resolves
-/// as if drawn ([`cards::resolve_weakness_entering_hand`]), last.
+/// as if drawn ([`cards::queue_entering_weaknesses`]), last.
 fn apply_search_deck(
     cx: &mut Cx,
     eval_ctx: EvalContext,
@@ -1585,12 +1585,13 @@ fn apply_search_deck(
 
     // 6. A weakness that entered hand resolves as if just drawn
     //    (`glossary/Weakness.md`; The Necronomicon 01009's ruling). Tail
-    //    position: its Revelation is pushed last, so it resolves after the
-    //    search has finished shuffling.
-    match taken_hand_index {
-        Some(hand_index) => cards::resolve_weakness_entering_hand(cx, who, hand_index),
-        None => EngineOutcome::Done,
+    //    position: it is queued last, so it resolves after the search has
+    //    finished shuffling. The card taken is the hand's last, so it is the
+    //    only one scanned.
+    if let Some(hand_index) = taken_hand_index {
+        cards::queue_entering_weaknesses(cx, who, hand_index);
     }
+    EngineOutcome::Done
 }
 
 /// Resolve [`Effect::AttachSelfToLocation`]: the currently-playing event

@@ -14,7 +14,7 @@ use game_core::state::{Continuation, GameState};
 use serde::{Deserialize, Serialize};
 
 use crate::card_area::CardArea;
-use crate::logged_answer::LoggedResponse;
+use crate::logged_answer::{LoggedOption, LoggedResponse};
 
 /// One applied answer's worth of events, or Start's, under what caused it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,9 +73,9 @@ pub enum Answered {
     Pick {
         /// The picked option's label.
         label: String,
-        /// Whether the option is a card in an area only the investigator
-        /// answering looks at: a searched or looked-at deck
-        /// ([`CardArea::is_hidden`]).
+        /// Whether the option is a card only the investigator answering sees:
+        /// one in a searched or looked-at deck ([`CardArea::is_hidden`]), or
+        /// one an effect has them choose in their hand.
         hidden: bool,
     },
     /// Several options picked at once, by their labels, under what the pick
@@ -145,16 +145,29 @@ impl MultiPick {
     }
 }
 
+/// Whether `option` is a hand card an effect asks for, on `before`'s top frame:
+/// the card Amnesia 01096 keeps, which stays in a hand the other accounts see
+/// face down. When the effect does show the card, the batch's events name it.
+///
+/// The other single picks of a hand card open it at once, so they are named: a
+/// play from the turn menu, a card discarded to pay a cost, and the waiting
+/// weakness to resolve next.
+fn effect_picks_from_hand(before: &GameState, option: &LoggedOption) -> bool {
+    matches!(option.target, Some(OptionTarget::HandCard { .. }))
+        && matches!(before.continuations.top(), Some(Continuation::Effect(_)))
+}
+
 impl Answered {
     /// What `response` answered, decided from the game `before` the answer
     /// applied and the outcome `answered` that awaited it.
     ///
     /// A pick is hidden when the prompt chose among the cards of a searched
     /// or looked-at deck, the area the board shows face down to everyone else
-    /// ([`CardArea::of`]). A multi-pick is what `before`'s top frame says it
-    /// did, and hidden when it is a mulligan. A `Confirm` carries nothing, so
-    /// it is told by the prompt it confirmed: the Mythos draw is the `Confirm`
-    /// anchored to the encounter deck (ADR 0011).
+    /// ([`CardArea::of`]), or when an effect chose among the cards of a hand
+    /// (`effect_picks_from_hand`). A multi-pick is what `before`'s top frame
+    /// says it did, and hidden when it is a mulligan. A `Confirm` carries
+    /// nothing, so it is told by the prompt it confirmed: the Mythos draw is
+    /// the `Confirm` anchored to the encounter deck (ADR 0011).
     #[must_use]
     pub fn of(before: &GameState, answered: &EngineOutcome, response: &LoggedResponse) -> Self {
         let request = match answered {
@@ -166,7 +179,8 @@ impl Answered {
                 label: option.label.clone(),
                 hidden: request
                     .and_then(CardArea::of)
-                    .is_some_and(CardArea::is_hidden),
+                    .is_some_and(CardArea::is_hidden)
+                    || effect_picks_from_hand(before, option),
             },
             LoggedResponse::PickMultiple { options } => {
                 let picking = MultiPick::answered_on(before);

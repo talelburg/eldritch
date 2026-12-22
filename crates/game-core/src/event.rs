@@ -782,8 +782,8 @@ pub enum Event {
     /// deck and identified, but its Revelation effect has not yet
     /// applied.
     ///
-    /// Emitted by `resolve_encounter_card` (in `engine::dispatch`), and for a
-    /// player draw of weaknesses by `resolve_weaknesses_from_hand`.
+    /// A weakness from a player deck emits it too, when it starts to resolve:
+    /// of several drawn together, each at its own turn.
     CardRevealed {
         /// The investigator whose draw produced this reveal. For
         /// Mythos draws, this is the investigator drawing; for forced

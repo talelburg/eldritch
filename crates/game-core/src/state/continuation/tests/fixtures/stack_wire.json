@@ -190,6 +190,23 @@
     }
   },
   {
+    "WaitingWeaknesses": {
+      "investigator": 1,
+      "waiting": [
+        "01096",
+        "01015"
+      ]
+    }
+  },
+  {
+    "WaitingWeaknesses": {
+      "investigator": 1,
+      "waiting": [
+        "01015"
+      ]
+    }
+  },
+  {
     "ClueAllocation": {
       "contributors": [
         2,

@@ -402,6 +402,31 @@ fn an_unanchored_turn_action_homes_on_the_strip() {
     );
 }
 
+/// Two weaknesses wait to resolve, one in Roland's hand and one Amnesia 01096
+/// discarded: the first homes in his panel, on its hand card, and the second,
+/// un-anchored, on his strip.
+#[test]
+fn a_hand_card_and_an_unanchored_option_home_in_the_panel_and_on_the_strip() {
+    let order = rolands_pick(
+        "Choose which weakness to resolve next.",
+        vec![
+            ChoiceOption::new(OptionId(0), "Cover Up").at(OptionTarget::HandCard {
+                investigator: ROLAND,
+                hand_index: 0,
+            }),
+            ChoiceOption::new(OptionId(1), "Paranoia"),
+        ],
+    );
+    let state = seen_at(TAL, the_board().build(), order);
+    assert_eq!(
+        reached(&state),
+        [
+            (Control::Option(OptionId(0)), Home::Panel(ROLAND)),
+            (Control::Option(OptionId(1)), Home::Strip(ROLAND)),
+        ]
+    );
+}
+
 /// First Aid 01019's branches: while the decision modal is up, every branch
 /// homes on it, the one anchored to the asset as much as the un-anchored one.
 #[test]

@@ -19,10 +19,11 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 **Owned drivers keep a one-line adapter with the stack-side signature**, `fn(&mut Cx) -> EngineOutcome { step_owned(cx, <adapter>_owned) }`, whose body is the adapter's name with `_owned` appended (`drive_elimination` → `drive_elimination_owned`, `resume` → `resume_owned`), so every `drive_frames` arm and every `resolve_input` arm calls a driver the same way whichever convention it is on.
 
-Sixteen drivers take their frame owned:
+Seventeen drivers take their frame owned:
 
 - the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
 - elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
+- the weaknesses drawn together and waiting to resolve (`cards::waiting_weaknesses::drive`), with its resume, which keeps its frame beneath the weakness it starts;
 - clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes;
 - the scenario's setup (`scenario_setup::drive`), which keeps its frame beneath whatever setup pushed and begins round 1 from it;
 - the scenario's ending (`scenario_end::drive`), which keeps its frame beneath the game-end abilities and then beneath whatever the resolution pushed. It is the one frame `insert_beneath` takes back only at the bottom of the stack ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)).
@@ -47,4 +48,4 @@ A new frame kind is written owned unless it shares one of those blockers.
 
 A driver that pushes a child prompt and keeps its frame beneath it would need a `Keep` that also returns the child's `AwaitingInput`. Every driver that needs that is in the blocked set above, chiefly the coordinators, so the variant would have no caller. It is the known next variant, added with the first owned driver that needs it.
 
-*Folded: #1699, #1704.*
+*Folded: #1699, #1704, #1130.*

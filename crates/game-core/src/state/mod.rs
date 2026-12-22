@@ -53,7 +53,7 @@ pub use continuation::{
     ScenarioSetupStep, SkillTestFollowUp, SkillTestPosition, SkillTestStep, SlotDiscardFrame,
     St7Result, SubstitutionPromptFrame, TailSource, TestToken, TiedEngagement, TimingMode,
     TimingPointFrame, TimingPointWindowFrame, TimingSub, TurnChoiceFrame, UpkeepPhaseFrame,
-    UpkeepResume, Verdict,
+    UpkeepResume, Verdict, WaitingWeaknessesFrame,
 };
 pub use counter::Counter;
 // `define_id!` is used by the id submodules; kept crate-internal.

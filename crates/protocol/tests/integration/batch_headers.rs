@@ -18,12 +18,17 @@
 //!   enters play: Search your deck for a \[\[Tome\]\] asset and add it to
 //!   your hand."*, and **Medical Texts 01035** and **Old Book of Lore 01031**,
 //!   two Tomes for it to choose between.
+//! - **Amnesia 01096**, *"Choose and discard all but 1 card from your hand."*,
+//!   drawn with **The Necronomicon 01009** and **Paranoia 01097**, two
+//!   weaknesses for it to choose between.
 //! - **Beat Cop 01018**, 2 health and 2 sanity, to share an attack with.
 
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::{
-    ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass, medical_texts,
-    old_book_of_lore, overpower, perception, research_librarian, rise_of_the_ghouls, roland_banks,
+    amnesia, ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass, medical_texts,
+    old_book_of_lore, overpower, paranoia, perception, research_librarian, rise_of_the_ghouls,
+    roland_banks, the_necronomicon,
 };
 use cards::TEST_REGISTRIES;
 use game_core::action::{InputResponse, PlayerAction};
@@ -206,6 +211,52 @@ fn a_pick_from_a_searched_deck_is_headed_hidden() {
         applied.what,
         Answered::Pick {
             label: "Medical Texts".into(),
+            hidden: true,
+        }
+    );
+}
+
+/// [`INV`] has drawn Amnesia 01096, The Necronomicon 01009 and Paranoia 01097
+/// together. The session rests at their pick of which resolves next.
+fn ordering_three_weaknesses() -> TestSession {
+    GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE).deck([
+            amnesia::CODE,
+            the_necronomicon::CODE,
+            paranoia::CODE,
+            guts::CODE,
+        ]))
+        .with_seat(seat(2).at(HERE))
+        .open_turn(INV)
+        .session()
+        .resolve(INV, &dsl::draw_cards(InvestigatorTarget::You, 3_u8))
+}
+
+/// The weakness picked to resolve next is revealed as it starts, so its name
+/// is open. The one Amnesia then keeps stays in a hand the other players see
+/// face down, still waiting to be revealed, so that pick is hidden.
+#[test]
+fn a_card_an_effect_keeps_in_hand_is_headed_hidden() {
+    let mut live = live_at(&ordering_three_weaknesses());
+
+    let first = options_at(&live, &[hand_card(INV, 0)]);
+    let ordered = answer(&mut live, TAL, InputResponse::PickSingle(first[0]));
+    let kept = options_at(&live, &[hand_card(INV, 1)]);
+    let keeping = answer(&mut live, TAL, InputResponse::PickSingle(kept[0]));
+
+    assert_eq!(
+        ordered.what,
+        Answered::Pick {
+            label: "Amnesia".into(),
+            hidden: false,
+        }
+    );
+    assert_eq!(
+        keeping.what,
+        Answered::Pick {
+            label: "Paranoia".into(),
             hidden: true,
         }
     );

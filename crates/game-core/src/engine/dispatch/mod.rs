@@ -437,6 +437,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // A hand-discard cost being paid: prompt for the card, or
             // discard a lone candidate and pop, exposing the parked effect.
             Continuation::HandDiscardCost(_) => hand_discard_cost::drive(cx),
+            // Weaknesses waiting to resolve: ask the drawer which is next, or
+            // start the last one. Re-exposed once each has resolved in full.
+            Continuation::WaitingWeaknesses(_) => cards::waiting_weaknesses::drive(cx),
             // A group clue spend: settle the forced shares, ask the next
             // contributor with a choice, or spend and advance the act.
             Continuation::ClueAllocation(_) => clue_allocation::drive(cx),
@@ -708,7 +711,8 @@ pub(crate) fn resolve_input(
     // value: an `AttackLoop` at `PickOrder`, a `DealDamage` at `Distribute`, an
     // `InvestigatorTurn` that is not ending, a `TimingPointWindow` with
     // candidates, a `TimingPoint` at `ChooseEnding`, an `Elimination` at
-    // `ChooseTrauma`. So each kind routes on its variant alone.
+    // `ChooseTrauma`, a `WaitingWeaknesses` with two or more. So each kind
+    // routes on its variant alone.
     match top {
         Continuation::SubstitutionPrompt(_) => skill_test::resume_substitution_choice(cx, response),
         // Event reaction windows + the forced run (`TimingPointWindow`) and the
@@ -728,6 +732,8 @@ pub(crate) fn resolve_input(
         Continuation::TurnChoice(_) => phases::resume_turn_choice(cx, response),
         Continuation::HandSizeDiscard(_) => phases::resume_hand_size_discard(cx, response),
         Continuation::HandDiscardCost(_) => hand_discard_cost::resume(cx, response),
+        // The drawer's pick of which waiting weakness resolves next.
+        Continuation::WaitingWeaknesses(_) => cards::waiting_weaknesses::resume(cx, response),
         Continuation::ClueAllocation(_) => clue_allocation::resume(cx, response),
         Continuation::Mulligan(_) => cards::resume_mulligan(cx, response),
         Continuation::EncounterDraw(_) => encounter::resume_encounter_draw(cx, response),
