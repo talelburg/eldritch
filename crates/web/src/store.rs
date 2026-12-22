@@ -1007,10 +1007,7 @@ pub fn offer_unanswered_line(
 
 /// The display name of the holder of `page`'s `investigator`.
 fn page_holder<'a>(page: &'a CampaignPageView, investigator: &CardCode) -> Option<&'a str> {
-    let seated = page
-        .investigators
-        .iter()
-        .find(|seated| seated.investigator == *investigator)?;
+    let seated = page.investigator(investigator)?;
     page.membership.member_name(seated.holder)
 }
 

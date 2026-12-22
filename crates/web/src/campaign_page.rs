@@ -2,27 +2,26 @@
 //! campaign and Start.
 //!
 //! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
-//! creator Remove and the handover of the creator's role for each other
-//! member, then Delete campaign; once a Start has happened, the creator's ⋯
-//! also holds End campaign, which asks first. Below it the banner, on the opening that
-//! made this account a member; then the top section: What happened in the
-//! last scenario, from its first
-//! finish on, beside the next scenario with Start, or the line naming whom the
-//! page waits on, and the checklist of what Start waits for; then the last
-//! scenario's offers, while it has any, each with the answers this account may
-//! give ([`OfferPanel`]); then the investigators in seating order, sitting
-//! out, killed and insane included, each with their portrait, holder, trauma
-//! and fate, whether they sit out, and for those playing their ready mark and
-//! the lead's ★. A living investigator's row lists the warnings of their deck,
-//! in the lobby's words. Until their first
-//! Start, an investigator's row also shows the basic weakness they were dealt,
-//! as a small card that hovers larger. Their holder gets the button that marks
-//! them ready and, while they are alive, the one that updates their deck
+//! creator Remove and the handover of the creator's role for each other member,
+//! then Delete campaign; once a Start has happened, the creator's ⋯ also holds
+//! End campaign, which asks first. Below it the banner, on the opening that
+//! made this account a member; then the top section: What happened in the last
+//! scenario, from its first finish on, beside the next scenario with Start, or
+//! the line naming whom the page waits on, and the checklist of what Start
+//! waits for; then the last scenario's offers, while it has any, each with the
+//! answers this account may give ([`OfferPanel`]); then the investigators in
+//! seating order, sitting out, killed and insane included, each with their
+//! portrait, holder, trauma and fate, whether they sit out, and for those
+//! playing their ready mark and the lead's ★. A living investigator's row lists
+//! the warnings of their deck, in the lobby's words. Until their first Start,
+//! an investigator's row also shows the basic weakness they were dealt, as a
+//! small card that hovers larger. Their holder gets the button that marks them
+//! ready and, while they are alive, the one that updates their deck
 //! ([`update_dialog`](crate::update_dialog)), their holder and the creator Sit
 //! out and Return, or Remove for one not used yet, and Hand over to another
-//! member, and the creator the controls that order the seating and choose the lead. Under the seating,
-//! every member gets the add box, which imports a deck to add its
-//! investigator, with the investigators not yet used beside it.
+//! member, and the creator the controls that order the seating and choose the
+//! lead. Under the seating, every member gets the add box, which imports a deck
+//! to add its investigator, with the investigators not yet used beside it.
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
 //! What happened in its last scenario, with no control. TODO(#1671): a

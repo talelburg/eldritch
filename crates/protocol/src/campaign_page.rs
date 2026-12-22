@@ -516,6 +516,11 @@ impl CampaignPage {
     /// [`CampaignPageRefusal::CheckAgain`] without an `update`, with one for
     /// another investigator, or once `investigator`'s decklist is no longer
     /// the one it was compared with.
+    ///
+    /// # Panics
+    ///
+    /// Never: [`permission::check`] refuses an investigator the page doesn't
+    /// seat.
     pub fn update_deck(
         &mut self,
         account: AccountId,
@@ -527,12 +532,13 @@ impl CampaignPage {
             .filter(|update| update.compared_with == *current)
             .ok_or(CampaignPageRefusal::CheckAgain)?
             .deck;
-        if let Some(seated) = self.investigator_mut(investigator) {
-            seated.decklist = deck.decklist.clone();
-            seated.link.clone_from(&deck.link);
-            seated.ready = false;
-            seated.deck_updated = true;
-        }
+        let seated = self
+            .investigator_mut(investigator)
+            .expect("update_deck: the check found the row");
+        seated.decklist = deck.decklist.clone();
+        seated.link.clone_from(&deck.link);
+        seated.ready = false;
+        seated.deck_updated = true;
         Ok(())
     }
 
@@ -876,8 +882,9 @@ pub struct Start {
 /// One of a campaign's investigators, from Begin campaign or added on the
 /// campaign page.
 ///
-/// Who holds them, the deck imported for them last, whether they are ready, whether they sit the next scenario out, the scenario they were
-/// first seated for and their fate.
+/// Who holds them, the deck imported for them last, whether they are ready,
+/// whether they sit the next scenario out, the scenario they were first seated
+/// for and their fate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignInvestigator {
     /// The investigator's card code.
@@ -1192,6 +1199,14 @@ impl CampaignPageView {
                 }
             },
         }
+    }
+
+    /// The row of the investigator `code`, or `None` if the page has none.
+    #[must_use]
+    pub fn investigator(&self, code: &CardCode) -> Option<&CampaignInvestigator> {
+        self.investigators
+            .iter()
+            .find(|seated| seated.investigator == *code)
     }
 
     /// The last finished scenario, if the deck of `seated` hasn't been

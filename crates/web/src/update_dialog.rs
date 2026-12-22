@@ -108,12 +108,7 @@ fn updatable(state: &ClientState, investigator: &CardCode) -> bool {
 
 /// The arkham.build link `page` keeps for `investigator`'s deck.
 fn kept_link(page: Option<&CampaignPageView>, investigator: &CardCode) -> Option<String> {
-    page?
-        .investigators
-        .iter()
-        .find(|seated| seated.investigator == *investigator)?
-        .link
-        .clone()
+    page?.investigator(investigator)?.link.clone()
 }
 
 /// Open the dialog for `investigator`, and check the link the campaign keeps
