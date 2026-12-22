@@ -24,7 +24,8 @@ use leptos::prelude::*;
 use crate::assign_layout::AssignLayout;
 use crate::badge::BadgeKind;
 use crate::interaction::MultiSelect;
-use crate::option_home::{self, Share, StripContents};
+use crate::introduction_overlay::{ReadTheIntroduction, SET_UP};
+use crate::option_home::{self, ConfirmFallback, Share, StripContents};
 use crate::popover::{Hover, TextPopover};
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::{card, controls, store};
@@ -117,9 +118,16 @@ fn strip_view(
         .zip(ms)
         .map(|(count, ms)| multi_select_confirm(count, ms.selected));
     let assign = layout.filter(|_| assign).map(assign_controls);
-    let confirm_fallback = confirm_fallback.then(|| {
+    let confirm_fallback = confirm_fallback.map(|fallback| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
-        view! { <button class="confirm" on:click=confirm>"Confirm"</button> }
+        let (label, read) = match fallback {
+            ConfirmFallback::Plain => ("Confirm", None),
+            ConfirmFallback::StartSetup => (SET_UP, Some(view! { <ReadTheIntroduction/> })),
+        };
+        view! {
+            <button class="confirm" on:click=confirm>{label}</button>
+            {read}
+        }
     });
     // In a window several answer, each investigator holding an option passes
     // separately (ADR 0019), so the Pass names this strip's investigator;

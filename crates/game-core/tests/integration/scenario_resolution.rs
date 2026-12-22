@@ -29,7 +29,7 @@ use game_core::state::{
     ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
 };
 use game_core::test_support::{
-    self, act, agenda, roster_entry, MockRegistry, TestSession, TEST_INV,
+    self, act, agenda, roster_entry, MockRegistry, TestSession, NO_OP_MODULE, TEST_INV,
 };
 
 /// Per-file code prefix (ADR 0016: probe cards are test-local).
@@ -108,14 +108,7 @@ fn setup() -> GameState {
 
 /// Its resolution does nothing: these tests assert on the ending being latched
 /// and the event emitted, not on what a campaign log does with it.
-static MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    resolution_texts: &[],
-};
+static MODULE: ScenarioModule = NO_OP_MODULE;
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     (id.as_str() == SCENARIO_ID).then_some(&MODULE)

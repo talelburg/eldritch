@@ -26,7 +26,7 @@ use game_core::creation::CreationInputs;
 use game_core::engine::{EngineOutcome, Registries, SetupCx};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignRecord, InvestigatorId};
-use game_core::test_support;
+use game_core::test_support::{self, NO_OP_MODULE};
 use protocol::campaign_page::Start;
 use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, CampaignId, ClientMessage, GameId, ServerMessage};
@@ -66,12 +66,8 @@ fn setup_panics(_: &mut SetupCx) -> EngineOutcome {
 /// panics": what a build that broke a scenario's setup serves. A test serves
 /// it for a scenario id through a [`ScenarioRegistry`] of its own.
 pub(crate) static SETUP_PANICS: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
     setup: setup_panics,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
@@ -83,24 +79,13 @@ fn setup_rejects(_: &mut SetupCx) -> EngineOutcome {
 /// [`SETUP_PANICS`]'s twin, whose setup is rejected, with the reason "the
 /// probe's setup rejects".
 pub(crate) static SETUP_REJECTS: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
     setup: setup_rejects,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
-static TEST_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    // An empty board: the creation inputs bring the investigators, the chaos bag
-    // and the seed.
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    resolution_texts: &[],
-};
+/// Its setup leaves the board empty: the creation inputs bring the
+/// investigators, the chaos bag and the seed.
+static TEST_MODULE: ScenarioModule = NO_OP_MODULE;
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     (id.as_str() == TEST_SCENARIO_ID).then_some(&TEST_MODULE)

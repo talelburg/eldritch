@@ -19,6 +19,7 @@ use game_core::engine::{EngineOutcome, Registries, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignNote, InvestigatorId};
+use game_core::test_support::NO_OP_MODULE;
 use scenarios::campaign::{Campaign, PlayedScenario};
 use scenarios::night_of_the_zealot;
 
@@ -96,12 +97,9 @@ static KILLING_MODULE: ScenarioModule = ScenarioModule {
 
 /// The scenario at [`FINISHING_SCENARIO_ID`] and at [`FOLLOWING_SCENARIO_ID`].
 static FINISHING_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
     setup,
     resolution,
-    layout: &[],
-    map_cells: &[],
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

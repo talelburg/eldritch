@@ -15,8 +15,8 @@
 //! A strip names the prompt, unless it is the open-turn menu, which the engine
 //! anchors to [`TurnControl`](game_core::engine::OptionTarget::TurnControl) so a
 //! strip can suppress its "Choose an action" noise **structurally** rather than
-//! by matching the prompt string (ADR 0011), or a decision whose modal shows
-//! the text itself.
+//! by matching the prompt string (ADR 0011), a decision whose modal shows
+//! the text itself, or the lead's prompt to start setup, whose button says it.
 //!
 //! It carries the controls that belong nowhere on the board: a live prompt's
 //! **un-anchored** options, a `PickMultiple` commit's Confirm, an assign
@@ -351,6 +351,16 @@ impl Share {
     }
 }
 
+/// Which button a strip's fallback Confirm is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmFallback {
+    /// A plain Confirm, under the prompt's text.
+    Plain,
+    /// The lead's button that starts the scenario's setup, which says so in
+    /// place of the prompt's text.
+    StartSetup,
+}
+
 /// What one strip carries of a prompt, as [`strip_contents`] decides it and
 /// the strip components render it.
 #[derive(Debug, Clone, PartialEq)]
@@ -364,7 +374,7 @@ pub struct StripContents {
     /// An assign prompt's tokens left to assign, and its Confirm.
     pub assign: bool,
     /// The fallback Confirm for an un-anchored `Confirm`.
-    pub confirm_fallback: bool,
+    pub confirm_fallback: Option<ConfirmFallback>,
     /// The Pass, and which investigators it passes for.
     pub pass: Option<Share>,
 }
@@ -416,17 +426,18 @@ pub fn strip_contents(
     // other controls stay — a Pass with nowhere else to go must not vanish
     // with the text.
     //
-    // The open-turn menu is the one prompt whose *text* the strip swallows —
-    // identified by its anchor rather than by its string (ADR 0011), because
-    // "Choose an action" every turn would spend the one persistent surface on
-    // noise.
+    // Two other prompts lose only their *text*, neither identified by its
+    // string (ADR 0011). The open-turn menu is recognised by its anchor,
+    // because "Choose an action" every turn would spend the one persistent
+    // surface on noise. The lead's prompt to start setup is recognised from the
+    // game state, because its button says the same.
     //
-    // Only the text. Its controls stay: a turn action whose anchor is `None` —
+    // Only the text. The controls stay: a turn action whose anchor is `None` —
     // Investigate with no current location, EndTurn off-frame — has no board
     // home, and suppressing the whole strip would make it unreachable rather
     // than merely misplaced.
     //
-    // `suppresses_text` is the one definition of both cases, which the waiting
+    // `suppresses_text` is the one definition of every case, which the waiting
     // strip reads too.
     let suppress_text = prompt_layout::suppresses_text(state, request);
     let prompt = (!suppress_text).then(|| request.prompt.clone());
@@ -455,10 +466,17 @@ pub fn strip_contents(
     // renders on the panel (which is what makes it un-dismissible except by
     // that button); anything *else* un-anchored and option-less would
     // otherwise be unreachable.
-    let confirm_fallback = share.carries_confirm()
+    let needs_fallback = share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
         && !skill_test_panel::acknowledge_is_live(state);
+    let confirm_fallback = needs_fallback.then(|| {
+        if state.starts_setup() {
+            ConfirmFallback::StartSetup
+        } else {
+            ConfirmFallback::Plain
+        }
+    });
 
     // Pass — whenever the request is skippable.
     let pass = request.skippable.then_some(share);
@@ -470,7 +488,7 @@ pub fn strip_contents(
         && options.is_empty()
         && multi_confirm.is_none()
         && !assign
-        && !confirm_fallback
+        && confirm_fallback.is_none()
         && pass.is_none()
     {
         return None;

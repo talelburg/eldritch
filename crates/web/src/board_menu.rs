@@ -1,15 +1,15 @@
-//! The board's ⋯ menu: Reassign `<investigator>`, over the members each may go
-//! to, then for the creator Abandon, while the game is unfinished, and Delete
-//! campaign.
+//! The board's ⋯ menu, and the waiting strip's *Reassign `<investigator>`*
+//! control, which opens the menu's members for one investigator.
 //!
-//! The waiting strip's *Reassign `<investigator>`* control opens the same
-//! members for one investigator.
+//! The menu's entries are Read the introduction, while the scenario has one to
+//! read, then Reassign `<investigator>`, over the members each may go to, then
+//! for the creator Abandon, while the game is unfinished, and Delete campaign.
 //!
-//! Its entries are [`ClientState::reassignments`]: the creator's cover every
-//! investigator, a holder's only their own, a viewer has none, and a finished
-//! game offers none. A member who is offline is marked so. Picking a member
-//! sends the reassignment; the board changes only once the `Assigned` it
-//! causes arrives.
+//! Everyone may read the introduction, viewers included. The Reassign entries
+//! are [`ClientState::reassignments`]: the creator's cover every investigator, a
+//! holder's only their own, a viewer has none, and a finished game offers none.
+//! A member who is offline is marked so. Picking a member sends the
+//! reassignment; the board changes only once the `Assigned` it causes arrives.
 
 use game_core::state::investigator::InvestigatorId;
 use leptos::prelude::*;
@@ -19,13 +19,16 @@ use protocol::ClientMessage;
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, Store};
-use crate::{abandon, delete_campaign, sender};
+use crate::{abandon, delete_campaign, introduction_overlay, registry, sender};
 
 /// The board's ⋯ menu.
 #[component]
 pub fn BoardMenu() -> impl IntoView {
     let store = store::use_store();
-    let entries = Signal::derive(move || store.with(|s| entries(store, s)));
+    let scenarios = registry::use_scenarios();
+    let entries = Signal::derive(move || {
+        store.with(|s| entries(store, s, introduction_overlay::is_offered(s, *scenarios)))
+    });
     view! {
         <div class="board-menu">
             <MoreMenu entries=entries/>
@@ -56,9 +59,15 @@ pub fn ReassignControl(investigator: InvestigatorId) -> impl IntoView {
     }
 }
 
-/// The menu's entries for `state`: the reassignments, then for the creator
-/// Abandon, and Delete campaign, which a finished game offers too.
-fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
+/// The menu's entries for `state`: Read the introduction if it is offered
+/// (`offers_introduction`), the reassignments, then for the creator Abandon, and
+/// Delete campaign, which a finished game offers too.
+fn entries(store: Store, state: &ClientState, offers_introduction: bool) -> Vec<MenuEntry> {
+    let introduction = offers_introduction.then(|| {
+        MenuEntry::action(introduction_overlay::READ, move || {
+            introduction_overlay::open(store);
+        })
+    });
     let delete = state
         .campaign_id
         .clone()
@@ -69,7 +78,7 @@ fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
             )
         })
         .map(|campaign_id| delete_campaign::delete_entry(store, campaign_id));
-    state
+    let reassignments = state
         .reassignments()
         .into_iter()
         .map(|(investigator, members)| {
@@ -77,7 +86,10 @@ fn entries(store: Store, state: &ClientState) -> Vec<MenuEntry> {
                 format!("Reassign {}", state.investigator_name(investigator)),
                 member_entries(state, investigator, members),
             )
-        })
+        });
+    introduction
+        .into_iter()
+        .chain(reassignments)
         .chain(abandon::abandon_entry(store, state))
         .chain(delete)
         .collect()
@@ -121,7 +133,7 @@ mod tests {
         let client = test_table::seen_by(TAL, InputRequest::confirm("Continue"));
 
         let sent = test_recorder::sent_by(client, |store| {
-            let entries = store.with_untracked(|s| entries(store, s));
+            let entries = store.with_untracked(|s| entries(store, s, false));
             choose(&entries, "Reassign Daisy Walker", "Alex");
         });
 

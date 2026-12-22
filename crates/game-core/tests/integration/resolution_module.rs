@@ -30,6 +30,7 @@ use game_core::state::{
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
+    NO_OP_MODULE,
 };
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
@@ -171,12 +172,8 @@ const fn module(
     resolution: fn(ScenarioEnding, &mut ResolutionCx) -> EngineOutcome,
 ) -> ScenarioModule {
     ScenarioModule {
-        resolve_symbol: None,
-        setup: |_| EngineOutcome::Done,
         resolution,
-        layout: &[],
-        map_cells: &[],
-        resolution_texts: &[],
+        ..NO_OP_MODULE
     }
 }
 

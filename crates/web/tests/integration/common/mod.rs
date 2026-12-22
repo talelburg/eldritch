@@ -568,6 +568,16 @@ pub(crate) fn click(el: &Element) {
         .click();
 }
 
+/// Click the button of `handle` under `within` labelled `label`.
+pub(crate) async fn press(handle: &BoardHandle, within: &str, label: &str) {
+    let button = all(&handle.root, &format!("{within} button"))
+        .into_iter()
+        .find(|button| button.text_content().as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("a button of {within} labelled {label}"));
+    click(&button);
+    task::tick().await;
+}
+
 /// The text of the open popover inside `host`, `None` while none is open.
 pub(crate) fn popover_text(host: &Element) -> Option<String> {
     host.query_selector(".popover")
@@ -978,11 +988,16 @@ impl Harness {
     pub(crate) async fn mount(state: GameState, outcome: EngineOutcome) -> Self {
         // The real corpus, not the synthetic registry: the engine runs the
         // real cards, and the board renders their faces.
-        let board = mount_board(
-            hello(state.clone(), outcome.clone()),
-            cards::TEST_REGISTRIES,
-        )
-        .await;
+        Self::mount_with(state, outcome, cards::TEST_REGISTRIES).await
+    }
+
+    /// [`mount`](Self::mount) over `registries`, for a test of a scenario.
+    pub(crate) async fn mount_with(
+        state: GameState,
+        outcome: EngineOutcome,
+        registries: Registries,
+    ) -> Self {
+        let board = mount_board(hello(state.clone(), outcome.clone()), registries).await;
         Self {
             board,
             live: LiveGame::new(
@@ -992,7 +1007,7 @@ impl Harness {
                 LogPosition::default(),
                 you_hold(Some(&state), Some(&outcome)),
                 Membership::new(YOU, Vec::new()),
-                cards::TEST_REGISTRIES,
+                registries,
             ),
         }
     }

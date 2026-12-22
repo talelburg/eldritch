@@ -22,7 +22,8 @@
 //! to the lead investigator.
 //!
 //! [`resolution`] carries out the four endings the guide prints, and
-//! `RESOLUTION_TEXTS` holds what it prints for each.
+//! `RESOLUTION_TEXTS` holds what it prints for each. `INTRODUCTION` is what it
+//! prints before play.
 
 use std::iter;
 
@@ -41,8 +42,8 @@ use cards::night_of_the_zealot_log::{
 use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
 use game_core::scenario::{
-    LocationLayout, MapCell, ResolutionId, ResolutionText, ScenarioEnding, ScenarioModule,
-    SymbolCtx,
+    GuideLine, LocationLayout, MapCell, Passage, ResolutionId, ResolutionText, ScenarioEnding,
+    ScenarioModule, SymbolCtx,
 };
 use game_core::state::{ChaosToken, InvestigatorId, Status};
 
@@ -323,6 +324,37 @@ fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
     }
 }
 
+/// The introduction and Setup, verbatim from
+/// `data/campaign-guides/night-of-the-zealot/the_gathering.md`, in its order.
+///
+/// TODO(#1761): the guide prints a row of encounter-set icons after the first
+/// bullet, which the text doesn't carry.
+const INTRODUCTION: Passage = &[
+    GuideLine::Heading("Part I: The Gathering"),
+    GuideLine::Paragraph(
+        "You and your partners have been investigating strange events taking place in your home \
+         city of Arkham, Massachusetts. Over the past few weeks, several townspeople have \
+         mysteriously gone missing. Recently, their corpses turned up in the woods, savaged and \
+         half-eaten. The police and newspapers have stated that wild animals are responsible, but \
+         you believe there is something else going on. You are gathered together at the lead \
+         investigator’s home to discuss these bizarre events.",
+    ),
+    GuideLine::Heading("Setup"),
+    GuideLine::Bullet(
+        "Gather all cards from the following encounter sets: The Gathering, Rats, Ghouls, Striking \
+         Fear, Ancient Evils, and Chilling Cold. These sets are indicated by the following icons:",
+    ),
+    GuideLine::Bullet(
+        "Put the Study location into play. Set each other location aside, out of play. Each \
+         investigator begins play in the Study.",
+    ),
+    GuideLine::Bullet("Set the Ghoul Priest and Lita Chantler cards aside, out of play."),
+    GuideLine::Bullet(
+        "Shuffle the remainder of the encounter cards (from the previously gathered encounter \
+         sets) to form the encounter deck.",
+    ),
+];
+
 /// Printed under no resolution, Resolution 2 and Resolution 3.
 const RECORD_HOUSE_STANDING: &str =
     "In your Campaign Log, record that your house is still standing.";
@@ -347,6 +379,7 @@ const EVERYONE_EARNS_EXPERIENCE: &str =
 const RESOLUTION_TEXTS: &[ResolutionText] = &[
     ResolutionText {
         ending: ScenarioEnding::NoResolution,
+        heading: "If no resolution was reached (each investigator resigned or was defeated)",
         story: &[
             "You barely manage to escape your house with your lives. The woman from your parlor \
              follows you out the front door, slamming it behind her. “You fools! See what you have \
@@ -365,6 +398,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        heading: "Resolution 1",
         story: &[
             "You nod and allow the red-haired woman to set the walls and floor of your house \
              ablaze. The fire spreads quickly, and you run out the front door to avoid being caught \
@@ -382,6 +416,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(2)),
+        heading: "Resolution 2",
         story: &[
             "You refuse to follow the overzealous woman’s order and kick her out of your home for \
              fear that she will set it ablaze without your permission. “Fools! You are making a \
@@ -399,6 +434,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(3)),
+        heading: "Resolution 3",
         story: &[
             "You run to the hallway to try to find a way to escape the house, but the burning-hot \
              barrier still blocks your path. Trapped, the horde of feral creatures that have \
@@ -434,6 +470,7 @@ const MODULE: ScenarioModule = ScenarioModule {
     resolution,
     layout: LAYOUT,
     map_cells: MAP_CELLS,
+    introduction: |_| vec![INTRODUCTION],
     resolution_texts: RESOLUTION_TEXTS,
 };
 

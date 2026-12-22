@@ -143,7 +143,7 @@ fn an_unanchored_confirm_gets_the_fallback_confirm() {
         InputRequest::confirm("Something happened").answered_by(Responder::Investigator(ROLAND));
     let strip = rolands_strip(confirm).expect("a strip");
     assert_eq!(strip.prompt.as_deref(), Some("Something happened"));
-    assert!(strip.confirm_fallback);
+    assert_eq!(strip.confirm_fallback, Some(ConfirmFallback::Plain));
 }
 
 /// The Mythos draw's button is on the encounter deck: the strip names the
@@ -155,7 +155,7 @@ fn an_anchored_confirm_gets_its_text_but_no_strip_confirm() {
         .answered_by(Responder::Investigator(ROLAND));
     let strip = rolands_strip(draw).expect("a strip naming the prompt");
     assert_eq!(strip.prompt.as_deref(), Some("Draw"));
-    assert!(!strip.confirm_fallback);
+    assert_eq!(strip.confirm_fallback, None);
 }
 
 /// A window Roland, Daisy and Agnes answer, each offered one un-anchored

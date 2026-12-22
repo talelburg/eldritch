@@ -26,6 +26,7 @@ pub mod enemy_card;
 pub mod event_log;
 pub mod glyph;
 pub mod interaction;
+pub mod introduction_overlay;
 pub mod investigator_block;
 pub mod lobby;
 pub mod map;

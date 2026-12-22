@@ -24,7 +24,7 @@ use game_core::state::{
 };
 use game_core::test_support::{
     roster_entry, seat_roster, start_keeping_hands, stock_inputs, test_card_metadata, test_inv,
-    test_investigator_card, MockRegistry, TestSession,
+    test_investigator_card, MockRegistry, TestSession, NO_OP_MODULE,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -178,12 +178,9 @@ const LAYOUT: LocationLayout = &[(STREET, CELLAR)];
 
 const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
     ScenarioModule {
-        resolve_symbol: None,
         setup,
-        resolution: |_, _| EngineOutcome::Done,
         layout: LAYOUT,
-        map_cells: &[],
-        resolution_texts: &[],
+        ..NO_OP_MODULE
     }
 }
 
@@ -431,6 +428,38 @@ fn the_lead_starts_setup_once_every_hand_is_settled() {
     session = session.answer_as(SECOND, InputResponse::Confirm);
     assert_eq!(locations(session.state()), [&STREET]);
     session.choose_turn(FIRST).assert_at_turn_menu(FIRST);
+}
+
+#[test]
+fn a_game_awaits_setup_from_the_last_mulligan_until_the_lead_confirms() {
+    let interactive = CreationInputs {
+        interactive_acknowledge: true,
+        ..inputs("street-then-decks", 2)
+    };
+    let opened = engine::start_game(&interactive, registries()).expect("the game starts");
+    let mut session = TestSession::new(opened.state, registries());
+    for mulligan in [FIRST, SECOND] {
+        assert_eq!(session.state().current_mulligan(), Some(mulligan));
+        assert!(!session.state().awaits_setup());
+        session = session.choose_from_hand(&[]);
+    }
+    assert!(session.state().awaits_setup());
+
+    assert!(!session.confirm().state().awaits_setup());
+}
+
+/// The lead has confirmed, and setup rests at a choice of its own.
+#[test]
+fn a_setup_paused_for_a_choice_is_not_awaited() {
+    let interactive = CreationInputs {
+        interactive_acknowledge: true,
+        ..inputs("ties-then-goes-on", 2)
+    };
+    let session = start_keeping_hands(&interactive, registries()).confirm();
+
+    session.assert_lead_asked_between(FIRST, &[FIRST, SECOND]);
+    assert!(!session.state().setup_has_finished());
+    assert!(!session.state().awaits_setup());
 }
 
 #[test]

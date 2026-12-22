@@ -14,14 +14,20 @@ use crate::test_support::TestSession;
 /// of seating or the mulligans starts, through [`stock_inputs`].
 pub const STOCK_SCENARIO: &str = "_TEST_SCENARIO";
 
-static STOCK_MODULE: ScenarioModule = ScenarioModule {
+/// A module that does nothing and carries nothing. A mock scenario names the
+/// fields its test is about and takes the rest from here:
+/// `ScenarioModule { setup, ..NO_OP_MODULE }`.
+pub const NO_OP_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: None,
     setup: |_| EngineOutcome::Done,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    introduction: |_| Vec::new(),
     resolution_texts: &[],
 };
+
+static STOCK_MODULE: ScenarioModule = NO_OP_MODULE;
 
 /// The scenario registry of the kernel's test registries: [`STOCK_SCENARIO`]
 /// and no other.

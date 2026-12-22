@@ -128,14 +128,15 @@ fn awaiting_setup() -> TestSession {
 }
 
 #[wasm_bindgen_test]
-async fn the_lead_confirms_in_the_lead_strip_and_setup_runs() {
+async fn the_lead_starts_setup_from_the_lead_strip() {
     let waiting = awaiting_setup();
     let outcome = test_support::awaiting_request(waiting.prompt().clone());
     let mut h = Harness::mount(waiting.state().clone(), outcome).await;
     assert_eq!(
-        lobby::texts(&h.board, ".lead-strip .prompt"),
-        vec!["Set up the scenario.".to_string()]
+        lobby::texts(&h.board, ".lead-strip button"),
+        ["Set up the scenario"]
     );
+    assert!(h.absent(".lead-strip .prompt"), "the button says it");
 
     h.find(".lead-strip .confirm").click();
     h.pump().await;
