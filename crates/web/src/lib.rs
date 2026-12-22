@@ -52,6 +52,7 @@ pub mod status_bar;
 pub mod store;
 pub mod turn_tracker;
 pub mod unresumable_summary;
+pub mod update_dialog;
 pub mod url;
 
 #[cfg(target_arch = "wasm32")]

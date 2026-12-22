@@ -383,18 +383,32 @@ pub(crate) fn ImportBox(
                 />
             </label>
             <button class="import" on:click=import>"Import"</button>
-            {move || refusal.get().map(|(sentence, cards)| view! {
-                <div class="deck-refusal">
-                    <p>{sentence}</p>
-                    {(!cards.is_empty()).then(|| view! {
-                        <ul class="unplayable">
-                            {cards.into_iter().map(|card| view! { <li>{card}</li> }).collect_view()}
-                        </ul>
-                    })}
-                </div>
-            })}
+            {move || refusal.get().map(deck_refusal_view)}
         </div>
     }
+}
+
+/// Why a deck was refused, as [`store::deck_refusal_text`] says it: the
+/// sentence, then the cards it lists.
+pub(crate) fn deck_refusal_view((sentence, cards): (String, Vec<String>)) -> impl IntoView {
+    view! {
+        <div class="deck-refusal">
+            <p>{sentence}</p>
+            {lines("unplayable", cards)}
+        </div>
+    }
+}
+
+/// A list of class `class` with a line for each of `lines`, or nothing for
+/// none.
+pub(crate) fn lines(class: &'static str, lines: Vec<String>) -> Option<impl IntoView> {
+    (!lines.is_empty()).then(|| {
+        view! {
+            <ul class=class>
+                {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+            </ul>
+        }
+    })
 }
 
 /// The picks, side by side, in the order they were made.
@@ -600,18 +614,9 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .iter()
         .map(|note| note_text(cards, note))
         .collect();
-    let listed = |class: &'static str, lines: Vec<String>| {
-        (!lines.is_empty()).then(|| {
-            view! {
-                <ul class=class>
-                    {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
-                </ul>
-            }
-        })
-    };
-    let warnings = listed("deck-warnings", warnings);
-    let notes = listed("deck-notes", notes);
-    let lines: Vec<String> = deck
+    let warnings = lines("deck-warnings", warnings);
+    let notes = lines("deck-notes", notes);
+    let listed: Vec<String> = deck
         .decklist
         .cards
         .iter()
@@ -629,7 +634,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         {warnings}
         {notes}
         <ul class="pool-deck">
-            {lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
+            {listed.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}
             <li class="pool-weakness">"Random basic weakness"</li>
         </ul>
     }
@@ -637,7 +642,11 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
 
 /// `warning` about the imported `decklist`, as every member is shown it,
 /// naming cards from `cards`.
-fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
+pub(crate) fn warning_text(
+    cards: &CardRegistry,
+    decklist: &Decklist,
+    warning: &DeckWarning,
+) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(

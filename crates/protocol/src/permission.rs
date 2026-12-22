@@ -637,15 +637,7 @@ fn campaign_page(
             playing(seated)
         }
         CampaignPageCommand::SitOut(investigator) => {
-            let seated = &investigators[position(investigator)?];
-            holder_or_creator(seated)?;
-            alive(seated)?;
-            if !seated.is_used() {
-                return Err(CampaignPageRefusal::NotUsed {
-                    investigator: investigator.clone(),
-                });
-            }
-            playing(seated)
+            sit_out(membership, account, &investigators[position(investigator)?])
         }
         CampaignPageCommand::ReturnToPlay(investigator) => {
             let seated = &investigators[position(investigator)?];
@@ -836,6 +828,24 @@ fn holder_or_creator(
             investigator: seated.investigator.clone(),
         })
     }
+}
+
+/// [`campaign_page`] of `account` sitting `seated` out of the next scenario:
+/// their holder or the creator, for a living investigator who is used and
+/// playing.
+fn sit_out(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+) -> Result<(), CampaignPageRefusal> {
+    holder_or_creator(membership, account, seated)?;
+    alive(seated)?;
+    if !seated.is_used() {
+        return Err(CampaignPageRefusal::NotUsed {
+            investigator: seated.investigator.clone(),
+        });
+    }
+    playing(seated)
 }
 
 /// [`campaign_page`] of `account` handing `seated` to `to`, as a

@@ -5,7 +5,7 @@
 //!
 //! UI display only — never used for engine input.
 
-use card_dsl::card_data::{CardCode, SkillKind};
+use card_dsl::card_data::{CardCode, CardKind, SkillKind};
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
@@ -18,6 +18,20 @@ pub fn card_name(cards: &CardRegistry, code: &CardCode) -> String {
     cards
         .metadata_for(code)
         .map_or_else(|| code.to_string(), |m| m.name.clone())
+}
+
+/// [`card_name`], with the card's level after it when it has one above 0, which
+/// tells Magnifying Glass 01030 from *"Magnifying Glass (1)"* 01040.
+pub fn card_name_with_level(cards: &CardRegistry, code: &CardCode) -> String {
+    let name = card_name(cards, code);
+    let level = cards.metadata_for(code).and_then(|meta| match &meta.kind {
+        CardKind::Asset { xp, .. } | CardKind::Event { xp, .. } | CardKind::Skill { xp, .. } => *xp,
+        _ => None,
+    });
+    match level {
+        Some(level) if level > 0 => format!("{name} ({level})"),
+        _ => name,
+    }
 }
 
 /// A skill's name, capitalised to head a line: *"Combat 5: printed 4, Beat Cop

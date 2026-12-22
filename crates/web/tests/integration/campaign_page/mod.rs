@@ -8,6 +8,7 @@
 
 mod adding;
 mod connection;
+mod deck_update;
 mod ended;
 mod header;
 mod members;

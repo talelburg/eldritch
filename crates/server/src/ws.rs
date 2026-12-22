@@ -216,6 +216,35 @@ struct Connection {
     checked: Option<HeldUpdate>,
 }
 
+impl Connection {
+    /// Keep the update the check numbered `check` came to for a confirm, in
+    /// place of the one before it. A refused check leaves nothing to confirm,
+    /// since the deck checked before it is no longer the one shown. Returns
+    /// the check's answer.
+    fn keep_checked(
+        &mut self,
+        check: CheckNumber,
+        outcome: Result<DeckUpdate, CampaignPageRefusal>,
+    ) -> Disposition {
+        self.checked = None;
+        let answer = outcome.map(|update| {
+            let shown = update.checked();
+            self.checked = Some(HeldUpdate { check, update });
+            UpdateAnswer::Checked(shown)
+        });
+        answer_update(check, answer)
+    }
+
+    /// Take the update kept, if the check numbered `check` read it. A confirm
+    /// uses it up, whatever it comes to.
+    fn take_checked(&mut self, check: CheckNumber) -> Option<DeckUpdate> {
+        self.checked
+            .take()
+            .filter(|held| held.check == check)
+            .map(|held| held.update)
+    }
+}
+
 /// A checked deck a [`Connection`] keeps for a confirm.
 struct HeldUpdate {
     /// The check that read it, which the confirm must name.
@@ -534,6 +563,10 @@ async fn handle_client_message(
 /// [`CampaignRoom::depart_page`] instead, and once accepted the departing
 /// account's own connections close, the sender's among them if it left,
 /// through the room's `Departed`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one short arm per message: the exhaustive match is the dispatch table"
+)]
 async fn serve_command(
     state: &AppState,
     room: &CampaignRoom,
@@ -598,36 +631,18 @@ async fn serve_command(
             investigator,
             pasted,
         } => {
-            // A refused check leaves nothing to confirm either: the deck
-            // checked before it is no longer the one shown.
-            connection.checked = None;
-            let checked = room
-                .check_update(&state.arkham_build, account, &investigator, pasted)
-                .await;
-            Some(answer_update(
-                check,
-                checked.map(|update| {
-                    let shown = update.checked();
-                    connection.checked = Some(HeldUpdate { check, update });
-                    UpdateAnswer::Checked(shown)
-                }),
-            ))
+            let checked = room.check_update(&state.arkham_build, account, &investigator, pasted);
+            Some(connection.keep_checked(check, checked.await))
         }
         ClientMessage::ConfirmDeckUpdate {
             check,
             investigator,
         } => {
-            let update = connection
-                .checked
-                .take()
-                .filter(|held| held.check == check)
-                .map(|held| held.update);
-            let confirmed = room
-                .confirm_update(account, &investigator, update.as_ref())
-                .await;
+            let update = connection.take_checked(check);
+            let confirmed = room.confirm_update(account, &investigator, update.as_ref());
             Some(answer_update(
                 check,
-                confirmed.map(|()| UpdateAnswer::Confirmed),
+                confirmed.await.map(|()| UpdateAnswer::Confirmed),
             ))
         }
         ClientMessage::RemoveInvestigator { investigator } => reply(

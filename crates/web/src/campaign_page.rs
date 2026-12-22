@@ -16,7 +16,8 @@
 //! the lead's ★. Until their first
 //! Start, an investigator's row also shows the basic weakness they were dealt,
 //! as a small card that hovers larger. Their holder gets the button that marks
-//! them ready, their holder and the creator Sit out and Return, or Remove for
+//! them ready and, while they are alive, the one that updates their deck
+//! ([`update_dialog`](crate::update_dialog)), their holder and the creator Sit out and Return, or Remove for
 //! one not used yet, and Hand over to another member, and the creator the
 //! controls that order the seating and choose the lead. Under the seating,
 //! every member gets the add box, which imports a deck to add its
@@ -54,6 +55,7 @@ use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
 use crate::unresumable_summary::UnresumableDetail;
+use crate::update_dialog::{UpdateDeck, UpdateDeckDialog};
 use crate::{abandon, delete_campaign, names, registry, sender};
 
 /// The campaign page. Renders only at [`Screen::CampaignPage`], with a page in
@@ -125,6 +127,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                         {body}
                     </div>
                     <EndDialog end_asked=end_asked/>
+                    <UpdateDeckDialog/>
                 </section>
             }
         })
@@ -565,7 +568,8 @@ struct Seated {
 /// One position of the seating, from 0: the investigator sitting there, with
 /// their portrait, named with their holder, their trauma and fate where they
 /// have any, and "Sitting out" if they sit out; for one playing, their
-/// [`ReadyMark`] and the ★ if they lead. The holder and the creator get the
+/// [`ReadyMark`] and the ★ if they lead. The holder gets [`UpdateDeck`], the
+/// holder and the creator the
 /// [`PlayingControls`], and the creator also the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
@@ -674,6 +678,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                         view! { <ReadyMark investigator=investigator ready=ready toggles=toggles/> }
                     })
             }}
+            <UpdateDeck position=position/>
             <PlayingControls position=position/>
             <HandOver position=position/>
             <SeatingControls position=position/>
