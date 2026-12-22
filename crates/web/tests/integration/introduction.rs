@@ -395,7 +395,8 @@ async fn a_scenario_with_no_introduction_has_no_overlay_and_no_entry() {
     assert!(texts(&jo, ".board-menu .more-menu-toggle").is_empty());
 }
 
-/// The id of a made-up scenario whose page mixes every kind of line.
+/// The id of a made-up scenario whose page mixes every kind of line, one of them
+/// with a symbol token, whose glyph's codepoint is `m`.
 const MIXED: &str = "_introduction_mixed";
 
 static MIXED_MODULE: ScenarioModule = ScenarioModule {
@@ -407,6 +408,8 @@ static MIXED_MODULE: ScenarioModule = ScenarioModule {
             GuideLine::SubBullet("If it stands, yours."),
             GuideLine::Bullet("Shuffle."),
             GuideLine::Paragraph("Note: the deck is small."),
+            GuideLine::Step("1. Draw the [skull]."),
+            GuideLine::SubBullet("Then the rest."),
             GuideLine::Bullet("Begin."),
         ]]
     },
@@ -418,7 +421,7 @@ static MIXED_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
 };
 
 #[wasm_bindgen_test]
-async fn a_page_keeps_the_guides_order_and_each_lines_kind() {
+async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols() {
     let registries = Registries {
         scenarios: &MIXED_SCENARIOS,
         ..cards::TEST_REGISTRIES
@@ -442,6 +445,8 @@ async fn a_page_keeps_the_guides_order_and_each_lines_kind() {
         ("LI.sub-bullet", "If it stands, yours."),
         ("LI.", "Shuffle."),
         ("P.", "Note: the deck is small."),
+        ("LI.step", "1. Draw the m."),
+        ("LI.sub-bullet", "Then the rest."),
         ("LI.", "Begin."),
     ]
     .map(|(kind, text)| (kind.to_owned(), text.to_owned()));

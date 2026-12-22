@@ -12,6 +12,7 @@ use protocol::LogPosition;
 use crate::abandon::AbandonDialog;
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
+use crate::campaign_introduction::CampaignIntroductionOverlay;
 #[cfg(target_arch = "wasm32")]
 use crate::campaign_page::CampaignPageScreen;
 use crate::card_modal::CardModalView;
@@ -158,7 +159,7 @@ pub fn provide_board_contexts(store: Store) {
 }
 
 /// The main column: a finished game's strip and resolution overlay and the
-/// scenario's introduction, then the board and its in-game modals inside the
+/// scenario's and the campaign's introductions, then the board and its in-game modals inside the
 /// lockout wrapper, then the lock banner, then the pre-game screens and the
 /// overlays.
 ///
@@ -175,9 +176,10 @@ pub fn provide_board_contexts(store: Store) {
 ///
 /// The wrapper also swallows the repeat clicks of a double-click on a button
 /// (`swallow_repeat_button_click`), so every board test mounts that guard too.
-/// The two story overlays have the same guard: the introduction opens under the
-/// pointer that kept the last opening hand, and the resolution under the one
-/// that gave the game's last answer.
+/// The three story overlays have the same guard: the campaign introduction opens
+/// under the pointer that pressed Begin campaign, the scenario's under the one
+/// that kept the last opening hand, and the resolution under the one that gave
+/// the game's last answer.
 ///
 /// [`ClientState::locks`]: crate::store::ClientState::locks
 #[component]
@@ -189,6 +191,7 @@ pub fn MainColumn() -> impl IntoView {
                 <ResolutionStrip/>
                 <ResolutionOverlay/>
                 <IntroductionOverlay/>
+                <CampaignIntroductionOverlay/>
             </div>
             <div
                 class="board-lock"

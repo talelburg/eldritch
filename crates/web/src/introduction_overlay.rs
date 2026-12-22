@@ -1,4 +1,4 @@
-//! The introduction overlay: what the campaign guide prints before a scenario
+//! The scenario introduction's overlay: what the campaign guide prints before a scenario
 //! is set up, over the board, and the ways back to it.
 //!
 //! It opens by itself once the last opening hand is kept, over a map setup
@@ -14,11 +14,11 @@
 //! the account holding the lead also has the button that starts setup.
 
 use game_core::action::InputResponse;
-use game_core::scenario::{GuideLine, Passage, ScenarioRegistry};
+use game_core::scenario::{Passage, ScenarioRegistry};
 use leptos::prelude::*;
 
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{controls, registry};
+use crate::{controls, guide_text, registry};
 
 /// What the lead's button says, here and on the lead's strip.
 pub(crate) const SET_UP: &str = "Set up the scenario";
@@ -103,7 +103,7 @@ pub fn IntroductionOverlay() -> impl IntoView {
             view! {
                 <div class="introduction-backdrop"></div>
                 <section class="introduction-overlay" role="dialog" aria-modal="true">
-                    {passage_view(passage)}
+                    {guide_text::view(passage)}
                     <div class="introduction-choices">
                         {back}
                         <button
@@ -117,33 +117,6 @@ pub fn IntroductionOverlay() -> impl IntoView {
                 </section>
             }
         })
-    }
-}
-
-/// The lines of `passage`, in order, each run of bullets as one list.
-fn passage_view(passage: Passage) -> impl IntoView {
-    let is_bullet =
-        |line: &GuideLine| matches!(line, GuideLine::Bullet(_) | GuideLine::SubBullet(_));
-    passage
-        .chunk_by(|a, b| is_bullet(a) && is_bullet(b))
-        .map(|run| {
-            let lines = run.iter().map(|&line| line_view(line)).collect_view();
-            if run.iter().all(is_bullet) {
-                view! { <ul>{lines}</ul> }.into_any()
-            } else {
-                lines.into_any()
-            }
-        })
-        .collect_view()
-}
-
-/// One line of the guide.
-fn line_view(line: GuideLine) -> AnyView {
-    match line {
-        GuideLine::Heading(text) => view! { <h2>{text}</h2> }.into_any(),
-        GuideLine::Paragraph(text) => view! { <p>{text}</p> }.into_any(),
-        GuideLine::Bullet(text) => view! { <li>{text}</li> }.into_any(),
-        GuideLine::SubBullet(text) => view! { <li class="sub-bullet">{text}</li> }.into_any(),
     }
 }
 

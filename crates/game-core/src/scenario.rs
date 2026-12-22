@@ -215,8 +215,9 @@ pub enum GuideLine {
     SubBullet(&'static str),
 }
 
-/// A run of a campaign's or a scenario's introduction, in the guide's order,
-/// which ends where the guide sends the reader elsewhere (*"Continue to Intro
+/// A run of a campaign's or a scenario's introduction, in the guide's order.
+///
+/// It ends where the guide sends the reader elsewhere (*"Continue to Intro
 /// 3."*) or at the end of the campaign's or the scenario's setup.
 pub type Passage = &'static [GuideLine];
 

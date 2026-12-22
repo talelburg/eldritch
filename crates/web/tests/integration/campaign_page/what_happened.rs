@@ -108,10 +108,14 @@ pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> Campaig
 }
 
 #[wasm_bindgen_test]
-async fn before_the_first_start_the_page_shows_only_the_next_scenario() {
+async fn before_the_first_start_the_campaign_introduction_is_beside_the_next_scenario() {
     let handle = mount_page(tals_page_with(&PICKS), SAM, false).await;
 
     assert!(texts(&handle, ".what-happened").is_empty());
+    assert_eq!(
+        texts(&handle, ".page-top .campaign-introduction-box h3"),
+        ["The Ghouls Hunger…"]
+    );
     assert_eq!(
         texts(&handle, ".page-top .next-scenario"),
         ["Next: The Gathering"]
@@ -126,6 +130,7 @@ async fn after_a_scenario_the_page_says_what_happened_in_it() {
         texts(&handle, ".page-top .what-happened .last-scenario"),
         ["The Gathering: Resolution 1"]
     );
+    assert!(texts(&handle, ".campaign-introduction-box").is_empty());
     assert_eq!(
         texts(&handle, ".what-happened li"),
         [

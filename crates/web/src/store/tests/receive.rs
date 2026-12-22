@@ -7,7 +7,7 @@ use super::*;
 
 /// The JSON frame of a `Hello` from build `build`, carrying the event log
 /// `log`.
-fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
+pub(super) fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
     hello_frame_of(build, sample_state(), log)
 }
 
@@ -487,7 +487,7 @@ fn applied_leaving(state: GameState, outcome: EngineOutcome) -> String {
 }
 
 /// Fold `frame` into `s`, which must read as one from this build.
-fn arrives(s: &mut ClientState, frame: &str) {
+pub(super) fn arrives(s: &mut ClientState, frame: &str) {
     assert_ne!(
         receive(s, &cards::TEST_REGISTRY, frame),
         Received::VersionMismatch
