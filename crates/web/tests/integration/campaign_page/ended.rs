@@ -28,7 +28,7 @@ async fn the_creator_ends_a_played_campaign_from_the_menu_once_confirmed() {
             "Remove Sam",
             "Hand the creator's role to Sam",
             "End campaign",
-            "Delete"
+            "Delete campaign"
         ]
     );
 
@@ -75,5 +75,5 @@ async fn an_ended_campaign_says_so_and_offers_no_control() {
         );
     }
     let handle = mount_page(page.view(), YOU, false).await;
-    assert_eq!(open_menu(&handle, HEADER).await, ["Delete"]);
+    assert_eq!(open_menu(&handle, HEADER).await, ["Delete campaign"]);
 }

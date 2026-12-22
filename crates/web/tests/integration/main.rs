@@ -16,6 +16,7 @@
 #[cfg(target_arch = "wasm32")]
 wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
+mod abandon;
 mod act_agenda_images;
 mod amulet_menu;
 mod assign_prompt;

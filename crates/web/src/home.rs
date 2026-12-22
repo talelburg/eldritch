@@ -16,14 +16,12 @@ use js_sys::Date;
 use leptos::prelude::*;
 use protocol::live::LiveSummary;
 use protocol::permission;
-use protocol::{
-    AccountId, CampaignEntry, CampaignEntryState, ReplayCause, UnresumableCause, UnresumableSummary,
-};
+use protocol::{AccountId, CampaignEntry, CampaignEntryState};
 use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, ConnStatus, Screen};
-use crate::{delete_campaign, names, registry, transport, url};
+use crate::{delete_campaign, names, registry, transport, unresumable_summary, url};
 
 /// The "Your campaigns" page. Renders only at [`Screen::Home`], and is
 /// `inert` while the sign-in card covers it.
@@ -135,7 +133,7 @@ fn GameGroup(group: Group, entries: Vec<CampaignEntry>) -> impl IntoView {
 }
 
 /// One campaign's row, which opens the campaign's link, and beside it, for
-/// the campaign's creator, the ⋯ menu with Delete. The menu sits outside the link, so
+/// the campaign's creator, the ⋯ menu with Delete campaign. The menu sits outside the link, so
 /// opening it doesn't follow the link.
 #[component]
 fn GameRow(entry: CampaignEntry) -> impl IntoView {
@@ -216,40 +214,7 @@ fn status_line(entry: &CampaignEntry) -> String {
         }) => ending_reached(*ending),
         CampaignEntryState::Live(summary) => live_status(entry, summary),
         CampaignEntryState::Ended => "Ended".to_owned(),
-        CampaignEntryState::Unresumable(summary) => unresumable_status(summary),
-    }
-}
-
-/// Where an unresumable game stopped and why, in plain words: "Stopped at
-/// action {n} of {count}: {why}" for a logged answer that no longer
-/// replays, and a sentence of its own for a game that stopped before any.
-pub(crate) fn unresumable_status(summary: &UnresumableSummary) -> String {
-    match &summary.reason {
-        UnresumableCause::Replay { seq, cause } => format!(
-            "Stopped at action {} of {}: {}",
-            seq + 1,
-            summary.logged_answers,
-            replay_words(cause)
-        ),
-        UnresumableCause::Fingerprint => "The start or setup now comes out differently".to_owned(),
-        UnresumableCause::Start(message) => format!("The game no longer starts: {message}"),
-        UnresumableCause::Version => "Stored by an older version of the server".to_owned(),
-    }
-}
-
-/// Why a logged answer no longer replays, in plain words.
-fn replay_words(cause: &ReplayCause) -> String {
-    match cause {
-        ReplayCause::OptionNotFound { label, matches: 0 } => {
-            format!("no option labelled \"{label}\"")
-        }
-        ReplayCause::OptionNotFound { label, .. } => {
-            format!("more than one option labelled \"{label}\"")
-        }
-        ReplayCause::PromptChanged => "the game now asks something else here".to_owned(),
-        ReplayCause::Rejected => "the engine now refuses that answer".to_owned(),
-        ReplayCause::Panicked => "this build crashes on that answer".to_owned(),
-        ReplayCause::Draws => "the shuffle now comes out differently".to_owned(),
+        CampaignEntryState::Unresumable(summary) => unresumable_summary::stopped(summary),
     }
 }
 

@@ -191,6 +191,25 @@ pub(crate) async fn read_page(
         .map(|page| Ok(page.with_last_scenario(last_scenario, answers)))
 }
 
+/// [`read_page`] of the page `row`, the campaign `campaign_id`'s, is on, or
+/// goes back to once its current game is over.
+///
+/// # Errors
+///
+/// As [`read_page`], and the inner error too if the row stores no record.
+pub(crate) async fn read_row_page(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    registries: Registries,
+    row: &CampaignRow,
+) -> Result<Result<CampaignPage, UnresumableReason>, sqlx::Error> {
+    let Some(record) = &row.record else {
+        return Ok(Err(UnresumableReason::Record("none is stored".into())));
+    };
+    read_page(db, campaign_id, campaign, registries, row.creator, record).await
+}
+
 /// The answers the campaign `campaign_id` stores to its last scenario's
 /// offers, or `None` while none is answered.
 ///
@@ -392,6 +411,7 @@ pub(crate) async fn page_view(
         what_happened: None,
         offers: Vec::new(),
         ended: ended_at.is_some(),
+        unresumable: None,
     })
 }
 
@@ -1056,6 +1076,43 @@ pub(crate) async fn creator_of(
         .fetch_optional(db)
         .await?;
     Ok(row.map(|(creator,)| AccountId(creator)))
+}
+
+/// Abandon the campaign `campaign_id`'s current game, `game_id`, in one
+/// transaction: the campaign lets go of it, and its actions and its row are
+/// deleted. Everything else stays, so the campaign is back on its page with
+/// the record as it was before the game started.
+///
+/// # Errors
+///
+/// The database failed, or `game_id` isn't the campaign's current game, and
+/// nothing changed.
+pub(crate) async fn abandon(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+    game_id: &GameId,
+) -> Result<(), sqlx::Error> {
+    let mut tx = db.begin().await?;
+    let let_go = sqlx::query(
+        "UPDATE campaigns SET current_game = NULL WHERE campaign_id = ? AND current_game = ?",
+    )
+    .bind(campaign_id.as_str())
+    .bind(game_id.as_str())
+    .execute(&mut *tx)
+    .await?;
+    if let_go.rows_affected() != 1 {
+        return Err(sqlx::Error::RowNotFound);
+    }
+    for delete in [
+        "DELETE FROM actions WHERE game_id = ?",
+        "DELETE FROM games WHERE game_id = ?",
+    ] {
+        sqlx::query(delete)
+            .bind(game_id.as_str())
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await
 }
 
 /// Delete every row stored under the campaign `campaign_id`, in one

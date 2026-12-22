@@ -36,7 +36,7 @@ use protocol::logged_answer::{LoggedAnswer, ReplayFailure};
 use protocol::membership::Membership;
 use protocol::{
     AccountId, Assignment, CampaignId, GameId, LogPosition, ReassignRefusal, ServerMessage,
-    UnresumableCause,
+    UnresumableCause, UnresumableSummary,
 };
 use sqlx::{SqliteConnection, SqlitePool};
 
@@ -325,16 +325,33 @@ impl NewGame {
 }
 
 /// A stored game's rows as [`GameSession::read`] fetched them, before any
-/// check: its `games` row, its campaign's id, its campaign's investigators
+/// check: its `games` row, the build that created it, its campaign's id, its campaign's investigators
 /// with their holders, its campaign's creator and members in the order they
 /// joined, and its action rows in `seq` order.
 pub(crate) struct StoredGame {
     game_id: GameId,
     row: GameRow,
+    created_build: String,
     campaign_id: CampaignId,
     investigators: Vec<CampaignInvestigator>,
     membership: Membership,
     actions: Vec<ActionRow>,
+}
+
+impl StoredGame {
+    /// What [`UnresumableSummary`] says of this game once this build can't
+    /// rebuild it, less the reason, which only a rebuild finds.
+    pub(crate) fn summarizer(&self) -> impl FnOnce(UnresumableCause) -> UnresumableSummary {
+        let created_build = self.created_build.clone();
+        // A log too long to count in `u32` can't be replayed either.
+        let logged_answers = u32::try_from(self.actions.len()).unwrap_or(u32::MAX);
+        move |reason| UnresumableSummary {
+            reason,
+            logged_answers,
+            created_build: Some(created_build),
+            server_build: protocol::build_id().to_owned(),
+        }
+    }
 }
 
 /// Why no game started from its creation inputs.
@@ -631,7 +648,7 @@ impl GameSession {
         db: &SqlitePool,
         game_id: &GameId,
     ) -> Result<Option<StoredGame>, SessionError> {
-        let Some((campaign_id, row)) = store::load_game(db, game_id).await? else {
+        let Some((campaign_id, created_build, row)) = store::load_game(db, game_id).await? else {
             return Ok(None);
         };
         // The game's row references its campaign's, so it is there.
@@ -644,6 +661,7 @@ impl GameSession {
         Ok(Some(StoredGame {
             game_id: game_id.clone(),
             row,
+            created_build,
             campaign_id,
             investigators,
             membership,
@@ -677,6 +695,7 @@ impl GameSession {
         let StoredGame {
             game_id,
             row,
+            created_build: _,
             campaign_id,
             investigators,
             membership,

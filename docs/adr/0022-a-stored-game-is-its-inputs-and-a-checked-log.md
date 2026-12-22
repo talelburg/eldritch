@@ -30,7 +30,7 @@ Recording and checks 1 and 2 are one pure, I/O-free module, `protocol::logged_an
 
 ## An unresumable game is kept
 
-A load that fails a check returns `SessionError::Unresumable` with the game id and a reason: the version found, the fingerprint zone that differs, a setup that now waits where it had finished, the game no longer starting from the inputs, or the zero-based seq of the action that failed and why. `Ok(None)` stays "no such game". A partial replay is never served. The rows are left as they are, so rolling the deploy back recovers the game, which deleting it or falling back to the last good prefix would not. A rollback past the build that added a form of answer has the opposite effect: a game whose log holds one, such as an assign answer, can't load until the server rolls forward again. Only the current `format_version` loads, and no converter is written until real games exist to convert.
+A load that fails a check returns `SessionError::Unresumable` with the game id and a reason: the version found, the fingerprint zone that differs, a setup that now waits where it had finished, the game no longer starting from the inputs, or the zero-based seq of the action that failed and why. `Ok(None)` stays "no such game". A partial replay is never served. The rows are left as they are until the campaign's creator abandons the game, so rolling the deploy back recovers the game, which deleting it or falling back to the last good prefix would not. A rollback past the build that added a form of answer has the opposite effect: a game whose log holds one, such as an assign answer, can't load until the server rolls forward again. Only the current `format_version` loads, and no converter is written until real games exist to convert.
 
 ## Considered options
 
@@ -44,4 +44,4 @@ A load that fails a check returns `SessionError::Unresumable` with the game id a
 
 **Snapshots** (#174) stay deferred. If one is ever built, it is a cache tagged with the build that wrote it and discarded on a mismatch, never the source of truth.
 
-*Folded: #1466, #1244, #1486, #1698, #1701, #1719.*
+*Folded: #1466, #1244, #1486, #1698, #1701, #1719, #1665.*

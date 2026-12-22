@@ -9,10 +9,10 @@ use sqlx::{Error, SqliteConnection, SqlitePool};
 /// one JSON value and the two parts of the record of what was decided from
 /// them. No serialized engine state (ADR 0022), and neither who holds each
 /// investigator nor its creator: both are its campaign's (ADR 0026). The
-/// row's `created_build` and `created_at` are written beside it, and
-/// [`started_games_of`] reads both back: `created_at` as a game's last activity
-/// before any answer is logged, and `created_build` as the build an unresumable
-/// game started on.
+/// row's `created_build` and `created_at` are written beside it.
+/// [`load_game`] reads `created_build` back, as the build an unresumable game
+/// started on, and [`started_games_of`] both, `created_at` as a game's last
+/// activity before any answer is logged.
 pub(crate) struct GameRow {
     /// The stored shape's version; only the current one loads.
     pub(crate) format_version: i64,
@@ -167,29 +167,37 @@ pub(crate) async fn started_games_of(
 }
 
 /// The columns [`load_game`] selects, in order.
-type GameColumns = (String, i64, String, String, Option<String>);
+type GameColumns = (String, String, i64, String, String, Option<String>);
 
-/// Fetch a game's row, with the id of its campaign, or `None`.
+/// Fetch a game's row, with the id of its campaign and the build that created
+/// it, or `None`.
 pub(crate) async fn load_game(
     db: &SqlitePool,
     game_id: &GameId,
-) -> Result<Option<(CampaignId, GameRow)>, Error> {
+) -> Result<Option<(CampaignId, String, GameRow)>, Error> {
     let row: Option<GameColumns> = sqlx::query_as(
-        "SELECT campaign_id, format_version, inputs, start_fingerprint, setup_fingerprint \
+        "SELECT campaign_id, created_build, format_version, inputs, start_fingerprint, setup_fingerprint \
          FROM games WHERE game_id = ?",
     )
     .bind(game_id.as_str())
     .fetch_optional(db)
     .await?;
     Ok(row.map(
-        |(campaign_id, format_version, inputs, start_fingerprint, setup_fingerprint)| {
+        |(
+            campaign_id,
+            created_build,
+            format_version,
+            inputs,
+            start_fingerprint,
+            setup_fingerprint,
+        )| {
             let row = GameRow {
                 format_version,
                 inputs,
                 start_fingerprint,
                 setup_fingerprint,
             };
-            (CampaignId::new(campaign_id), row)
+            (CampaignId::new(campaign_id), created_build, row)
         },
     ))
 }

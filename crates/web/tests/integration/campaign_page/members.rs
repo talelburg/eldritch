@@ -1,6 +1,6 @@
 //! Members and the creator on the campaign page: the header's ⋯ menu
 //! holds Leave for a member, and for the creator Remove and the handover of
-//! the creator's role for each other member, then Delete. Each row's Hand
+//! the creator's role for each other member, then Delete campaign. Each row's Hand
 //! over lists the members its investigator may go to, for their holder and
 //! the creator.
 
@@ -21,7 +21,11 @@ async fn the_creators_menu_removes_each_other_member_hands_the_role_on_and_delet
     let handle = mount_page(tals_page_with(&PICKS), YOU, false).await;
     assert_eq!(
         open_menu(&handle, HEADER).await,
-        ["Remove Sam", "Hand the creator's role to Sam", "Delete"],
+        [
+            "Remove Sam",
+            "Hand the creator's role to Sam",
+            "Delete campaign"
+        ],
         "no Leave: the creator stays until they hand the role on"
     );
 }

@@ -8,6 +8,8 @@ use leptos::wasm_bindgen::JsCast as _;
 use leptos::web_sys::Element;
 use protocol::LogPosition;
 
+#[cfg(target_arch = "wasm32")]
+use crate::abandon::AbandonDialog;
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
 #[cfg(target_arch = "wasm32")]
@@ -289,6 +291,7 @@ fn Screens() -> impl IntoView {
                 <CampaignPageScreen/>
                 <Toast/>
                 <DeleteDialog/>
+                <AbandonDialog/>
                 <SignInView/>
                 <UnresumableView/>
                 <VersionMismatchView/>

@@ -21,8 +21,8 @@ use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView,
 use protocol::offer::OfferAnswers;
 use protocol::permission::{self, Command, Standing};
 use protocol::{
-    AccountId, CampaignId, GameId, LogPosition, Refusal, ServerMessage, UnresumableCause,
-    CLOSE_CAMPAIGN_DELETED, CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
+    AbandonRefusal, AccountId, CampaignId, GameId, LogPosition, Refusal, ServerMessage,
+    UnresumableCause, CLOSE_CAMPAIGN_DELETED, CLOSE_NO_LONGER_A_MEMBER, CLOSE_UNRESUMABLE,
 };
 use scenarios::campaign::Campaign;
 use sqlx::SqlitePool;
@@ -124,19 +124,21 @@ impl RoomState {
 pub(crate) enum RoomStage {
     /// The campaign's lobby.
     Lobby(Lobby),
-    /// Its campaign page, between Begin campaign and Start. Boxed: the
-    /// campaign record dwarfs a lobby.
+    /// Its campaign page, between Begin campaign and Start, or in place of a
+    /// current game this build can't resume, which the page then says
+    /// ([`CampaignPage::unresumable`]). Boxed: the campaign record dwarfs a
+    /// lobby.
     CampaignPage(Box<CampaignPage>),
     /// Its current game. Boxed: a live game dwarfs a lobby.
     Live(Box<GameSession>),
-    /// Its current game, which this build can't resume, or the campaign
-    /// itself, which it can't read. The campaign is still listed and can be
+    /// A campaign this build can't read. It is still listed and can be
     /// deleted, but no connection attaches to it.
     Unresumable {
-        /// The game that can't be resumed, or `None` for a campaign this
-        /// build can't read.
+        /// Its current game, if it has one, which this build can't resume
+        /// either.
         game_id: Option<GameId>,
-        /// Why not.
+        /// Why the game can't be resumed, or with no game why the campaign
+        /// can't be read.
         reason: Box<UnresumableReason>,
     },
     /// Deleted by its creator, its rows gone. A connection that got the room
@@ -147,7 +149,7 @@ pub(crate) enum RoomStage {
 
 impl RoomStage {
     /// What [`permission::check`] reads of the campaign the room holds:
-    /// `None` once it is deleted, or this build can't resume it.
+    /// `None` once it is deleted, or if this build can't read it.
     fn standing(&self) -> Option<Standing<'_>> {
         match self {
             Self::Lobby(lobby) => Some(lobby.standing()),
@@ -168,6 +170,18 @@ impl RoomStage {
         self.standing().map_or(LobbyRefusal::Begun, |standing| {
             permission::lobby_gate(standing, sender)
                 .expect_err("refuse_lobby: a room past its lobby refuses every lobby command")
+        })
+    }
+
+    /// Whether `sender` may abandon the current game, as
+    /// [`permission::check`] says of the stage the room is at. A deleted or
+    /// unreadable room has none to abandon, unseen, as
+    /// [`refuse_lobby`](Self::refuse_lobby) says.
+    fn check_abandon(&self, sender: AccountId) -> Result<(), AbandonRefusal> {
+        let standing = self.standing().ok_or(AbandonRefusal::NoUnfinishedGame)?;
+        permission::check(standing, sender, Command::Abandon).map_err(|refused| match refused {
+            permission::Refused::Abandon(refusal) => refusal,
+            other => unreachable!("check_abandon: an abandon's refusal is its own, not {other:?}"),
         })
     }
 
@@ -246,6 +260,12 @@ pub(crate) enum RoomEvent {
         /// The lobby or the page without it.
         left: Box<RoomEvent>,
     },
+    /// `by` abandoned the unfinished game of `scenario_id`. The page the
+    /// campaign is back on follows, as a [`RoomEvent::CampaignPage`].
+    Abandoned {
+        by: AccountId,
+        scenario_id: ScenarioId,
+    },
     /// The creator deleted the campaign. Every connection closes.
     Deleted,
 }
@@ -269,11 +289,10 @@ impl RoomEvent {
 pub(crate) enum AttachError {
     /// The campaign was deleted while the connection was getting its room.
     Deleted,
-    /// The campaign, or its current game, can't be resumed. Nothing is
-    /// stored, so opening its link makes nobody a member.
+    /// This build can't read the campaign. Nothing is stored, so opening its
+    /// link makes nobody a member.
     Unresumable {
-        /// The game that can't be resumed, or `None` for a campaign this
-        /// build can't read.
+        /// Its current game, if it has one, which can't be resumed either.
         game_id: Option<GameId>,
         /// Why not, in words, for the log.
         reason: String,
@@ -338,8 +357,8 @@ impl Close {
         reason: "no longer a member",
     };
 
-    /// The campaign's current game can't be resumed: what an attach to it is
-    /// refused with.
+    /// This build can't read the campaign: what an attach to it is refused
+    /// with.
     pub(crate) const UNRESUMABLE: Self = Self {
         code: CLOSE_UNRESUMABLE,
         reason: "unresumable game",
@@ -415,7 +434,7 @@ impl CampaignRoom {
     /// # Errors
     ///
     /// [`AttachError::Deleted`] in a deleted room and
-    /// [`AttachError::Unresumable`] in one whose game can't be resumed, both
+    /// [`AttachError::Unresumable`] in one this build can't read, both
     /// storing nothing; [`AttachError::Db`] if storing the membership failed.
     pub(crate) async fn attach(&self, member: Member) -> Result<Attached, AttachError> {
         let account = member.account;
@@ -486,8 +505,8 @@ impl CampaignRoom {
     /// A connection whose missed events would have closed it is closed the
     /// same way instead: [`Close::CAMPAIGN_DELETED`] in a deleted room, and
     /// [`Close::NO_LONGER_A_MEMBER`] if `account` is no longer a member.
-    /// A room whose game can't be resumed attaches no connection, so none
-    /// resyncs to it; one that did would be closed as `attach` refuses it,
+    /// A room of a campaign this build can't read attaches no connection, so
+    /// none resyncs to it; one that did would be closed as `attach` refuses it,
     /// with [`Close::UNRESUMABLE`].
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
         let state = self.state.lock().await;
@@ -1216,8 +1235,8 @@ impl CampaignRoom {
 
     /// What the room holds of its campaign's current game, read under its
     /// lock: `live` of the live game, or why this build can't resume it.
-    /// `None` with no current game: a lobby, a campaign page, or a deleted
-    /// campaign.
+    /// `None` with no current game: a lobby, a campaign page with no
+    /// unresumable game, or a deleted campaign.
     pub(crate) async fn current_game<T>(
         &self,
         live: impl FnOnce(&LiveGame) -> T,
@@ -1225,8 +1244,78 @@ impl CampaignRoom {
         match &self.state.lock().await.stage {
             RoomStage::Live(session) => Some(Ok(live(session.live()))),
             RoomStage::Unresumable { reason, .. } => Some(Err(reason.cause())),
-            RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Deleted => None,
+            RoomStage::CampaignPage(page) => page
+                .unresumable()
+                .map(|summary| Err(summary.reason.clone())),
+            RoomStage::Lobby(_) | RoomStage::Deleted => None,
         }
+    }
+
+    /// **Abandon** the campaign's unfinished game as `account` asks, whether
+    /// this build plays it or can't resume it: read the campaign page the
+    /// campaign goes back to, delete the game, then switch the room to the
+    /// page and broadcast who abandoned what
+    /// ([`RoomEvent::Abandoned`]) and the page. Nothing else the campaign
+    /// stores changes, so a Start plays the scenario again. A refused
+    /// abandon, or one that couldn't be stored, changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`RoomStage::check_abandon`]'s refusal for `account`;
+    /// [`AbandonRefusal::CampaignUnreadable`] if this build can't read the
+    /// page, which would leave the campaign stuck without the game;
+    /// [`AbandonRefusal::Failed`] if the database failed.
+    pub(crate) async fn abandon(&self, account: AccountId) -> Result<(), AbandonRefusal> {
+        let mut state = self.state.lock().await;
+        state.stage.check_abandon(account)?;
+        let campaign = self
+            .campaign
+            .as_ref()
+            .expect("abandon: a room with a current game to abandon knows its campaign");
+        let read = async {
+            let row = campaign::read(&self.db, &self.campaign_id)
+                .await?
+                .ok_or(sqlx::Error::RowNotFound)?;
+            let page = campaign::read_row_page(
+                &self.db,
+                &self.campaign_id,
+                campaign,
+                self.registries,
+                &row,
+            )
+            .await?;
+            let game_id = row.current_game.ok_or(sqlx::Error::RowNotFound)?;
+            Ok::<_, sqlx::Error>((game_id, page))
+        };
+        let failed = |game_id: Option<&GameId>, why: &str, error: &sqlx::Error| {
+            self.failed(AbandonRefusal::Failed, game_id, "an abandon", why, error)
+        };
+        let (game_id, page) = read
+            .await
+            .map_err(|error| failed(None, "the campaign couldn't be read", &error))?;
+        let page = page.map_err(|reason| {
+            self.failed(
+                AbandonRefusal::CampaignUnreadable,
+                Some(&game_id),
+                "an abandon",
+                "this build can't read the campaign page it would go back to",
+                &reason,
+            )
+        })?;
+        campaign::abandon(&self.db, &self.campaign_id, &game_id)
+            .await
+            .map_err(|error| failed(Some(&game_id), "it couldn't be stored", &error))?;
+        let view = page.view();
+        state.stage = RoomStage::CampaignPage(Box::new(page));
+        // Sent under the room's lock, as every change is. A send fails only
+        // when no connection is subscribed, and the one that sent this
+        // command is.
+        let _ = self.tx.send(RoomEvent::Abandoned {
+            by: account,
+            scenario_id: view.scenario_id.clone(),
+        });
+        let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
+        Ok(())
     }
 
     /// Delete the room's campaign, at any stage, its game resumable or not, as

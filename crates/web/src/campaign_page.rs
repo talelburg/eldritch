@@ -3,8 +3,8 @@
 //!
 //! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
 //! creator Remove and the handover of the creator's role for each other
-//! member, then Delete; once a Start has happened, the creator's ⋯ also holds
-//! End campaign, which asks first. Below it the banner, on the opening that
+//! member, then Delete campaign; once a Start has happened, the creator's ⋯
+//! also holds End campaign, which asks first. Below it the banner, on the opening that
 //! made this account a member; then the top section: What happened in the
 //! last scenario, from its first
 //! finish on, beside the next scenario with Start, or the line naming whom the
@@ -26,6 +26,12 @@
 //! What happened in its last scenario, with no control. TODO(#1671): a
 //! finished campaign's page.
 //!
+//! The page of a campaign whose current game the server can't resume has a
+//! notice in the next scenario's place, saying where the game stopped and
+//! why, with the creator's Abandon ([`UnresumableNotice`]). The last scenario
+//! and the investigators' rows stay, and nothing else can be done until the
+//! game is abandoned.
+//!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
 
@@ -46,7 +52,8 @@ use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{delete_campaign, names, registry, sender};
+use crate::unresumable_summary::UnresumableDetail;
+use crate::{abandon, delete_campaign, names, registry, sender};
 
 /// The campaign page. Renders only at [`Screen::CampaignPage`], with a page in
 /// the store.
@@ -61,11 +68,30 @@ pub fn CampaignPageScreen() -> impl IntoView {
     });
     let ended =
         Memo::new(move |_| store.with(|s| s.campaign_page.as_ref().is_some_and(|page| page.ended)));
+    let unresumable = Memo::new(move |_| {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()
+                .is_some_and(|page| page.unresumable.is_some())
+        })
+    });
     let end_asked = RwSignal::new(false);
 
     move || {
         shown.get().then(|| {
-            let body = if ended.get() {
+            let body = if unresumable.get() {
+                view! {
+                    <PageJoinedBanner/>
+                    <div class="page-top">
+                        <LastScenario/>
+                        <div class="next-box">
+                            <UnresumableNotice/>
+                        </div>
+                    </div>
+                    <Seating/>
+                }
+                .into_any()
+            } else if ended.get() {
                 view! {
                     <p class="campaign-ended">"This campaign has ended."</p>
                     <div class="page-top">
@@ -125,9 +151,10 @@ fn PageHeader(end_asked: RwSignal<bool>) -> impl IntoView {
 /// The ⋯ entries for the store's signed-in account, each where
 /// [`permission::check`] allows its command, as the lobby's: Leave, then for
 /// each other member Remove and the handover of the creator's role, then End
-/// campaign, which sets `end_asked`, then Delete. So a member gets Leave
-/// alone, and the creator, who stays until they hand the role on, gets the
-/// rest.
+/// campaign, which sets `end_asked`, then Delete campaign. So a member gets
+/// Leave alone, and the creator, who stays until they hand the role on, gets
+/// the rest. While the game can't be resumed the creator gets Delete campaign
+/// alone.
 fn menu_entries(store: Store, s: &ClientState, end_asked: RwSignal<bool>) -> Vec<MenuEntry> {
     let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
         return Vec::new();
@@ -208,7 +235,8 @@ fn EndDialog(end_asked: RwSignal<bool>) -> impl IntoView {
     }
 }
 
-/// The page's [`JoinedBanner`], pointing a new member at the add box.
+/// The page's [`JoinedBanner`], pointing a new member at the add box, while
+/// the page has one.
 #[component]
 fn PageJoinedBanner() -> impl IntoView {
     let store = store::use_store();
@@ -216,20 +244,28 @@ fn PageJoinedBanner() -> impl IntoView {
         store.with(|s| {
             let page = s.campaign_page.as_ref().filter(|_| s.joined)?;
             let creator = page.membership.member_name(page.membership.creator)?;
-            Some(format!(
-                "You've joined {creator}'s campaign. To play, add an investigator below."
-            ))
+            let joined = format!("You've joined {creator}'s campaign.");
+            Some(if page.unresumable.is_some() {
+                joined
+            } else {
+                format!("{joined} To play, add an investigator below.")
+            })
         })
     });
     view! { <JoinedBanner text=text/> }
 }
 
 /// How a control sending `command` to the store's campaign page shows, for the
-/// store's signed-in account, as [`permission::check`] decides.
+/// store's signed-in account, as [`permission::check`] decides. Left out while
+/// the game can't be resumed: the notice says why nothing can be done, so no
+/// control repeats it.
 pub(crate) fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer {
     let (Some(page), Some(you)) = (&s.campaign_page, s.you) else {
         return Offer::LeftOut;
     };
+    if page.unresumable.is_some() {
+        return Offer::LeftOut;
+    }
     Offer::of(
         permission::check(page.standing(), you, Command::CampaignPage(command)),
         |refused| match refused {
@@ -441,6 +477,55 @@ fn NextScenario() -> impl IntoView {
             })
         }}
         <Checklist lines=checklist/>
+    }
+}
+
+/// What the page says in the next scenario's place while the server can't
+/// resume the game: which scenario, where it stopped and why, and that it is
+/// kept; then the creator's Abandon, which asks first, or for every other
+/// member the line naming who can.
+#[component]
+fn UnresumableNotice() -> impl IntoView {
+    let store = store::use_store();
+    let shown = Memo::new(move |_| {
+        store.with(|s| {
+            let page = s.campaign_page.as_ref()?;
+            let summary = page.unresumable.clone()?;
+            let scenario = names::scenario_name(&page.scenario_id).to_string();
+            let creator = page
+                .membership
+                .member_name(page.membership.creator)
+                .unwrap_or_default()
+                .to_string();
+            Some((
+                scenario,
+                summary,
+                creator,
+                abandon::abandonable(s).is_some(),
+            ))
+        })
+    });
+    move || {
+        shown.get().map(|(scenario, summary, creator, abandons)| {
+            let way_out = if abandons {
+                view! {
+                    <button class="abandon" on:click=move |_| abandon::ask(store)>
+                        {format!("Abandon {scenario}…")}
+                    </button>
+                }
+                .into_any()
+            } else {
+                view! {
+                    <p class="waiting">{format!("{creator} can abandon it and go back.")}</p>
+                }
+                .into_any()
+            };
+            view! {
+                <p class="next-scenario">{format!("{scenario} can't be resumed")}</p>
+                <UnresumableDetail summary/>
+                {way_out}
+            }
+        })
     }
 }
 

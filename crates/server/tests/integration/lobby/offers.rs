@@ -17,6 +17,7 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::ClientMessage;
 
+use super::abandon::abandon_seen_by_both;
 use super::adding::{add_investigator, remove_investigator, sam_adds_wendy};
 use super::{
     after_a_restart, deck_link, page_now, page_seen_by_both, ready_everyone, recv_hello, recv_page,
@@ -186,8 +187,8 @@ async fn declining_leaves_lita_out() {
     assert_eq!(litas(&deck), 0, "{deck:?}");
 }
 
-/// An answer can change until Start, and then sticks. A game abandoned after
-/// that Start (seeded here by clearing the current game) leaves the campaign on its page with the same last result: its
+/// An answer can change until Start, and then sticks. Abandoning the game that
+/// Start made leaves the campaign on its page with the same last result: its
 /// offer isn't asked again, and Lita isn't granted twice.
 #[tokio::test]
 async fn an_answer_changes_until_start_and_then_sticks() {
@@ -208,15 +209,14 @@ async fn an_answer_changes_until_start_and_then_sticks() {
         CampaignPageRefusal::Started
     );
 
-    sqlx::query("UPDATE campaigns SET current_game = NULL WHERE campaign_id = ?")
-        .bind(&members.campaign_id)
-        .execute(&members.pool)
-        .await
-        .expect("abandon the game");
-    let (view, mut tal_ws) = after_a_restart(&members).await;
+    let (_, view) = abandon_seen_by_both(&mut members).await;
     assert_eq!(view.offers, [], "applied answers aren't asked again");
-    common::send(&mut tal_ws, &ClientMessage::Start).await;
-    let _ = recv_hello(&mut tal_ws).await;
+    assert_eq!(
+        earned(&members, &daisy_walker::CODE).await,
+        [lita_chantler::CODE],
+        "she stays earned"
+    );
+    tal_starts(&mut members).await;
     assert_eq!(
         earned(&members, &daisy_walker::CODE).await,
         [lita_chantler::CODE]

@@ -18,8 +18,8 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use protocol::campaign_page::CampaignPageRefusal;
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
-    AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
-    CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED,
+    AbandonRefusal, AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage,
+    CLOSE_GAME_NOT_FOUND, CLOSE_SERVER_RESTARTING, CLOSE_UNAUTHENTICATED,
 };
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::broadcast::Receiver;
@@ -59,9 +59,10 @@ const MAX_INBOUND_SIZE: usize = 64 * 1024;
 /// close code 1006, which reads the same as a network drop.
 ///
 /// An unknown campaign id is closed with [`CLOSE_GAME_NOT_FOUND`] and a
-/// campaign this build can't read, or whose game is unresumable, with
-/// [`CLOSE_UNRESUMABLE`], the same way. Any other id, at any stage, makes
-/// the account a member of the campaign.
+/// campaign this build can't read, whether or not it could resume its game,
+/// with [`CLOSE_UNRESUMABLE`], the same way. Any other id, at any stage,
+/// makes the account a member of the campaign, one whose game is unresumable
+/// included, which is sent its campaign page.
 ///
 /// Before any of that, an upgrade opened by a page from another origin than
 /// the public one is refused with a bare `403`, and never upgraded: the
@@ -298,14 +299,14 @@ async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: Attac
         // Deleted since the room was got: the campaign is gone, as if never
         // found.
         AttachError::Deleted => close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await,
-        // The campaign is never served half-built. It can't be resumed until
+        // The campaign is never served half-built. It can't be read until
         // the build changes, so the close tells the client to stop retrying.
         AttachError::Unresumable { game_id, reason } => {
             tracing::error!(
                 campaign_id = campaign_id.as_str(),
                 game_id = game_id.as_ref().map(GameId::as_str),
                 reason,
-                "refusing to attach: this campaign, or its game, is unresumable",
+                "refusing to attach: this build can't read this campaign",
             );
             let Close { code, reason } = Close::UNRESUMABLE;
             close_with(socket, code, reason).await;
@@ -343,6 +344,9 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),
+        RoomEvent::Abandoned { by, scenario_id } => {
+            ServerMessage::GameAbandoned { by, scenario_id }
+        }
         RoomEvent::Deleted => return Outbound::Close(Close::CAMPAIGN_DELETED),
         RoomEvent::Lobby(view) => room::lobby_message(account, (*view).clone(), false),
         RoomEvent::CampaignPage(view) => room::page_message(account, (*view).clone(), false),
@@ -527,6 +531,7 @@ async fn serve_command(
         ClientMessage::BeginCampaign => reply(room.begin(account).await),
         ClientMessage::Start => reply(room.start(account).await),
         ClientMessage::EndCampaign => reply(room.end_campaign(account).await),
+        ClientMessage::AbandonGame => reply(room.abandon(account).await),
         ClientMessage::Reassign { investigator, to } => {
             reply(room.reassign(account, investigator, to).await)
         }
@@ -623,6 +628,12 @@ impl Refused for LobbyRefusal {
 impl Refused for CampaignPageRefusal {
     fn into_message(self) -> ServerMessage {
         ServerMessage::CampaignPageRefused { reason: self }
+    }
+}
+
+impl Refused for AbandonRefusal {
+    fn into_message(self) -> ServerMessage {
+        ServerMessage::AbandonRefused { reason: self }
     }
 }
 

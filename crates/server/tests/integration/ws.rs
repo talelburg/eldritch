@@ -14,7 +14,7 @@ use game_core::rng::RngState;
 use game_core::state::investigator::InvestigatorId;
 use protocol::{
     Applied, CampaignId, ClientMessage, LogPosition, Refusal, ServerMessage, CLOSE_GAME_NOT_FOUND,
-    CLOSE_SERVER_RESTARTING, CLOSE_UNRESUMABLE,
+    CLOSE_SERVER_RESTARTING,
 };
 use server::shutdown::Shutdown;
 use sqlx::SqlitePool;
@@ -23,7 +23,6 @@ use tokio_tungstenite::tungstenite::Message;
 use url::Url;
 
 use crate::common::{self, OTHER_ACCOUNT};
-use crate::your_games;
 
 #[tokio::test]
 async fn connect_receives_hello_with_current_state() {
@@ -60,35 +59,6 @@ async fn connect_to_a_missing_game_is_closed_as_not_found_and_a_real_game_still_
         ServerMessage::Hello { .. } => {}
         other => panic!("expected Hello, got {other:?}"),
     }
-}
-
-#[tokio::test]
-async fn connect_to_an_unresumable_game_is_closed_as_unresumable() {
-    let pool = common::memory_pool().await;
-    let campaign = common::create_game(&pool, "g-unresumable")
-        .await
-        .campaign_id;
-    // A stored format version this build doesn't accept.
-    common::set_format_version(&pool, "g-unresumable", 99).await;
-    let addr = common::spawn_server(pool).await;
-
-    let mut ws = common::connect(addr, campaign.as_str()).await;
-    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
-}
-
-#[tokio::test]
-async fn opening_a_stranded_games_link_makes_nobody_a_member() {
-    let pool = common::memory_pool().await;
-    let campaign = your_games::played_by_an_older_build(&pool, "stranded").await;
-    common::set_format_version(&pool, "stranded", 99).await;
-    common::add_account(&pool, OTHER_ACCOUNT).await;
-    let addr = common::spawn_server(pool).await;
-
-    let mut ws = common::connect_as(addr, campaign.as_str(), OTHER_ACCOUNT).await;
-    common::assert_closed_with(&mut ws, CLOSE_UNRESUMABLE).await;
-
-    let listing = your_games::listing_for(addr, OTHER_ACCOUNT).await;
-    assert!(listing.is_empty(), "the other account joined: {listing:?}");
 }
 
 /// The game's log is out of reach while the first connection loads it, as

@@ -125,6 +125,14 @@ fn playing<'a>(
     }
 }
 
+/// On its campaign page with a game that can't be resumed.
+fn unresumable(membership: &Membership) -> Standing<'_> {
+    Standing {
+        membership,
+        stage: Stage::Unresumable,
+    }
+}
+
 /// What [`check`] answers each of [`SENDERS`] sending `command`, each refusal
 /// with its kind.
 fn verdicts(
@@ -1558,4 +1566,86 @@ fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
         Some(accepted(daisy_walker::CODE)),
     )];
     assert_eq!(start_waits(&ready, &answered, true), []);
+}
+
+/// An abandon's refusal, with its kind.
+fn abandon_refusal(
+    refusal: AbandonRefusal,
+    kind: RefusalKind,
+) -> Result<(), (Refused, RefusalKind)> {
+    Err((Refused::Abandon(refusal), kind))
+}
+
+#[test]
+fn only_the_creator_may_abandon_an_unfinished_game_resumable_or_not() {
+    let membership = membership();
+    let assigned = assigned();
+    let not_creator = || abandon_refusal(AbandonRefusal::NotCreator, RefusalKind::NotYours);
+
+    for standing in [
+        playing(&membership, &assigned, false),
+        unresumable(&membership),
+    ] {
+        assert_eq!(
+            verdicts(standing, Command::Abandon),
+            [
+                Ok(()),
+                not_creator(),
+                not_creator(),
+                abandon_refusal(AbandonRefusal::SenderNotAMember, RefusalKind::NotYours),
+            ],
+            "{standing:?}"
+        );
+    }
+}
+
+#[test]
+fn abandoning_with_no_unfinished_game_is_not_possible_now() {
+    let membership = membership();
+    let (picks, investigators, assigned) = (picks(), investigators(), assigned());
+
+    for standing in [
+        in_lobby(&membership, &picks),
+        on_the_page(&membership, &investigators),
+        playing(&membership, &assigned, true),
+    ] {
+        assert_eq!(
+            with_kind(check(standing, TAL, Command::Abandon)),
+            abandon_refusal(AbandonRefusal::NoUnfinishedGame, RefusalKind::NotNow),
+            "{standing:?}"
+        );
+    }
+}
+
+/// A rollback could bring the game back to a page that had changed, so the
+/// page takes no command, as while a game is being played.
+#[test]
+fn every_other_command_is_refused_while_the_game_is_unresumable() {
+    let membership = membership();
+    let standing = unresumable(&membership);
+
+    for command in [
+        CampaignPageCommand::SetReady {
+            investigator: &roland_banks::CODE,
+            ready: false,
+        },
+        CampaignPageCommand::HandOverCreator(SAM),
+        CampaignPageCommand::Start,
+        CampaignPageCommand::EndCampaign,
+    ] {
+        assert_eq!(
+            check(standing, TAL, Command::CampaignPage(command)),
+            Err(Refused::CampaignPage(CampaignPageRefusal::Started)),
+            "{command:?}"
+        );
+    }
+    assert_eq!(
+        check(standing, SAM, Command::Lobby(LobbyCommand::Leave)),
+        Err(Refused::Lobby(LobbyRefusal::Begun))
+    );
+    let reassign = Command::Reassign {
+        investigator: ROLAND_ID,
+        to: SAM,
+    };
+    assert_eq!(check(standing, TAL, reassign), Err(Refused::NotStarted));
 }

@@ -3,6 +3,7 @@
 //! The binary (`main.rs`) is a thin entrypoint that mounts [`app::App`].
 //! Components live here so integration tests in `tests/` can import them.
 
+pub mod abandon;
 pub mod app;
 pub mod assign_layout;
 pub mod assigned_harm;
@@ -49,6 +50,7 @@ pub mod start_strip;
 pub mod status_bar;
 pub mod store;
 pub mod turn_tracker;
+pub mod unresumable_summary;
 pub mod url;
 
 #[cfg(target_arch = "wasm32")]

@@ -1,6 +1,5 @@
-//! Deleting a campaign, with its game: the creator's Delete entry in each ⋯
-//! menu, and the
-//! confirmation it opens, which asks before anything is deleted.
+//! Deleting a campaign, with its game: the creator's Delete campaign entry in
+//! each ⋯ menu, and the confirmation it opens, which asks before anything is deleted.
 //!
 //! The entry only opens the confirmation. Confirming runs the [`DeleteCampaign`]
 //! the page provides through context: the wasm build's sends
@@ -21,13 +20,13 @@ pub struct DeleteCampaign(pub Callback<CampaignId>);
 
 /// The ⋯ entry that asks to delete `campaign_id`, opening the confirmation.
 pub fn delete_entry(store: Store, campaign_id: CampaignId) -> MenuEntry {
-    MenuEntry::action("Delete", move || {
+    MenuEntry::action("Delete campaign", move || {
         let campaign_id = campaign_id.clone();
         store.update(|s| s.delete_asked = Some(campaign_id));
     })
 }
 
-/// The confirmation a Delete entry opens, while the store's
+/// The confirmation a Delete campaign entry opens, while the store's
 /// [`delete_asked`](crate::store::ClientState::delete_asked) names a
 /// campaign. Delete hands that campaign to the [`DeleteCampaign`] in context; Cancel deletes
 /// nothing. Either closes it.

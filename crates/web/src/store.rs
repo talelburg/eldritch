@@ -9,6 +9,7 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, InputRequest, Responder};
 use game_core::event::Event;
+use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
@@ -18,8 +19,8 @@ use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
-    AccountId, Applied, Assignment, CampaignEntry, CampaignId, LogPosition, Refusal, ServerMessage,
-    SignInMethod, SignedIn,
+    AbandonRefusal, AccountId, Applied, Assignment, CampaignEntry, CampaignId, LogPosition,
+    Refusal, ServerMessage, SignInMethod, SignedIn,
 };
 
 use crate::names;
@@ -67,9 +68,9 @@ pub enum ConnStatus {
     VersionMismatch,
     /// Not signed in: render the sign-in screen, offering these methods.
     SignedOut(Vec<SignInMethod>),
-    /// The server can't rebuild this game on its current build: an
-    /// unresumable game. Terminal: the transport stops retrying. The game's
-    /// link still names it, so a rollback to an earlier build can resume it.
+    /// The server can't read this campaign on its current build. Terminal: the
+    /// transport stops retrying. The campaign's link still names it, so a
+    /// rollback to an earlier build can open it.
     Unresumable,
 }
 
@@ -121,11 +122,17 @@ pub struct ClientState {
     /// open. Set by the entry and cleared by the confirmation, not by
     /// `reduce`.
     pub delete_asked: Option<CampaignId>,
+    /// Whether the confirmation to abandon the campaign's unfinished game is
+    /// open. Set by the board's Abandon entry and the campaign page's notice,
+    /// cleared by the confirmation, and by `reduce` once the game it asks
+    /// about is over or the screen it was opened on is replaced.
+    pub abandon_asked: bool,
     /// The campaign's lobby, from the last `Lobby`, while it is in one.
     /// Cleared by `CampaignPage` and `Hello`.
     pub lobby: Option<LobbyView>,
     /// The campaign page, from the last `CampaignPage`, while the campaign is
-    /// between Begin campaign and Start. Cleared by `Hello`.
+    /// between Begin campaign and Start, or its game can't be resumed. Cleared
+    /// by `Hello`.
     pub campaign_page: Option<CampaignPageView>,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
@@ -134,9 +141,10 @@ pub struct ClientState {
     /// afresh, so the page doesn't repeat a join the lobby already showed.
     pub joined: bool,
     /// What the toast says: why the last lobby or campaign page command this
-    /// client sent was refused, who reassigned an investigator to whom, or
-    /// that a delete or a New campaign didn't go through. Set by
-    /// `LobbyRefused`, `CampaignPageRefused` and `Assigned`, by
+    /// client sent was refused, who reassigned an investigator to whom, who
+    /// else abandoned the game, or that an abandon, a delete or a New campaign
+    /// didn't go through. Set by `LobbyRefused`, `CampaignPageRefused`,
+    /// `Assigned`, `GameAbandoned` and `AbandonRefused`, by
     /// [`Self::delete_answered`] and [`Self::create_failed`], cleared by
     /// `Hello`, and dismissed by the toast itself after a while.
     pub toast: Option<String>,
@@ -284,11 +292,14 @@ impl ClientState {
         Some(own)
     }
 
-    /// The display name of the member `account`, or [`SOMEONE`] for an
-    /// account this client doesn't know as one.
+    /// The display name of the member `account`, of the campaign page while
+    /// this client shows one and of the started game otherwise, or [`SOMEONE`]
+    /// for an account this client doesn't know as one.
     fn member_name(&self, account: AccountId) -> &str {
-        self.membership
+        self.campaign_page
             .as_ref()
+            .map(|page| &page.membership)
+            .or(self.membership.as_ref())
             .and_then(|membership| membership.member_name(account))
             .unwrap_or(SOMEONE)
     }
@@ -668,6 +679,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.online = online;
             state.last_submit = None;
             state.toast = None;
+            state.abandon_asked = false;
             state.game = Some(*s);
             state.outcome = Some(outcome);
             state.prompt = prompt;
@@ -692,14 +704,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             joined,
         } => {
             state.you = Some(you);
-            state.lobby = None;
-            // The page's first frame says whether opening it joined: one
-            // that ends a lobby doesn't, whatever the lobby's said.
-            if state.campaign_page.replace(view).is_none() {
-                state.joined = joined;
-            } else {
-                state.joined |= joined;
-            }
+            reduce_page(state, view, joined);
         }
         ServerMessage::LobbyRefused {
             reason: LobbyRefusal::DeckRefused { replaces, reason },
@@ -728,6 +733,14 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.prompt = prompt;
             let header = BatchHeader::Answer { by, what };
             state.log.push(LogBatch { header, events });
+            state.abandon_asked &=
+                matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
+        }
+        ServerMessage::GameAbandoned { by, scenario_id } => {
+            reduce_abandoned(state, by, &scenario_id);
+        }
+        ServerMessage::AbandonRefused { reason } => {
+            state.toast = Some(abandon_refusal_text(reason).to_owned());
         }
         ServerMessage::Members(members) => {
             if let Some(membership) = &mut state.membership {
@@ -743,6 +756,37 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         ServerMessage::Rejected(refusal) => reduce_refusal(state, refusal),
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
+    }
+}
+
+/// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
+/// it made this account a member. An open confirmation to abandon the game
+/// stays only over the page it was opened on, while that game is still there.
+fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
+    state.lobby = None;
+    let unresumable = view.unresumable.is_some();
+    // The page's first frame says whether opening it joined: one that ends a
+    // lobby doesn't, whatever the lobby's said.
+    if state.campaign_page.replace(view).is_none() {
+        state.joined = joined;
+        state.abandon_asked = false;
+    } else {
+        state.joined |= joined;
+        state.abandon_asked &= unresumable;
+    }
+}
+
+/// Fold a `GameAbandoned` into the client state: `by` abandoned the game of
+/// `scenario_id`, and the toast says so to everyone else. The `CampaignPage`
+/// after it replaces the screen.
+fn reduce_abandoned(state: &mut ClientState, by: AccountId, scenario_id: &ScenarioId) {
+    state.abandon_asked = false;
+    if state.you != Some(by) {
+        state.toast = Some(format!(
+            "{} abandoned {}.",
+            state.member_name(by),
+            names::scenario_name(scenario_id)
+        ));
     }
 }
 
@@ -1163,6 +1207,31 @@ fn page_refusal_text(page: Option<&CampaignPageView>, reason: CampaignPageRefusa
                 "this client sent a campaign page command it isn't offered: {reason:?}"
             );
             CLIENT_BUG.into()
+        }
+    }
+}
+
+/// What the toast says of an `AbandonRefused` for `reason`.
+fn abandon_refusal_text(reason: AbandonRefusal) -> &'static str {
+    match reason {
+        // An abandon that crossed the answer that finished the game, or
+        // another tab's abandon.
+        AbandonRefusal::NoUnfinishedGame => {
+            "The game had already finished or been abandoned, so nothing was deleted."
+        }
+        AbandonRefusal::CampaignUnreadable => {
+            "This server version can't read the campaign the game would go back to, so nothing \
+             was deleted."
+        }
+        AbandonRefusal::Failed => {
+            leptos::logging::warn!("the server couldn't abandon a game");
+            "Couldn't abandon the game, try again."
+        }
+        AbandonRefusal::SenderNotAMember => crate::url::NO_LONGER_A_MEMBER,
+        // Abandon is offered only where `permission::check` allows it.
+        AbandonRefusal::NotCreator => {
+            leptos::logging::error!("this client abandoned a game its account didn't create");
+            CLIENT_BUG
         }
     }
 }

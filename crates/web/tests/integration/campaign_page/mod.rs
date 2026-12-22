@@ -16,6 +16,7 @@ mod ready;
 mod seating;
 mod sitting_out;
 mod start;
+mod unresumable;
 mod what_happened;
 
 use game_core::scenario::ScenarioId;
