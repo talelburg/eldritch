@@ -351,6 +351,16 @@ impl Share {
     }
 }
 
+/// Which button a strip's fallback Confirm is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmFallback {
+    /// A plain Confirm, under the prompt's text.
+    Plain,
+    /// The lead's button that starts the scenario's setup, which says so in
+    /// place of the prompt's text.
+    StartSetup,
+}
+
 /// What one strip carries of a prompt, as [`strip_contents`] decides it and
 /// the strip components render it.
 #[derive(Debug, Clone, PartialEq)]
@@ -364,10 +374,7 @@ pub struct StripContents {
     /// An assign prompt's tokens left to assign, and its Confirm.
     pub assign: bool,
     /// The fallback Confirm for an un-anchored `Confirm`.
-    pub confirm_fallback: bool,
-    /// Whether that Confirm starts the scenario's setup, which its button then
-    /// says in place of the prompt's text.
-    pub starts_setup: bool,
+    pub confirm_fallback: Option<ConfirmFallback>,
     /// The Pass, and which investigators it passes for.
     pub pass: Option<Share>,
 }
@@ -459,12 +466,17 @@ pub fn strip_contents(
     // renders on the panel (which is what makes it un-dismissible except by
     // that button); anything *else* un-anchored and option-less would
     // otherwise be unreachable.
-    let confirm_fallback = share.carries_confirm()
+    let needs_fallback = share.carries_confirm()
         && request.kind == InputKind::Confirm
         && request.target.is_none()
         && !skill_test_panel::acknowledge_is_live(state);
-
-    let starts_setup = confirm_fallback && state.starts_setup();
+    let confirm_fallback = needs_fallback.then(|| {
+        if state.starts_setup() {
+            ConfirmFallback::StartSetup
+        } else {
+            ConfirmFallback::Plain
+        }
+    });
 
     // Pass — whenever the request is skippable.
     let pass = request.skippable.then_some(share);
@@ -476,7 +488,7 @@ pub fn strip_contents(
         && options.is_empty()
         && multi_confirm.is_none()
         && !assign
-        && !confirm_fallback
+        && confirm_fallback.is_none()
         && pass.is_none()
     {
         return None;
@@ -488,7 +500,6 @@ pub fn strip_contents(
         multi_confirm,
         assign,
         confirm_fallback,
-        starts_setup,
         pass,
     })
 }

@@ -25,7 +25,7 @@ use crate::assign_layout::AssignLayout;
 use crate::badge::BadgeKind;
 use crate::interaction::MultiSelect;
 use crate::introduction_overlay::{ReadTheIntroduction, SET_UP};
-use crate::option_home::{self, Share, StripContents};
+use crate::option_home::{self, ConfirmFallback, Share, StripContents};
 use crate::popover::{Hover, TextPopover};
 use crate::prompt_layout::{self, AboveBoard, OpenTab};
 use crate::{card, controls, store};
@@ -103,7 +103,6 @@ fn strip_view(
         multi_confirm,
         assign,
         confirm_fallback,
-        starts_setup,
         pass,
     } = contents;
     let option_btns: Vec<_> = options
@@ -119,12 +118,15 @@ fn strip_view(
         .zip(ms)
         .map(|(count, ms)| multi_select_confirm(count, ms.selected));
     let assign = layout.filter(|_| assign).map(assign_controls);
-    let confirm_fallback = confirm_fallback.then(|| {
+    let confirm_fallback = confirm_fallback.map(|fallback| {
         let confirm = move |_| controls::submit(InputResponse::Confirm);
-        let label = if starts_setup { SET_UP } else { "Confirm" };
+        let (label, read) = match fallback {
+            ConfirmFallback::Plain => ("Confirm", None),
+            ConfirmFallback::StartSetup => (SET_UP, Some(view! { <ReadTheIntroduction/> })),
+        };
         view! {
             <button class="confirm" on:click=confirm>{label}</button>
-            {starts_setup.then(|| view! { <ReadTheIntroduction/> })}
+            {read}
         }
     });
     // In a window several answer, each investigator holding an option passes
