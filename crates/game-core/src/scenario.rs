@@ -382,16 +382,9 @@ mod tests {
 
     use super::*;
     use crate::state::GameStateBuilder;
+    use crate::test_support::NO_OP_MODULE;
 
-    static FAKE_MODULE: ScenarioModule = ScenarioModule {
-        resolve_symbol: None,
-        setup: |_| EngineOutcome::Done,
-        resolution: |_, _| EngineOutcome::Done,
-        layout: &[],
-        map_cells: &[],
-        introduction: |_| Vec::new(),
-        resolution_texts: &[],
-    };
+    static FAKE_MODULE: ScenarioModule = NO_OP_MODULE;
 
     fn fake_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
         if id.as_str() == "fake" {

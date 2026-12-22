@@ -19,7 +19,7 @@ use game_core::scenario::{
 use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{
     agenda, location, play, seat, stock_inputs, terminal_code, test_card_metadata, Invariant,
-    MockRegistry, PlayoutConfig, PlayoutStart, Seat, StagedAgenda, TEST_REGISTRIES,
+    MockRegistry, PlayoutConfig, PlayoutStart, Seat, StagedAgenda, NO_OP_MODULE, TEST_REGISTRIES,
 };
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -56,13 +56,8 @@ const VICTORY_LOCATION: &str = "_po_victory_location";
 const PAUSES: &str = "_po_pauses";
 
 static PAUSES_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: |_| EngineOutcome::Done,
     resolution: |_, cx| cx.deal_harm(INV, 1, 0),
-    layout: &[],
-    map_cells: &[],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

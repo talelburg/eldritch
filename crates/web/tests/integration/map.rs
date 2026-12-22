@@ -9,7 +9,7 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{ChoiceOption, EngineOutcome, OptionId, OptionTarget, Registries};
 use game_core::scenario::{MapCell, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId};
-use game_core::test_support::{self, enemy, location, seat};
+use game_core::test_support::{self, enemy, location, seat, NO_OP_MODULE};
 use leptos::prelude::Update as _;
 use leptos::task;
 use protocol::ClientMessage;
@@ -25,18 +25,13 @@ const CITY: &str = "_map_city";
 /// The Harbour's two versions share a cell, so whichever is in play stands
 /// there.
 static CITY_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
     map_cells: &[
         (HARBOUR_BY_DAY, MapCell { col: 1, row: 1 }),
         (HARBOUR_BY_NIGHT, MapCell { col: 1, row: 1 }),
         (TOWER, MapCell { col: 0, row: 0 }),
         (MARKET, MapCell { col: 1, row: 0 }),
     ],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 const HARBOUR_BY_DAY: CardCode = CardCode::from_static("_map_harbour_day");
 const HARBOUR_BY_NIGHT: CardCode = CardCode::from_static("_map_harbour_night");

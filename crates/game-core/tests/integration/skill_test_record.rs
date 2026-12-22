@@ -14,13 +14,13 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Determination, IntExpr, Quantity, TokenOutcome};
-use game_core::engine::{EngineOutcome, Registries};
+use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
 use game_core::state::{
     ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, RevealedToken,
     SkillKind, TokenResolution,
 };
-use game_core::test_support::{self, seat, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{self, seat, MockRegistry, TestSession, NO_OP_MODULE, TEST_INV};
 
 const SCENARIO: &str = "skill-test-record-mock";
 const INV: InvestigatorId = InvestigatorId(1);
@@ -39,12 +39,7 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
 
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(mock_resolve_symbol),
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

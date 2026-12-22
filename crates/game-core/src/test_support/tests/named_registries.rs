@@ -13,7 +13,8 @@ use crate::engine::{EngineOutcome, Registries, ResolutionCx};
 use crate::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
 use crate::state::{CampaignNote, GameStateBuilder, InvestigatorId, Owner};
 use crate::test_support::{
-    act, seat, terminal_code, MockRegistry, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
+    act, seat, terminal_code, MockRegistry, TestSession, NO_OP_MODULE, TEST_REGISTRIES,
+    TEST_REGISTRY,
 };
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -106,13 +107,8 @@ fn stamp(_ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOutcome {
 }
 
 static STAMP_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: |_| EngineOutcome::Done,
     resolution: stamp,
-    layout: &[],
-    map_cells: &[],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 const STAMP_SCENARIOS: ScenarioRegistry = ScenarioRegistry {

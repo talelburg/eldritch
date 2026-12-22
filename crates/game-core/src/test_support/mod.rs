@@ -276,7 +276,7 @@ pub use playout::{
 };
 pub use scenario::{
     roster_entry, seat_roster, seat_to_mulligan, seating_refusal, start_keeping_hands,
-    stock_inputs, STOCK_SCENARIO, TEST_SCENARIOS,
+    stock_inputs, NO_OP_MODULE, STOCK_SCENARIO, TEST_SCENARIOS,
 };
 pub use seat::{clues, damage, doom, exhausted, horror, seat, uses, CardSetup, Seat, SeatCard};
 pub use session::TestSession;

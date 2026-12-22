@@ -45,14 +45,16 @@ use card_dsl::dsl::{
     TokenOutcome,
 };
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::{EngineOutcome, OptionTarget, Registries};
+use game_core::engine::{OptionTarget, Registries};
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
 use game_core::state::{
     AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
     GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution, Zone,
 };
-use game_core::test_support::{location, seat, BoardLookup as _, MockRegistry, TestSession};
+use game_core::test_support::{
+    location, seat, BoardLookup as _, MockRegistry, TestSession, NO_OP_MODULE,
+};
 use game_core::{assert_event, assert_event_count, assert_no_event};
 
 /// Mock asset: `[fast] Spend 1 resource: this skill test is automatically
@@ -131,12 +133,7 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
 
 static SYMBOL_MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(mock_resolve_symbol),
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 fn mock_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

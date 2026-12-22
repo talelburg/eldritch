@@ -20,7 +20,7 @@ use game_core::state::{
     CardInPlay, CardInstanceId, ChaosToken, Enemy, EnemyId, GameState, Investigator,
     InvestigatorId, Location, LocationId, Owner,
 };
-use game_core::test_support::{self, MockRegistry};
+use game_core::test_support::{self, MockRegistry, NO_OP_MODULE};
 use protocol::campaign_page::Start;
 use protocol::{GameId, UnresumableCause};
 use server::fingerprint::{FingerprintMismatch, FingerprintPart, Zone};
@@ -85,13 +85,8 @@ fn set_up_with_a_herald(cx: &mut SetupCx, encounter_deck: [CardCode; 3]) -> Engi
 
 const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
     ScenarioModule {
-        resolve_symbol: None,
         setup,
-        resolution: |_, _| EngineOutcome::Done,
-        layout: &[],
-        map_cells: &[],
-        introduction: |_| Vec::new(),
-        resolution_texts: &[],
+        ..NO_OP_MODULE
     }
 }
 

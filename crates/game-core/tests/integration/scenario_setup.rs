@@ -24,7 +24,7 @@ use game_core::state::{
 };
 use game_core::test_support::{
     roster_entry, seat_roster, start_keeping_hands, stock_inputs, test_card_metadata, test_inv,
-    test_investigator_card, MockRegistry, TestSession,
+    test_investigator_card, MockRegistry, TestSession, NO_OP_MODULE,
 };
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
@@ -178,13 +178,9 @@ const LAYOUT: LocationLayout = &[(STREET, CELLAR)];
 
 const fn module(setup: fn(&mut SetupCx) -> EngineOutcome) -> ScenarioModule {
     ScenarioModule {
-        resolve_symbol: None,
         setup,
-        resolution: |_, _| EngineOutcome::Done,
         layout: LAYOUT,
-        map_cells: &[],
-        introduction: |_| Vec::new(),
-        resolution_texts: &[],
+        ..NO_OP_MODULE
     }
 }
 

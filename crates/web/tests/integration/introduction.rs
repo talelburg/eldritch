@@ -17,7 +17,7 @@ use game_core::scenario::{
     GuideLine, Passage, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
 };
 use game_core::state::{CampaignNote, GameState, InvestigatorId};
-use game_core::test_support::{self, TestSession};
+use game_core::test_support::{self, TestSession, NO_OP_MODULE};
 use leptos::prelude::*;
 use leptos::task;
 use protocol::event_log::{Answered, LogBatch};
@@ -399,11 +399,6 @@ async fn a_scenario_with_no_introduction_has_no_overlay_and_no_entry() {
 const MIXED: &str = "_introduction_mixed";
 
 static MIXED_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
     introduction: |_| {
         vec![&[
             GuideLine::Heading("Setup"),
@@ -415,7 +410,7 @@ static MIXED_MODULE: ScenarioModule = ScenarioModule {
             GuideLine::Bullet("Begin."),
         ]]
     },
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 static MIXED_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
@@ -483,7 +478,7 @@ static TWO_ROADS_MODULE: ScenarioModule = ScenarioModule {
         };
         vec![CHECK, road, TWO_ROADS_SETUP]
     },
-    ..MIXED_MODULE
+    ..NO_OP_MODULE
 };
 
 static TWO_ROADS_SCENARIOS: ScenarioRegistry = ScenarioRegistry {

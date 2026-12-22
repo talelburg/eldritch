@@ -19,7 +19,7 @@ use game_core::state::{
     Status, TokenResolution,
 };
 use game_core::test_support::{
-    agenda, location, seat, test_investigator_card, MockRegistry, TestSession,
+    agenda, location, seat, test_investigator_card, MockRegistry, TestSession, NO_OP_MODULE,
 };
 use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
 
@@ -107,12 +107,7 @@ fn resolve_symbol(_token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
 
 static MODULE: ScenarioModule = ScenarioModule {
     resolve_symbol: Some(resolve_symbol),
-    setup: |_| EngineOutcome::Done,
-    resolution: |_, _| EngineOutcome::Done,
-    layout: &[],
-    map_cells: &[],
-    introduction: |_| Vec::new(),
-    resolution_texts: &[],
+    ..NO_OP_MODULE
 };
 
 const SCENARIO: &str = "campaign-record-mock";
