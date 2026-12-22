@@ -128,7 +128,7 @@ pub fn ResolutionOverlay() -> impl IntoView {
                     <div class="box-label">{finished.name()}</div>
                     <h2>{names::ending_title(finished.ending)}</h2>
                     {text}
-                    {happened(store, cards, finished)}
+                    {what_happened_view(store, cards, finished)}
                     <div class="resolution-choices">{buttons}</div>
                 </section>
             }
@@ -139,7 +139,11 @@ pub fn ResolutionOverlay() -> impl IntoView {
 /// What happened in `finished`, as the campaign page lists it. It is a part of
 /// its own, so that a page arriving fills it in without rebuilding the overlay
 /// and losing the reader's place.
-fn happened(store: Store, cards: &'static CardRegistry, finished: Finished) -> impl IntoView {
+fn what_happened_view(
+    store: Store,
+    cards: &'static CardRegistry,
+    finished: Finished,
+) -> impl IntoView {
     let lines = Memo::new(move |_| {
         store.with(|s| {
             finished

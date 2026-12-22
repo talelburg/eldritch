@@ -1591,9 +1591,8 @@ a { color: var(--accent); }
 /* The scenario-ending banner, up while the ending resolves, floats just
    beneath the scenario row, centred over the top of the map, so an ending moves
    neither the row nor the map and leaves the act and agenda, which explain it,
-   in view. Its band, 12, puts it
-   above the map's nodes and below the context menus. It takes the pointer
-   only within its own box. Toast-styled: the dark surface with a brass edge. */
+   in view. Its band, 12, puts it above the map's nodes and below the context
+   menus. It takes the pointer only within its own box. Toast-styled: the dark surface with a brass edge. */
 .resolution {
     position: absolute; top: calc(100% + 1rem); left: 50%; transform: translateX(-50%); z-index: 12;
     width: max-content; max-width: 90%; box-sizing: border-box;

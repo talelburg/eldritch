@@ -157,7 +157,8 @@ pub fn provide_board_contexts(store: Store) {
 }
 
 /// The main column: a finished game's strip and resolution overlay, then the
-/// board and its in-game modals inside the lockout wrapper, then the lock banner, then the pre-game screens and the overlays.
+/// board and its in-game modals inside the lockout wrapper, then the lock
+/// banner, then the pre-game screens and the overlays.
 ///
 /// A component rather than inline tags so a headless test can mount the exact
 /// composition the app does. The web tests' `mount_board` mounts it, so every

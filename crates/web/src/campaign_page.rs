@@ -26,8 +26,7 @@
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
 //! What happened in its last scenario, with Read the resolution as its only
-//! control. TODO(#1671): a
-//! finished campaign's page.
+//! control. TODO(#1671): a finished campaign's page.
 //!
 //! The page of a campaign whose current game the server can't resume has a
 //! notice in the next scenario's place, saying where the game stopped and

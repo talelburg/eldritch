@@ -42,8 +42,8 @@ fn full_row() -> GameState {
     state
 }
 
-/// Mount the board on `state`, at a prompt, as its creator, so the ⋯ menu shows (it offers
-/// Delete), as it does in the app, and return the board's `.game`.
+/// Mount the board on `state`, at a prompt, as its creator, so the ⋯ menu
+/// shows (it offers Delete), as it does in the app, and return the board's `.game`.
 async fn mount(state: GameState) -> BoardElement {
     common::inject_style();
     let prompt = test_support::awaiting_request(InputRequest::confirm("Continue"));

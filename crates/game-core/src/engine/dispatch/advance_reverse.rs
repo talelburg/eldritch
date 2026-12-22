@@ -319,7 +319,8 @@ mod tests {
 
     /// A **terminal** act on 01110's forced-advance path pauses on the flip
     /// acknowledge too, with the ending unlatched — the player reads the
-    /// reverse that ends their game before the result panel replaces the board.
+    /// reverse that ends their game before the resolution opens over the
+    /// board.
     /// Answering it fires that reverse, and the reverse is what latches (ADR
     /// 0013). The agenda-deck mirror is proven end-to-end in
     /// `scenarios/tests/integration/the_gathering_resolutions.rs`.

@@ -259,6 +259,7 @@ async fn a_player_looks_at_the_board_reads_again_and_continues() {
     press(&handle, OVERLAY, "Continue to the campaign page").await;
     assert!(!is_open(&handle));
     assert!(texts(&handle, STRIP).is_empty());
+    assert!(texts(&handle, ".resolution").is_empty());
     assert_eq!(texts(&handle, ".campaign-page").len(), 1);
 }
 
@@ -314,7 +315,7 @@ async fn a_board_opened_on_a_finished_game_shows_the_strip() {
 }
 
 #[wasm_bindgen_test]
-async fn the_overlay_covers_the_board_and_what_happened_scrolls_in_view() {
+async fn the_overlay_is_on_top_of_the_board() {
     common::inject_style();
     let handle = mount_finished_with_page().await;
     let overlay = common::one(&handle.root, OVERLAY);

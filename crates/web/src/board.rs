@@ -418,12 +418,10 @@ fn hand_view(inv: &Investigator, held: bool) -> AnyView {
 /// (`docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`).
 fn resolution_banner(s: &ClientState) -> impl IntoView {
     let ending = s.game.as_ref().and_then(|game| game.ending);
-    ending
-        .filter(|_| s.finished_on_the_board().is_none())
-        .map(|ending| {
-            let ending = names::ending_in_a_sentence(ending);
-            view! {
-                <section class="resolution">{format!("The scenario is ending: {ending}")}</section>
-            }
-        })
+    ending.filter(|_| s.finished().is_none()).map(|ending| {
+        let ending = names::ending_in_a_sentence(ending);
+        view! {
+            <section class="resolution">{format!("The scenario is ending: {ending}")}</section>
+        }
+    })
 }

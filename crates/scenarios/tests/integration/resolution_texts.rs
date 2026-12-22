@@ -8,9 +8,14 @@ use std::path::Path;
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use scenarios::the_gathering;
 
-/// One ending as a guide page prints it: its story's paragraphs and its
-/// instructions.
-type Printed = (ScenarioEnding, Vec<String>, Vec<String>);
+/// One ending as a guide page prints it.
+#[derive(Debug, PartialEq, Eq)]
+struct Printed {
+    ending: ScenarioEnding,
+    /// The story's paragraphs.
+    story: Vec<String>,
+    instructions: Vec<String>,
+}
 
 /// The endings under the *DO NOT READ* heading of the Night of the Zealot
 /// page `file`, in the printed order.
@@ -33,29 +38,26 @@ fn printed_endings(file: &str) -> Vec<Printed> {
 /// `entry`, one ending's heading and everything under it.
 fn printed_ending(entry: &str) -> Printed {
     let (heading, body) = entry.split_once('\n').expect("a heading and its text");
-    let ending = match heading.strip_prefix("Resolution ") {
-        Some(number) => {
-            ScenarioEnding::Resolution(ResolutionId::new(number.parse().expect("a number")))
-        }
-        None => {
-            assert!(
-                heading.starts_with("If no resolution was reached"),
-                "an unknown ending: {heading}"
-            );
-            ScenarioEnding::NoResolution
-        }
+    let ending = if let Some(number) = heading.strip_prefix("Resolution ") {
+        ScenarioEnding::Resolution(ResolutionId::new(number.parse().expect("a number")))
+    } else {
+        assert!(
+            heading.starts_with("If no resolution was reached"),
+            "an unknown ending: {heading}"
+        );
+        ScenarioEnding::NoResolution
     };
     let blocks = body.lines().filter(|line| !line.is_empty());
     let (instructions, story): (Vec<&str>, Vec<&str>) =
         blocks.partition(|line| line.starts_with("- "));
-    (
+    Printed {
         ending,
-        story.into_iter().map(str::to_owned).collect(),
-        instructions
+        story: story.into_iter().map(str::to_owned).collect(),
+        instructions: instructions
             .into_iter()
-            .map(|line| line.trim_start_matches("- ").to_owned())
+            .map(|line| line["- ".len()..].to_owned())
             .collect(),
-    )
+    }
 }
 
 #[test]
@@ -69,7 +71,11 @@ fn the_gatherings_resolution_texts_are_the_guides() {
         .iter()
         .map(|text| {
             let owned = |lines: &[&str]| lines.iter().map(|&line| line.to_owned()).collect();
-            (text.ending, owned(text.story), owned(text.instructions))
+            Printed {
+                ending: text.ending,
+                story: owned(text.story),
+                instructions: owned(text.instructions),
+            }
         })
         .collect();
 

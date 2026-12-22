@@ -373,7 +373,7 @@ A stored game whose load fails: an unknown format version, a game that no longer
 _Avoid_: "Stranded". Also "corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:
-A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone, so opening it shows its final board with nothing to answer. **#1671 changes this:** a finished game's board can't be opened again. The campaign's page tells what happened in it, and only the players connected as it ends can still look at the board.
+A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone. Opening the campaign's link shows the campaign page, which tells what happened in it, and only the players connected as it ends can still look at its final board, until they continue. **#1671 changes this** for a campaign's last game, which has no page after it yet.
 _Avoid_: "Won" or "lost", which are a standalone-mode reading of the ending, not whether the game is over. Also avoid "ended" for a game still resolving its ending: it has an ending but isn't finished.
 
 ## UI vocabulary

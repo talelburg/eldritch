@@ -239,9 +239,13 @@ impl ClientState {
     /// up and its game is finished.
     #[must_use]
     pub fn finished_on_the_board(&self) -> Option<ScenarioEnding> {
-        if self.screen != Screen::Board {
-            return None;
-        }
+        self.finished().filter(|_| self.screen == Screen::Board)
+    }
+
+    /// The ending of the game this client holds, if it is a **finished game**,
+    /// whichever screen is up.
+    #[must_use]
+    pub fn finished(&self) -> Option<ScenarioEnding> {
         live::finished(self.game.as_ref()?, self.outcome.as_ref()?)
     }
 
@@ -621,10 +625,9 @@ struct BuildOnly {
 /// [`ConnStatus::VersionMismatch`] and reduces nothing. Any other frame, or
 /// one from this build, is parsed in full and [`reduce`]d. A `Hello` also opens
 /// the board, a `Lobby` the lobby and a `CampaignPage` the campaign page, each
-/// setting the status `Connected`, in
-/// the same update as what they carry. A `CampaignPage` leaves up a board
-/// showing a finished game, which its player leaves when they are ready. A frame that doesn't parse is a
-/// wire-format skew too, and so is a `Hello` seating an investigator whose
+/// setting the status `Connected`, in the same update as what they carry. A
+/// `CampaignPage` leaves up a board showing a finished game, which its player
+/// leaves when they are ready. A frame that doesn't parse is a wire-format skew too, and so is a `Hello` seating an investigator whose
 /// card `cards` doesn't resolve to an investigator: the server's corpus isn't
 /// this client's.
 pub fn receive(state: &mut ClientState, cards: &CardRegistry, frame: &str) -> Received {
