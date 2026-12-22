@@ -637,7 +637,11 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
 
 /// `warning` about the imported `decklist`, as every member is shown it,
 /// naming cards from `cards`.
-fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
+pub(crate) fn warning_text(
+    cards: &CardRegistry,
+    decklist: &Decklist,
+    warning: &DeckWarning,
+) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(

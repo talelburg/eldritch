@@ -13,7 +13,8 @@
 //! give ([`OfferPanel`]); then the investigators in seating order, sitting
 //! out, killed and insane included, each with their portrait, holder, trauma
 //! and fate, whether they sit out, and for those playing their ready mark and
-//! the lead's ★. Until their first
+//! the lead's ★. A living investigator's row lists the warnings of their deck,
+//! in the lobby's words. Until their first
 //! Start, an investigator's row also shows the basic weakness they were dealt,
 //! as a small card that hovers larger. Their holder gets the button that marks
 //! them ready, their holder and the creator Sit out and Return, or Remove for
@@ -48,7 +49,7 @@ use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
 use crate::confirm_dialog::ConfirmDialog;
-use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
+use crate::lobby::{self, CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
@@ -560,13 +561,16 @@ struct Seated {
     /// The basic weaknesses they were dealt, shown until their first Start:
     /// none once used.
     weaknesses: Vec<CardCode>,
+    /// Their deck's warnings, in the lobby's words: none unless alive.
+    warnings: Vec<String>,
 }
 
 /// One position of the seating, from 0: the investigator sitting there, with
 /// their portrait, named with their holder, their trauma and fate where they
 /// have any, and "Sitting out" if they sit out; for one playing, their
-/// [`ReadyMark`] and the ★ if they lead. The holder and the creator get the
-/// [`PlayingControls`], and the creator also the [`SeatingControls`].
+/// [`ReadyMark`] and the ★ if they lead. One alive has their deck's warnings
+/// under the rest. The holder and the creator get the [`PlayingControls`], and
+/// the creator also the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
     let store = store::use_store();
@@ -625,6 +629,16 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .filter(|_| !seated.is_used())
                     .map(|r| r.basic_weaknesses.clone())
                     .unwrap_or_default(),
+                warnings: if seated.fate == InvestigatorFate::Alive {
+                    let decklist = &seated.decklist;
+                    decklist
+                        .warnings
+                        .iter()
+                        .map(|warning| lobby::warning_text(cards, decklist, warning))
+                        .collect()
+                } else {
+                    Vec::new()
+                },
             })
         })
     });
@@ -677,6 +691,21 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             <PlayingControls position=position/>
             <HandOver position=position/>
             <SeatingControls position=position/>
+            {move || {
+                let warnings = seated
+                    .with(|s| s.as_ref().map(|s| s.warnings.clone()).unwrap_or_default());
+                (!warnings.is_empty())
+                    .then(|| {
+                        view! {
+                            <ul class="deck-warnings">
+                                {warnings
+                                    .into_iter()
+                                    .map(|warning| view! { <li>{warning}</li> })
+                                    .collect_view()}
+                            </ul>
+                        }
+                    })
+            }}
         </li>
     }
 }
