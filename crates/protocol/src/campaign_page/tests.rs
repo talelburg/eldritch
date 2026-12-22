@@ -40,6 +40,7 @@ fn record() -> CampaignRecord {
 /// Agnes, each marked ready by their holder.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
+        "night-of-the-zealot".to_string(),
         ScenarioId::new("the-gathering"),
         fixtures::membership(TAL, &[(TAL, "Tal")]),
     );
@@ -132,6 +133,7 @@ fn only_the_creator_may_begin_and_a_lobby_with_no_picks_cannot() {
         Err(LobbyRefusal::NotCreator)
     );
     let empty = Lobby::new(
+        "night-of-the-zealot".to_string(),
         ScenarioId::new("the-gathering"),
         fixtures::membership(TAL, &[(TAL, "Tal")]),
     );
@@ -280,6 +282,7 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
         .expect("Agnes is seated");
     let view = page.view();
     let restored = CampaignPage::new(
+        view.campaign.clone(),
         view.scenario_id.clone(),
         view.scenario_built,
         view.membership.clone(),
@@ -297,6 +300,7 @@ fn after_a_start(record: impl FnOnce(&CampaignRecord) -> CampaignRecord) -> Camp
     let page = begun();
     let view = page.view();
     CampaignPage::new(
+        view.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

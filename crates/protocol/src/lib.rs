@@ -1341,6 +1341,7 @@ mod tests {
     #[test]
     fn a_lobby_round_trips_through_json_under_its_stable_tag() {
         let view = lobby::Lobby::new(
+            "night-of-the-zealot".to_string(),
             ScenarioId::new("the-gathering"),
             fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )
@@ -1377,6 +1378,7 @@ mod tests {
     #[test]
     fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
         let view = CampaignPageView {
+            campaign: "night-of-the-zealot".to_string(),
             scenario_id: ScenarioId::new("the-gathering"),
             scenario_built: true,
             membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),

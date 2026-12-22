@@ -108,7 +108,14 @@ impl Loader for StoredCampaigns {
             },
             RowStage::Lobby => match campaign::first_scenario(&campaign) {
                 Ok(scenario_id) => StoredStage::Lobby(
-                    campaign::lobby(&self.db, campaign_id, scenario_id, row.creator).await?,
+                    campaign::lobby(
+                        &self.db,
+                        campaign_id,
+                        row.campaign.clone(),
+                        scenario_id,
+                        row.creator,
+                    )
+                    .await?,
                 ),
                 Err(reason) => StoredStage::Unreadable(reason),
             },

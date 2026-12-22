@@ -33,6 +33,8 @@ pub const MAX_PICKS: usize = 4;
 /// investigators they have picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lobby {
+    /// Which campaign is played: its `scenarios` id.
+    campaign: String,
     scenario_id: ScenarioId,
     membership: Membership,
     /// In the order they were taken.
@@ -40,11 +42,13 @@ pub struct Lobby {
 }
 
 impl Lobby {
-    /// A lobby of `scenario_id` as it is stored, with its `membership` and
-    /// nothing picked.
+    /// A lobby that plays the campaign whose id is `campaign`, beginning with
+    /// `scenario_id`, as it is stored, with its `membership` and nothing
+    /// picked.
     #[must_use]
-    pub fn new(scenario_id: ScenarioId, membership: Membership) -> Self {
+    pub fn new(campaign: String, scenario_id: ScenarioId, membership: Membership) -> Self {
         Self {
+            campaign,
             scenario_id,
             membership,
             picks: Vec::new(),
@@ -261,6 +265,7 @@ impl Lobby {
             .map(|first| first.investigator.clone())
             .ok_or(LobbyRefusal::NoPicks)?;
         Ok(CampaignPage::new(
+            self.campaign.clone(),
             self.scenario_id.clone(),
             scenario_built,
             self.membership.clone(),
@@ -475,6 +480,7 @@ mod tests {
 
     fn tals_lobby() -> Lobby {
         Lobby::new(
+            "night-of-the-zealot".to_string(),
             ScenarioId::new("the-gathering"),
             fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )

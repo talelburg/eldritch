@@ -33,7 +33,6 @@ use axum::{routing, Router};
 use axum_extra::extract::cookie::Key;
 use game_core::engine::Registries;
 use scenarios::campaign::Campaign;
-use scenarios::night_of_the_zealot;
 use sqlx::SqlitePool;
 use tower_http::services::{ServeDir, ServeFile};
 use url::{Origin, Url};
@@ -220,10 +219,10 @@ impl Campaigns {
     }
 }
 
-/// The campaigns the production server creates and loads: Night of the
-/// Zealot. `main` hands them to [`AppState::new_with_dist`]; tests pass a
-/// list of their own, with a campaign of a mock scenario.
-pub const CAMPAIGNS: Campaigns = Campaigns(&[night_of_the_zealot::CAMPAIGN]);
+/// The campaigns the production server creates and loads: every one `scenarios`
+/// has. `main` hands them to [`AppState::new_with_dist`]; tests pass a list of
+/// their own, with a campaign of a mock scenario.
+pub const CAMPAIGNS: Campaigns = Campaigns(scenarios::CAMPAIGNS);
 
 /// Build the application router with all routes and shared state.
 ///

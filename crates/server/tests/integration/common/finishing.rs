@@ -144,6 +144,7 @@ pub(crate) const FINISHING_CAMPAIGN: Campaign = Campaign {
     id: "finishing-campaign",
     name: "Finishing Campaign",
     standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
+    introduction: None,
     next_scenario,
 };
 

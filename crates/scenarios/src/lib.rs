@@ -3,7 +3,7 @@
 //! Each scenario has a file of its own with its entry, a [`Scenario`]: its id,
 //! its printed name and, once it is built, its [`ScenarioModule`]. An entry with
 //! no module is a **stub**: it has a name, and it can't be started. A
-//! [`Campaign`](campaign::Campaign) says which scenario comes next, and
+//! [`Campaign`] says which scenario comes next, and
 //! [`night_of_the_zealot`] is the one campaign.
 //!
 //! # Engine integration
@@ -33,6 +33,8 @@ pub mod the_midnight_masks;
 #[cfg(feature = "test-support")]
 use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
+
+use crate::campaign::Campaign;
 
 /// One scenario, built or not, as a constant of its own file.
 #[derive(Debug, Clone, Copy)]
@@ -71,6 +73,15 @@ pub fn name_for(id: &ScenarioId) -> Option<&'static str> {
     scenario_for(id).map(|s| s.name)
 }
 
+/// Every campaign.
+pub const CAMPAIGNS: &[Campaign] = &[night_of_the_zealot::CAMPAIGN];
+
+/// The campaign whose id is `id`, or `None` for an id not known to this crate.
+#[must_use]
+pub fn campaign_for(id: &str) -> Option<&'static Campaign> {
+    CAMPAIGNS.iter().find(|campaign| campaign.id == id)
+}
+
 /// Ready-made [`ScenarioRegistry`] backed by this crate's scenario
 /// modules. The host passes it to every [`game_core::engine::apply`]
 /// inside a [`game_core::engine::Registries`].
@@ -96,6 +107,13 @@ mod tests {
         let id = ScenarioId::new("not-a-real-scenario");
         assert!(module_for(&id).is_none());
         assert_eq!(name_for(&id), None);
+    }
+
+    #[test]
+    fn a_campaign_is_found_by_its_id_and_an_unknown_id_finds_none() {
+        let found = campaign_for("night-of-the-zealot").map(|campaign| campaign.name);
+        assert_eq!(found, Some("Night of the Zealot"));
+        assert!(campaign_for("not-a-real-campaign").is_none());
     }
 
     /// Regression for #878: the toy scenario's id `"synthetic"` is not

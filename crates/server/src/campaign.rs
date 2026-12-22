@@ -351,7 +351,8 @@ fn campaign_row(
     }
 }
 
-/// The lobby of the campaign `campaign_id`, of `scenario_id` and created by
+/// The lobby of the campaign `campaign_id`, which plays the one whose
+/// [`Campaign::id`] is `campaign`, begins with `scenario_id` and was created by
 /// `creator`: its members with their display names, and its investigators as
 /// picks.
 ///
@@ -361,12 +362,13 @@ fn campaign_row(
 pub(crate) async fn lobby(
     db: &SqlitePool,
     campaign_id: &CampaignId,
+    campaign: String,
     scenario_id: ScenarioId,
     creator: AccountId,
 ) -> Result<Lobby, sqlx::Error> {
     let membership = Membership::new(creator, named_members(db, campaign_id).await?);
     let picks = picks(db, campaign_id).await?;
-    Ok(Lobby::new(scenario_id, membership).with_picks(picks))
+    Ok(Lobby::new(campaign, scenario_id, membership).with_picks(picks))
 }
 
 /// Whether `scenarios` has the module of `scenario_id`, so Start can play it:
@@ -377,9 +379,9 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 }
 
 /// The campaign page of the campaign `campaign_id`, whose next scenario is
-/// built if `scenarios` has its module, created by `creator`:
-/// its members with their display names, its investigators in seating order
-/// with their ready marks and whether they sit out, its lead, if any, and
+/// built if `scenarios` has its module, created by `creator`: which campaign it
+/// plays, its members with their display names, its investigators in seating
+/// order with their ready marks and whether they sit out, its lead, if any, and
 /// whether its players ended it. It reads neither the record nor the stored
 /// results, so each investigator's fate is the default and it holds no
 /// investigator's record, no What happened and no offers, and it doesn't
@@ -396,12 +398,13 @@ pub(crate) async fn page_view(
     scenarios: &ScenarioRegistry,
     creator: AccountId,
 ) -> Result<CampaignPageView, sqlx::Error> {
-    let (lead, ended_at): (Option<String>, Option<i64>) =
-        sqlx::query_as("SELECT lead, ended_at FROM campaigns WHERE campaign_id = ?")
+    let (campaign, lead, ended_at): (String, Option<String>, Option<i64>) =
+        sqlx::query_as("SELECT campaign, lead, ended_at FROM campaigns WHERE campaign_id = ?")
             .bind(campaign_id.as_str())
             .fetch_one(db)
             .await?;
     Ok(CampaignPageView {
+        campaign,
         scenario_built: is_built(*scenarios, &scenario_id),
         scenario_id,
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
@@ -432,6 +435,7 @@ async fn campaign_page(
 ) -> Result<CampaignPage, sqlx::Error> {
     let view = page_view(db, campaign_id, scenario_id, registries.scenarios, creator).await?;
     Ok(CampaignPage::new(
+        view.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

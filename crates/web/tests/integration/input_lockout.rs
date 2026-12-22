@@ -70,6 +70,7 @@ async fn the_pre_game_screens_and_the_overlays_stay_clickable_while_the_board_is
     };
     // A lobby renders only with one in the store, which no other screen reads.
     let lobby = Lobby::new(
+        scenarios::night_of_the_zealot::CAMPAIGN.id.to_string(),
         ScenarioId::new("the-gathering"),
         Membership::new(
             common::YOU,

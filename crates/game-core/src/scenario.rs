@@ -207,13 +207,17 @@ pub enum GuideLine {
     Paragraph(&'static str),
     /// A bullet of a list.
     Bullet(&'static str),
-    /// A bullet under the [`Bullet`](Self::Bullet) before it.
+    /// A numbered step, its printed number included: *"1. Choose
+    /// investigator(s)."*
+    Step(&'static str),
+    /// A bullet under the [`Bullet`](Self::Bullet) or the [`Step`](Self::Step)
+    /// before it.
     SubBullet(&'static str),
 }
 
-/// A run of a scenario's introduction or Setup, in the guide's order, which
-/// ends where the guide sends the reader elsewhere (*"Continue to Intro 3."*)
-/// or at the end of Setup.
+/// A run of a campaign's or a scenario's introduction, in the guide's order,
+/// which ends where the guide sends the reader elsewhere (*"Continue to Intro
+/// 3."*) or at the end of the campaign's or the scenario's setup.
 pub type Passage = &'static [GuideLine];
 
 /// What a scenario's campaign guide prints for one of its endings, verbatim.

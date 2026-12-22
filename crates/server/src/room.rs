@@ -1583,7 +1583,7 @@ mod tests {
         let scenario_id =
             campaign::first_scenario(&notz).expect("Night of the Zealot begins with a scenario");
         let membership = Membership::new(tal_id, vec![tal, sam]);
-        let stage = RoomStage::Lobby(Lobby::new(scenario_id, membership));
+        let stage = RoomStage::Lobby(Lobby::new(notz.id.to_string(), scenario_id, membership));
         TalsLobby {
             room: CampaignRoom::new(
                 campaign_id,

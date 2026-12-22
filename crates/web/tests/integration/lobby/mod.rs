@@ -64,6 +64,7 @@ pub(crate) fn tals_lobby_with_picks(picks: &[(&str, AccountId)]) -> LobbyView {
 /// The lobby [`tals_lobby_with_picks`] shows.
 pub(crate) fn tals_lobby(picks: &[(&str, AccountId)]) -> Lobby {
     let mut lobby = Lobby::new(
+        scenarios::night_of_the_zealot::CAMPAIGN.id.to_string(),
         ScenarioId::new("the-gathering"),
         Membership::new(
             YOU,
