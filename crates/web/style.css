@@ -914,7 +914,7 @@ a { color: var(--accent); }
 .introduction-overlay ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 .introduction-overlay li { margin-bottom: 0.4rem; }
 /* A step prints its own number, in the margin a bullet's marker takes. */
-.introduction-overlay .step { list-style: none; margin-left: -1.2rem; padding-left: 1.2rem; text-indent: -1.2rem; }
+.introduction-overlay .guide-step { list-style: none; margin-left: -1.2rem; padding-left: 1.2rem; text-indent: -1.2rem; }
 .introduction-overlay .sub-bullet { margin-left: 1.2rem; list-style-type: circle; }
 :is(.what-happened .read-resolution, .read-campaign-introduction) { margin-top: 0.6rem; }
 

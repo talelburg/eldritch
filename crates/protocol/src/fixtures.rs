@@ -11,6 +11,9 @@ use crate::lobby::{ImportedDeck, Member, Pick};
 use crate::membership::Membership;
 use crate::AccountId;
 
+/// The id of the campaign they play, Night of the Zealot.
+pub(crate) const CAMPAIGN: &str = "night-of-the-zealot";
+
 /// The member `account`, shown as `name`.
 pub(crate) fn member(account: AccountId, name: &str) -> Member {
     Member {

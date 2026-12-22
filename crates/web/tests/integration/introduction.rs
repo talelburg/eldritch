@@ -1,4 +1,4 @@
-//! The introduction overlay: what the campaign guide prints before a scenario
+//! The scenario introduction's overlay: what the campaign guide prints before a scenario
 //! is set up, opened by the last mulligan, with the lead's button that starts
 //! setup, and read again from the lead's strip and the ⋯ menu.
 //!
@@ -445,7 +445,7 @@ async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols
         ("LI.sub-bullet", "If it stands, yours."),
         ("LI.", "Shuffle."),
         ("P.", "Note: the deck is small."),
-        ("LI.step", "1. Draw the m."),
+        ("LI.guide-step", "1. Draw the m."),
         ("LI.sub-bullet", "Then the rest."),
         ("LI.", "Begin."),
     ]

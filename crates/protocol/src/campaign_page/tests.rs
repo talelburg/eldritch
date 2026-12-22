@@ -40,7 +40,7 @@ fn record() -> CampaignRecord {
 /// Agnes, each marked ready by their holder.
 fn lobby() -> Lobby {
     let mut lobby = Lobby::new(
-        "night-of-the-zealot".to_string(),
+        fixtures::CAMPAIGN.to_string(),
         ScenarioId::new("the-gathering"),
         fixtures::membership(TAL, &[(TAL, "Tal")]),
     );
@@ -133,7 +133,7 @@ fn only_the_creator_may_begin_and_a_lobby_with_no_picks_cannot() {
         Err(LobbyRefusal::NotCreator)
     );
     let empty = Lobby::new(
-        "night-of-the-zealot".to_string(),
+        fixtures::CAMPAIGN.to_string(),
         ScenarioId::new("the-gathering"),
         fixtures::membership(TAL, &[(TAL, "Tal")]),
     );

@@ -480,7 +480,7 @@ mod tests {
 
     fn tals_lobby() -> Lobby {
         Lobby::new(
-            "night-of-the-zealot".to_string(),
+            fixtures::CAMPAIGN.to_string(),
             ScenarioId::new("the-gathering"),
             fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
         )

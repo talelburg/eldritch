@@ -100,22 +100,17 @@ pub fn IntroductionOverlay() -> impl IntoView {
                 }
                 .into_any()
             };
-            view! {
-                <div class="introduction-backdrop"></div>
-                <section class="introduction-overlay" role="dialog" aria-modal="true">
-                    {guide_text::view(passage)}
-                    <div class="introduction-choices">
-                        {back}
-                        <button
-                            class="close"
-                            on:click=move |_| store.update(|s| s.introduction.open = false)
-                        >
-                            "Close"
-                        </button>
-                        {onward}
-                    </div>
-                </section>
-            }
+            let choices = view! {
+                {back}
+                <button
+                    class="close"
+                    on:click=move |_| store.update(|s| s.introduction.open = false)
+                >
+                    "Close"
+                </button>
+                {onward}
+            };
+            guide_text::overlay("scenario-introduction", passage, choices)
         })
     }
 }

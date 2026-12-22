@@ -46,21 +46,12 @@ pub fn CampaignIntroductionOverlay() -> impl IntoView {
     });
     move || {
         shown.get().map(|passage| {
-            view! {
-                <div class="introduction-backdrop"></div>
-                <section
-                    class="introduction-overlay campaign-introduction"
-                    role="dialog"
-                    aria-modal="true"
-                >
-                    {guide_text::view(passage)}
-                    <div class="introduction-choices">
-                        <button class="close" on:click=move |_| set_open(store, false)>
-                            "Close"
-                        </button>
-                    </div>
-                </section>
-            }
+            let close = view! {
+                <button class="close" on:click=move |_| set_open(store, false)>
+                    "Close"
+                </button>
+            };
+            guide_text::overlay("campaign-introduction", passage, close)
         })
     }
 }

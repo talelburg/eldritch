@@ -57,7 +57,7 @@ async fn begin_campaign_opens_the_guides_two_sections_for_every_member_with_only
             in_overlay(&handle, "h2"),
             ["The Ghouls Hunger…", "Campaign Setup"]
         );
-        let steps = in_overlay(&handle, "li.step");
+        let steps = in_overlay(&handle, "li.guide-step");
         assert_eq!(steps.len(), 4);
         assert!(
             steps[0].starts_with("1. Choose investigator(s)."),
@@ -187,6 +187,35 @@ async fn the_overlay_is_on_top_of_the_page() {
         hit.tag_name(),
         hit.class_name()
     );
+}
+
+/// Each line is laid out as a block of the page, below the one before it.
+#[wasm_bindgen_test]
+async fn the_overlays_lines_follow_each_other_down_the_page() {
+    common::inject_style();
+    let handle = begun_for(SAM).await;
+
+    let lines = common::all(&handle.root, &format!("{OVERLAY} :is(h2, p, li)"));
+    assert_eq!(lines.len(), 17);
+    let boxes: Vec<_> = lines
+        .iter()
+        .map(|line| line.get_bounding_client_rect())
+        .collect();
+    for (pair, line) in boxes.windows(2).zip(&lines) {
+        assert!(
+            pair[0].bottom() <= pair[1].top(),
+            "the next line overlaps {:?}",
+            line.text_content()
+        );
+    }
+    for (rect, line) in boxes.iter().zip(&lines) {
+        assert!(
+            rect.width() > 300.0,
+            "{:?} is {} wide",
+            line.text_content(),
+            rect.width()
+        );
+    }
 }
 
 /// An id this client doesn't know reads as a campaign with no introduction does.

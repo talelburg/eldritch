@@ -5,16 +5,16 @@
 use protocol::scenario_result::WhatHappened;
 
 use super::*;
-use crate::store::tests::receive::{arrives, hello_frame, lobby_frame, page_frame};
+use crate::store::tests::receive;
 
 /// Sam's lobby.
 fn lobby() -> String {
-    lobby_frame(protocol::build_id(), false)
+    receive::lobby_frame(protocol::build_id(), false)
 }
 
 /// The campaign page, before any scenario has finished.
 fn page() -> String {
-    page_frame(protocol::build_id(), false)
+    receive::page_frame(protocol::build_id(), false)
 }
 
 /// The campaign page once The Gathering has finished.
@@ -34,14 +34,14 @@ fn page_after_the_gathering() -> String {
 
 /// A started game's board.
 fn hello() -> String {
-    hello_frame(protocol::build_id(), Vec::new())
+    receive::hello_frame(protocol::build_id(), Vec::new())
 }
 
 /// A client that `frames` have reached, in order.
 fn after(frames: &[String]) -> ClientState {
     let mut s = ClientState::default();
     for frame in frames {
-        arrives(&mut s, frame);
+        receive::arrives(&mut s, frame);
     }
     s
 }
@@ -56,7 +56,7 @@ fn it_opens_when_the_lobby_turns_into_the_page() {
     let mut s = after(&[lobby()]);
     assert!(!s.campaign_introduction_open);
 
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
 
     assert!(s.campaign_introduction_open);
 }
@@ -66,7 +66,7 @@ fn it_opens_on_reconnecting_from_the_lobby_to_a_campaign_that_has_begun() {
     let mut s = after(&[lobby()]);
     drops(&mut s);
 
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
 
     assert!(s.campaign_introduction_open);
 }
@@ -93,11 +93,11 @@ fn an_abandoned_games_page_leaves_it_closed() {
 fn a_dropped_connection_and_the_page_changing_leave_an_open_copy_open() {
     let mut s = after(&[lobby(), page()]);
 
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
     assert!(s.campaign_introduction_open, "another member's change");
     drops(&mut s);
     assert!(s.campaign_introduction_open, "disconnected");
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
     assert!(s.campaign_introduction_open, "reconnected");
 }
 
@@ -106,9 +106,9 @@ fn a_dropped_connection_and_the_page_changing_leave_a_closed_copy_closed() {
     let mut s = after(&[lobby(), page()]);
     s.campaign_introduction_open = false;
 
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
     drops(&mut s);
-    arrives(&mut s, &page());
+    receive::arrives(&mut s, &page());
 
     assert!(!s.campaign_introduction_open);
 }
@@ -124,7 +124,7 @@ fn a_game_that_started_and_finished_while_away_closes_it() {
     let mut s = after(&[lobby(), page()]);
     drops(&mut s);
 
-    arrives(&mut s, &page_after_the_gathering());
+    receive::arrives(&mut s, &page_after_the_gathering());
 
     assert!(!s.campaign_introduction_open);
 }

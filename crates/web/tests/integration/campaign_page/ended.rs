@@ -1,7 +1,7 @@
 //! Ending a campaign: the creator's End campaign in the header's ⋯, once a
 //! Start has happened, which asks first; and an ended campaign's page, which
-//! says it has ended and offers no control but what
-//! can be read.
+//! says it has ended and offers no control but what can be
+//! read.
 
 use leptos::task;
 use protocol::ClientMessage;

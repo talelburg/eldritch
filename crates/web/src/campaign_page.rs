@@ -9,10 +9,10 @@
 //! scenario, from its first finish on, with the button that opens its
 //! [resolution](crate::resolution_overlay), or until then the box that opens the
 //! [campaign introduction](crate::campaign_introduction), if the campaign has
-//! one, beside the next scenario with Start, or
-//! the line naming whom the page waits on, and the checklist of what Start
-//! waits for; then the last scenario's offers, while it has any, each with the
-//! answers this account may give ([`OfferPanel`]); then the investigators in
+//! one, beside the next scenario with Start, or the line naming whom the page
+//! waits on, and the checklist of what Start waits for; then the last
+//! scenario's offers, while it has any, each with the answers this account may
+//! give ([`OfferPanel`]); then the investigators in
 //! seating order, sitting out, killed and insane included, each with their
 //! portrait, holder, trauma and fate, whether they sit out, and for those
 //! playing their ready mark and the lead's ★. A living investigator's row lists
@@ -28,13 +28,14 @@
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
 //! What happened in its last scenario, with Read the resolution as its only
-//! control, or the campaign introduction's box if its only game was abandoned. TODO(#1671): a finished campaign's page.
+//! control, or the campaign introduction's box if its only game was abandoned.
+//! TODO(#1671): a finished campaign's page.
 //!
 //! The page of a campaign whose current game the server can't resume has a
 //! notice in the next scenario's place, saying where the game stopped and
 //! why, with the creator's Abandon. The last scenario, or the campaign
-//! introduction's box, and the investigators' rows stay, and nothing else can be done until the
-//! game is abandoned.
+//! introduction's box, and the investigators' rows stay, and nothing else can be
+//! done until the game is abandoned.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
