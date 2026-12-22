@@ -135,6 +135,10 @@ pub struct Introduction {
 /// from `reduce`; `screen` and `status` are driven by the transport, and by
 /// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each says whether one overlay is open or one banner shows, independently of the others"
+)]
 pub struct ClientState {
     /// The campaign the page's address names, which its invite link sends.
     /// Set by the transport, not by `reduce`.
@@ -169,6 +173,13 @@ pub struct ClientState {
     /// default by the `Hello` of another game before that game's own rule opens
     /// it.
     pub introduction: Introduction,
+    /// Whether this client's copy of the campaign introduction is open over the
+    /// campaign page. Set by the `CampaignPage` that ends the lobby this client
+    /// held, unless a scenario has finished by then, and by each Read the
+    /// campaign introduction. Cleared by its Close, by a `Hello`, whose game has
+    /// started, and by a `CampaignPage` with a finished scenario, whose game
+    /// started and finished while this client was away.
+    pub campaign_introduction_open: bool,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
@@ -768,6 +779,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             log,
         } => {
             let from_page = state.campaign_page.take().is_some();
+            state.campaign_introduction_open = false;
             // The event log only grows, so a log that doesn't continue the one
             // held is another game's.
             let same_game = !from_page && log.starts_with(&state.log);
@@ -927,13 +939,16 @@ fn settle_introduction(state: &mut ClientState, game: &GameState, last_seen: Set
 }
 
 /// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
-/// it made this account a member. An open confirmation to abandon the game
+/// it made this account a member. The one that ends the lobby this client held
+/// opens the campaign introduction. An open confirmation to abandon the game
 /// stays only over the page it was opened on, while that game is still there.
 /// The status is still the one before this frame, so any but `Connected` says
 /// a new connection sent it.
 fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
-    state.lobby = None;
+    let begun = state.lobby.take().is_some();
     state.introduction.open = false;
+    state.campaign_introduction_open =
+        (state.campaign_introduction_open || begun) && view.what_happened.is_none();
     let unresumable = view.unresumable.is_some();
     // The page's first frame says whether opening it joined: one that ends a
     // lobby doesn't, whatever the lobby's said.

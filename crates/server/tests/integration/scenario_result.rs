@@ -881,6 +881,30 @@ async fn before_the_first_start_the_page_has_no_what_happened() {
     assert_eq!(view.what_happened, None);
 }
 
+/// The page names its campaign as Begin campaign makes it, and as a restarted
+/// server reads it from the database.
+#[tokio::test]
+async fn the_page_names_its_campaign_after_begin_campaign_and_after_a_restart() {
+    let mut members =
+        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    lobby::pick_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
+
+    let begun = lobby::begin_seen_by_both(&mut members).await;
+    let restarted =
+        common::spawn_server_on(members.pool.clone(), finishing::finishing_registries()).await;
+    let read = page_at(restarted, &members.campaign_id).await;
+
+    assert_eq!(
+        [begun.campaign, read.campaign],
+        [FINISHING_CAMPAIGN.id, FINISHING_CAMPAIGN.id]
+    );
+}
+
 #[tokio::test]
 async fn after_the_first_scenario_the_page_shows_what_happened_and_each_investigators_trauma() {
     let mut members = begun().await;

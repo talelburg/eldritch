@@ -1,6 +1,6 @@
 //! A campaign whose game the server can't resume: its page says so in the
-//! next scenario's place, and nothing can be done there but the creator's
-//! Abandon, which asks first.
+//! next scenario's place, and nothing can be done there but reading the
+//! campaign introduction and the creator's Abandon, which asks first.
 
 use leptos::task;
 use protocol::campaign_page::CampaignPageView;
@@ -17,6 +17,9 @@ use crate::more_menu::open_menu;
 
 /// Every button on the page but the ⋯ menu's and the invite link's.
 const CONTROLS: &str = ".campaign-page button:not(.more-menu-toggle):not(.copy-link)";
+
+/// The button that reads the campaign introduction, which every member keeps.
+const READ: &str = "Read the campaign introduction";
 
 /// Tal's played campaign, whose The Gathering stopped at its 215th answer.
 fn stopped() -> CampaignPageView {
@@ -57,7 +60,7 @@ async fn the_notice_says_where_the_game_stopped_and_offers_the_creator_only_aban
             "The game is kept as it was: if the server rolls back to its build, it opens again.",
         ]
     );
-    assert_eq!(texts(&handle, CONTROLS), ["Abandon The Gathering…"]);
+    assert_eq!(texts(&handle, CONTROLS), [READ, "Abandon The Gathering…"]);
     assert_eq!(
         texts(&handle, ".seating-position").len(),
         2,
@@ -67,14 +70,14 @@ async fn the_notice_says_where_the_game_stopped_and_offers_the_creator_only_aban
 }
 
 #[wasm_bindgen_test]
-async fn another_member_is_told_who_can_abandon_it_and_offered_nothing() {
+async fn another_member_is_told_who_can_abandon_it_and_only_reads() {
     let handle = mount_page(stopped(), SAM, false).await;
 
     assert_eq!(
         texts(&handle, ".next-box .waiting"),
         ["Tal can abandon it and go back."]
     );
-    assert!(texts(&handle, CONTROLS).is_empty());
+    assert_eq!(texts(&handle, CONTROLS), [READ]);
     assert!(
         texts(&handle, ".campaign-page .more-menu-toggle").is_empty(),
         "no ⋯ menu has anything in it"

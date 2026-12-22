@@ -1,10 +1,10 @@
-//! What a campaign is: a small value naming its chaos bag and which scenario
-//! comes next.
+//! What a campaign is: a small value naming its chaos bag, its introduction and
+//! which scenario comes next.
 //!
 //! The engine knows no campaign. What one carries between its scenarios is
 //! [`CampaignRecord`]'s.
 
-use game_core::scenario::{ScenarioEnding, ScenarioId};
+use game_core::scenario::{Passage, ScenarioEnding, ScenarioId};
 use game_core::state::{CampaignLog, CampaignRecord, ChaosBag, ChaosToken, Difficulty};
 
 /// One campaign, as a constant of its own module.
@@ -17,6 +17,9 @@ pub struct Campaign {
     /// The tokens its guide puts in the chaos bag at Standard difficulty.
     /// TODO(#862): the other three difficulties' bags.
     pub standard_chaos_bag: &'static [ChaosToken],
+    /// The **campaign introduction**: what its guide prints before its first
+    /// scenario, verbatim, or `None` for a campaign that has none.
+    pub introduction: Option<Passage>,
     /// The scenario to play next, given the scenarios played so far, in order,
     /// and the campaign log. `None` once the campaign is over. The scenario it
     /// names may be a stub ([`Scenario`](crate::Scenario)), which can't be

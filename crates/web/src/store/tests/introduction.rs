@@ -1,4 +1,4 @@
-//! When the introduction's overlay opens, stays and closes.
+//! When the scenario introduction's overlay opens, stays and closes.
 //!
 //! Seat 1 leads and is [`ACCOUNT_1`]'s, and seat 2 is [`ACCOUNT_2`]'s. The game
 //! stops at two mulligans, then at the lead's prompt to start setup.

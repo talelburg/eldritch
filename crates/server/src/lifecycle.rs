@@ -127,9 +127,15 @@ pub(crate) async fn list_campaigns(
                     Ok(scenario_id) => (scenario_id, None),
                     Err(reason) => (ScenarioId::new(UNKNOWN_SCENARIO), Some(reason)),
                 };
-                let lobby = campaign::lobby(&state.db, &campaign_id, scenario_id, row.creator)
-                    .await
-                    .map_err(|error| auth::internal_error("reading a lobby", &error))?;
+                let lobby = campaign::lobby(
+                    &state.db,
+                    &campaign_id,
+                    row.campaign.clone(),
+                    scenario_id,
+                    row.creator,
+                )
+                .await
+                .map_err(|error| auth::internal_error("reading a lobby", &error))?;
                 let entry = CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at);
                 (entry, unreadable)
             }

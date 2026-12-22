@@ -10,6 +10,7 @@ use protocol::logged_answer::LoggedResponse;
 use super::*;
 
 mod answer;
+mod campaign_introduction;
 mod conn_status;
 mod create_answer;
 mod delete_answer;

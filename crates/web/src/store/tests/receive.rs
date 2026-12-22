@@ -7,7 +7,7 @@ use super::*;
 
 /// The JSON frame of a `Hello` from build `build`, carrying the event log
 /// `log`.
-fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
+pub(super) fn hello_frame(build: &str, log: Vec<LogBatch>) -> String {
     hello_frame_of(build, sample_state(), log)
 }
 
@@ -95,8 +95,9 @@ fn a_hello_seating_a_card_that_is_not_an_investigator_is_a_version_mismatch() {
 
 /// The JSON frame of a `Lobby` from build `build`, created by account 1
 /// with account 2 a member too, and `joined` as given.
-fn lobby_frame(build: &str, joined: bool) -> String {
+pub(super) fn lobby_frame(build: &str, joined: bool) -> String {
     let mut lobby = Lobby::new(
+        scenarios::night_of_the_zealot::CAMPAIGN.id.to_string(),
         ScenarioId::new("the-gathering"),
         Membership::new(
             ACCOUNT_1,
@@ -228,8 +229,9 @@ fn a_lobby_that_started_while_this_client_was_away_opens_as_the_board() {
 /// The JSON frame of a `CampaignPage` from build `build`, of the campaign
 /// account 1 created and began with Sam's (account 2's) Daisy, sent to Sam
 /// with `joined` as given.
-fn page_frame(build: &str, joined: bool) -> String {
+pub(super) fn page_frame(build: &str, joined: bool) -> String {
     let mut lobby = Lobby::new(
+        scenarios::night_of_the_zealot::CAMPAIGN.id.to_string(),
         ScenarioId::new("the-gathering"),
         Membership::new(
             ACCOUNT_1,
@@ -485,7 +487,7 @@ fn applied_leaving(state: GameState, outcome: EngineOutcome) -> String {
 }
 
 /// Fold `frame` into `s`, which must read as one from this build.
-fn arrives(s: &mut ClientState, frame: &str) {
+pub(super) fn arrives(s: &mut ClientState, frame: &str) {
     assert_ne!(
         receive(s, &cards::TEST_REGISTRY, frame),
         Received::VersionMismatch

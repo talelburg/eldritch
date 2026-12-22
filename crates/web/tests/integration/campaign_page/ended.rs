@@ -1,6 +1,7 @@
 //! Ending a campaign: the creator's End campaign in the header's ⋯, once a
 //! Start has happened, which asks first; and an ended campaign's page, which
-//! says it has ended and offers no control.
+//! says it has ended and offers no control but what can be
+//! read.
 
 use leptos::task;
 use protocol::ClientMessage;
@@ -56,7 +57,7 @@ async fn cancelling_end_campaign_sends_nothing() {
 }
 
 #[wasm_bindgen_test]
-async fn an_ended_campaign_says_so_and_offers_no_control() {
+async fn an_ended_campaign_with_no_finished_scenario_offers_only_its_introduction() {
     let mut page = used_page_with(|record| record);
     page.end_campaign(YOU).expect("Tal may end it");
     for you in [YOU, SAM] {
@@ -65,12 +66,12 @@ async fn an_ended_campaign_says_so_and_offers_no_control() {
             texts(&handle, ".campaign-page .campaign-ended"),
             ["This campaign has ended."]
         );
-        assert!(
+        assert_eq!(
             texts(
                 &handle,
                 ".campaign-page button:not(.more-menu-toggle):not(.copy-link)"
-            )
-            .is_empty(),
+            ),
+            ["Read the campaign introduction"],
             "no Start, ready mark, Sit out or seating control"
         );
     }

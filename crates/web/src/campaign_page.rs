@@ -7,10 +7,12 @@
 //! End campaign, which asks first. Below it the banner, on the opening that
 //! made this account a member; then the top section: What happened in the last
 //! scenario, from its first finish on, with the button that opens its
-//! [resolution](crate::resolution_overlay), beside the next scenario with Start, or
-//! the line naming whom the page waits on, and the checklist of what Start
-//! waits for; then the last scenario's offers, while it has any, each with the
-//! answers this account may give ([`OfferPanel`]); then the investigators in
+//! [resolution](crate::resolution_overlay), or until then the box that opens the
+//! [campaign introduction](crate::campaign_introduction), if the campaign has
+//! one, beside the next scenario with Start, or the line naming whom the page
+//! waits on, and the checklist of what Start waits for; then the last
+//! scenario's offers, while it has any, each with the answers this account may
+//! give ([`OfferPanel`]); then the investigators in
 //! seating order, sitting out, killed and insane included, each with their
 //! portrait, holder, trauma and fate, whether they sit out, and for those
 //! playing their ready mark and the lead's ★. A living investigator's row lists
@@ -26,13 +28,14 @@
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
 //! What happened in its last scenario, with Read the resolution as its only
-//! control. TODO(#1671): a finished campaign's page.
+//! control, or the campaign introduction's box if its only game was abandoned.
+//! TODO(#1671): a finished campaign's page.
 //!
 //! The page of a campaign whose current game the server can't resume has a
 //! notice in the next scenario's place, saying where the game stopped and
-//! why, with the creator's Abandon. The last scenario
-//! and the investigators' rows stay, and nothing else can be done until the
-//! game is abandoned.
+//! why, with the creator's Abandon. The last scenario, or the campaign
+//! introduction's box, and the investigators' rows stay, and nothing else can be
+//! done until the game is abandoned.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
 //! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
@@ -47,6 +50,7 @@ use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::scenario_result::WhatHappened;
 use protocol::ClientMessage;
 
+use crate::campaign_introduction::CampaignIntroductionBox;
 use crate::card_image::{CardImage, Frame};
 use crate::confirm_dialog::ConfirmDialog;
 use crate::lobby::{self, CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
@@ -87,7 +91,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                 view! {
                     <PageJoinedBanner/>
                     <div class="page-top">
-                        <LastScenario/>
+                        <StorySoFar/>
                         <div class="next-box">
                             <UnresumableNotice/>
                         </div>
@@ -99,7 +103,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                 view! {
                     <p class="campaign-ended">"This campaign has ended."</p>
                     <div class="page-top">
-                        <LastScenario/>
+                        <StorySoFar/>
                     </div>
                 }
                 .into_any()
@@ -107,7 +111,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                 view! {
                     <PageJoinedBanner/>
                     <div class="page-top">
-                        <LastScenario/>
+                        <StorySoFar/>
                         <div class="next-box">
                             <NextScenario/>
                         </div>
@@ -270,6 +274,16 @@ pub(crate) fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer 
             _ => None,
         },
     )
+}
+
+/// The last scenario, once one has finished, and until then the campaign
+/// introduction, if the campaign has one.
+#[component]
+fn StorySoFar() -> impl IntoView {
+    view! {
+        <LastScenario/>
+        <CampaignIntroductionBox/>
+    }
 }
 
 /// What happened in the scenario the campaign finished last: its name and

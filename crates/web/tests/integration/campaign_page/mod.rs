@@ -11,6 +11,7 @@ mod connection;
 mod deck_update;
 mod ended;
 mod header;
+mod introduction;
 mod members;
 mod not_updated;
 mod offers;
@@ -76,6 +77,7 @@ pub(crate) fn used_page() -> CampaignPageView {
 pub(crate) fn used_page_with(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
     let view = used_page();
     CampaignPage::new(
+        view.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

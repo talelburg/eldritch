@@ -37,6 +37,8 @@ use crate::{AccountId, Assignment, UnresumableSummary};
 /// its investigators in seating order, its lead and its campaign record.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignPage {
+    /// Which campaign is played: its `scenarios` id.
+    campaign: String,
     scenario_id: ScenarioId,
     /// Whether this build has the next scenario's module: Start waits for it
     /// otherwise. Worked out whenever the page is read, never stored, so a
@@ -69,15 +71,17 @@ pub struct CampaignPage {
 }
 
 impl CampaignPage {
-    /// The page of a campaign whose next scenario is `scenario_id`, which is
-    /// `scenario_built` or not, as it is stored: its `membership`,
-    /// `investigators` in seating order, `lead` and `record`.
+    /// The page of a campaign that plays the one whose id is `campaign`, and
+    /// whose next scenario is `scenario_id`, which is `scenario_built` or not,
+    /// as it is stored: its `membership`, `investigators` in seating order,
+    /// `lead` and `record`.
     ///
     /// Each investigator's fate is read from `record`, whatever
     /// `investigators` says. A `lead` who isn't playing, such as one the
     /// finished scenario killed, moves to the first investigator playing.
     #[must_use]
     pub fn new(
+        campaign: String,
         scenario_id: ScenarioId,
         scenario_built: bool,
         membership: Membership,
@@ -93,6 +97,7 @@ impl CampaignPage {
             })
             .collect();
         let mut page = Self {
+            campaign,
             scenario_id,
             scenario_built,
             membership,
@@ -839,6 +844,7 @@ impl CampaignPage {
     #[must_use]
     pub fn view(&self) -> CampaignPageView {
         CampaignPageView {
+            campaign: self.campaign.clone(),
             scenario_id: self.scenario_id.clone(),
             scenario_built: self.scenario_built,
             membership: self.membership.clone(),
@@ -1148,6 +1154,9 @@ impl CampaignPageRefusal {
 /// the whole campaign page as every member sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignPageView {
+    /// Which campaign is played: its `scenarios` id, by which the client finds
+    /// its introduction.
+    pub campaign: String,
     /// The scenario Start plays next.
     pub scenario_id: ScenarioId,
     /// Whether this build has its module: Start waits for it otherwise.
