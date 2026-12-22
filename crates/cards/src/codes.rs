@@ -20,6 +20,10 @@ pub const RANDOM_BASIC_WEAKNESS: CardCode = CardCode::from_static("01000");
 /// Shotgun (01029), a Guardian asset deliberately left unimplemented.
 pub const UNIMPLEMENTED_SHOTGUN: CardCode = CardCode::from_static("01029");
 
+/// Magnifying Glass (01040), the level 1 version of Magnifying Glass 01030,
+/// not implemented. TODO(#1678): its module's `CODE` replaces this.
+pub const UNIMPLEMENTED_MAGNIFYING_GLASS_1: CardCode = CardCode::from_static("01040");
+
 /// Roland Banks (01501), the Revised Core Set's printing of Roland Banks
 /// 01001: its `rcore` entry's `duplicate_of`. Outside the corpus, so a deck
 /// naming it is mapped to 01001.

@@ -1,7 +1,7 @@
 //! An imported deck's notes and warnings, shown beside its pick to every
 //! member: what the import left out, and what to know before playing it.
 
-use cards::decklist::{DeckNote, DeckWarning};
+use cards::decklist::{DeckNote, DeckWarning, Decklist};
 use cards::impls::paranoia;
 use protocol::lobby::LobbyView;
 use wasm_bindgen_test::*;
@@ -11,8 +11,20 @@ use super::{
 };
 use crate::common::YOU;
 
+/// Give `decklist` arkham.build's `too_few_cards` and taboo list 9, which
+/// [`WARNINGS`] words.
+pub(crate) fn warn(decklist: &mut Decklist) {
+    decklist.warnings = vec![
+        DeckWarning::Problem {
+            problem: "too_few_cards".to_string(),
+        },
+        DeckWarning::TabooNotApplied,
+    ];
+    decklist.taboo = Some(9);
+}
+
 /// `view` with `investigator`'s imported deck noting Lita and Paranoia left
-/// out, and warning of arkham.build's `too_few_cards` and taboo list 9.
+/// out, and warned of by [`warn`].
 fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
     let mut view = with_imported(view, investigator, "Noted");
     let decklist = &mut pick_of(&mut view, investigator).deck.decklist;
@@ -23,18 +35,12 @@ fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
             name: "Paranoia".to_string(),
         },
     ];
-    decklist.warnings = vec![
-        DeckWarning::Problem {
-            problem: "too_few_cards".to_string(),
-        },
-        DeckWarning::TabooNotApplied,
-    ];
-    decklist.taboo = Some(9);
+    warn(decklist);
     view
 }
 
-/// The warnings every test expects, as the lobby words them.
-const WARNINGS: [&str; 2] = [
+/// The warnings [`warn`] gives, as the lobby words them.
+pub(crate) const WARNINGS: [&str; 2] = [
     "arkham.build flags this deck: too few cards.",
     "Built on taboo list 9, which isn't applied yet: Elusive and Dr. Milan Christopher play as printed.",
 ];

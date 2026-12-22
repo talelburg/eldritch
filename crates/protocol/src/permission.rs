@@ -149,6 +149,9 @@ pub enum CampaignPageCommand<'a> {
     /// Add the investigator an imported deck plays, held by the sender, at
     /// the end of the seating.
     AddInvestigator(&'a CardCode),
+    /// Update the sender's investigator's deck: both the check, before it
+    /// fetches anything, and the confirm.
+    UpdateDeck(&'a CardCode),
     /// Remove the investigator, not yet used, from the campaign.
     RemoveInvestigator(&'a CardCode),
     /// Answer the offer at position `offer` among the last result's offers,
@@ -630,23 +633,11 @@ fn campaign_page(
         }
         CampaignPageCommand::SetReady { investigator, .. } => {
             let seated = &investigators[position(investigator)?];
-            if seated.holder != account {
-                return Err(CampaignPageRefusal::NotHolder {
-                    investigator: investigator.clone(),
-                });
-            }
+            holder(account, seated)?;
             playing(seated)
         }
         CampaignPageCommand::SitOut(investigator) => {
-            let seated = &investigators[position(investigator)?];
-            holder_or_creator(seated)?;
-            alive(seated)?;
-            if !seated.is_used() {
-                return Err(CampaignPageRefusal::NotUsed {
-                    investigator: investigator.clone(),
-                });
-            }
-            playing(seated)
+            sit_out(membership, account, &investigators[position(investigator)?])
         }
         CampaignPageCommand::ReturnToPlay(investigator) => {
             let seated = &investigators[position(investigator)?];
@@ -665,6 +656,11 @@ fn campaign_page(
             room_to_play(investigators)
         }
         CampaignPageCommand::AddInvestigator(investigator) => addable(investigators, investigator),
+        CampaignPageCommand::UpdateDeck(investigator) => {
+            let seated = &investigators[position(investigator)?];
+            holder(account, seated)?;
+            alive(seated)
+        }
         CampaignPageCommand::RemoveInvestigator(investigator) => {
             let seated = &investigators[position(investigator)?];
             holder_or_creator(seated)?;
@@ -749,11 +745,7 @@ fn answerable(
             OfferAnswer::Declined => Ok(()),
         };
     };
-    if seated(named)?.holder != account {
-        return Err(CampaignPageRefusal::NotHolder {
-            investigator: named.clone(),
-        });
-    }
+    holder(account, seated(named)?)?;
     match answer {
         OfferAnswer::Accepted { investigator } if investigator != named => {
             Err(CampaignPageRefusal::NotOffered {
@@ -811,6 +803,17 @@ fn members(
     }
 }
 
+/// Refuses `account` unless they hold `seated`.
+fn holder(account: AccountId, seated: &CampaignInvestigator) -> Result<(), CampaignPageRefusal> {
+    if account == seated.holder {
+        Ok(())
+    } else {
+        Err(CampaignPageRefusal::NotHolder {
+            investigator: seated.investigator.clone(),
+        })
+    }
+}
+
 /// Refuses `account` unless they hold `seated` or are the creator of
 /// `membership`.
 fn holder_or_creator(
@@ -825,6 +828,24 @@ fn holder_or_creator(
             investigator: seated.investigator.clone(),
         })
     }
+}
+
+/// [`campaign_page`] of `account` sitting `seated` out of the next scenario:
+/// their holder or the creator, for a living investigator who is used and
+/// playing.
+fn sit_out(
+    membership: &Membership,
+    account: AccountId,
+    seated: &CampaignInvestigator,
+) -> Result<(), CampaignPageRefusal> {
+    holder_or_creator(membership, account, seated)?;
+    alive(seated)?;
+    if !seated.is_used() {
+        return Err(CampaignPageRefusal::NotUsed {
+            investigator: seated.investigator.clone(),
+        });
+    }
+    playing(seated)
 }
 
 /// [`campaign_page`] of `account` handing `seated` to `to`, as a

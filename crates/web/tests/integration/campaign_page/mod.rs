@@ -8,15 +8,18 @@
 
 mod adding;
 mod connection;
+mod deck_update;
 mod ended;
 mod header;
 mod members;
+mod not_updated;
 mod offers;
 mod ready;
 mod seating;
 mod sitting_out;
 mod start;
 mod unresumable;
+mod warnings;
 mod what_happened;
 
 use game_core::scenario::ScenarioId;
@@ -103,4 +106,19 @@ pub(crate) async fn mount_page(
     let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
     task::tick().await;
     handle
+}
+
+/// The page of `view` arrives on the socket of `you`, who was a member
+/// already.
+pub(crate) async fn page_arrives(handle: &BoardHandle, view: CampaignPageView, you: AccountId) {
+    common::arrives(
+        handle,
+        ServerMessage::CampaignPage {
+            build: protocol::build_id().to_string(),
+            you,
+            view,
+            joined: false,
+        },
+    )
+    .await;
 }

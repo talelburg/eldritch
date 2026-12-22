@@ -16,6 +16,7 @@ use axum_extra::extract::cookie::CookieJar;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt as _, StreamExt as _};
 use protocol::campaign_page::CampaignPageRefusal;
+use protocol::deck_update::{CheckNumber, DeckUpdate, UpdateAnswer};
 use protocol::lobby::{LobbyRefusal, Member};
 use protocol::{
     AbandonRefusal, AccountId, CampaignId, ClientMessage, GameId, Refusal, ServerMessage,
@@ -205,6 +206,54 @@ async fn handle_socket(
     room.detach(account).await;
 }
 
+/// What one connection keeps while it is served.
+struct Connection {
+    /// The account it signed in as.
+    account: AccountId,
+    /// Its subscription to the room's broadcasts.
+    rx: Receiver<RoomEvent>,
+    /// The deck it checked last for an update, until a confirm uses it, the
+    /// next check replaces it or a game starts. It isn't stored, so a
+    /// reconnect or a restart loses it, and the holder checks again.
+    checked: Option<HeldUpdate>,
+}
+
+impl Connection {
+    /// Keep the update the check numbered `check` came to for a confirm, in
+    /// place of the one before it. A refused check leaves nothing to confirm,
+    /// since the deck checked before it is no longer the one shown. Returns
+    /// the check's answer.
+    fn keep_checked(
+        &mut self,
+        check: CheckNumber,
+        outcome: Result<DeckUpdate, CampaignPageRefusal>,
+    ) -> Disposition {
+        self.checked = None;
+        let answer = outcome.map(|update| {
+            let shown = update.checked();
+            self.checked = Some(HeldUpdate { check, update });
+            UpdateAnswer::Checked(shown)
+        });
+        answer_update(check, answer)
+    }
+
+    /// Take the update kept, if the check numbered `check` read it. A confirm
+    /// uses it up, whatever it comes to.
+    fn take_checked(&mut self, check: CheckNumber) -> Option<DeckUpdate> {
+        self.checked
+            .take()
+            .filter(|held| held.check == check)
+            .map(|held| held.update)
+    }
+}
+
+/// A checked deck a [`Connection`] keeps for a confirm.
+struct HeldUpdate {
+    /// The check that read it, which the confirm must name.
+    check: CheckNumber,
+    update: DeckUpdate,
+}
+
 /// Serve the connection of `account`'s that `room` `attached`, over `sink`
 /// and `stream`, until it ends: send its first message, then forward the
 /// room's events and handle its frames.
@@ -217,7 +266,12 @@ async fn serve(
     sink: &mut SplitSink<WebSocket, Message>,
     stream: &mut SplitStream<WebSocket>,
 ) {
-    let Attached { mut rx, first } = attached;
+    let Attached { rx, first } = attached;
+    let mut connection = Connection {
+        account,
+        rx,
+        checked: None,
+    };
 
     // Send the render baseline before streaming events.
     if send_msg(sink, &first).await.is_err() {
@@ -246,14 +300,15 @@ async fn serve(
                 close(sink, Some(stream), CLOSE_SERVER_RESTARTING, "server restarting").await;
                 break;
             }
-            broadcasted = rx.recv() => match broadcasted {
+            broadcasted = connection.rx.recv() => match broadcasted {
                 Ok(event) => {
-                    if forward(sink, stream, account, event).await.is_break() {
+                    if forward(sink, stream, &mut connection, event).await.is_break() {
                         break;
                     }
                 },
                 Err(RecvError::Lagged(skipped)) => {
-                    let resynced = resync(room, campaign_id, account, skipped, &mut rx, sink, stream);
+                    let resynced =
+                        resync(room, campaign_id, skipped, &mut connection, sink, stream);
                     if resynced.await.is_break() {
                         break;
                     }
@@ -263,14 +318,14 @@ async fn serve(
             incoming = stream.next() => {
                 let Some(Ok(message)) = incoming else { break };
                 silence.as_mut().reset(Instant::now() + state.silence_timeout);
-                let handled = handle_client_message(state, room, account, message);
+                let handled = handle_client_message(state, room, &mut connection, message);
                 if let Some(direct) = handled.await {
                     let ends = matches!(direct, Disposition::Close);
                     if let Disposition::Reply(msg) = direct {
-                        // A refusal never overtakes a broadcast: everything the
+                        // A reply never overtakes a broadcast: everything the
                         // room sent before the reply was built goes first.
                         let forwarded =
-                            forward_waiting(room, campaign_id, account, &mut rx, sink, stream);
+                            forward_waiting(room, campaign_id, &mut connection, sink, stream);
                         if forwarded.await.is_break() {
                             break;
                         }
@@ -354,15 +409,19 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
     Outbound::Send(Box::new(message))
 }
 
-/// Do with `event` what [`outbound`] says a connection signed in as `account`
-/// does: send its message, or close. Breaks once the socket is done.
+/// Do with `event` what [`outbound`] says `connection` does for its account:
+/// send its message, or close. A game that starts drops the deck it checked.
+/// Breaks once the socket is done.
 async fn forward(
     sink: &mut SplitSink<WebSocket, Message>,
     stream: &mut SplitStream<WebSocket>,
-    account: AccountId,
+    connection: &mut Connection,
     event: RoomEvent,
 ) -> ControlFlow<()> {
-    match outbound(event, account) {
+    if matches!(event, RoomEvent::Started { .. }) {
+        connection.checked = None;
+    }
+    match outbound(event, connection.account) {
         Outbound::Send(message) => match send_msg(sink, &message).await {
             Ok(()) => ControlFlow::Continue(()),
             Err(SendFailed) => ControlFlow::Break(()),
@@ -374,7 +433,8 @@ async fn forward(
     }
 }
 
-/// [`forward`] every event already waiting on `rx`, before a direct reply.
+/// [`forward`] every event already waiting on `connection`'s subscription,
+/// before a direct reply.
 ///
 /// The room broadcasts under its lock, and a reply is built under it too, so
 /// every event broadcast before the reply was built is already queued here.
@@ -382,22 +442,21 @@ async fn forward(
 /// the broadcast that caused it: a `NotYours` arrives after the `Assigned`
 /// that moved the investigator, and a `StalePrompt` after the `Applied` that
 /// moved the prompt on. A queued close closes the socket, and the reply is
-/// never sent. A lagged `rx` is [`resync`]ed, and the drain carries on with
+/// never sent. A lagged subscription is [`resync`]ed, and the drain carries on with
 /// the new subscription, so the reply still goes after everything the room
 /// sent before it was built. Breaks once the socket is done.
 async fn forward_waiting(
     room: &CampaignRoom,
     campaign_id: &CampaignId,
-    account: AccountId,
-    rx: &mut Receiver<RoomEvent>,
+    connection: &mut Connection,
     sink: &mut SplitSink<WebSocket, Message>,
     stream: &mut SplitStream<WebSocket>,
 ) -> ControlFlow<()> {
     loop {
-        match rx.try_recv() {
-            Ok(event) => forward(sink, stream, account, event).await?,
+        match connection.rx.try_recv() {
+            Ok(event) => forward(sink, stream, connection, event).await?,
             Err(TryRecvError::Lagged(skipped)) => {
-                resync(room, campaign_id, account, skipped, rx, sink, stream).await?;
+                resync(room, campaign_id, skipped, connection, sink, stream).await?;
             }
             Err(TryRecvError::Empty) => return ControlFlow::Continue(()),
             Err(TryRecvError::Closed) => return ControlFlow::Break(()),
@@ -405,33 +464,33 @@ async fn forward_waiting(
     }
 }
 
-/// Resync a connection signed in as `account` to `room`, whose subscription
-/// `rx` lagged and skipped `skipped` events: log it, then do what
-/// [`CampaignRoom::resync`] says. On a new subscription, `rx` becomes it and its
-/// first message is sent; on a close, the socket closes. Breaks once the
-/// socket is done.
+/// Resync `connection` to `room`: its subscription lagged and skipped `skipped`
+/// events. Log it, then do what [`CampaignRoom::resync`] says. On a new
+/// subscription, `connection` takes it and its first message is sent; on a
+/// close, the socket closes. The deck it checked is dropped, since a game may
+/// have started in what it missed. Breaks once the socket is done.
 async fn resync(
     room: &CampaignRoom,
     campaign_id: &CampaignId,
-    account: AccountId,
     skipped: u64,
-    rx: &mut Receiver<RoomEvent>,
+    connection: &mut Connection,
     sink: &mut SplitSink<WebSocket, Message>,
     stream: &mut SplitStream<WebSocket>,
 ) -> ControlFlow<()> {
     tracing::warn!(
         campaign_id = campaign_id.as_str(),
-        account = account.0,
+        account = connection.account.0,
         skipped,
         "a connection fell behind the room's broadcasts; resyncing it",
     );
-    match room.resync(account).await {
+    connection.checked = None;
+    match room.resync(connection.account).await {
         Resync::Attached(attached) => {
             let Attached {
                 rx: resubscribed,
                 first,
             } = *attached;
-            *rx = resubscribed;
+            connection.rx = resubscribed;
             match send_msg(sink, &first).await {
                 Ok(()) => ControlFlow::Continue(()),
                 Err(SendFailed) => ControlFlow::Break(()),
@@ -448,25 +507,24 @@ async fn resync(
 enum Disposition {
     /// Send this message directly to the submitting client only. Boxed because
     /// a `ServerMessage` is as large as its `Applied`, though a reply is only
-    /// ever a refusal or a pong.
+    /// ever a refusal, the answer to a deck update or a pong.
     Reply(Box<ServerMessage>),
     /// Close the connection.
     Close,
 }
 
-/// Apply one inbound frame from a connection signed in as `account` to
-/// `room`, on the server `state` describes: a text frame is a
-/// [`ClientMessage`], served by [`serve_command`], and one that doesn't parse
-/// is refused as malformed to the sender only.
+/// Apply one inbound frame from `connection` to `room`, on the server `state`
+/// describes: a text frame is a [`ClientMessage`], served by [`serve_command`],
+/// and one that doesn't parse is refused as malformed to the sender only.
 async fn handle_client_message(
     state: &AppState,
     room: &CampaignRoom,
-    account: AccountId,
+    connection: &mut Connection,
     message: Message,
 ) -> Option<Disposition> {
     match message {
         Message::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
-            Ok(command) => serve_command(state, room, account, command).await,
+            Ok(command) => serve_command(state, room, connection, command).await,
             Err(_) => Some(Disposition::Reply(Box::new(ServerMessage::Rejected(
                 Refusal::Malformed,
             )))),
@@ -478,12 +536,13 @@ async fn handle_client_message(
     }
 }
 
-/// Serve `command`, from a connection signed in as `account`, on `room`. An
-/// answer is submitted through [`CampaignRoom::submit`], which broadcasts an
-/// accepted one's commit to the whole room (returning `None` here — the
-/// sender receives its `Applied` via its own subscription), and so is an
-/// accepted lobby or campaign page command's lobby or page; rejections and
-/// refusals reply to the sender only ([`reply`]).
+/// Serve `command`, from `connection`, on `room`. An answer is submitted
+/// through [`CampaignRoom::submit`], which broadcasts an accepted one's commit
+/// to the whole room (returning `None` here — the sender receives its `Applied`
+/// via its own subscription), and so is an accepted lobby or campaign page
+/// command's lobby or page; rejections and refusals reply to the sender only
+/// ([`reply`]). A deck update's check and confirm are answered to the sender
+/// either way ([`answer_update`]), and the checked deck stays in `connection`.
 ///
 /// Each lobby command is one arm, mapping it to its
 /// [`Lobby`](protocol::lobby::Lobby) function through
@@ -494,12 +553,17 @@ async fn handle_client_message(
 /// [`CampaignRoom::depart_page`] instead, and once accepted the departing
 /// account's own connections close, the sender's among them if it left,
 /// through the room's `Departed`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one short arm per message: the exhaustive match is the dispatch table"
+)]
 async fn serve_command(
     state: &AppState,
     room: &CampaignRoom,
-    account: AccountId,
+    connection: &mut Connection,
     command: ClientMessage,
 ) -> Option<Disposition> {
+    let account = connection.account;
     match command {
         ClientMessage::Submit { prompt, action } => {
             reply(room.submit(account, prompt, action).await)
@@ -552,6 +616,25 @@ async fn serve_command(
             room.add_investigator(&state.arkham_build, account, &pasted)
                 .await,
         ),
+        ClientMessage::CheckDeckUpdate {
+            check,
+            investigator,
+            pasted,
+        } => {
+            let checked = room.check_update(&state.arkham_build, account, &investigator, pasted);
+            Some(connection.keep_checked(check, checked.await))
+        }
+        ClientMessage::ConfirmDeckUpdate {
+            check,
+            investigator,
+        } => {
+            let update = connection.take_checked(check);
+            let confirmed = room.confirm_update(account, &investigator, update.as_ref());
+            Some(answer_update(
+                check,
+                confirmed.await.map(|()| UpdateAnswer::Confirmed),
+            ))
+        }
         ClientMessage::RemoveInvestigator { investigator } => reply(
             room.change_page(account, |page| {
                 page.remove_investigator(account, &investigator)
@@ -604,6 +687,17 @@ fn reply(outcome: Result<(), impl Refused>) -> Option<Disposition> {
     outcome
         .err()
         .map(|refusal| Disposition::Reply(Box::new(refusal.into_message())))
+}
+
+/// The reply to a check numbered `check`, or to a confirm of it, that came to
+/// `outcome`: its answer, or its refusal as one, so the client knows which
+/// check either is about.
+fn answer_update(
+    check: CheckNumber,
+    outcome: Result<UpdateAnswer, CampaignPageRefusal>,
+) -> Disposition {
+    let answer = outcome.unwrap_or_else(UpdateAnswer::Refused);
+    Disposition::Reply(Box::new(ServerMessage::DeckUpdate { check, answer }))
 }
 
 /// A refusal of a command from the client, and the message that tells its

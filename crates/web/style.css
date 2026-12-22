@@ -869,6 +869,22 @@ a { color: var(--accent); }
 }
 .confirm-question, .confirm-detail { flex-basis: 100%; margin: 0 0 0.5rem; }
 
+/* The dialog that updates a deck from arkham.build: the box, what the check
+   came to, and the choices, over the scrim the confirmation uses. */
+.update-dialog {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 37;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 1rem 1.5rem;
+    width: 36rem; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow-y: auto;
+    box-sizing: border-box; display: flex; flex-direction: column; gap: 0.6rem;
+}
+.update-dialog h2 { margin: 0; font-size: 1.2rem; }
+.update-box { display: flex; gap: 0.5rem; }
+.update-link { flex: 1; min-width: 0; font: inherit; }
+.update-checking { font-style: italic; opacity: 0.7; }
+.deck-difference { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.8rem; }
+.changed-cards { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+.update-choices { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
 /* Joined banner: shown on the opening that made this account a member. */
 .joined-banner {
     width: 100%; max-width: 60rem; background: var(--accent-soft); border: 1px solid var(--accent);
@@ -926,6 +942,10 @@ a { color: var(--accent); }
 .position-portrait { --marker-n: 3.5; display: flex; }
 .position-trauma { font-size: 0.85rem; }
 .position-fate { font-size: 0.85rem; color: var(--weakness); }
+.position-not-updated { font-size: 0.85rem; color: var(--muted); }
+/* A deck's warnings take a line of their own under the rest of the row. */
+.seating-position:has(> .deck-warnings) { flex-wrap: wrap; }
+.seating-position > .deck-warnings { flex-basis: 100%; margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
 .position-number { font-weight: bold; opacity: 0.6; }
 /* A weakness dealt to an investigator not used yet: a small card, its whole
    image in the hover popover. */

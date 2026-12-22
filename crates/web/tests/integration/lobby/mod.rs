@@ -10,7 +10,7 @@ pub(crate) mod connection;
 mod header;
 mod import;
 pub(crate) mod more_menu;
-mod notes;
+pub(crate) mod notes;
 mod picks;
 mod ready;
 mod toast;

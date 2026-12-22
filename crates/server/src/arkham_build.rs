@@ -1,6 +1,6 @@
-//! Reading a deck a member pasted into the lobby: an arkham.build link, whose
-//! deck is fetched from arkham.build's public API, or the JSON the site
-//! exports.
+//! Reading a deck a member pasted, or whose link the campaign keeps: an
+//! arkham.build link, whose deck is fetched from arkham.build's public API, or
+//! the JSON the site exports.
 //!
 //! From a link only the path and the id are read, and the request goes to the
 //! one API base this was built with, so a pasted link can't make the server
@@ -94,7 +94,7 @@ impl ArkhamBuild {
             (_, deck) => deck,
         };
         let json = serde_json::from_value(deck).map_err(|_| DeckRefusal::NotADeck)?;
-        Ok(fetched(json, Some(link.canonical())))
+        Ok(fetched(json, Some(&link)))
     }
 
     /// The body of the API's answer for `link`.
@@ -139,6 +139,9 @@ pub(crate) struct FetchedDeck {
     pub(crate) name: String,
     /// The link it was fetched from, or `None` for pasted JSON.
     pub(crate) link: Option<String>,
+    /// Whether that link always finds this version, so an upgrade needs
+    /// another link. Never for pasted JSON.
+    pub(crate) fixed_link: bool,
 }
 
 /// Which API path, and which kind of `share`, fetches a link's deck.
@@ -238,6 +241,14 @@ impl DeckLink {
         }
     }
 
+    /// Whether the link stays on one version. Only a deck's own arkham.build
+    /// link finds its upgrades: each version of an `ArkhamDB` deck has its own
+    /// number, and an old share is one version, though its id is fetched from
+    /// the same API path as a deck's.
+    fn is_fixed(&self) -> bool {
+        self.path == LinkPath::Share || self.endpoint() != Endpoint::History
+    }
+
     /// The link as the lobby shows and stores it: arkham.build's own, with
     /// no slug.
     fn canonical(&self) -> String {
@@ -247,10 +258,11 @@ impl DeckLink {
 
 /// The deck `json` holds, fetched from `link` if it was. A deck with no
 /// name is named `""`.
-fn fetched(json: DeckJson, link: Option<String>) -> FetchedDeck {
+fn fetched(json: DeckJson, link: Option<&DeckLink>) -> FetchedDeck {
     FetchedDeck {
         deck: json.deck(),
         name: json.name.unwrap_or_default(),
-        link,
+        link: link.map(DeckLink::canonical),
+        fixed_link: link.is_some_and(DeckLink::is_fixed),
     }
 }

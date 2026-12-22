@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 pub mod campaign_page;
 pub mod card_area;
 pub mod deck_json;
+pub mod deck_update;
 pub mod event_log;
 #[cfg(test)]
 mod fixtures;
@@ -35,6 +36,7 @@ pub mod permission;
 pub mod scenario_result;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use crate::deck_update::{CheckNumber, UpdateAnswer};
 use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
@@ -147,6 +149,30 @@ pub enum ClientMessage {
         /// What was pasted into the add box: an arkham.build deck's link, or
         /// its exported JSON.
         pasted: String,
+    },
+    /// The holder checks a deck against the one their investigator has:
+    /// [`CampaignPage::check_update`](campaign_page::CampaignPage::check_update).
+    /// Answered with [`ServerMessage::DeckUpdate`]. The server keeps the deck
+    /// with this connection, in place of the one it checked before, for a
+    /// [`ConfirmDeckUpdate`](Self::ConfirmDeckUpdate), and stores nothing.
+    CheckDeckUpdate {
+        /// The number the answer, and a confirm of this check, name.
+        check: CheckNumber,
+        /// The investigator's card code.
+        investigator: CardCode,
+        /// What was pasted, read as the lobby's [`Import`](Self::Import)
+        /// reads it, or `None` for the link the campaign keeps for them.
+        pasted: Option<String>,
+    },
+    /// The holder gives their investigator the deck this connection checked
+    /// last, which must be the one numbered `check`:
+    /// [`CampaignPage::update_deck`](campaign_page::CampaignPage::update_deck).
+    /// Answered with [`ServerMessage::DeckUpdate`].
+    ConfirmDeckUpdate {
+        /// The check that showed the deck.
+        check: CheckNumber,
+        /// The investigator's card code.
+        investigator: CardCode,
     },
     /// The holder or the creator removes an investigator not yet used from
     /// the campaign:
@@ -317,6 +343,15 @@ pub enum ServerMessage {
     CampaignPageRefused {
         /// Why it was refused.
         reason: CampaignPageRefusal,
+    },
+    /// The answer to a [`ClientMessage::CheckDeckUpdate`] or a
+    /// [`ClientMessage::ConfirmDeckUpdate`], sent only to the connection that
+    /// sent it, their refusals included.
+    DeckUpdate {
+        /// The check answered, or whose confirm is.
+        check: CheckNumber,
+        /// What it came to.
+        answer: UpdateAnswer,
     },
     /// Broadcast to every connection of a game after an accepted action.
     Applied(Applied),
@@ -1348,9 +1383,11 @@ mod tests {
                 investigator: roland_banks::CODE,
                 holder: AccountId(1),
                 decklist: fixtures::decklist(roland_banks::CODE),
+                link: Some("https://arkham.build/deck/view/abc".to_string()),
                 ready: true,
                 sitting_out: false,
                 first_seated_for: Some(ScenarioId::new("the-gathering")),
+                deck_updated: true,
                 fate: InvestigatorFate::Alive,
             }],
             lead: Some(roland_banks::CODE),

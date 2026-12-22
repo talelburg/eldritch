@@ -248,9 +248,11 @@ impl Lobby {
                 investigator: pick.investigator.clone(),
                 holder: pick.account,
                 decklist: pick.deck.decklist.clone(),
+                link: pick.deck.link.clone(),
                 ready: pick.ready,
                 sitting_out: false,
                 first_seated_for: None,
+                deck_updated: false,
                 fate: InvestigatorFate::Alive,
             })
             .collect();
@@ -340,8 +342,8 @@ pub enum LobbyRefusal {
     Failed,
 }
 
-/// Why an import's deck wasn't imported: the body of
-/// [`LobbyRefusal::DeckRefused`].
+/// Why a deck wasn't imported: the body of [`LobbyRefusal::DeckRefused`] and
+/// [`CampaignPageRefusal::DeckRefused`](crate::campaign_page::CampaignPageRefusal::DeckRefused).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeckRefusal {
@@ -363,7 +365,7 @@ pub enum DeckRefusal {
     /// holds cards Eldritch can't play.
     Import(ImportRefusal),
     /// The deck is for another investigator than the pick whose replace box
-    /// it was imported into.
+    /// it was imported into, or the one whose deck it was checked to update.
     OtherInvestigator {
         /// The deck's investigator.
         investigator: CardCode,
@@ -429,7 +431,7 @@ pub struct Pick {
     pub ready: bool,
 }
 
-/// A deck a member imported from arkham.build for their pick: the
+/// A deck a member imported from arkham.build for their investigator: the
 /// [`Decklist`] Start seats, and what every member is shown of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportedDeck {

@@ -1,6 +1,6 @@
 //! Notes and warnings: what an import says beside an imported deck, shown to
-//! every member of the lobby. None of them refuses the deck: playability
-//! refuses, and nothing else does.
+//! every member of the lobby, and kept with the deck once the campaign begins.
+//! None of them refuses the deck: playability refuses, and nothing else does.
 //!
 //! Every deck served is a starter deck edited here, as in `import.rs`.
 
@@ -11,11 +11,26 @@ use protocol::lobby::{ImportedDeck, LobbyView};
 use serde_json::{json, Value};
 
 use super::{
-    deck_link, edited, import, only_pick, recv_lobby, serve_deck, tal_and_sam_at_the_gathering,
-    TwoMembers,
+    begin_seen_by_both, deck_link, edited, import, only_pick, recv_lobby, serve_deck,
+    tal_and_sam_at_the_gathering, TwoMembers,
 };
 use crate::common;
 use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
+
+/// arkham.build's complaint about a deck saved before its cards were chosen.
+const TOO_FEW_CARDS: &str = "too_few_cards";
+
+/// Have arkham.build call `deck`, a starter's JSON, half done.
+pub(super) fn leave_half_done(deck: &mut Value) {
+    deck["problem"] = json!(TOO_FEW_CARDS);
+}
+
+/// The warning a deck [`leave_half_done`] edited comes with.
+pub(super) fn half_done_warning() -> DeckWarning {
+    DeckWarning::Problem {
+        problem: TOO_FEW_CARDS.to_string(),
+    }
+}
 
 /// Sam pastes `pasted` into the new-investigator box; returns the imported
 /// deck as Sam's socket and as Tal's are each sent it.
@@ -45,18 +60,16 @@ async fn import_edited(
 async fn arkham_builds_own_problem_is_a_warning_both_members_see() {
     let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
 
-    let seen = import_edited(&mut members, "daisyHalfDone1", DAISY_STARTER, |deck| {
-        deck["problem"] = json!("too_few_cards");
-    })
+    let seen = import_edited(
+        &mut members,
+        "daisyHalfDone1",
+        DAISY_STARTER,
+        leave_half_done,
+    )
     .await;
 
     for deck in seen {
-        assert_eq!(
-            deck.decklist.warnings,
-            [DeckWarning::Problem {
-                problem: "too_few_cards".to_string()
-            }]
-        );
+        assert_eq!(deck.decklist.warnings, [half_done_warning()]);
         assert!(deck.decklist.notes.is_empty());
     }
 }
@@ -160,6 +173,25 @@ async fn a_starter_deck_has_no_notes_or_warnings() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn begin_campaign_keeps_the_warnings_with_the_deck() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let _ = import_edited(&mut members, "rolandHalfDone1", ROLAND_STARTER, |deck| {
+        leave_half_done(deck);
+        deck["taboo_id"] = json!(9);
+    })
+    .await;
+
+    let view = begin_seen_by_both(&mut members).await;
+
+    let decklist = &view.investigators[0].decklist;
+    assert_eq!(
+        decklist.warnings,
+        [half_done_warning(), DeckWarning::TabooNotApplied]
+    );
+    assert_eq!(decklist.taboo, Some(9));
 }
 
 #[tokio::test]

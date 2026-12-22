@@ -16,6 +16,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
+use protocol::deck_update::DeckUpdate;
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
 use protocol::offer::OfferAnswers;
@@ -42,6 +43,15 @@ use crate::{campaign, db, id};
 /// subscription from there, or is closed as it would have been by the
 /// events it missed.
 pub(crate) const BROADCAST_CAPACITY: usize = 256;
+
+/// The deck a campaign page change stores with the page.
+#[derive(Clone, Copy)]
+enum DeckWrite<'a> {
+    /// The deck of the investigator the change added, stored with their row.
+    Added(&'a ImportedDeck),
+    /// The deck an investigator on the page is updated to.
+    Updated(&'a ImportedDeck),
+}
 
 /// A loaded campaign's room.
 pub(crate) struct CampaignRoom {
@@ -608,18 +618,40 @@ impl CampaignRoom {
             replaces: replaces.clone(),
             reason,
         };
-        let FetchedDeck { deck, name, link } = arkham_build.read(pasted).await.map_err(refused)?;
-        let decklist = decklist::import(&deck, self.registries.cards)
-            .map_err(|refusal| refused(DeckRefusal::Import(refusal)))?;
-        let deck = ImportedDeck {
-            name,
-            link,
-            decklist,
-        };
+        let deck = self
+            .read_deck(arkham_build, pasted)
+            .await
+            .map_err(refused)?;
         self.change_lobby(sender, |lobby| {
             lobby.import(sender, replaces.as_ref(), deck)
         })
         .await
+    }
+
+    /// The deck `pasted` names, read through `arkham_build`
+    /// ([`ArkhamBuild::read`]), then imported
+    /// ([`import_fetched`](Self::import_fetched)).
+    async fn read_deck(
+        &self,
+        arkham_build: &ArkhamBuild,
+        pasted: &str,
+    ) -> Result<ImportedDeck, DeckRefusal> {
+        self.import_fetched(arkham_build.read(pasted).await?)
+    }
+
+    /// `fetched` mapped and checked against the room's card registry
+    /// ([`decklist::import`]).
+    fn import_fetched(&self, fetched: FetchedDeck) -> Result<ImportedDeck, DeckRefusal> {
+        let FetchedDeck {
+            deck, name, link, ..
+        } = fetched;
+        let decklist =
+            decklist::import(&deck, self.registries.cards).map_err(DeckRefusal::Import)?;
+        Ok(ImportedDeck {
+            name,
+            link,
+            decklist,
+        })
     }
 
     /// Whether `sender` may give a lobby command now, as
@@ -852,19 +884,78 @@ impl CampaignRoom {
         pasted: &str,
     ) -> Result<(), CampaignPageRefusal> {
         self.page_gate(sender).await?;
-        let FetchedDeck { deck, name, link } = arkham_build
-            .read(pasted)
+        let added = self
+            .read_deck(arkham_build, pasted)
             .await
             .map_err(CampaignPageRefusal::DeckRefused)?;
-        let decklist = decklist::import(&deck, self.registries.cards)
-            .map_err(|refusal| CampaignPageRefusal::DeckRefused(DeckRefusal::Import(refusal)))?;
-        let added = ImportedDeck {
-            name,
-            link,
-            decklist,
-        };
-        self.apply_to_page(sender, Some(&added), None, |page| {
-            page.add_investigator(sender, added.decklist.clone())
+        self.apply_to_page(sender, Some(DeckWrite::Added(&added)), None, |page| {
+            page.add_investigator(sender, added.clone())
+        })
+        .await
+    }
+
+    /// Check the deck `pasted` names, or the one at the link the campaign
+    /// keeps for `investigator`, as an update of theirs that `sender` asks
+    /// for: read and import it as [`add_investigator`](Self::add_investigator)
+    /// does, outside the room's lock, then compare it with the deck they have
+    /// ([`CampaignPage::check_update`]). Nothing is stored or broadcast.
+    ///
+    /// Whether `sender` may update them is checked under a brief lock first
+    /// ([`CampaignPage::updatable`]), so a sender who may not makes no fetch,
+    /// and again after the read, since the page may change while it runs.
+    ///
+    /// # Errors
+    ///
+    /// [`CampaignPage::check_update`]'s refusal; off the campaign page,
+    /// [`RoomStage::refuse_page`]'s for `sender`; and
+    /// [`CampaignPageRefusal::DeckRefused`] for a deck that couldn't be read
+    /// or imported, or with nothing pasted for an investigator with no link.
+    pub(crate) async fn check_update(
+        &self,
+        arkham_build: &ArkhamBuild,
+        sender: AccountId,
+        investigator: &CardCode,
+        pasted: Option<String>,
+    ) -> Result<DeckUpdate, CampaignPageRefusal> {
+        let link = self
+            .read_page(sender, |page| {
+                Ok(page.updatable(sender, investigator)?.link.clone())
+            })
+            .await?;
+        let pasted = pasted
+            .or(link)
+            .ok_or(CampaignPageRefusal::DeckRefused(DeckRefusal::NotALink))?;
+        let fetched = arkham_build
+            .read(&pasted)
+            .await
+            .map_err(CampaignPageRefusal::DeckRefused)?;
+        let fixed_link = fetched.fixed_link;
+        let deck = self
+            .import_fetched(fetched)
+            .map_err(CampaignPageRefusal::DeckRefused)?;
+        self.read_page(sender, |page| {
+            page.check_update(sender, investigator, deck, fixed_link)
+        })
+        .await
+    }
+
+    /// Give `investigator` the deck of `update`, the one `sender`'s connection
+    /// checked last, if it holds one: [`CampaignPage::update_deck`], applied
+    /// as [`change_page`](Self::change_page) applies a command, with the deck
+    /// stored in the same transaction. It fetches nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`change_page`](Self::change_page).
+    pub(crate) async fn confirm_update(
+        &self,
+        sender: AccountId,
+        investigator: &CardCode,
+        update: Option<&DeckUpdate>,
+    ) -> Result<(), CampaignPageRefusal> {
+        let written = update.map(|update| DeckWrite::Updated(&update.deck));
+        self.apply_to_page(sender, written, None, |page| {
+            page.update_deck(sender, investigator, update)
         })
         .await
     }
@@ -874,25 +965,37 @@ impl CampaignRoom {
     /// refused as [`change_page`](Self::change_page) would refuse any
     /// command.
     async fn page_gate(&self, sender: AccountId) -> Result<(), CampaignPageRefusal> {
+        self.read_page(sender, |page| {
+            permission::campaign_page_gate(page.standing(), sender).map(|_| ())
+        })
+        .await
+    }
+
+    /// What `read` makes of the room's page for `sender`, under a brief lock,
+    /// changing nothing; off the campaign page,
+    /// [`RoomStage::refuse_page`]'s refusal.
+    async fn read_page<T>(
+        &self,
+        sender: AccountId,
+        read: impl FnOnce(&CampaignPage) -> Result<T, CampaignPageRefusal>,
+    ) -> Result<T, CampaignPageRefusal> {
         let state = self.state.lock().await;
         match &state.stage {
-            RoomStage::CampaignPage(page) => {
-                permission::campaign_page_gate(page.standing(), sender).map(|_| ())
-            }
+            RoomStage::CampaignPage(page) => read(page),
             off_its_page => Err(off_its_page.refuse_page(sender)),
         }
     }
 
-    /// Apply `command` to a copy of the room's page, store it, with the row
-    /// of the investigator whose deck `added` is if it added one, and
-    /// dropping `departing`'s membership if there is one, then replace the
-    /// page and broadcast it: as [`RoomEvent::Departed`] if an account
-    /// departed, and as [`RoomEvent::CampaignPage`] otherwise. The room's
-    /// creator follows the page's, which a handover of the role changes.
+    /// Apply `command` to a copy of the room's page, store it, with the deck
+    /// `written` if it added an investigator or updated one's, and dropping
+    /// `departing`'s membership if there is one, then replace the page and
+    /// broadcast it: as [`RoomEvent::Departed`] if an account departed, and as
+    /// [`RoomEvent::CampaignPage`] otherwise. The room's creator follows the
+    /// page's, which a handover of the role changes.
     async fn apply_to_page(
         &self,
         sender: AccountId,
-        added: Option<&ImportedDeck>,
+        written: Option<DeckWrite<'_>>,
         departing: Option<AccountId>,
         command: impl FnOnce(&mut CampaignPage) -> Result<(), CampaignPageRefusal>,
     ) -> Result<(), CampaignPageRefusal> {
@@ -907,7 +1010,7 @@ impl CampaignRoom {
         let answers = changed
             .offer_answers()
             .filter(|answers| Some(answers) != page.offer_answers().as_ref());
-        self.store_page(&view, record, answers.as_ref(), added, departing)
+        self.store_page(&view, record, answers.as_ref(), written, departing)
             .await
             .map_err(|error| {
                 self.failed(
@@ -968,8 +1071,8 @@ impl CampaignRoom {
     }
 
     /// Store `view`'s investigators, seating, holders, ready marks, lead and
-    /// creator, with the row of the investigator whose deck `added` is if one
-    /// was added, `record` if it changed and `answers` to the offers if they
+    /// creator, with the deck `written` if an investigator was added or their
+    /// deck updated, `record` if it changed and `answers` to the offers if they
     /// changed, and drop `departing`'s membership if there is one, in one
     /// transaction.
     async fn store_page(
@@ -977,19 +1080,31 @@ impl CampaignRoom {
         view: &CampaignPageView,
         record: Option<&CampaignRecord>,
         answers: Option<&OfferAnswers>,
-        added: Option<&ImportedDeck>,
+        written: Option<DeckWrite<'_>>,
         departing: Option<AccountId>,
     ) -> Result<(), SessionError> {
         let mut tx = self.db.begin().await?;
-        if let Some(deck) = added {
-            let (position, seated) = view
-                .investigators
-                .iter()
-                .enumerate()
-                .find(|(_, seated)| seated.investigator == deck.decklist.investigator)
-                .expect("store_page: the page has the investigator it added");
-            campaign::add_investigator(&mut tx, &self.campaign_id, position, seated.holder, deck)
+        match written {
+            Some(DeckWrite::Added(deck)) => {
+                let (position, seated) = view
+                    .investigators
+                    .iter()
+                    .enumerate()
+                    .find(|(_, seated)| seated.investigator == deck.decklist.investigator)
+                    .expect("store_page: the page has the investigator it added");
+                campaign::add_investigator(
+                    &mut tx,
+                    &self.campaign_id,
+                    position,
+                    seated.holder,
+                    deck,
+                )
                 .await?;
+            }
+            Some(DeckWrite::Updated(deck)) => {
+                campaign::update_deck(&mut tx, &self.campaign_id, deck).await?;
+            }
+            None => {}
         }
         campaign::save_page(&mut tx, &self.campaign_id, view).await?;
         if let Some(record) = record {

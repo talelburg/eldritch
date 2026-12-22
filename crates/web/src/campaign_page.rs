@@ -2,25 +2,26 @@
 //! campaign and Start.
 //!
 //! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
-//! creator Remove and the handover of the creator's role for each other
-//! member, then Delete campaign; once a Start has happened, the creator's ⋯
-//! also holds End campaign, which asks first. Below it the banner, on the opening that
-//! made this account a member; then the top section: What happened in the
-//! last scenario, from its first
-//! finish on, beside the next scenario with Start, or the line naming whom the
-//! page waits on, and the checklist of what Start waits for; then the last
-//! scenario's offers, while it has any, each with the answers this account may
-//! give ([`OfferPanel`]); then the investigators in seating order, sitting
-//! out, killed and insane included, each with their portrait, holder, trauma
-//! and fate, whether they sit out, and for those playing their ready mark and
-//! the lead's ★. Until their first
-//! Start, an investigator's row also shows the basic weakness they were dealt,
-//! as a small card that hovers larger. Their holder gets the button that marks
-//! them ready, their holder and the creator Sit out and Return, or Remove for
-//! one not used yet, and Hand over to another member, and the creator the
-//! controls that order the seating and choose the lead. Under the seating,
-//! every member gets the add box, which imports a deck to add its
-//! investigator, with the investigators not yet used beside it.
+//! creator Remove and the handover of the creator's role for each other member,
+//! then Delete campaign; once a Start has happened, the creator's ⋯ also holds
+//! End campaign, which asks first. Below it the banner, on the opening that
+//! made this account a member; then the top section: What happened in the last
+//! scenario, from its first finish on, beside the next scenario with Start, or
+//! the line naming whom the page waits on, and the checklist of what Start
+//! waits for; then the last scenario's offers, while it has any, each with the
+//! answers this account may give ([`OfferPanel`]); then the investigators in
+//! seating order, sitting out, killed and insane included, each with their
+//! portrait, holder, trauma and fate, whether they sit out, and for those
+//! playing their ready mark and the lead's ★. A living investigator's row lists
+//! the warnings of their deck, in the lobby's words. Until their first Start,
+//! an investigator's row also shows the basic weakness they were dealt, as a
+//! small card that hovers larger. Their holder gets the button that marks them
+//! ready and, while they are alive, the one that updates their deck
+//! ([`update_dialog`](crate::update_dialog)), their holder and the creator Sit
+//! out and Return, or Remove for one not used yet, and Hand over to another
+//! member, and the creator the controls that order the seating and choose the
+//! lead. Under the seating, every member gets the add box, which imports a deck
+//! to add its investigator, with the investigators not yet used beside it.
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
 //! What happened in its last scenario, with no control. TODO(#1671): a
@@ -48,12 +49,13 @@ use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
 use crate::confirm_dialog::ConfirmDialog;
-use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
+use crate::lobby::{self, CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::store::{self, ClientState, Screen, Store};
 use crate::unresumable_summary::UnresumableDetail;
+use crate::update_dialog::{UpdateDeck, UpdateDeckDialog};
 use crate::{abandon, delete_campaign, names, registry, sender};
 
 /// The campaign page. Renders only at [`Screen::CampaignPage`], with a page in
@@ -125,6 +127,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                         {body}
                     </div>
                     <EndDialog end_asked=end_asked/>
+                    <UpdateDeckDialog/>
                 </section>
             }
         })
@@ -557,16 +560,23 @@ struct Seated {
     fate: Option<&'static str>,
     /// Alive and sitting out the next scenario.
     sitting_out: bool,
+    /// "Deck not updated since" the last finished scenario, or `None` unless
+    /// they earned experience there and weren't updated since.
+    not_updated: Option<String>,
     /// The basic weaknesses they were dealt, shown until their first Start:
     /// none once used.
     weaknesses: Vec<CardCode>,
+    /// Their deck's warnings, in the lobby's words: none unless alive.
+    warnings: Vec<String>,
 }
 
 /// One position of the seating, from 0: the investigator sitting there, with
 /// their portrait, named with their holder, their trauma and fate where they
-/// have any, and "Sitting out" if they sit out; for one playing, their
-/// [`ReadyMark`] and the ★ if they lead. The holder and the creator get the
-/// [`PlayingControls`], and the creator also the [`SeatingControls`].
+/// have any, "Sitting out" if they sit out, and the reminder that their deck
+/// wasn't updated since the last finished scenario; for one playing, their
+/// [`ReadyMark`] and the ★ if they lead. One alive has their deck's warnings
+/// under the rest. The holder gets [`UpdateDeck`], the holder and the creator
+/// the [`PlayingControls`], and the creator also the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
     let store = store::use_store();
@@ -621,10 +631,18 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 trauma: record.and_then(|r| trauma_words(r.physical_trauma, r.mental_trauma)),
                 fate: fate_words(seated.fate),
                 sitting_out: seated.sitting_out && seated.fate == InvestigatorFate::Alive,
+                not_updated: page.not_updated_since(seated).map(|scenario| {
+                    format!("Deck not updated since {}", names::scenario_name(scenario))
+                }),
                 weaknesses: record
                     .filter(|_| !seated.is_used())
                     .map(|r| r.basic_weaknesses.clone())
                     .unwrap_or_default(),
+                warnings: if seated.fate == InvestigatorFate::Alive {
+                    lobby::warning_lines(cards, &seated.decklist)
+                } else {
+                    Vec::new()
+                },
             })
         })
     });
@@ -662,6 +680,13 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             }}
             {move || {
                 seated
+                    .with(|s| s.as_ref().and_then(|s| s.not_updated.clone()))
+                    .map(|reminder| {
+                        view! { <span class="position-not-updated">{reminder}</span> }
+                    })
+            }}
+            {move || {
+                seated
                     .with(|s| s.as_ref().map(|s| s.weaknesses.clone()).unwrap_or_default())
                     .into_iter()
                     .map(|code| view! { <WeaknessCard code=code/> })
@@ -674,9 +699,15 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                         view! { <ReadyMark investigator=investigator ready=ready toggles=toggles/> }
                     })
             }}
+            <UpdateDeck position=position/>
             <PlayingControls position=position/>
             <HandOver position=position/>
             <SeatingControls position=position/>
+            {move || {
+                let warnings = seated
+                    .with(|s| s.as_ref().map(|s| s.warnings.clone()).unwrap_or_default());
+                lobby::lines("deck-warnings", warnings)
+            }}
         </li>
     }
 }

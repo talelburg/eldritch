@@ -20,11 +20,13 @@ const SAM: AccountId = AccountId(2);
 fn seated(investigator: CardCode, holder: AccountId) -> CampaignInvestigator {
     CampaignInvestigator {
         decklist: fixtures::decklist(investigator.clone()),
+        link: fixtures::deck(investigator.clone()).link,
         investigator,
         holder,
         ready: true,
         sitting_out: false,
         first_seated_for: None,
+        deck_updated: false,
         fate: InvestigatorFate::Alive,
     }
 }

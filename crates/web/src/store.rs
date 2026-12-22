@@ -14,6 +14,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::deck_update::CheckNumber;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
@@ -26,6 +27,7 @@ use protocol::{
 use crate::names;
 use crate::skill_line::SkillLine;
 use crate::socket_ending::SocketEnding;
+use crate::update_dialog::{self, UpdateDialog};
 
 /// Which screen is up. The connection's state is [`ConnStatus`], whose
 /// sign-in, version-mismatch and can't-resume overlays cover any of these.
@@ -153,6 +155,15 @@ pub struct ClientState {
     /// a `CampaignPageRefused` refusing a deck, and by the box itself for
     /// pasted text that isn't JSON; cleared by the next import any box sends.
     pub deck_refusal: Option<DeckRefused>,
+    /// The dialog that updates an investigator's deck, while it is open. Set by
+    /// the button on their row, changed by the dialog itself and by each
+    /// `DeckUpdate` it waits for, and closed by its Cancel, by the answer that
+    /// confirms, by `Hello`, and by a `CampaignPage` on which the investigator
+    /// is no longer this account's to update.
+    pub update_dialog: Option<UpdateDialog>,
+    /// The number of the last deck check this client sent. No check reuses
+    /// one, so an answer to a closed dialog's is told from an open one's.
+    pub last_check: CheckNumber,
     /// The roster Start seated, for the one-off strip on the board: set by the
     /// `Hello` that ends the campaign page this client was showing, and so
     /// absent on a
@@ -680,6 +691,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.last_submit = None;
             state.toast = None;
             state.abandon_asked = false;
+            state.update_dialog = None;
             state.game = Some(*s);
             state.outcome = Some(outcome);
             state.prompt = prompt;
@@ -715,6 +727,9 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.toast = Some(lobby_refusal_text(state.lobby.as_ref(), reason));
         }
         ServerMessage::CampaignPageRefused { reason } => page_refused(state, reason),
+        ServerMessage::DeckUpdate { check, answer } => {
+            update_dialog::answered(state, check, answer);
+        }
         // An answer to a position before the current one is already in this
         // state: a socket attaching can be sent an `Applied` its `Hello`
         // already includes.
@@ -762,6 +777,8 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
 /// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
 /// it made this account a member. An open confirmation to abandon the game
 /// stays only over the page it was opened on, while that game is still there.
+/// The status is still the one before this frame, so any but `Connected` says
+/// a new connection sent it.
 fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
     state.lobby = None;
     let unresumable = view.unresumable.is_some();
@@ -774,6 +791,8 @@ fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
         state.joined |= joined;
         state.abandon_asked &= unresumable;
     }
+    let reconnected = state.status != ConnStatus::Connected;
+    update_dialog::page_arrived(state, reconnected);
 }
 
 /// Fold a `GameAbandoned` into the client state: `by` abandoned the game of
@@ -988,10 +1007,7 @@ pub fn offer_unanswered_line(
 
 /// The display name of the holder of `page`'s `investigator`.
 fn page_holder<'a>(page: &'a CampaignPageView, investigator: &CardCode) -> Option<&'a str> {
-    let seated = page
-        .investigators
-        .iter()
-        .find(|seated| seated.investigator == *investigator)?;
+    let seated = page.investigator(investigator)?;
     page.membership.member_name(seated.holder)
 }
 
@@ -1008,8 +1024,8 @@ pub struct DeckRefused {
 /// What an import box says under itself of a deck refused for `reason`.
 ///
 /// A sentence, then, for a deck holding cards that can't be played, each of
-/// them with its count, by name, or by code for a card the corpus doesn't
-/// hold.
+/// them with its count, by name and any level above 0, or by code for a card
+/// the corpus doesn't hold.
 #[must_use]
 pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
     let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
@@ -1049,6 +1065,7 @@ pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
             .iter()
             .map(|card| {
                 let name = card.name.clone().unwrap_or_else(|| card.code.to_string());
+                let name = names::with_level(&cards::REGISTRY, &card.code, name);
                 format!("{}× {name}", card.count)
             })
             .collect(),
@@ -1162,7 +1179,8 @@ pub fn page_not_now_reason(
         CampaignPageRefusal::Started => "The game has started.".into(),
         CampaignPageRefusal::Ended => "The campaign has ended.".into(),
         CampaignPageRefusal::NotStartedYet => "No scenario has been played yet.".into(),
-        // A refused deck is shown under the add box. The page offers only its
+        CampaignPageRefusal::CheckAgain => "Check the deck again before using it.".into(),
+        // A refused deck is shown where it was pasted. The page offers only its
         // own investigators, and only once begun, and hands the creator's
         // role only to another member.
         CampaignPageRefusal::DeckRefused(_)
@@ -1188,6 +1206,19 @@ fn page_refused(state: &mut ClientState, reason: CampaignPageRefusal) {
             });
         }
         reason => state.toast = Some(page_refusal_text(state.campaign_page.as_ref(), reason)),
+    }
+}
+
+/// What the update dialog says of a check or a confirm refused for `reason`: as
+/// [`deck_refusal_text`] for a deck, and otherwise as the toast says it, naming
+/// members from `page`.
+pub(crate) fn update_refusal_text(
+    page: Option<&CampaignPageView>,
+    reason: CampaignPageRefusal,
+) -> (String, Vec<String>) {
+    match reason {
+        CampaignPageRefusal::DeckRefused(reason) => deck_refusal_text(&reason),
+        reason => (page_refusal_text(page, reason), Vec::new()),
     }
 }
 

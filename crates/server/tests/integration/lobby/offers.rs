@@ -52,7 +52,7 @@ fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> 
 /// Tal, if `by_tal`, or Sam sends `answer` to the offer at position 0, and
 /// both sockets of `members` read the page it brings. Returns the view the
 /// other socket was sent.
-async fn answered_by(
+pub(crate) async fn answered_by(
     members: &mut TwoMembers,
     by_tal: bool,
     answer: OfferAnswer,
@@ -64,7 +64,7 @@ async fn answered_by(
 }
 
 /// Tal presses Start, and both sockets read their `Hello`.
-async fn tal_starts(members: &mut TwoMembers) {
+pub(crate) async fn tal_starts(members: &mut TwoMembers) {
     common::send(&mut members.tal_ws, &ClientMessage::Start).await;
     let _ = recv_hello(&mut members.tal_ws).await;
     let _ = recv_hello(&mut members.sam_ws).await;
@@ -72,7 +72,10 @@ async fn tal_starts(members: &mut TwoMembers) {
 
 /// The deck the campaign's current game seats `investigator` with, read from
 /// its stored creation inputs, or `None` if it doesn't seat them.
-async fn seated_deck(members: &TwoMembers, investigator: &CardCode) -> Option<Vec<CardCode>> {
+pub(crate) async fn seated_deck(
+    members: &TwoMembers,
+    investigator: &CardCode,
+) -> Option<Vec<CardCode>> {
     let game_id = common::current_game(&members.pool, &members.campaign_id)
         .await
         .expect("Start made a current game");

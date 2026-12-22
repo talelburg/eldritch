@@ -8,11 +8,13 @@
 mod abandon;
 mod adding;
 mod begin;
+mod deck_update;
 mod delete;
 mod end_campaign;
 mod import;
 mod leave;
 mod members;
+mod not_updated;
 mod notes;
 mod offers;
 pub(crate) use offers::decline_every_offer;
@@ -34,6 +36,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use game_core::test_support;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::deck_update::UpdateAnswer;
 use protocol::lobby::{Direction, LobbyRefusal, LobbyView, Pick};
 use protocol::{
     AccountId, Assignment, CampaignEntryState, ClientMessage, LogPosition, Refusal, ServerMessage,
@@ -615,11 +618,16 @@ async fn recv_refusal(ws: &mut Client) -> LobbyRefusal {
     }
 }
 
-/// The next frame on `ws`, which must be a `CampaignPageRefused`: its reason.
+/// The next frame on `ws`, which must refuse a campaign page command, a deck
+/// update's in its own answer: its reason.
 pub(crate) async fn recv_page_refusal(ws: &mut Client) -> CampaignPageRefusal {
     match common::recv_within(ws).await {
-        ServerMessage::CampaignPageRefused { reason } => reason,
-        other => panic!("expected a CampaignPageRefused, got {other:?}"),
+        ServerMessage::CampaignPageRefused { reason }
+        | ServerMessage::DeckUpdate {
+            answer: UpdateAnswer::Refused(reason),
+            ..
+        } => reason,
+        other => panic!("expected a page command's refusal, got {other:?}"),
     }
 }
 

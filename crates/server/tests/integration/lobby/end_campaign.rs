@@ -9,6 +9,7 @@ use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 use game_core::state::InvestigatorFate;
 use protocol::campaign_page::CampaignPageRefusal;
+use protocol::deck_update::CheckNumber;
 use protocol::lobby::Direction;
 use protocol::offer::OfferAnswer;
 use protocol::{AccountId, CampaignEntryState, ClientMessage};
@@ -47,6 +48,15 @@ pub(crate) fn every_page_command(sam: AccountId) -> Vec<ClientMessage> {
         },
         ClientMessage::AddInvestigator {
             pasted: deck_link(WENDY_STARTER),
+        },
+        ClientMessage::CheckDeckUpdate {
+            check: CheckNumber(1),
+            investigator: daisy_walker::CODE,
+            pasted: None,
+        },
+        ClientMessage::ConfirmDeckUpdate {
+            check: CheckNumber(1),
+            investigator: daisy_walker::CODE,
         },
         ClientMessage::RemoveInvestigator {
             investigator: roland_banks::CODE,
