@@ -133,7 +133,7 @@ async fn each_of_the_gatherings_endings_opens_with_its_own_story_and_instruction
     let endings = [
         (
             ScenarioEnding::NoResolution,
-            "No resolution reached",
+            "If no resolution was reached (each investigator resigned or was defeated)",
             "You barely manage to escape your house with your lives.",
             4,
             "In your Campaign Log, record that your house is still standing.",
@@ -183,14 +183,14 @@ async fn each_of_the_gatherings_endings_opens_with_its_own_story_and_instruction
 /// A scenario whose guide's text isn't carried: The Midnight Masks isn't built.
 #[wasm_bindgen_test]
 async fn an_ending_with_no_text_shows_its_title_alone() {
-    let handle = mount_finished(R1).await;
+    let handle = mount_finished(ScenarioEnding::NoResolution).await;
     handle.store.update(|s| {
         s.game.as_mut().expect("a game").scenario_id = Some(ScenarioId::new("the-midnight-masks"));
     });
     task::tick().await;
 
     assert_eq!(in_overlay(&handle, ".box-label"), ["The Midnight Masks"]);
-    assert_eq!(in_overlay(&handle, "h2"), ["Resolution 1"]);
+    assert_eq!(in_overlay(&handle, "h2"), ["No resolution reached"]);
     assert!(in_overlay(&handle, "p, li").is_empty());
 }
 
@@ -348,6 +348,29 @@ async fn the_campaign_page_opens_the_same_text_with_only_close() {
     task::tick().await;
     assert!(!is_open(&handle));
     assert_eq!(texts(&handle, ".campaign-page").len(), 1);
+}
+
+/// The page names the ending in the client's words, and the overlay over it in
+/// the guide's.
+#[wasm_bindgen_test]
+async fn the_campaign_page_keeps_the_short_name_of_an_ending_with_no_resolution() {
+    let mut view = page();
+    view.what_happened.as_mut().expect("it is after one").ending = ScenarioEnding::NoResolution;
+    let handle = mount_page(view, SAM, false).await;
+
+    press(&handle, ".what-happened", "Read the resolution").await;
+
+    let [last_scenario] = &texts(&handle, ".what-happened")[..] else {
+        panic!("the page tells of one scenario");
+    };
+    assert!(
+        last_scenario.contains("The Gathering: No resolution reached"),
+        "{last_scenario}"
+    );
+    assert_eq!(
+        in_overlay(&handle, "h2"),
+        ["If no resolution was reached (each investigator resigned or was defeated)"]
+    );
 }
 
 #[wasm_bindgen_test]

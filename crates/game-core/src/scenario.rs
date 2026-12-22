@@ -221,6 +221,8 @@ pub type Passage = &'static [GuideLine];
 pub struct ResolutionText {
     /// The ending it is printed for.
     pub ending: ScenarioEnding,
+    /// The heading it is printed under.
+    pub heading: &'static str,
     /// The story, a paragraph each.
     pub story: &'static [&'static str],
     /// The instructions under the story, a bullet each.

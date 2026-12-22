@@ -1,8 +1,8 @@
 //! The resolution overlay: how a finished scenario is told, over its final
 //! board and again from the campaign page.
 //!
-//! It shows the scenario's name and its ending, the story and the instructions
-//! the campaign guide prints for that ending, and What happened. Over the board
+//! It shows the scenario's name, the heading, the story and the instructions the
+//! campaign guide prints for its ending, and What happened. Over the board
 //! it opens on the answer that finishes the game, and its player looks at the
 //! board, which puts [`ResolutionStrip`] above it in the overlay's place, or
 //! continues to the campaign page held behind it. Over the campaign page it
@@ -95,6 +95,10 @@ pub fn ResolutionOverlay() -> impl IntoView {
                 .as_ref()
                 .and_then(scenarios.module_for)
                 .and_then(|module| module.resolution_text(finished.ending));
+            let heading = text.map_or_else(
+                || names::ending_title(finished.ending),
+                |text| text.heading.to_owned(),
+            );
             let text = text.map(|text| {
                 let paragraphs = text.story.iter().map(|&line| view! { <p>{line}</p> });
                 let instructions = text
@@ -126,7 +130,7 @@ pub fn ResolutionOverlay() -> impl IntoView {
                 <div class="resolution-backdrop"></div>
                 <section class="resolution-overlay" role="dialog" aria-modal="true">
                     <div class="box-label">{finished.name()}</div>
-                    <h2>{names::ending_title(finished.ending)}</h2>
+                    <h2>{heading}</h2>
                     {text}
                     {what_happened_view(store, cards, finished)}
                     <div class="resolution-choices">{buttons}</div>
