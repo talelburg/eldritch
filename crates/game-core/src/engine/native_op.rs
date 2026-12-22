@@ -11,7 +11,7 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Restriction;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::actions::{r#move, take};
+use crate::engine::dispatch::actions::r#move;
 use crate::engine::dispatch::{
     act_agenda, campaign_log, cards, combat, defeat, elimination, encounter, engagement,
     experience, hunters, placement, reveal, set_aside, skill_test,
@@ -123,11 +123,6 @@ pub enum NativeOp {
     ResolveEncounterCard {
         investigator: InvestigatorId,
         code: CardCode,
-    },
-    /// [`NativeCx::lose_actions`](crate::engine::NativeCx::lose_actions).
-    LoseActions {
-        investigator: InvestigatorId,
-        count: u8,
     },
     /// [`NativeCx::round_end_advance`](crate::engine::NativeCx::round_end_advance).
     RoundEndAdvance {
@@ -265,10 +260,6 @@ impl NativeOp {
                     Owner::EncounterDeck,
                 );
             }
-            Self::LoseActions {
-                investigator,
-                count,
-            } => take::lose_actions(cx, investigator, count),
             Self::RoundEndAdvance {
                 initiator,
                 contributor_location_code,

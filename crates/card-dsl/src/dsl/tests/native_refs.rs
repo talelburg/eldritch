@@ -134,8 +134,7 @@ fn a_native_condition_in_an_on_play_designator_is_reported() {
 }
 
 /// An Evade designator's reveal and success clauses are effects the test
-/// resolves, so their natives are walked too (Blinding Light 01066 carries one
-/// in each).
+/// resolves, so their natives are walked too.
 #[test]
 fn an_evade_designators_reveal_and_success_clauses_are_walked() {
     let ability = on_play_as(

@@ -821,19 +821,6 @@ impl<'a, K> ExitCx<'a, K> {
         self.run_op(NativeOp::ResolveEncounterCard { investigator, code })
     }
 
-    // --- Actions ---
-
-    /// `investigator` loses `count` actions: they have that many fewer to take
-    /// this turn, never fewer than none. Emits
-    /// [`Event::ActionsRemainingChanged`](crate::event::Event::ActionsRemainingChanged)
-    /// when the count changes.
-    pub fn lose_actions(&mut self, investigator: InvestigatorId, count: u8) {
-        self.run_op(NativeOp::LoseActions {
-            investigator,
-            count,
-        });
-    }
-
     // --- Acts and skill tests ---
 
     /// Advance the current act at round end, the investigators at the

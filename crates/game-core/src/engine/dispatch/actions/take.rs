@@ -858,8 +858,8 @@ pub(in crate::engine::dispatch) fn resume_additional_action_choice(
 ///
 /// Announces the new standard count only when it changed.
 ///
-/// Reached through `NativeCx::lose_actions` (Blinding Light 01066's *"lose 1
-/// action this turn"*). An investigator not in state loses nothing.
+/// Reached through [`Effect::LoseActions`](card_dsl::dsl::Effect::LoseActions)
+/// (Blinding Light 01066's *"lose 1 action this turn"*). An investigator not in state loses nothing.
 pub(crate) fn lose_actions(cx: &mut Cx, investigator: InvestigatorId, count: u8) {
     let Some(standard) = cx
         .state

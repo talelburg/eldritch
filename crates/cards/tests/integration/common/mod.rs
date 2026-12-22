@@ -1,7 +1,7 @@
 //! Shared helpers for the card integration tests.
 
 use card_dsl::dsl;
-use cards::impls::{attic, blinding_light};
+use cards::impls::attic;
 use cards::TEST_REGISTRIES;
 use game_core::state::{Assignment, DealDamageFrame, EnemyId, InvestigatorId, LocationId};
 use game_core::test_support::{enemy, location, StagedEnemy, TestSession};
@@ -62,10 +62,8 @@ pub(crate) fn assigned(session: &TestSession) -> Assignment {
     }
 }
 
-/// `investigator` loses `n` actions this turn, as `n` separate Blinding Light
-/// 01066 losses (*"… lose 1 action this turn."*): its own native, resolved
-/// through the session `n` times.
+/// `investigator` loses `n` actions this turn, through the effect Blinding Light
+/// 01066 prints (*"… lose 1 action this turn."*).
 pub(crate) fn lose(session: TestSession, investigator: InvestigatorId, n: u8) -> TestSession {
-    let loss = dsl::native(blinding_light::LOSE_ACTION);
-    (0..n).fold(session, |session, _| session.resolve(investigator, &loss))
+    session.resolve(investigator, &dsl::lose_actions(n))
 }
