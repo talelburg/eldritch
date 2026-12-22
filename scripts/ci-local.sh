@@ -63,6 +63,7 @@
 #   scripts/ci-local.sh --base <ref> # diff against <ref> instead of origin/main
 #   scripts/ci-local.sh --only doc,test  # run exactly these jobs, ignoring the diff
 #   scripts/ci-local.sh --fail-fast  # stop at the first failing job
+#   scripts/ci-local.sh --wait       # wait for this checkout's latest run
 #
 # Only one run does its jobs at a time, across all worktrees. A second run
 # prints `waiting for another ci-local.sh run to finish` and blocks until the
@@ -74,6 +75,12 @@
 # failing job by its errors excerpted from the log. Either way the last line is
 # the verdict (`passed. ...` or `failed: ...`), so a run never needs repeating
 # just to read how it ended.
+#
+# `--wait` is for a caller whose run was moved to the background: Claude Code
+# does that to a subagent's command after 180 s. It starts nothing. It blocks
+# until this checkout's latest run ends, then prints that run's output and exits
+# with its status. It gives up after 170 s, so that it isn't moved itself, and
+# exits 75: the run is still going, so call `--wait` again.
 #
 set -uo pipefail
 
@@ -117,6 +124,7 @@ LIST_ONLY=0
 FORCE_ALL=0
 FAIL_FAST=0
 ONLY=""
+WAIT=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -125,6 +133,7 @@ while [ $# -gt 0 ]; do
     --base)  BASE="${2:?--base needs a ref}"; shift 2 ;;
     --only)  ONLY="${2:?--only needs a comma-separated job list}"; shift 2 ;;
     --fail-fast) FAIL_FAST=1; shift ;;
+    --wait)  WAIT=1; shift ;;
     -h|--help)
       sed -n '2,/^set -/p' "$0" | sed 's/^#\{0,1\} \{0,1\}//;$d'
       exit 0 ;;
@@ -135,6 +144,74 @@ done
 if [ -n "$ONLY" ] && [ "$FORCE_ALL" -eq 1 ]; then
   echo "--only and --all are mutually exclusive" >&2
   exit 2
+fi
+
+# ------------------------------------------------------------------ run record
+
+# What `--wait` reads about this checkout's latest run: `pid`; `status`, that pid
+# and the exit status it reached; and `output`, everything it printed (kept only
+# off a terminal).
+RUN_DIR="$CARGO_TARGET_DIR/run"
+
+# The exit status run $1 recorded, or nothing if it has recorded none.
+recorded_status() { awk -v pid="$1" '$1 == pid { print $2 }' "$RUN_DIR/status" 2>/dev/null; }
+
+if [ "$WAIT" -eq 1 ]; then
+  deadline=$(( SECONDS + 170 ))
+  while :; do
+    # Read afresh each time: a newer run in this checkout takes the record over.
+    pid=$(cat "$RUN_DIR/pid" 2>/dev/null) || {
+      echo "no ci-local.sh run to wait for in $ROOT" >&2
+      exit 2
+    }
+    alive=1
+    kill -0 "$pid" 2>/dev/null || alive=0
+    status=$(recorded_status "$pid")
+    if [ -n "$status" ]; then
+      cat "$RUN_DIR/output" 2>/dev/null
+      exit "$status"
+    fi
+    if [ "$alive" -eq 0 ] && [ "$(cat "$RUN_DIR/pid")" = "$pid" ]; then
+      cat "$RUN_DIR/output" 2>/dev/null
+      echo "the run (pid $pid) ended without a verdict: it was killed. Run it again." >&2
+      exit 2
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "still running: $(tail -n 1 "$RUN_DIR/output" 2>/dev/null)"
+      echo "call scripts/ci-local.sh --wait again"
+      exit 75
+    fi
+    sleep 1
+  done
+fi
+
+# Every deliberate exit of a run goes through `finish`. A run that ends any other
+# way was killed, and records no status: the EXIT trap's own `$?` would be that
+# of the last command to complete, which can be 0.
+VERDICT=""
+finish() { VERDICT=$1; exit "$1"; }
+
+record_status() {
+  # Closing our end lets tee drain, so `output` is whole before `status` exists.
+  if [ -n "$TEE_PID" ]; then
+    exec >&- 2>&-
+    wait "$TEE_PID"
+  fi
+  if [ -n "$VERDICT" ] && [ "$(cat "$RUN_DIR/pid")" = "$$" ]; then
+    echo "$$ $VERDICT" >"$RUN_DIR/status"
+  fi
+}
+
+if [ "$LIST_ONLY" -eq 0 ]; then
+  mkdir -p "$RUN_DIR"
+  rm -f "$RUN_DIR/output"
+  echo $$ >"$RUN_DIR/pid.new" && mv "$RUN_DIR/pid.new" "$RUN_DIR/pid"
+  TEE_PID=""
+  if [ "$STREAM" -eq 0 ]; then
+    exec > >(tee -p "$RUN_DIR/output") 2>&1
+    TEE_PID=$!
+  fi
+  trap record_status EXIT
 fi
 
 # ---------------------------------------------------------------- changed files
@@ -151,7 +228,7 @@ fi
 
 MERGE_BASE=$(git merge-base "$BASE" HEAD 2>/dev/null) || {
   echo "cannot find a merge base with '$BASE'" >&2
-  exit 2
+  finish 2
 }
 
 # Committed-since-base, staged, unstaged, and untracked — everything that would
@@ -165,7 +242,7 @@ CHANGED=$(
 
 if [ -z "$CHANGED" ] && [ "$FORCE_ALL" -eq 0 ] && [ -z "$ONLY" ]; then
   echo "no changes against $BASE ($MERGE_BASE) — nothing to check"
-  exit 0
+  finish 0
 fi
 
 diff_touches() { grep -qE "$1" <<<"$CHANGED"; }
@@ -194,7 +271,7 @@ if [ -n "$ONLY" ]; then
   for j in "${ONLY_JOBS[@]}"; do
     if [[ " ${ALL_JOBS[*]} pipeline " != *" $j "* ]]; then
       echo "unknown job: $j (jobs: ${ALL_JOBS[*]} pipeline)" >&2
-      exit 2
+      finish 2
     fi
     select_job "$j" "--only"
   done
@@ -268,7 +345,7 @@ done
 echo
 
 if [ "$LIST_ONLY" -eq 1 ]; then
-  exit 0
+  finish 0
 fi
 
 # ------------------------------------------------------------------------- jobs
@@ -347,8 +424,9 @@ elif ! exec 9>"$LOCK"; then
   echo "!! cannot open $LOCK — runs are not serialised across worktrees." >&2
 elif ! flock -n 9; then
   echo "waiting for another ci-local.sh run to finish (lock: $LOCK)..."
+  queued=$(date +%s)
   if flock 9; then
-    echo "lock acquired."
+    echo "lock acquired after $(( $(date +%s) - queued ))s."
   else
     echo "!! flock on $LOCK failed — runs are not serialised across worktrees." >&2
   fi
@@ -359,17 +437,22 @@ mkdir -p "$LOG_DIR"
 
 # The parts of a failing job's log worth reading: compiler and lint
 # diagnostics, test failure sections, panics with their messages, and rustfmt
-# diffs. Falls back to the log's tail when none of those patterns match.
+# diffs. Falls back to the log's tail when none of those patterns match. A browser
+# test's panic carries a stack of wasm and JS frames, each naming the test
+# server's address; they are dropped, since they bury the message. A blank line
+# ends a block, and in a browser test's log it may be indented; in a rustfmt diff
+# a line of one space is blank context, so there only an empty line ends it.
 excerpt() {
   local out
   out=$(awk '
     /^(error|warning)(\[|:)/                 { blk = 1 }
     /^---- .* stdout ----$/ || /^failures:$/ { blk = 1 }
-    /^Diff in /                              { blk = 1 }
+    /^Diff in /                              { blk = 2 }
     /panicked at/                            { blk = 1 }
     blk                                      { print }
-    blk && /^$/                              { blk = 0 }
-  ' "$1" | head -n 150)
+    blk == 1 && /^[[:space:]]*$/             { blk = 0 }
+    blk == 2 && /^$/                         { blk = 0 }
+  ' "$1" | grep -v '@http://127\.0\.0\.1:' | head -n 150)
   # rustfmt colours its diff regardless of CARGO_TERM_COLOR; strip the escapes.
   out=$(sed 's/\x1b\[[0-9;]*m//g; s/\x1b(B//g' <<<"$out")
   if [ -n "$out" ]; then printf '%s\n' "$out"; else tail -n 40 "$1"; fi
@@ -404,7 +487,7 @@ done
 echo
 if [ ${#FAILED[@]} -gt 0 ]; then
   echo "failed: ${FAILED[*]} (rerun just these: scripts/ci-local.sh --only $(IFS=,; echo "${FAILED[*]}"))"
-  exit 1
+  finish 1
 fi
 
 SKIPPED=""
@@ -422,3 +505,4 @@ elif [ -n "$SKIPPED" ]; then
 else
   echo "passed. full gauntlet."
 fi
+finish 0

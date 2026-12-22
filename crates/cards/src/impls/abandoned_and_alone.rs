@@ -17,7 +17,7 @@
 //! re-assigned elsewhere."*), then a card-local native over
 //! [`NativeCx::remove_discard_pile_from_game`], a single consumer of "remove
 //! all cards in your discard pile from the game"
-//! (`docs/agents/standards.md`, the DSL-primitive threshold). The removal
+//! (`docs/agents/standards-engine.md`, the DSL-primitive threshold). The removal
 //! waits for the deal to resolve, so if the horror defeats the bearer,
 //! elimination has already removed the pile and the native finds it empty.
 //!

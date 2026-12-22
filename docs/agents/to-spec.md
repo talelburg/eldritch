@@ -7,7 +7,7 @@
 A spec or ticket that describes the code as it is today is making a claim, and a grep settles most of them. Before publishing:
 
 - **Grep every count.** Call sites, construction sites, test files, cards that use a pattern: the number goes in the draft as the grep returned it.
-- **Grep every "unchanged" and "passes without edits".** For a variant that gains a field, find its construction sites. For an order or an output kept as it is, find the tests that pin it. A test that pins incidental behaviour the change moves isn't a reason to promise it stays; the ticket edits it (`standards.md` → A test that pins incidental behaviour is not a contract). Say which tests that is, so the ticket's size is visible.
+- **Grep every "unchanged" and "passes without edits".** For a variant that gains a field, find its construction sites. For an order or an output kept as it is, find the tests that pin it. A test that pins incidental behaviour the change moves isn't a reason to promise it stays; the ticket edits it (`standards-testing.md` → A test that pins incidental behaviour is not a contract). Say which tests that is, so the ticket's size is visible.
 - **Confirm every acceptance criterion is reachable.** Some code path the ticket builds has to make it true. A criterion that needs a primitive no ticket adds, or a card the corpus doesn't have, is not reachable.
 - **Confirm each ticket's test can pass where the ticket order puts it.** The test may use only what the ticket itself and its blockers build. A test that needs a later ticket's code means a missing blocking edge or a wrong cut.
 

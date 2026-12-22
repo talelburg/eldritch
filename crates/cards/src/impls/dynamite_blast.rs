@@ -21,7 +21,7 @@
 //! # Native, not a DSL effect — on purpose
 //!
 //! No other card in the corpus, Core and Dunwich, deals the same harm to enemies
-//! and investigators at once, and `docs/agents/standards.md` has the DSL wait for
+//! and investigators at once, and `docs/agents/standards-engine.md` has the DSL wait for
 //! the second card that wants a pattern. **The next such card moves both onto a
 //! shared DSL effect.** The snapshot prints several outside the corpus. Dynamite
 //! Blast 50002 has this card's sentence, so it can share this native's function

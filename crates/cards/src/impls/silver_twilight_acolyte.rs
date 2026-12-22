@@ -14,7 +14,7 @@
 //!
 //! Its *"Place 1 doom on the current agenda"* is
 //! [`Effect::PlaceDoomOnCurrentAgenda`](card_dsl::dsl::Effect::PlaceDoomOnCurrentAgenda),
-//! a DSL primitive by the repo's two-consumer bar (`docs/agents/standards.md`):
+//! a DSL primitive by the repo's two-consumer bar (`docs/agents/standards-engine.md`):
 //! Ancient Evils 01166 prints the same clause.
 //!
 //! **This card does not print the advance clause, so its doom cannot advance

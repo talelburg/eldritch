@@ -478,9 +478,14 @@ async fn the_scroll_to_the_newest_line_logs_no_untracked_read_warning() {
 /// A panic in an animation-frame callback belongs to no test, so the runner
 /// fails none for it. Under wasm's abort-on-panic it never unwinds either: the
 /// page's one thread stays panicking for the rest of the suite, which is what
-/// this asserts against.
+/// this asserts against. When an earlier test has already failed, the thread is
+/// panicking before this one starts and the assertion could say nothing about
+/// the log, so the test stops there.
 #[wasm_bindgen_test]
 async fn a_log_unmounted_before_its_scroll_frame_reads_nothing_of_it() {
+    if thread::panicking() {
+        return;
+    }
     let (store, container) = common::mount(|| leptos::view! { <EventLogView/> });
     store.update(|s| s.log.push(moved_to_cellar()));
     task::tick().await;

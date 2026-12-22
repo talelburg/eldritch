@@ -81,7 +81,7 @@
 //!
 //! ## Why `[[Monster]]` and "at your location" are one card-local native
 //!
-//! `standards.md`: *"A new `Effect` (or `EventPattern`) variant waits until two
+//! `standards-engine.md`: *"A new `Effect` (or `EventPattern`) variant waits until two
 //! or more hand-written cards want the same pattern. Until then the card gets a
 //! Rust impl or a card-local native tag."* A corpus survey put the near-term
 //! count at **one** — this card — for both a "successful attack" trigger and a
