@@ -296,8 +296,9 @@ pub enum ServerMessage {
         reason: LobbyRefusal,
     },
     /// The whole campaign page: the first message on a socket to a campaign
-    /// between Begin campaign and Start, and sent again to every connection
-    /// on Begin campaign and after each change to the page.
+    /// between Begin campaign and Start, or whose current game this build
+    /// can't resume, and sent again to every connection on Begin campaign,
+    /// after each change to the page and once a game is abandoned.
     CampaignPage {
         /// The server's [`build_id`], read first as `Hello`'s is: the
         /// `"campaign_page"` tag and this `"build"` key keep their names in
@@ -441,8 +442,8 @@ pub enum Refusal {
     Engine(String),
     /// The frame didn't parse as a [`ClientMessage`]: a client bug.
     Malformed,
-    /// It answered a game still in its lobby, which has no prompt to answer:
-    /// a client bug.
+    /// No game is being played, so there is no prompt to answer: the answer
+    /// crossed the abandon of its game, or else a client bug.
     NotStarted,
     /// The engine accepted the answer, or the reassignment was allowed, but
     /// the store couldn't save it. Nothing changed, and the player may try

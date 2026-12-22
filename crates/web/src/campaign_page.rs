@@ -47,6 +47,7 @@ use protocol::scenario_result::WhatHappened;
 use protocol::ClientMessage;
 
 use crate::card_image::{CardImage, Frame};
+use crate::confirm_dialog::ConfirmDialog;
 use crate::lobby::{CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::offer_panel::OfferPanel;
@@ -210,26 +211,18 @@ const END_ASKS: &str = "End the campaign for everyone? No more scenarios can be 
 /// it, Cancel sends nothing. Either closes it.
 #[component]
 fn EndDialog(end_asked: RwSignal<bool>) -> impl IntoView {
-    let close = move || end_asked.set(false);
+    let close = move |()| end_asked.set(false);
     move || {
         end_asked.get().then(|| {
             view! {
-                <div class="dialog-backdrop"></div>
-                <div class="confirm-dialog" role="dialog" aria-modal="true">
+                <ConfirmDialog
+                    confirm="End campaign"
+                    confirm_class="confirm-end"
+                    close=close
+                    on_confirm=|()| sender::send(ClientMessage::EndCampaign)
+                >
                     <p class="confirm-question">{END_ASKS}</p>
-                    <button
-                        class="confirm-end"
-                        on:click=move |_| {
-                            close();
-                            sender::send(ClientMessage::EndCampaign);
-                        }
-                    >
-                        "End campaign"
-                    </button>
-                    <button class="confirm-cancel" on:click=move |_| close()>
-                        "Cancel"
-                    </button>
-                </div>
+                </ConfirmDialog>
             }
         })
     }

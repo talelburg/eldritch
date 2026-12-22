@@ -169,12 +169,21 @@ pub(crate) async fn started_games_of(
 /// The columns [`load_game`] selects, in order.
 type GameColumns = (String, String, i64, String, String, Option<String>);
 
-/// Fetch a game's row, with the id of its campaign and the build that created
-/// it, or `None`.
+/// A game's row as [`load_game`] reads it back.
+pub(crate) struct LoadedGame {
+    /// The game's campaign.
+    pub(crate) campaign_id: CampaignId,
+    /// The build that created it.
+    pub(crate) created_build: String,
+    /// What it stores.
+    pub(crate) row: GameRow,
+}
+
+/// Fetch a game's row, or `None`.
 pub(crate) async fn load_game(
     db: &SqlitePool,
     game_id: &GameId,
-) -> Result<Option<(CampaignId, String, GameRow)>, Error> {
+) -> Result<Option<LoadedGame>, Error> {
     let row: Option<GameColumns> = sqlx::query_as(
         "SELECT campaign_id, created_build, format_version, inputs, start_fingerprint, setup_fingerprint \
          FROM games WHERE game_id = ?",
@@ -197,7 +206,11 @@ pub(crate) async fn load_game(
                 start_fingerprint,
                 setup_fingerprint,
             };
-            (CampaignId::new(campaign_id), created_build, row)
+            LoadedGame {
+                campaign_id: CampaignId::new(campaign_id),
+                created_build,
+                row,
+            }
         },
     ))
 }

@@ -12,7 +12,9 @@ use leptos::prelude::*;
 use leptos::task;
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
-use protocol::{AbandonRefusal, AccountId, Applied, ClientMessage, LogPosition, ServerMessage};
+use protocol::{
+    AbandonRefusal, AccountId, Applied, ClientMessage, LogPosition, Refusal, ServerMessage,
+};
 use wasm_bindgen_test::*;
 
 use crate::campaign_page::used_page;
@@ -170,11 +172,33 @@ async fn everyone_but_the_creator_is_told_who_abandoned_what_over_the_campaign_p
     }
 }
 
-/// The finishing answer landed before Tal's abandon did.
+/// On the board the finishing answer landed before Tal's abandon did; on the
+/// campaign page, another tab's abandon did.
 #[wasm_bindgen_test]
-async fn an_abandon_refused_because_the_game_finished_says_nothing_was_deleted() {
-    let handle = mount(YOU, None).await;
+async fn a_refused_abandon_says_what_became_of_the_game() {
+    for (reason, toast) in [
+        (
+            AbandonRefusal::NoUnfinishedGame,
+            "The game had already finished, so nothing was deleted.",
+        ),
+        (
+            AbandonRefusal::CampaignUnreadable,
+            "This server version can't read the campaign the game would go back to, so nothing \
+             was deleted.",
+        ),
+        (
+            AbandonRefusal::Failed,
+            "Couldn't abandon the game, try again.",
+        ),
+    ] {
+        let handle = mount(YOU, None).await;
+        arrives(&handle, ServerMessage::AbandonRefused { reason }).await;
+        assert_eq!(texts(&handle, ".toast"), [toast]);
+    }
 
+    let handle = mount(YOU, None).await;
+    arrives(&handle, abandoned(YOU)).await;
+    arrives(&handle, page_for(YOU)).await;
     arrives(
         &handle,
         ServerMessage::AbandonRefused {
@@ -182,9 +206,23 @@ async fn an_abandon_refused_because_the_game_finished_says_nothing_was_deleted()
         },
     )
     .await;
-
     assert_eq!(
         texts(&handle, ".toast"),
-        ["The game had already finished or been abandoned, so nothing was deleted."]
+        ["The game had already been abandoned."]
+    );
+}
+
+/// Sam's answer was on its way when Tal abandoned the game.
+#[wasm_bindgen_test]
+async fn an_answer_that_crossed_the_abandon_is_no_client_bug() {
+    let handle = mount(SAM, None).await;
+    arrives(&handle, abandoned(YOU)).await;
+    arrives(&handle, page_for(SAM)).await;
+
+    arrives(&handle, ServerMessage::Rejected(Refusal::NotStarted)).await;
+
+    assert_eq!(
+        handle.store.with_untracked(|s| s.last_rejection.clone()),
+        None
     );
 }

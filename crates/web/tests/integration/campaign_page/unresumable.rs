@@ -9,8 +9,8 @@ use protocol::{
 };
 use wasm_bindgen_test::*;
 
-use super::{mount_page, used_page};
 use crate::abandon::asked;
+use crate::campaign_page::{mount_page, used_page};
 use crate::common::{arrives, YOU};
 use crate::lobby::{click, sent, texts, HEADER, SAM};
 use crate::more_menu::open_menu;

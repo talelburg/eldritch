@@ -17,7 +17,6 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::ClientMessage;
 
-use super::abandon::abandon_seen_by_both;
 use super::adding::{add_investigator, remove_investigator, sam_adds_wendy};
 use super::{
     after_a_restart, deck_link, page_now, page_seen_by_both, ready_everyone, recv_hello, recv_page,
@@ -26,6 +25,7 @@ use super::{
 use crate::common::arkham_build::DAISY_STARTER;
 use crate::common::finishing::{FINISHING_CAMPAIGN, KILLING_CAMPAIGN, UNENDING_CAMPAIGN};
 use crate::common::{self, Client};
+use crate::lobby::abandon::abandon_seen_by_both;
 use crate::scenario_result;
 
 /// Send an `AnswerOffer` of `answer` to the offer at `offer` on `ws`.

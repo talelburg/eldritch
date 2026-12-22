@@ -19,8 +19,8 @@ pub enum SocketEnding {
     /// `Hello`.
     Restarting,
     /// The server closed it with
-    /// [`CLOSE_UNRESUMABLE`](protocol::CLOSE_UNRESUMABLE): the game exists
-    /// but this server's build can't rebuild it. Stop.
+    /// [`CLOSE_UNRESUMABLE`](protocol::CLOSE_UNRESUMABLE): the
+    /// campaign exists but this server's build can't read it. Stop.
     Unresumable,
     /// The server closed it with
     /// [`CLOSE_GAME_NOT_FOUND`](protocol::CLOSE_GAME_NOT_FOUND): the server
@@ -47,7 +47,7 @@ pub enum NextStep {
     Reconnect,
     /// Stop, and show the sign-in screen.
     SignIn,
-    /// Stop, and say the game is unresumable.
+    /// Stop, and say this server's build can't open the campaign.
     Unresumable,
     /// Stop, and go to "Your campaigns", saying why when there is an ending to
     /// name.

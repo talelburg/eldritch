@@ -740,7 +740,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             reduce_abandoned(state, by, &scenario_id);
         }
         ServerMessage::AbandonRefused { reason } => {
-            state.toast = Some(abandon_refusal_text(reason).to_owned());
+            state.toast = Some(abandon_refusal_text(state, reason));
         }
         ServerMessage::Members(members) => {
             if let Some(membership) = &mut state.membership {
@@ -830,8 +830,11 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
             leptos::logging::error!("the server couldn't parse a frame this client sent");
             state.last_rejection = Some(CLIENT_BUG.into());
         }
+        // An answer that crossed the abandon of its game: the campaign page
+        // it left behind arrived first.
+        Refusal::NotStarted if state.campaign_page.is_some() => {}
         Refusal::NotStarted => {
-            leptos::logging::error!("this client answered a game still in its lobby");
+            leptos::logging::error!("this client answered with no game being played");
             state.last_rejection = Some(CLIENT_BUG.into());
         }
         // A reassignment took the investigator this answer was for: its
@@ -1211,14 +1214,17 @@ fn page_refusal_text(page: Option<&CampaignPageView>, reason: CampaignPageRefusa
     }
 }
 
-/// What the toast says of an `AbandonRefused` for `reason`.
-fn abandon_refusal_text(reason: AbandonRefusal) -> &'static str {
+/// What the toast says of an `AbandonRefused` for `reason`, received at
+/// `state`.
+fn abandon_refusal_text(state: &ClientState, reason: AbandonRefusal) -> String {
     match reason {
-        // An abandon that crossed the answer that finished the game, or
-        // another tab's abandon.
-        AbandonRefusal::NoUnfinishedGame => {
-            "The game had already finished or been abandoned, so nothing was deleted."
+        // The answer that finished the game landed first, and its `Applied`
+        // arrived before this.
+        AbandonRefusal::NoUnfinishedGame if state.campaign_page.is_none() => {
+            "The game had already finished, so nothing was deleted."
         }
+        // Another tab of this account's abandoned it first.
+        AbandonRefusal::NoUnfinishedGame => "The game had already been abandoned.",
         AbandonRefusal::CampaignUnreadable => {
             "This server version can't read the campaign the game would go back to, so nothing \
              was deleted."
@@ -1234,6 +1240,7 @@ fn abandon_refusal_text(reason: AbandonRefusal) -> &'static str {
             CLIENT_BUG
         }
     }
+    .to_owned()
 }
 
 /// `what` as the log prints it to a reader who `sees_hidden` cards or

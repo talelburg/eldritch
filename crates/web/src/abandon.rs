@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use protocol::permission::{self, Command};
 use protocol::ClientMessage;
 
+use crate::confirm_dialog::ConfirmDialog;
 use crate::more_menu::MenuEntry;
 use crate::store::{self, ClientState, Store};
 use crate::{names, sender};
@@ -70,7 +71,7 @@ pub fn AbandonDialog() -> impl IntoView {
     let store = store::use_store();
     let asked =
         Memo::new(move |_| store.with(|s| s.abandon_asked.then(|| abandonable(s)).flatten()));
-    let close = move || store.update(|s| s.abandon_asked = false);
+    let close = move |()| store.update(|s| s.abandon_asked = false);
 
     move || {
         asked.get().map(|game| {
@@ -78,26 +79,18 @@ pub fn AbandonDialog() -> impl IntoView {
                 .unresumable
                 .then(|| view! { <p class="confirm-detail">{NO_ROLLBACK}</p> });
             view! {
-                <div class="dialog-backdrop"></div>
-                <div class="confirm-dialog" role="dialog" aria-modal="true">
+                <ConfirmDialog
+                    confirm="Abandon"
+                    confirm_class="confirm-abandon"
+                    close=close
+                    on_confirm=|()| sender::send(ClientMessage::AbandonGame)
+                >
                     <p class="confirm-question">
                         <strong>{format!("Abandon {}?", game.scenario)}</strong>
                     </p>
                     <p class="confirm-detail">{CONSEQUENCES}</p>
                     {no_rollback}
-                    <button
-                        class="confirm-abandon"
-                        on:click=move |_| {
-                            close();
-                            sender::send(ClientMessage::AbandonGame);
-                        }
-                    >
-                        "Abandon"
-                    </button>
-                    <button class="confirm-cancel" on:click=move |_| close()>
-                        "Cancel"
-                    </button>
-                </div>
+                </ConfirmDialog>
             }
         })
     }

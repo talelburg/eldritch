@@ -16,6 +16,7 @@ pub mod card_image;
 pub mod card_modal;
 pub mod choice_row;
 pub mod composition;
+pub mod confirm_dialog;
 pub mod controls;
 pub mod decision;
 pub mod delete_campaign;

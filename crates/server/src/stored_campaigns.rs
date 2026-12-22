@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::campaign::{self, RowStage};
 use crate::room::{self, CampaignRoom, RoomStage};
 use crate::rooms::{Loader, RoomRegistry};
-use crate::session::{GameSession, SessionError, StoredGame, UnresumableReason};
+use crate::session::{self, GameSession, SessionError, StoredGame, UnresumableReason};
 use crate::Campaigns;
 
 /// The production [`Loader`]: a campaign's room is loaded from its stored
@@ -135,7 +135,8 @@ impl Loader for StoredCampaigns {
     fn rebuild(&self, stored: Stored) -> Result<CampaignRoom, SessionError> {
         let game = match stored.stage {
             StoredStage::Game { game, page } => {
-                let summary = game.summarizer();
+                let created_build = game.created_build().to_owned();
+                let logged_answers = game.logged_answers();
                 match (
                     GameSession::rebuild(self.db.clone(), self.registries, *game),
                     page,
@@ -148,22 +149,30 @@ impl Loader for StoredCampaigns {
                             %reason,
                             "showing the campaign page: this campaign's game is unresumable",
                         );
-                        let page = page.with_unresumable(summary(reason.cause()));
+                        let page = page.with_unresumable(session::unresumable_summary(
+                            reason.cause(),
+                            logged_answers,
+                            Some(created_build),
+                        ));
                         RoomStage::CampaignPage(Box::new(page))
                     }
-                    (Err(SessionError::Unresumable { game_id, reason }), Err(_)) => {
-                        RoomStage::Unresumable {
-                            game_id: Some(game_id),
-                            reason,
-                        }
-                    }
+                    (
+                        Err(SessionError::Unresumable {
+                            game_id,
+                            reason: game_reason,
+                        }),
+                        Err(reason),
+                    ) => RoomStage::Unreadable {
+                        game: Some((game_id, game_reason)),
+                        reason: Box::new(reason),
+                    },
                     (Err(error), _) => return Err(error),
                 }
             }
             StoredStage::Lobby(lobby) => RoomStage::Lobby(lobby),
             StoredStage::CampaignPage(page) => RoomStage::CampaignPage(page),
-            StoredStage::Unreadable(reason) => RoomStage::Unresumable {
-                game_id: None,
+            StoredStage::Unreadable(reason) => RoomStage::Unreadable {
+                game: None,
                 reason: Box::new(reason),
             },
         };

@@ -48,7 +48,7 @@ pub(crate) struct CampaignRoom {
     campaign_id: CampaignId,
     /// Which campaign is played: what Begin campaign takes the campaign
     /// record from. `None` for one this build doesn't know, whose room holds
-    /// [`RoomStage::Unresumable`].
+    /// [`RoomStage::Unreadable`].
     campaign: Option<Campaign>,
     /// The lobby, the campaign page or the current game, and who is
     /// connected to it, behind a mutex so changes serialize across
@@ -133,12 +133,11 @@ pub(crate) enum RoomStage {
     Live(Box<GameSession>),
     /// A campaign this build can't read. It is still listed and can be
     /// deleted, but no connection attaches to it.
-    Unresumable {
-        /// Its current game, if it has one, which this build can't resume
-        /// either.
-        game_id: Option<GameId>,
-        /// Why the game can't be resumed, or with no game why the campaign
-        /// can't be read.
+    Unreadable {
+        /// Its current game, if it has one that this build can't resume
+        /// either, and why not.
+        game: Option<(GameId, Box<UnresumableReason>)>,
+        /// Why the campaign can't be read.
         reason: Box<UnresumableReason>,
     },
     /// Deleted by its creator, its rows gone. A connection that got the room
@@ -155,7 +154,7 @@ impl RoomStage {
             Self::Lobby(lobby) => Some(lobby.standing()),
             Self::CampaignPage(page) => Some(page.standing()),
             Self::Live(session) => Some(session.live().standing()),
-            Self::Unresumable { .. } | Self::Deleted => None,
+            Self::Unreadable { .. } | Self::Deleted => None,
         }
     }
 
@@ -163,7 +162,7 @@ impl RoomStage {
     /// as [`permission::lobby_gate`] gives it for the stage the room is at:
     /// not the sender's for a non-member, and begun for a member.
     ///
-    /// A deleted or unresumable room refuses it as begun. A deleted room's
+    /// A deleted or unreadable room refuses it as begun. A deleted room's
     /// connections never see it: the socket forwards the room's events
     /// before a reply, and the queued `Deleted` closes it first.
     fn refuse_lobby(&self, sender: AccountId) -> LobbyRefusal {
@@ -187,7 +186,7 @@ impl RoomStage {
 
     /// The refusal of a campaign page command `sender` sent to a room not on
     /// its campaign page, as [`permission::campaign_page_gate`] gives it for
-    /// the stage the room is at. A deleted or unresumable room refuses it as
+    /// the stage the room is at. A deleted or unreadable room refuses it as
     /// started, unseen, as [`refuse_lobby`](Self::refuse_lobby) says.
     fn refuse_page(&self, sender: AccountId) -> CampaignPageRefusal {
         self.standing()
@@ -200,7 +199,7 @@ impl RoomStage {
 
     /// The refusal of `by`'s reassignment of `investigator` to `to`, sent to
     /// a room with no game being played, as [`permission::check`] gives it
-    /// for the stage the room is at. A deleted or unresumable room refuses it
+    /// for the stage the room is at. A deleted or unreadable room refuses it
     /// as not started, unseen, as [`refuse_lobby`](Self::refuse_lobby) says.
     fn refuse_reassign(
         &self,
@@ -291,7 +290,7 @@ pub(crate) enum AttachError {
     Deleted,
     /// This build can't read the campaign. Nothing is stored, so opening its
     /// link makes nobody a member.
-    Unresumable {
+    Unreadable {
         /// Its current game, if it has one, which can't be resumed either.
         game_id: Option<GameId>,
         /// Why not, in words, for the log.
@@ -434,16 +433,16 @@ impl CampaignRoom {
     /// # Errors
     ///
     /// [`AttachError::Deleted`] in a deleted room and
-    /// [`AttachError::Unresumable`] in one this build can't read, both
+    /// [`AttachError::Unreadable`] in one this build can't read, both
     /// storing nothing; [`AttachError::Db`] if storing the membership failed.
     pub(crate) async fn attach(&self, member: Member) -> Result<Attached, AttachError> {
         let account = member.account;
         let mut state = self.state.lock().await;
         match &state.stage {
             RoomStage::Deleted => return Err(AttachError::Deleted),
-            RoomStage::Unresumable { game_id, reason } => {
-                return Err(AttachError::Unresumable {
-                    game_id: game_id.clone(),
+            RoomStage::Unreadable { game, reason } => {
+                return Err(AttachError::Unreadable {
+                    game_id: game.as_ref().map(|(game_id, _)| game_id.clone()),
                     reason: reason.to_string(),
                 })
             }
@@ -481,8 +480,8 @@ impl CampaignRoom {
                 }
                 page_message(account, page.view(), joined)
             }
-            RoomStage::Unresumable { .. } | RoomStage::Deleted => {
-                unreachable!("an unresumable or deleted room is refused above")
+            RoomStage::Unreadable { .. } | RoomStage::Deleted => {
+                unreachable!("an unreadable or deleted room is refused above")
             }
         };
         Ok(Attached {
@@ -523,7 +522,7 @@ impl CampaignRoom {
             RoomStage::Live(_) | RoomStage::Lobby(_) | RoomStage::CampaignPage(_) => {
                 return Resync::Close(Close::NO_LONGER_A_MEMBER)
             }
-            RoomStage::Unresumable { .. } => return Resync::Close(Close::UNRESUMABLE),
+            RoomStage::Unreadable { .. } => return Resync::Close(Close::UNRESUMABLE),
             RoomStage::Deleted => return Resync::Close(Close::CAMPAIGN_DELETED),
         };
         Resync::Attached(Box::new(Attached {
@@ -1186,8 +1185,8 @@ impl CampaignRoom {
         .await?;
         Ok(match page {
             Ok(page) => RoomStage::CampaignPage(Box::new(page)),
-            Err(reason) => RoomStage::Unresumable {
-                game_id: None,
+            Err(reason) => RoomStage::Unreadable {
+                game: None,
                 reason: Box::new(reason),
             },
         })
@@ -1243,7 +1242,10 @@ impl CampaignRoom {
     ) -> Option<Result<T, UnresumableCause>> {
         match &self.state.lock().await.stage {
             RoomStage::Live(session) => Some(Ok(live(session.live()))),
-            RoomStage::Unresumable { reason, .. } => Some(Err(reason.cause())),
+            RoomStage::Unreadable { game, reason } => {
+                let reason = game.as_ref().map_or(reason, |(_, reason)| reason);
+                Some(Err(reason.cause()))
+            }
             RoomStage::CampaignPage(page) => page
                 .unresumable()
                 .map(|summary| Err(summary.reason.clone())),

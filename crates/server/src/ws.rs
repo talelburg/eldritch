@@ -301,7 +301,7 @@ async fn refuse_attach(socket: WebSocket, campaign_id: &CampaignId, error: Attac
         AttachError::Deleted => close_with(socket, CLOSE_GAME_NOT_FOUND, "no such game").await,
         // The campaign is never served half-built. It can't be read until
         // the build changes, so the close tells the client to stop retrying.
-        AttachError::Unresumable { game_id, reason } => {
+        AttachError::Unreadable { game_id, reason } => {
             tracing::error!(
                 campaign_id = campaign_id.as_str(),
                 game_id = game_id.as_ref().map(GameId::as_str),
