@@ -11,16 +11,19 @@
 //! Those that need a used investigator finish the finishing scenario first.
 
 use card_dsl::card_data::CardCode;
+use cards::decklist::DeckWarning;
 use cards::impls::{amnesia, daisy_walker, roland_banks, silver_twilight_acolyte, wendy_adams};
 use cards::weakness_pool::PoolShortfall;
 use game_core::state::InvestigatorRecord;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::DeckRefusal;
 use protocol::ClientMessage;
+use serde_json::json;
 
 use super::{
-    begin_seen_by_both, deck_link, page_now, page_seen_by_both, pick_seen_by_both, recv_page,
-    recv_page_refusal, rows, set_ready, tal_and_sam_at_the_gathering, Row, TwoMembers,
+    begin_seen_by_both, deck_link, edited, page_now, page_seen_by_both, pick_seen_by_both,
+    recv_page, recv_page_refusal, rows, serve_deck, set_ready, tal_and_sam_at_the_gathering, Row,
+    TwoMembers,
 };
 use crate::common::arkham_build::{DAISY_STARTER, WENDY_STARTER};
 use crate::common::finishing::FINISHING_CAMPAIGN;
@@ -114,6 +117,36 @@ async fn an_investigator_added_after_a_scenario_is_unready_at_the_end_with_no_ex
         "no experience, no trauma, and no weakness until her first mark"
     );
     assert_eq!(view.investigators[2].first_seated_for, None, "not used yet");
+}
+
+/// arkham.build calls the deck Sam adds Wendy with `too_few_cards`: the page
+/// both members are sent says so, and so does the page a restarted server
+/// reads back.
+#[tokio::test]
+async fn an_added_decks_problem_is_a_warning_both_members_are_sent_and_a_restart_keeps() {
+    let mut members = rolands_campaign().await;
+    let half_done = edited(WENDY_STARTER, |deck| {
+        deck["problem"] = json!("too_few_cards");
+    });
+    let link = serve_deck(&members, "wendyHalfDone1", half_done);
+
+    add_investigator(&mut members.sam_ws, &link).await;
+    let (_, sams, _) = recv_page(&mut members.sam_ws).await;
+    let (_, tals, _) = recv_page(&mut members.tal_ws).await;
+
+    let restarted = common::spawn_server_on(members.pool.clone(), TWO_WEAKNESSES).await;
+    let mut ws = common::connect(restarted, &members.campaign_id).await;
+    let (_, stored, _) = recv_page(&mut ws).await;
+
+    for view in [sams, tals, stored] {
+        assert_eq!(view.investigators[1].investigator, wendy_adams::CODE);
+        assert_eq!(
+            view.investigators[1].decklist.warnings,
+            [DeckWarning::Problem {
+                problem: "too_few_cards".to_string()
+            }]
+        );
+    }
 }
 
 /// A deck for an investigator a Start has seated is refused, and so

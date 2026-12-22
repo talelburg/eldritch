@@ -1,6 +1,6 @@
 //! Notes and warnings: what an import says beside an imported deck, shown to
-//! every member of the lobby. None of them refuses the deck: playability
-//! refuses, and nothing else does.
+//! every member of the lobby, and kept with the deck once the campaign begins.
+//! None of them refuses the deck: playability refuses, and nothing else does.
 //!
 //! Every deck served is a starter deck edited here, as in `import.rs`.
 
@@ -11,8 +11,8 @@ use protocol::lobby::{ImportedDeck, LobbyView};
 use serde_json::{json, Value};
 
 use super::{
-    deck_link, edited, import, only_pick, recv_lobby, serve_deck, tal_and_sam_at_the_gathering,
-    TwoMembers,
+    begin_seen_by_both, deck_link, edited, import, only_pick, recv_lobby, serve_deck,
+    tal_and_sam_at_the_gathering, TwoMembers,
 };
 use crate::common;
 use crate::common::arkham_build::{DAISY_STARTER, ROLAND_STARTER, STARTERS};
@@ -160,6 +160,30 @@ async fn a_starter_deck_has_no_notes_or_warnings() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn begin_campaign_keeps_the_warnings_with_the_deck() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let _ = import_edited(&mut members, "rolandHalfDone1", ROLAND_STARTER, |deck| {
+        deck["problem"] = json!("too_few_cards");
+        deck["taboo_id"] = json!(9);
+    })
+    .await;
+
+    let view = begin_seen_by_both(&mut members).await;
+
+    let decklist = &view.investigators[0].decklist;
+    assert_eq!(
+        decklist.warnings,
+        [
+            DeckWarning::Problem {
+                problem: "too_few_cards".to_string()
+            },
+            DeckWarning::TabooNotApplied,
+        ]
+    );
+    assert_eq!(decklist.taboo, Some(9));
 }
 
 #[tokio::test]

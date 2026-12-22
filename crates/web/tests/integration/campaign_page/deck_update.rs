@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::{DeckNote, DeckWarning, ImportRefusal, UnplayableCard};
+use cards::decklist::{DeckNote, ImportRefusal, UnplayableCard};
 use game_core::engine::EngineOutcome;
 use game_core::state::{GameStateBuilder, InvestigatorFate};
 use game_core::test_support::seat;
@@ -27,6 +27,7 @@ use web_sys::{HtmlButtonElement, HtmlInputElement};
 use super::{mount_page, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
+use crate::lobby::notes::{warn, WARNINGS};
 use crate::lobby::{click, imported, sent, texts, DAISY, SAM};
 
 /// The button on a row.
@@ -91,13 +92,10 @@ fn box_of(handle: &BoardHandle) -> HtmlInputElement {
         .expect("an input")
 }
 
-/// The upgrade, as a check of it answers, with `warnings`.
-fn upgrade(warnings: Vec<DeckWarning>) -> UpdateAnswer {
-    let mut deck = imported(DAISY, "Daisy, upgraded");
-    deck.decklist.warnings = warnings;
-    deck.decklist.taboo = Some(9);
+/// The upgrade, as a check of it answers.
+fn upgrade() -> UpdateAnswer {
     UpdateAnswer::Checked(CheckedDeck {
-        deck,
+        deck: imported(DAISY, "Daisy, upgraded"),
         difference: DeckDifference {
             added: BTreeMap::from([(CardCode::new("01040"), 1), (CardCode::new("01043"), 2)]),
             removed: BTreeMap::from([(CardCode::new("01030"), 1)]),
@@ -204,7 +202,7 @@ async fn a_deck_with_no_link_opens_on_an_empty_box_and_checks_what_is_pasted() {
 async fn the_difference_lists_each_card_with_its_count_and_its_level_above_zero() {
     let (handle, check) = opened_on_daisy().await;
 
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
 
     assert_eq!(texts(&handle, &dialog(".deck-name")), ["Daisy, upgraded"]);
     assert_eq!(
@@ -227,26 +225,15 @@ async fn the_difference_lists_each_card_with_its_count_and_its_level_above_zero(
 #[wasm_bindgen_test]
 async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
     let (handle, check) = opened_on_daisy().await;
-    let mut answer = upgrade(vec![
-        DeckWarning::Problem {
-            problem: "too_few_cards".to_string(),
-        },
-        DeckWarning::TabooNotApplied,
-    ]);
+    let mut answer = upgrade();
     if let UpdateAnswer::Checked(checked) = &mut answer {
+        warn(&mut checked.deck.decklist);
         checked.deck.decklist.notes = vec![DeckNote::LitaLeftOut];
     }
 
     answers(&handle, check, answer).await;
 
-    assert_eq!(
-        texts(&handle, &dialog(".deck-warnings li")),
-        [
-            "arkham.build flags this deck: too few cards.",
-            "Built on taboo list 9, which isn't applied yet: Elusive and Dr. Milan Christopher \
-             play as printed.",
-        ]
-    );
+    assert_eq!(texts(&handle, &dialog(".deck-warnings li")), WARNINGS);
     assert_eq!(
         texts(&handle, &dialog("button.use-deck")),
         ["Use it anyway"]
@@ -258,7 +245,7 @@ async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
 #[wasm_bindgen_test]
 async fn using_the_deck_confirms_its_check_and_the_dialog_closes_once_confirmed() {
     let (mut handle, check) = opened_on_daisy().await;
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
 
     click(&handle, &dialog("button.use-deck"));
     task::tick().await;
@@ -282,7 +269,7 @@ async fn using_the_deck_confirms_its_check_and_the_dialog_closes_once_confirmed(
 #[wasm_bindgen_test]
 async fn cancelling_closes_the_dialog_and_sends_nothing() {
     let (mut handle, check) = opened_on_daisy().await;
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
 
     click(&handle, &dialog("button.cancel-update"));
     task::tick().await;
@@ -296,7 +283,7 @@ async fn cancelling_closes_the_dialog_and_sends_nothing() {
 #[wasm_bindgen_test]
 async fn a_refused_check_says_why_in_the_dialog_and_leaves_nothing_to_use() {
     let (mut handle, check) = opened_on_daisy().await;
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
     let (check, _) = paste_and_check(&mut handle, KEPT_LINK).await;
 
     let unplayable = DeckRefusal::Import(ImportRefusal::Unplayable {
@@ -336,7 +323,7 @@ async fn a_refused_check_says_why_in_the_dialog_and_leaves_nothing_to_use() {
 #[wasm_bindgen_test]
 async fn a_confirm_refused_as_out_of_date_asks_for_a_new_check() {
     let (handle, check) = opened_on_daisy().await;
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
     click(&handle, &dialog("button.use-deck"));
     task::tick().await;
 
@@ -367,7 +354,7 @@ async fn pasted_text_that_isnt_a_deck_is_refused_in_the_dialog_unsent() {
     assert!(handle.rx.try_recv().is_err());
     let not_a_deck = ["That isn't an arkham.build deck."];
     assert_eq!(texts(&handle, &dialog(".deck-refusal p")), not_a_deck);
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
     assert_eq!(texts(&handle, &dialog(".deck-refusal p")), not_a_deck);
     assert!(disabled(&handle, "use-deck"));
 }
@@ -381,11 +368,11 @@ async fn only_the_answer_to_the_latest_check_can_be_used() {
         paste_and_check(&mut handle, "https://arkham.build/deck/view/elsewhere").await;
     assert_ne!(first, second);
 
-    answers(&handle, first, upgrade(Vec::new())).await;
+    answers(&handle, first, upgrade()).await;
     assert_eq!(texts(&handle, &dialog(".update-checking")).len(), 1);
     assert!(disabled(&handle, "use-deck"));
 
-    answers(&handle, second, upgrade(Vec::new())).await;
+    answers(&handle, second, upgrade()).await;
     assert!(!disabled(&handle, "use-deck"));
 }
 
@@ -394,13 +381,13 @@ async fn an_answer_to_a_closed_dialogs_check_is_ignored_by_one_opened_since() {
     let (mut handle, first) = opened_on_daisy().await;
     click(&handle, &dialog("button.cancel-update"));
     task::tick().await;
-    answers(&handle, first, upgrade(Vec::new())).await;
+    answers(&handle, first, upgrade()).await;
     assert!(!is_open(&handle), "an answer opens nothing");
 
     let second = open(&mut handle).await.expect("it checks again");
-    answers(&handle, first, upgrade(Vec::new())).await;
+    answers(&handle, first, upgrade()).await;
     assert!(disabled(&handle, "use-deck"));
-    answers(&handle, second, upgrade(Vec::new())).await;
+    answers(&handle, second, upgrade()).await;
     assert!(!disabled(&handle, "use-deck"));
 }
 
@@ -419,7 +406,7 @@ async fn the_dialog_closes_when_the_game_starts() {
         store::receive(s, handle.cards, &frame);
     });
     task::tick().await;
-    answers(&handle, check, upgrade(Vec::new())).await;
+    answers(&handle, check, upgrade()).await;
     assert!(!is_open(&handle));
 
     page_arrives(&handle, used_page()).await;
@@ -463,7 +450,7 @@ async fn a_dropped_connection_ends_the_check_and_asks_for_a_new_one() {
     for answered in [false, true] {
         let (handle, check) = opened_on_daisy().await;
         if answered {
-            answers(&handle, check, upgrade(Vec::new())).await;
+            answers(&handle, check, upgrade()).await;
         }
 
         connection_becomes(&handle, ConnStatus::Reconnecting).await;

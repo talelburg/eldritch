@@ -16,7 +16,7 @@ use crate::common::{self, BoardHandle, YOU};
 use crate::lobby::{click, sent, texts, DAISY, ROLAND, SAM};
 
 /// [`used_page`], after `account` sat `investigator` out.
-fn sat_out(account: AccountId, investigator: &str) -> CampaignPageView {
+pub(super) fn sat_out(account: AccountId, investigator: &str) -> CampaignPageView {
     let mut page = used_page_with(|record| record);
     page.sit_out(account, &CardCode::new(investigator))
         .expect("they may sit them out");
@@ -24,7 +24,7 @@ fn sat_out(account: AccountId, investigator: &str) -> CampaignPageView {
 }
 
 /// `record` with Daisy's fate `fate`.
-fn daisy_was(fate: InvestigatorFate) -> impl FnOnce(CampaignRecord) -> CampaignRecord {
+pub(super) fn daisy_was(fate: InvestigatorFate) -> impl FnOnce(CampaignRecord) -> CampaignRecord {
     move |record| {
         let daisy = CardCode::new(DAISY);
         let mut entry = record.investigator_entry(&daisy);

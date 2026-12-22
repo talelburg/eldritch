@@ -314,12 +314,7 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
 fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
     let cards = registry::use_cards();
     let CheckedDeck { deck, difference } = checked;
-    let warnings = deck
-        .decklist
-        .warnings
-        .iter()
-        .map(|warning| lobby::warning_text(cards, &deck.decklist, warning))
-        .collect::<Vec<_>>();
+    let warnings = lobby::warning_lines(cards, &deck.decklist);
     let changed = |label: &'static str, class: &'static str, copies| {
         let lines = copies_lines(cards, copies);
         (!lines.is_empty()).then(|| {

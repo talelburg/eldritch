@@ -602,12 +602,7 @@ pub(crate) fn Checklist(
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     let cards = registry::use_cards();
-    let warnings: Vec<String> = deck
-        .decklist
-        .warnings
-        .iter()
-        .map(|warning| warning_text(cards, &deck.decklist, warning))
-        .collect();
+    let warnings = warning_lines(cards, &deck.decklist);
     let notes: Vec<String> = deck
         .decklist
         .notes
@@ -640,13 +635,18 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     }
 }
 
+/// Each warning about the imported `decklist`, as [`warning_text`] words it.
+pub(crate) fn warning_lines(cards: &CardRegistry, decklist: &Decklist) -> Vec<String> {
+    decklist
+        .warnings
+        .iter()
+        .map(|warning| warning_text(cards, decklist, warning))
+        .collect()
+}
+
 /// `warning` about the imported `decklist`, as every member is shown it,
 /// naming cards from `cards`.
-pub(crate) fn warning_text(
-    cards: &CardRegistry,
-    decklist: &Decklist,
-    warning: &DeckWarning,
-) -> String {
+fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(
