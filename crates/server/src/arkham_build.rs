@@ -1,6 +1,6 @@
-//! Reading a deck a member pasted into the lobby: an arkham.build link, whose
-//! deck is fetched from arkham.build's public API, or the JSON the site
-//! exports.
+//! Reading a deck a member pasted, or whose link the campaign keeps: an
+//! arkham.build link, whose deck is fetched from arkham.build's public API, or
+//! the JSON the site exports.
 //!
 //! From a link only the path and the id are read, and the request goes to the
 //! one API base this was built with, so a pasted link can't make the server
