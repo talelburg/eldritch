@@ -199,6 +199,13 @@ pub struct MapCell {
 }
 
 /// One line of a campaign guide's page, verbatim, and how the guide sets it.
+///
+/// A picture the guide prints that the app makes unnecessary is left out, along
+/// with the words that point to it. The encounter-set icons help a group find
+/// cards in their physical collection, and a suggested location placement tells
+/// them where to lay the locations out; setup does both. Everything else stays,
+/// a pointer to another document included: *"can be found on page 8 of the Rules
+/// Reference"*.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuideLine {
     /// A title or a section's heading.

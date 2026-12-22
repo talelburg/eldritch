@@ -326,9 +326,8 @@ fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
 
 /// The introduction and Setup, verbatim from
 /// `data/campaign-guides/night-of-the-zealot/the_gathering.md`, in its order.
-///
-/// TODO(#1761): the guide prints a row of encounter-set icons after the first
-/// bullet, which the text doesn't carry.
+/// The row of encounter-set icons and the sentence that points to it are left
+/// out, by the rule on [`GuideLine`].
 const INTRODUCTION: Passage = &[
     GuideLine::Heading("Part I: The Gathering"),
     GuideLine::Paragraph(
@@ -342,7 +341,7 @@ const INTRODUCTION: Passage = &[
     GuideLine::Heading("Setup"),
     GuideLine::Bullet(
         "Gather all cards from the following encounter sets: The Gathering, Rats, Ghouls, Striking \
-         Fear, Ancient Evils, and Chilling Cold. These sets are indicated by the following icons:",
+         Fear, Ancient Evils, and Chilling Cold.",
     ),
     GuideLine::Bullet(
         "Put the Study location into play. Set each other location aside, out of play. Each \
