@@ -63,6 +63,7 @@ static MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    resolution_texts: &[],
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

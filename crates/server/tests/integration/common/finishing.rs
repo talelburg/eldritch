@@ -101,6 +101,7 @@ static FINISHING_MODULE: ScenarioModule = ScenarioModule {
     resolution,
     layout: &[],
     map_cells: &[],
+    resolution_texts: &[],
 };
 
 fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

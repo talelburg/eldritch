@@ -198,6 +198,17 @@ pub struct MapCell {
     pub row: u16,
 }
 
+/// What a scenario's campaign guide prints for one of its endings, verbatim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolutionText {
+    /// The ending it is printed for.
+    pub ending: ScenarioEnding,
+    /// The story, a paragraph each.
+    pub story: &'static [&'static str],
+    /// The instructions under the story, a bullet each.
+    pub instructions: &'static [&'static str],
+}
+
 /// Static bundle of function pointers for one
 /// scenario module.
 ///
@@ -263,6 +274,23 @@ pub struct ScenarioModule {
     /// share its place. `&[]` leaves every location to the client's own
     /// placement.
     pub map_cells: &'static [(CardCode, MapCell)],
+    /// The text the campaign guide prints for each ending, "no resolution"
+    /// included, in the printed order. Presentation only: the engine never
+    /// reads it, and what an ending does is
+    /// [`resolution`](Self::resolution)'s. `&[]` for a scenario with no guide
+    /// (test fixtures).
+    pub resolution_texts: &'static [ResolutionText],
+}
+
+impl ScenarioModule {
+    /// The text the campaign guide prints for `ending`, or `None` when this
+    /// module carries none.
+    #[must_use]
+    pub fn resolution_text(&self, ending: ScenarioEnding) -> Option<&'static ResolutionText> {
+        self.resolution_texts
+            .iter()
+            .find(|text| text.ending == ending)
+    }
 }
 
 /// Lookup table of [`ScenarioModule`]s, keyed by [`ScenarioId`].
@@ -332,6 +360,7 @@ mod tests {
         resolution: |_, _| EngineOutcome::Done,
         layout: &[],
         map_cells: &[],
+        resolution_texts: &[],
     };
 
     fn fake_module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {

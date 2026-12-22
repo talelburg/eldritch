@@ -156,6 +156,7 @@ async fn after_no_resolution_start_waits_for_the_holders_answer_and_accepting_se
     // The following scenario finishes too, and offers Lita to its lead again:
     // declined, and Daisy is still seated with the one she earned.
     let _ = scenario_result::resign(&mut members, board, 2).await;
+    let _ = scenario_result::finish_page(&mut members).await;
     decline_every_offer(&mut members).await;
     ready_everyone(&mut members).await;
     tal_starts(&mut members).await;

@@ -235,8 +235,9 @@ impl RoomStage {
 pub(crate) enum RoomEvent {
     /// The lobby changed, and now reads like this.
     Lobby(Arc<LobbyView>),
-    /// The campaign began, or its page changed, and the page now reads like
-    /// this: each connection is sent the `CampaignPage` for its account.
+    /// The campaign began, its game finished, or its page changed, and the page
+    /// now reads like this: each connection is sent the `CampaignPage` for its
+    /// account.
     CampaignPage(Arc<CampaignPageView>),
     /// The live game committed an answer.
     Applied(Arc<Committed>),
@@ -1199,12 +1200,12 @@ impl CampaignRoom {
     /// The answer that finishes the game stores what the finished scenario
     /// leaves, and the campaign has no current game from then on, so the room
     /// switches to the campaign page, read from the database with the merged
-    /// record. It broadcasts nothing for the switch: every connection keeps
-    /// the final board the `Applied` showed, and a connection attaching from
-    /// then on is sent the page. Only a broadcast page replaces the board, as
-    /// a new member attaching or a lagged connection's resync sends. A page
-    /// that can't be read is logged, and the room keeps the finished game
-    /// until it is next loaded, from the stored campaign page.
+    /// record, and broadcasts it straight after the `Applied`, as
+    /// [`RoomEvent::CampaignPage`]: every connection is sent the final board,
+    /// then the page. Nothing follows the board where there is no page to
+    /// send: one that can't be read is logged, and the room keeps the finished
+    /// game until it is next loaded, from the stored campaign page; and a
+    /// sequence that names no next scenario leaves the campaign unresumable.
     ///
     /// # Errors
     ///
@@ -1265,7 +1266,16 @@ impl CampaignRoom {
         let _ = self.tx.send(RoomEvent::Applied(Arc::new(committed)));
         if finished {
             match self.stage_after_a_finish(state.creator).await {
-                Ok(after) => state.stage = after,
+                Ok(after) => {
+                    let page = match &after {
+                        RoomStage::CampaignPage(page) => Some(page.view()),
+                        _ => None,
+                    };
+                    state.stage = after;
+                    if let Some(view) = page {
+                        let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
+                    }
+                }
                 Err(error) => tracing::error!(
                     campaign_id = self.campaign_id.as_str(),
                     %error,

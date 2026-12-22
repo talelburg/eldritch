@@ -35,6 +35,7 @@ static CITY_MODULE: ScenarioModule = ScenarioModule {
         (TOWER, MapCell { col: 0, row: 0 }),
         (MARKET, MapCell { col: 1, row: 0 }),
     ],
+    resolution_texts: &[],
 };
 const HARBOUR_BY_DAY: CardCode = CardCode::from_static("_map_harbour_day");
 const HARBOUR_BY_NIGHT: CardCode = CardCode::from_static("_map_harbour_night");

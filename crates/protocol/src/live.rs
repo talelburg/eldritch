@@ -661,8 +661,10 @@ pub struct WaitedOn {
 /// The ending of a game at `state` whose last apply left `outcome`, if it is a
 /// **finished game**: its ending latched and finished resolving, so the apply
 /// came back `Done` with nothing left to ask. The one definition, which
-/// [`LiveGame::finished`], the summary and [`Accepted::finished`] all read.
-fn finished(state: &GameState, outcome: &EngineOutcome) -> Option<ScenarioEnding> {
+/// [`LiveGame::finished`], the summary, [`Accepted::finished`] and the client
+/// all read.
+#[must_use]
+pub fn finished(state: &GameState, outcome: &EngineOutcome) -> Option<ScenarioEnding> {
     match outcome {
         EngineOutcome::Done => state.ending,
         _ => None,

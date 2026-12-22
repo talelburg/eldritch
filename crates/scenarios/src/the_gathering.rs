@@ -1,5 +1,6 @@
 //! The Gathering (Night of the Zealot, scenario 1): its entry, its setup, its
-//! endings, its map and the symbol tokens of its reference card, 01104.
+//! endings and their text, its map and the symbol tokens of its reference card,
+//! 01104.
 //!
 //! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the investigators start there. The Hallway, Attic, Cellar and Parlor are
@@ -20,7 +21,8 @@
 //! 01107's reverse branches on the current act, and 01110's offers its choice
 //! to the lead investigator.
 //!
-//! [`resolution`] carries out the four endings the guide prints.
+//! [`resolution`] carries out the four endings the guide prints, and
+//! `RESOLUTION_TEXTS` holds what it prints for each.
 
 use std::iter;
 
@@ -38,7 +40,10 @@ use cards::night_of_the_zealot_log::{
 };
 use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
-use game_core::scenario::{LocationLayout, MapCell, ScenarioEnding, ScenarioModule, SymbolCtx};
+use game_core::scenario::{
+    LocationLayout, MapCell, ResolutionId, ResolutionText, ScenarioEnding, ScenarioModule,
+    SymbolCtx,
+};
 use game_core::state::{ChaosToken, InvestigatorId, Status};
 
 use crate::Scenario;
@@ -318,6 +323,103 @@ fn everyone_earns_bonus_experience(cx: &mut ResolutionCx) {
     }
 }
 
+/// Printed under no resolution, Resolution 2 and Resolution 3.
+const RECORD_HOUSE_STANDING: &str =
+    "In your Campaign Log, record that your house is still standing.";
+
+/// Printed under no resolution and Resolution 3.
+const RECORD_GHOUL_PRIEST_ALIVE: &str =
+    "In your Campaign Log, record that the Ghoul Priest is still alive.";
+
+/// Printed under no resolution and Resolution 1.
+const LEAD_EARNS_LITA: &str =
+    "The lead investigator earns the Lita Chantler card and may include it in his or her deck. This \
+     card does not count toward that investigator’s deck size.";
+
+/// Printed under no resolution, Resolution 1 and Resolution 2.
+const EVERYONE_EARNS_EXPERIENCE: &str =
+    "Each investigator earns experience equal to the Victory X value of each card in the victory \
+     display (remember to add eligible locations to the victory display). Each investigator earns 2 \
+     bonus experience as he or she gains insight into the hidden world of the Mythos.";
+
+/// The story and the instructions of each ending, verbatim from
+/// `data/campaign-guides/night-of-the-zealot/the_gathering.md`, in its order.
+const RESOLUTION_TEXTS: &[ResolutionText] = &[
+    ResolutionText {
+        ending: ScenarioEnding::NoResolution,
+        story: &[
+            "You barely manage to escape your house with your lives. The woman from your parlor \
+             follows you out the front door, slamming it behind her. “You fools! See what you have \
+             done?” She pushes a chair in front of the door, lodging it beneath the doorknob. “We \
+             must get out of here. Come with me, and I will tell you what I know. We are the only \
+             ones who can stop the threat that lurks beneath from being unleashed throughout the \
+             city.” You’re in no state to argue. Nodding, you follow the woman as she runs from \
+             your front porch out into the rainy street, toward Rivertown.",
+        ],
+        instructions: &[
+            RECORD_HOUSE_STANDING,
+            RECORD_GHOUL_PRIEST_ALIVE,
+            LEAD_EARNS_LITA,
+            EVERYONE_EARNS_EXPERIENCE,
+        ],
+    },
+    ResolutionText {
+        ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        story: &[
+            "You nod and allow the red-haired woman to set the walls and floor of your house \
+             ablaze. The fire spreads quickly, and you run out the front door to avoid being caught \
+             in the inferno. From the sidewalk, you watch as everything you own is consumed by the \
+             flames. “Come with me,” the woman says. “You must be told of the threat that lurks \
+             below. Alone, we are surely doomed…but together, we can stop it.”",
+        ],
+        instructions: &[
+            "In your Campaign Log, record that your house has burned to the ground.",
+            LEAD_EARNS_LITA,
+            "The lead investigator suffers 1 mental trauma from watching his or her home become a \
+             smoldering ruin.",
+            EVERYONE_EARNS_EXPERIENCE,
+        ],
+    },
+    ResolutionText {
+        ending: ScenarioEnding::Resolution(ResolutionId::new(2)),
+        story: &[
+            "You refuse to follow the overzealous woman’s order and kick her out of your home for \
+             fear that she will set it ablaze without your permission. “Fools! You are making a \
+             grave mistake!” she warns. “You do not understand the threat that lurks below…the \
+             grave danger we are all in!” Still shaken by the night’s events, you decide to hear \
+             the woman out. Perhaps she can shed some light on these bizarre events…but she doesn’t \
+             seem to trust you very much.",
+        ],
+        instructions: &[
+            RECORD_HOUSE_STANDING,
+            "The lead investigator earns 1 experience, as he or she refuses to let the night’s \
+             events destroy his or her life.",
+            EVERYONE_EARNS_EXPERIENCE,
+        ],
+    },
+    ResolutionText {
+        ending: ScenarioEnding::Resolution(ResolutionId::new(3)),
+        story: &[
+            "You run to the hallway to try to find a way to escape the house, but the burning-hot \
+             barrier still blocks your path. Trapped, the horde of feral creatures that have \
+             invaded your home close in, and you have nowhere to run.",
+        ],
+        instructions: &[
+            "In your Campaign Log, record that Lita was forced to find others to help her cause.",
+            RECORD_HOUSE_STANDING,
+            RECORD_GHOUL_PRIEST_ALIVE,
+            "Each investigator who has not resigned is killed. If there are not enough \
+             investigators to continue the campaign, the campaign is over and the players lose. \
+             Otherwise, advance to the next scenario. (Each player whose investigator has been \
+             killed must choose a new investigator from the pool of available investigators. Refer \
+             to page 13 of the Rules Reference for the full rules on killed investigators.)",
+            "If the lead investigator was killed, choose an investigator to earn the Lita Chantler \
+             card. That investigator may include this card in his or her deck. It does not count \
+             toward that investigator’s deck size.",
+        ],
+    },
+];
+
 /// The Gathering.
 pub const SCENARIO: Scenario = Scenario {
     id: ID,
@@ -332,6 +434,7 @@ const MODULE: ScenarioModule = ScenarioModule {
     resolution,
     layout: LAYOUT,
     map_cells: MAP_CELLS,
+    resolution_texts: RESOLUTION_TEXTS,
 };
 
 #[cfg(test)]

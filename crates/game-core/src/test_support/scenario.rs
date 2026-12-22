@@ -20,6 +20,7 @@ static STOCK_MODULE: ScenarioModule = ScenarioModule {
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],
     map_cells: &[],
+    resolution_texts: &[],
 };
 
 /// The scenario registry of the kernel's test registries: [`STOCK_SCENARIO`]

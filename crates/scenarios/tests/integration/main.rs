@@ -10,6 +10,7 @@ mod hand_built_decks;
 mod helper_commits;
 mod issue_476_fast_window;
 mod issue_482_advance;
+mod resolution_texts;
 mod st7_result_order;
 mod test_registries;
 mod the_gathering;
