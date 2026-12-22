@@ -44,7 +44,7 @@ Then in any order, as their blockers allow:
 | [#1665](https://github.com/talelburg/eldritch/issues/1665) — abandon an unfinished game, and the unresumable-game notice | ✅ PR #1750 |
 | [#1666](https://github.com/talelburg/eldritch/issues/1666) — update a deck from arkham.build | ✅ PR #1755 |
 | [#1667](https://github.com/talelburg/eldritch/issues/1667) — the resolution overlay | ✅ PR #1759 |
-| [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ⏳ |
+| [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ✅ PR #1765 |
 | [#1760](https://github.com/talelburg/eldritch/issues/1760) — the guide's opening on the campaign page; `needs-design` | ⏳ |
 | [#1761](https://github.com/talelburg/eldritch/issues/1761) — the encounter-set icons in the guide's text; **`/grill-with-docs` first** | ⏳ |
 | [#1669](https://github.com/talelburg/eldritch/issues/1669) — the campaign log drawer | ⏳ |
