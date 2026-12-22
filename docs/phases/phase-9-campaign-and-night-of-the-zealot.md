@@ -45,6 +45,8 @@ Then in any order, as their blockers allow:
 | [#1666](https://github.com/talelburg/eldritch/issues/1666) — update a deck from arkham.build | ✅ PR #1755 |
 | [#1667](https://github.com/talelburg/eldritch/issues/1667) — the resolution overlay | ✅ PR #1759 |
 | [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ⏳ |
+| [#1760](https://github.com/talelburg/eldritch/issues/1760) — the guide's opening on the campaign page; `needs-design` | ⏳ |
+| [#1761](https://github.com/talelburg/eldritch/issues/1761) — the encounter-set icons in the guide's text; **`/grill-with-docs` first** | ⏳ |
 | [#1669](https://github.com/talelburg/eldritch/issues/1669) — the campaign log drawer | ⏳ |
 | [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ⏳ |
 | [#1671](https://github.com/talelburg/eldritch/issues/1671) — a finished campaign's page | ⏳ |
