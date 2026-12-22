@@ -491,7 +491,7 @@ async fn a_refused_check_says_why_in_the_dialog_and_leaves_nothing_to_use() {
     );
     assert_eq!(
         texts(&handle, &dialog(".unplayable li")),
-        ["2× Magnifying Glass", "1× 99999"]
+        ["2× Magnifying Glass (1)", "1× 99999"]
     );
     assert_eq!(difference(&handle), [Vec::<String>::new(), Vec::new()]);
     assert!(disabled(&handle, "use-deck"));

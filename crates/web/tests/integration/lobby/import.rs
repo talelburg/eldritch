@@ -132,7 +132,7 @@ async fn a_refused_deck_lists_each_unplayable_card_under_the_box_that_sent_it() 
 
     assert_eq!(
         texts(&handle, &new_box(".deck-refusal li")),
-        ["2× Shotgun", "1× 99999"]
+        ["2× Shotgun (4)", "1× 99999"]
     );
     assert!(
         texts(&handle, &entry(ROLAND, ".deck-refusal")).is_empty(),

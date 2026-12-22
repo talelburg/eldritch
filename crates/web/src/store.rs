@@ -1027,8 +1027,8 @@ pub struct DeckRefused {
 /// What an import box says under itself of a deck refused for `reason`.
 ///
 /// A sentence, then, for a deck holding cards that can't be played, each of
-/// them with its count, by name, or by code for a card the corpus doesn't
-/// hold.
+/// them with its count, by name and any level above 0, or by code for a card
+/// the corpus doesn't hold.
 #[must_use]
 pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
     let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
@@ -1068,6 +1068,7 @@ pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
             .iter()
             .map(|card| {
                 let name = card.name.clone().unwrap_or_else(|| card.code.to_string());
+                let name = names::with_level(&cards::REGISTRY, &card.code, name);
                 format!("{}× {name}", card.count)
             })
             .collect(),
