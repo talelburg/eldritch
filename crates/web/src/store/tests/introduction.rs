@@ -122,20 +122,20 @@ fn drops(s: &mut ClientState) {
 fn it_opens_for_everyone_on_the_answer_that_settles_the_last_hand_and_not_before() {
     for you in EVERYONE {
         let mut s = opened_by(you, &at_the_first_mulligan(), 0);
-        assert!(!s.introduction_open);
+        assert!(!s.introduction.open);
         answer_reaches(&mut s, &at_the_last_mulligan());
-        assert!(!s.introduction_open, "a hand is still to be kept");
+        assert!(!s.introduction.open, "a hand is still to be kept");
 
         answer_reaches(&mut s, &awaiting_setup());
-        assert!(s.introduction_open);
+        assert!(s.introduction.open);
     }
 }
 
 #[test]
 fn opening_the_link_opens_it_while_the_game_awaits_setup_and_not_later() {
     for you in EVERYONE {
-        assert!(opened_by(you, &awaiting_setup(), 2).introduction_open);
-        assert!(!opened_by(you, &in_round_one(), 3).introduction_open);
+        assert!(opened_by(you, &awaiting_setup(), 2).introduction.open);
+        assert!(!opened_by(you, &in_round_one(), 3).introduction.open);
     }
 }
 
@@ -144,25 +144,25 @@ fn the_leads_confirm_closes_the_leads_copy_and_no_one_elses() {
     for (you, stays) in [(ACCOUNT_1, false), (ACCOUNT_2, true), (VIEWER, true)] {
         let mut s = opened_by(you, &awaiting_setup(), 2);
         answer_reaches(&mut s, &in_round_one());
-        assert_eq!(s.introduction_open, stays, "{you:?}");
+        assert_eq!(s.introduction.open, stays, "{you:?}");
     }
 }
 
 #[test]
 fn a_copy_closed_early_stays_closed_when_setup_starts() {
     let mut s = opened_by(ACCOUNT_2, &awaiting_setup(), 2);
-    s.introduction_open = false;
+    s.introduction.open = false;
     answer_reaches(&mut s, &in_round_one());
-    assert!(!s.introduction_open);
+    assert!(!s.introduction.open);
 }
 
 /// A copy the lead reads again during the scenario is theirs to close.
 #[test]
 fn a_later_answer_leaves_a_copy_the_lead_reopened() {
     let mut s = opened_by(ACCOUNT_1, &in_round_one(), 3);
-    s.introduction_open = true;
+    s.introduction.open = true;
     answer_reaches(&mut s, &in_round_one());
-    assert!(s.introduction_open);
+    assert!(s.introduction.open);
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn a_refused_setup_leaves_the_leads_copy_open() {
     ] {
         let mut s = opened_by(ACCOUNT_1, &awaiting_setup(), 2);
         arrives(&mut s, &ServerMessage::Rejected(refusal));
-        assert!(s.introduction_open);
+        assert!(s.introduction.open);
     }
 }
 
@@ -182,15 +182,15 @@ fn a_refused_setup_leaves_the_leads_copy_open() {
 fn a_dropped_connection_leaves_it_open_or_closed_as_it_was() {
     for open in [true, false] {
         let mut s = opened_by(ACCOUNT_2, &awaiting_setup(), 2);
-        s.introduction_open = open;
+        s.introduction.open = open;
         drops(&mut s);
-        assert_eq!(s.introduction_open, open);
+        assert_eq!(s.introduction.open, open);
         connects_to(&mut s, ACCOUNT_2, &awaiting_setup(), log_after(2));
-        assert_eq!(s.introduction_open, open);
+        assert_eq!(s.introduction.open, open);
 
         drops(&mut s);
         connects_to(&mut s, ACCOUNT_2, &in_round_one(), log_after(3));
-        assert_eq!(s.introduction_open, open, "setup started meanwhile");
+        assert_eq!(s.introduction.open, open, "setup started meanwhile");
     }
 }
 
@@ -201,7 +201,7 @@ fn a_reconnect_after_setup_started_closes_the_leads_copy() {
     let mut s = opened_by(ACCOUNT_1, &awaiting_setup(), 2);
     drops(&mut s);
     connects_to(&mut s, ACCOUNT_1, &in_round_one(), log_after(3));
-    assert!(!s.introduction_open);
+    assert!(!s.introduction.open);
 }
 
 /// Account 1 started setup, and then the lead was reassigned to account 2.
@@ -211,7 +211,7 @@ fn a_reconnect_leaves_the_copy_of_whoever_was_given_the_lead_after_setup_started
     drops(&mut s);
     let both = Assignment::all_to(ACCOUNT_2, [InvestigatorId(1), InvestigatorId(2)]);
     connects_to_assigned(&mut s, ACCOUNT_2, &in_round_one(), log_after(3), both);
-    assert!(s.introduction_open);
+    assert!(s.introduction.open);
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_client_away_since_the_mulligans_has_it_opened_only_while_the_game_awaits_se
         let mut s = opened_by(ACCOUNT_2, &at_the_last_mulligan(), 1);
         drops(&mut s);
         connects_to(&mut s, ACCOUNT_2, &session, log_after(answers));
-        assert_eq!(s.introduction_open, opens);
+        assert_eq!(s.introduction.open, opens);
     }
 }
 
@@ -235,10 +235,10 @@ fn another_games_introduction_opens_by_the_same_rule_whatever_became_of_the_last
     for (session, answers, opens) in [(awaiting_setup(), 2, true), (in_round_one(), 3, false)] {
         for was_open in [true, false] {
             let mut s = opened_by(ACCOUNT_2, &awaiting_setup(), 2);
-            s.introduction_open = was_open;
+            s.introduction.open = was_open;
             drops(&mut s);
             connects_to(&mut s, ACCOUNT_2, &session, another(answers));
-            assert_eq!(s.introduction_open, opens);
+            assert_eq!(s.introduction.open, opens);
         }
     }
 }
@@ -250,8 +250,8 @@ fn reaching_an_ending_closes_every_copy() {
     let resolving = test_support::awaiting_request(InputRequest::confirm("Continue"));
     for you in EVERYONE {
         let mut s = opened_by(you, &in_round_one(), 3);
-        s.introduction_open = true;
+        s.introduction.open = true;
         answer_leaves(&mut s, &ending, resolving.clone());
-        assert!(!s.introduction_open);
+        assert!(!s.introduction.open);
     }
 }

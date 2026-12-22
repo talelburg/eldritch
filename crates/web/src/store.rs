@@ -111,14 +111,30 @@ const SAVE_ERROR: &str = "Couldn't save, try again.";
 /// the console.
 const CLIENT_BUG: &str = "Something went wrong. Reload if it keeps happening.";
 
+/// One client's copy of the scenario's introduction.
+///
+/// It says nothing of whether the scenario has an introduction, which its
+/// module does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Introduction {
+    /// Whether it is open over the board. Set by the `Applied` that leaves the
+    /// game awaiting setup, by the `Hello` of a game awaiting it that this
+    /// client hadn't seen await it, and by each Read the introduction. Cleared
+    /// by its Close, for the account that held the lead before setup started and
+    /// still does once it starts, and for everyone by an ending, by a
+    /// `CampaignPage` and by the `Hello` of another game that isn't awaiting
+    /// setup.
+    pub open: bool,
+    /// The page it is on, counted from 0, whether or not it is open. Set by the
+    /// overlay's Back and Continue, and returned to the first page by the
+    /// `Hello` of another game.
+    pub page: usize,
+}
+
 /// Everything the UI renders. `game`/`outcome`/`last_rejection` come
 /// from `reduce`; `screen` and `status` are driven by the transport, and by
 /// [`receive`] as a frame arrives.
 #[derive(Debug, Clone, PartialEq, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one flag per overlay, dialog or banner, each set independently of the others"
-)]
 pub struct ClientState {
     /// The campaign the page's address names, which its invite link sends.
     /// Set by the transport, not by `reduce`.
@@ -149,21 +165,10 @@ pub struct ClientState {
     /// the resolution, cleared by the overlay's buttons and by the `Hello` of
     /// a game that isn't finished.
     pub resolution_open: bool,
-    /// Whether this client's copy of the scenario's introduction is open over
-    /// the board. Set by the `Applied` that leaves the game awaiting setup, by
-    /// the `Hello` of a game awaiting it that this client hadn't seen await it,
-    /// and by each Read the introduction. Cleared by its Close, for the account
-    /// that held the lead before setup started and still does once it starts,
-    /// and for everyone by an ending, by a `CampaignPage` and by the `Hello` of
-    /// another game that isn't awaiting setup.
-    ///
-    /// It says nothing of whether the scenario has an introduction, which its
-    /// module does.
-    pub introduction_open: bool,
-    /// The page this client's copy of the introduction is on, counted from 0,
-    /// whether or not it is open. Set by the overlay's Back and Continue, and
-    /// returned to the first page by the `Hello` of another game.
-    pub introduction_page: usize,
+    /// This client's copy of the scenario's introduction, returned to its
+    /// default by the `Hello` of another game before that game's own rule opens
+    /// it.
+    pub introduction: Introduction,
     /// Whether opening this page is what made this account a member of the
     /// campaign, which the lobby's and the campaign page's banner says. Set
     /// by the `Lobby` or `CampaignPage` that says so, and kept through the
@@ -778,8 +783,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.assigned = assigned;
             state.lobby = None;
             if !same_game {
-                state.introduction_open = false;
-                state.introduction_page = 0;
+                state.introduction = Introduction::default();
             }
             settle_introduction(state, &s, last_seen);
             state.start_strip = from_page.then(|| start_strip(state, &s));
@@ -914,11 +918,11 @@ impl SetupWait {
 fn settle_introduction(state: &mut ClientState, game: &GameState, last_seen: SetupWait) {
     let awaits = game.awaits_setup();
     if awaits && last_seen == SetupWait::NotWaiting {
-        state.introduction_open = true;
+        state.introduction.open = true;
     }
     let you_started = !awaits && last_seen == SetupWait::ForYou && state.holds_the_lead(game);
     if game.ending.is_some() || you_started {
-        state.introduction_open = false;
+        state.introduction.open = false;
     }
 }
 
@@ -929,7 +933,7 @@ fn settle_introduction(state: &mut ClientState, game: &GameState, last_seen: Set
 /// a new connection sent it.
 fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
     state.lobby = None;
-    state.introduction_open = false;
+    state.introduction.open = false;
     let unresumable = view.unresumable.is_some();
     // The page's first frame says whether opening it joined: one that ends a
     // lobby doesn't, whatever the lobby's said.

@@ -584,11 +584,11 @@ fn a_page_over_an_unfinished_game_takes_the_screen() {
 fn a_page_that_replaces_the_board_closes_the_introduction() {
     let mut s = ClientState::default();
     arrives(&mut s, &hello_frame(protocol::build_id(), Vec::new()));
-    s.introduction_open = true;
+    s.introduction.open = true;
 
     arrives(&mut s, &page_naming("the-gathering"));
 
-    assert!(!s.introduction_open);
+    assert!(!s.introduction.open);
 }
 
 #[test]

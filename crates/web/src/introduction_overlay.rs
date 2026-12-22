@@ -5,7 +5,7 @@
 //! hasn't filled yet, and again when asked: from the lead's strip while the
 //! game awaits setup, and from the ⋯ menu until the scenario reaches an ending.
 //! The store says when it is open
-//! ([`introduction_open`](ClientState::introduction_open)), and the scenario's
+//! ([`Introduction::open`](store::Introduction::open)), and the scenario's
 //! module what it reads. A scenario whose module carries no introduction has no
 //! overlay and nothing that offers one.
 //!
@@ -45,7 +45,7 @@ fn page(state: &ClientState, scenarios: ScenarioRegistry) -> Option<Page> {
     let game = state.game.as_ref()?;
     let module = (scenarios.module_for)(game.scenario_id.as_ref()?)?;
     let passages = (module.introduction)(game.campaign_record().log());
-    let index = state.introduction_page;
+    let index = state.introduction.page;
     let passage = *passages.get(index)?;
     Some(Page {
         index,
@@ -62,7 +62,7 @@ pub(crate) fn is_offered(state: &ClientState, scenarios: ScenarioRegistry) -> bo
 
 /// Open this client's copy.
 pub(crate) fn open(store: Store) {
-    store.update(|s| s.introduction_open = true);
+    store.update(|s| s.introduction.open = true);
 }
 
 /// The overlay, while this client's copy is open and there is an introduction
@@ -76,9 +76,9 @@ pub fn IntroductionOverlay() -> impl IntoView {
     let store = store::use_store();
     let scenarios = registry::use_scenarios();
     let shown = Memo::new(move |_| {
-        store.with(|s| s.introduction_open.then(|| page(s, *scenarios)).flatten())
+        store.with(|s| s.introduction.open.then(|| page(s, *scenarios)).flatten())
     });
-    let turn_to = move |index| store.update(|s| s.introduction_page = index);
+    let turn_to = move |index| store.update(|s| s.introduction.page = index);
 
     move || {
         shown.get().map(|page| {
@@ -108,7 +108,7 @@ pub fn IntroductionOverlay() -> impl IntoView {
                         {back}
                         <button
                             class="close"
-                            on:click=move |_| store.update(|s| s.introduction_open = false)
+                            on:click=move |_| store.update(|s| s.introduction.open = false)
                         >
                             "Close"
                         </button>
