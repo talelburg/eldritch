@@ -12,6 +12,7 @@ use scenarios::the_gathering;
 #[derive(Debug, PartialEq, Eq)]
 struct Printed {
     ending: ScenarioEnding,
+    heading: String,
     /// The story's paragraphs.
     story: Vec<String>,
     instructions: Vec<String>,
@@ -52,6 +53,7 @@ fn printed_ending(entry: &str) -> Printed {
         blocks.partition(|line| line.starts_with("- "));
     Printed {
         ending,
+        heading: heading.to_owned(),
         story: story.into_iter().map(str::to_owned).collect(),
         instructions: instructions
             .into_iter()
@@ -73,6 +75,7 @@ fn the_gatherings_resolution_texts_are_the_guides() {
             let owned = |lines: &[&str]| lines.iter().map(|&line| line.to_owned()).collect();
             Printed {
                 ending: text.ending,
+                heading: text.heading.to_owned(),
                 story: owned(text.story),
                 instructions: owned(text.instructions),
             }

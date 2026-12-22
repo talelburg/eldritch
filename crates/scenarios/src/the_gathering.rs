@@ -347,6 +347,7 @@ const EVERYONE_EARNS_EXPERIENCE: &str =
 const RESOLUTION_TEXTS: &[ResolutionText] = &[
     ResolutionText {
         ending: ScenarioEnding::NoResolution,
+        heading: "If no resolution was reached (each investigator resigned or was defeated)",
         story: &[
             "You barely manage to escape your house with your lives. The woman from your parlor \
              follows you out the front door, slamming it behind her. “You fools! See what you have \
@@ -365,6 +366,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        heading: "Resolution 1",
         story: &[
             "You nod and allow the red-haired woman to set the walls and floor of your house \
              ablaze. The fire spreads quickly, and you run out the front door to avoid being caught \
@@ -382,6 +384,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(2)),
+        heading: "Resolution 2",
         story: &[
             "You refuse to follow the overzealous woman’s order and kick her out of your home for \
              fear that she will set it ablaze without your permission. “Fools! You are making a \
@@ -399,6 +402,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
     },
     ResolutionText {
         ending: ScenarioEnding::Resolution(ResolutionId::new(3)),
+        heading: "Resolution 3",
         story: &[
             "You run to the hallway to try to find a way to escape the house, but the burning-hot \
              barrier still blocks your path. Trapped, the horde of feral creatures that have \

@@ -119,10 +119,11 @@ pub fn restriction_words(restriction: &AdditionalActionRestriction) -> String {
     }
 }
 
-/// How a scenario ended, as the campaign guide titles it: "Resolution 1", or
-/// "No resolution reached".
+/// How a scenario ended, in the client's words: "Resolution 1", or "No
+/// resolution reached".
 ///
-/// It names the ending rather than declaring a win or a
+/// The resolution overlay shows the campaign guide's own heading instead, where
+/// the scenario's module carries one. This names the ending rather than declaring a win or a
 /// loss (`docs/adr/0012-a-scenario-ends-at-a-resolution-point-or-at-none.md`).
 #[must_use]
 pub fn ending_title(ending: ScenarioEnding) -> String {
