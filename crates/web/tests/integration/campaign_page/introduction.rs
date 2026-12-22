@@ -12,6 +12,7 @@ use protocol::campaign_page::CampaignPageView;
 use protocol::{AccountId, ServerMessage};
 use wasm_bindgen_test::*;
 use web::store::ConnStatus;
+use web_sys::Element;
 
 use super::{mount_page, page_arrives, tals_page_with, PICKS};
 use crate::common::{self, BoardHandle, YOU};
@@ -199,7 +200,7 @@ async fn the_overlays_lines_follow_each_other_down_the_page() {
     assert_eq!(lines.len(), 17);
     let boxes: Vec<_> = lines
         .iter()
-        .map(|line| line.get_bounding_client_rect())
+        .map(Element::get_bounding_client_rect)
         .collect();
     for (pair, line) in boxes.windows(2).zip(&lines) {
         assert!(
