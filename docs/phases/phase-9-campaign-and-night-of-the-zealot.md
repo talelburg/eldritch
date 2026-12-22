@@ -43,7 +43,7 @@ Then in any order, as their blockers allow:
 |---|---|
 | [#1665](https://github.com/talelburg/eldritch/issues/1665) — abandon an unfinished game, and the unresumable-game notice | ✅ PR #1750 |
 | [#1666](https://github.com/talelburg/eldritch/issues/1666) — update a deck from arkham.build | ✅ PR #1755 |
-| [#1667](https://github.com/talelburg/eldritch/issues/1667) — the resolution overlay | ⏳ |
+| [#1667](https://github.com/talelburg/eldritch/issues/1667) — the resolution overlay | ✅ PR #1759 |
 | [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ⏳ |
 | [#1669](https://github.com/talelburg/eldritch/issues/1669) — the campaign log drawer | ⏳ |
 | [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ⏳ |

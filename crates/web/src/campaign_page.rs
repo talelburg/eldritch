@@ -6,7 +6,8 @@
 //! then Delete campaign; once a Start has happened, the creator's ⋯ also holds
 //! End campaign, which asks first. Below it the banner, on the opening that
 //! made this account a member; then the top section: What happened in the last
-//! scenario, from its first finish on, beside the next scenario with Start, or
+//! scenario, from its first finish on, with the button that opens its
+//! [resolution](crate::resolution_overlay), beside the next scenario with Start, or
 //! the line naming whom the page waits on, and the checklist of what Start
 //! waits for; then the last scenario's offers, while it has any, each with the
 //! answers this account may give ([`OfferPanel`]); then the investigators in
@@ -24,7 +25,8 @@
 //! to add its investigator, with the investigators not yet used beside it.
 //!
 //! An ended campaign's page has the header, a line saying it has ended and
-//! What happened in its last scenario, with no control. TODO(#1671): a
+//! What happened in its last scenario, with Read the resolution as its only
+//! control. TODO(#1671): a
 //! finished campaign's page.
 //!
 //! The page of a campaign whose current game the server can't resume has a
@@ -38,7 +40,6 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRegistry;
-use game_core::scenario::ScenarioEnding;
 use game_core::state::{AdjustmentSource, ExperienceLine, InvestigatorFate};
 use leptos::prelude::*;
 use protocol::campaign_page::CampaignPageRefusal;
@@ -53,6 +54,7 @@ use crate::lobby::{self, CampaignHeader, Checklist, ImportBox, JoinedBanner, Off
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
+use crate::resolution_overlay::ReadTheResolution;
 use crate::store::{self, ClientState, Screen, Store};
 use crate::unresumable_summary::UnresumableDetail;
 use crate::update_dialog::{UpdateDeck, UpdateDeckDialog};
@@ -274,8 +276,8 @@ pub(crate) fn offer(s: &ClientState, command: CampaignPageCommand<'_>) -> Offer 
 /// What happened in the scenario the campaign finished last: its name and
 /// ending, then a line for each note it recorded, and for each investigator
 /// the trauma they took, the experience they earned with what it was counted
-/// from, and whether they were killed or driven insane. Nothing before the
-/// first Start.
+/// from, and whether they were killed or driven insane; then Read the
+/// resolution. Nothing before the first finish.
 #[component]
 fn LastScenario() -> impl IntoView {
     let store = store::use_store();
@@ -286,7 +288,7 @@ fn LastScenario() -> impl IntoView {
             let title = format!(
                 "{}: {}",
                 names::scenario_name(&happened.scenario),
-                ending_words(happened.ending)
+                names::ending_title(happened.ending)
             );
             Some((title, what_happened_lines(cards, happened)))
         })
@@ -299,23 +301,16 @@ fn LastScenario() -> impl IntoView {
                     <div class="box-label">"Last scenario"</div>
                     <h3 class="last-scenario">{title}</h3>
                     <ul>{lines.into_iter().map(|line| view! { <li>{line}</li> }).collect_view()}</ul>
+                    <ReadTheResolution/>
                 </div>
             }
         })
     }
 }
 
-/// How a scenario ended, as the campaign guide titles it.
-fn ending_words(ending: ScenarioEnding) -> String {
-    match ending {
-        ScenarioEnding::Resolution(resolution) => resolution.to_string(),
-        ScenarioEnding::NoResolution => "No resolution reached".to_string(),
-    }
-}
-
 /// The lines of `happened`, in order: its notes, then each investigator's
 /// trauma, experience and fate, leaving out what didn't happen.
-fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened) -> Vec<String> {
+pub(crate) fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened) -> Vec<String> {
     let notes = happened
         .notes
         .iter()

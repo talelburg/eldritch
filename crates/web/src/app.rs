@@ -27,6 +27,7 @@ use crate::interaction::{self, ConfirmAnchor, MultiSelect, PendingOptions};
 use crate::lobby::LobbyScreen;
 use crate::prompt_layout::{OpenTab, OpenTabSignal, WaitingAboveBoard};
 use crate::prompt_strip::LeadStrip;
+use crate::resolution_overlay::{ResolutionOverlay, ResolutionStrip};
 #[cfg(target_arch = "wasm32")]
 use crate::sign_in::SignInView;
 use crate::skill_test_panel::SkillTestPanel;
@@ -155,8 +156,8 @@ pub fn provide_board_contexts(store: Store) {
     provide_context(OpenTabSignal(open_tab));
 }
 
-/// The main column: the board and its in-game modals inside the lockout
-/// wrapper, then the lock banner, then the pre-game screens and the overlays.
+/// The main column: a finished game's strip and resolution overlay, then the
+/// board and its in-game modals inside the lockout wrapper, then the lock banner, then the pre-game screens and the overlays.
 ///
 /// A component rather than inline tags so a headless test can mount the exact
 /// composition the app does. The web tests' `mount_board` mounts it, so every
@@ -171,6 +172,8 @@ pub fn provide_board_contexts(store: Store) {
 ///
 /// The wrapper also swallows the repeat clicks of a double-click on a button
 /// (`swallow_repeat_button_click`), so every board test mounts that guard too.
+/// The resolution overlay has the same guard: it opens under the pointer that
+/// gave the game's last answer.
 ///
 /// [`ClientState::locks`]: crate::store::ClientState::locks
 #[component]
@@ -178,6 +181,10 @@ pub fn MainColumn() -> impl IntoView {
     let store = store::use_store();
     view! {
         <div class="main-column">
+            <div class="resolution-layer" on:click:capture=|ev| swallow_repeat_button_click(&ev)>
+                <ResolutionStrip/>
+                <ResolutionOverlay/>
+            </div>
             <div
                 class="board-lock"
                 inert=move || store.with(|s| s.locks(Screen::Board))

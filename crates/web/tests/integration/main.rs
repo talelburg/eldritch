@@ -65,6 +65,7 @@ mod provisional_verdict;
 mod rail_markers;
 mod reassign;
 mod registry_smoke;
+mod resolution;
 mod scavenging;
 mod scenario_row;
 mod scenario_row_layout;

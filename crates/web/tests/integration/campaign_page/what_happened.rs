@@ -77,7 +77,7 @@ fn after_the_gathering() -> CampaignPageView {
 
 /// [`tals_page_with`]'s page after The Gathering, its record read as the
 /// page reads it: Roland with 1 mental trauma, Daisy with `daisys_fate`.
-pub(super) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> CampaignPageView {
+pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> CampaignPageView {
     let begun = tals_begun_page(&PICKS);
     let (roland, daisy) = (CardCode::new(ROLAND), CardCode::new(DAISY));
     let record = begun.record().clone();

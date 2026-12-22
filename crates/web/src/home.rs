@@ -10,7 +10,6 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use game_core::card_registry::CardRegistry;
-use game_core::scenario::ScenarioEnding;
 use game_core::state::Phase;
 use js_sys::Date;
 use leptos::prelude::*;
@@ -211,20 +210,10 @@ fn status_line(entry: &CampaignEntry) -> String {
         CampaignEntryState::Live(LiveSummary {
             finished: Some(ending),
             ..
-        }) => ending_reached(*ending),
+        }) => names::ending_title(*ending),
         CampaignEntryState::Live(summary) => live_status(entry, summary),
         CampaignEntryState::Ended => "Ended".to_owned(),
         CampaignEntryState::Unresumable(summary) => unresumable_summary::stopped(summary),
-    }
-}
-
-/// The ending a finished game reached, as the campaign guide titles it:
-/// "Resolution 1", or "No resolution reached". It names the ending rather
-/// than a win or a loss (ADR 0012), as the board's banner does.
-fn ending_reached(ending: ScenarioEnding) -> String {
-    match ending {
-        ScenarioEnding::Resolution(id) => id.to_string(),
-        ScenarioEnding::NoResolution => "No resolution reached".to_owned(),
     }
 }
 

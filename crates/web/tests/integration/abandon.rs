@@ -6,7 +6,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use game_core::scenario::ScenarioId;
+use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::InvestigatorId;
 use leptos::prelude::*;
 use leptos::task;
@@ -117,17 +117,15 @@ async fn only_the_creator_is_offered_abandon_and_not_once_the_game_finished() {
     }
 }
 
-/// The last answer of the game, which another member gave while Tal's
-/// confirmation was open.
-#[wasm_bindgen_test]
-async fn the_confirmation_closes_when_the_game_finishes() {
-    let handle = mount_asking().await;
-    let state = handle
+/// The last answer of `handle`'s game arrives, finishing it with no resolution
+/// reached.
+async fn finishes(handle: &BoardHandle) {
+    let mut state = handle
         .store
         .with_untracked(|s| s.game.clone().expect("a game is loaded"));
-
+    state.ending = Some(ScenarioEnding::NoResolution);
     arrives(
-        &handle,
+        handle,
         ServerMessage::Applied(Applied {
             answered: LogPosition(0),
             by: InvestigatorId(1),
@@ -140,6 +138,14 @@ async fn the_confirmation_closes_when_the_game_finishes() {
         }),
     )
     .await;
+}
+
+/// Another member gives the last answer while Tal's confirmation is open.
+#[wasm_bindgen_test]
+async fn the_confirmation_closes_when_the_game_finishes() {
+    let handle = mount_asking().await;
+
+    finishes(&handle).await;
 
     assert!(asked(&handle).is_empty());
 }
@@ -172,15 +178,12 @@ async fn everyone_but_the_creator_is_told_who_abandoned_what_over_the_campaign_p
     }
 }
 
-/// On the board the finishing answer landed before Tal's abandon did; on the
-/// campaign page, another tab's abandon did.
+/// The finishing answer landed before Tal's abandon did, and the page after it
+/// is held behind the final board; or another tab's abandon did, and the page is
+/// up.
 #[wasm_bindgen_test]
 async fn a_refused_abandon_says_what_became_of_the_game() {
     for (reason, toast) in [
-        (
-            AbandonRefusal::NoUnfinishedGame,
-            "The game had already finished, so nothing was deleted.",
-        ),
         (
             AbandonRefusal::CampaignUnreadable,
             "This server version can't read the campaign the game would go back to, so nothing \
@@ -196,16 +199,22 @@ async fn a_refused_abandon_says_what_became_of_the_game() {
         assert_eq!(texts(&handle, ".toast"), [toast]);
     }
 
+    let refused = ServerMessage::AbandonRefused {
+        reason: AbandonRefusal::NoUnfinishedGame,
+    };
+    let handle = mount_asking().await;
+    finishes(&handle).await;
+    arrives(&handle, page_for(YOU)).await;
+    arrives(&handle, refused.clone()).await;
+    assert_eq!(
+        texts(&handle, ".toast"),
+        ["The game had already finished, so nothing was deleted."]
+    );
+
     let handle = mount(YOU, None).await;
     arrives(&handle, abandoned(YOU)).await;
     arrives(&handle, page_for(YOU)).await;
-    arrives(
-        &handle,
-        ServerMessage::AbandonRefused {
-            reason: AbandonRefusal::NoUnfinishedGame,
-        },
-    )
-    .await;
+    arrives(&handle, refused).await;
     assert_eq!(
         texts(&handle, ".toast"),
         ["The game had already been abandoned."]

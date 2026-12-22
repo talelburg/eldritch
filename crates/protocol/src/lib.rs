@@ -324,7 +324,8 @@ pub enum ServerMessage {
     /// The whole campaign page: the first message on a socket to a campaign
     /// between Begin campaign and Start, or whose current game this build
     /// can't resume, and sent again to every connection on Begin campaign,
-    /// after each change to the page and once a game is abandoned.
+    /// after each change to the page, once a game is abandoned, and straight
+    /// after the final board once one finishes.
     CampaignPage {
         /// The server's [`build_id`], read first as `Hello`'s is: the
         /// `"campaign_page"` tag and this `"build"` key keep their names in

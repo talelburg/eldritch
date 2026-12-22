@@ -770,24 +770,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         // state: a socket attaching can be sent an `Applied` its `Hello`
         // already includes.
         ServerMessage::Applied(Applied { answered, .. }) if answered < state.prompt => {}
-        ServerMessage::Applied(Applied {
-            by,
-            what,
-            prompt,
-            state: s,
-            events,
-            outcome,
-            ..
-        }) => {
-            state.resolution_open = live::finished(&s, &outcome).is_some();
-            state.outcome = Some(outcome);
-            state.game = Some(*s);
-            state.prompt = prompt;
-            let header = BatchHeader::Answer { by, what };
-            state.log.push(LogBatch { header, events });
-            state.abandon_asked &=
-                matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
-        }
+        ServerMessage::Applied(applied) => reduce_applied(state, applied),
         ServerMessage::GameAbandoned { by, scenario_id } => {
             reduce_abandoned(state, by, &scenario_id);
         }
@@ -809,6 +792,28 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
         // Proof of life only, which the transport counts before reducing.
         ServerMessage::Pong => {}
     }
+}
+
+/// Fold an `Applied` into the client state: the game after the answer, and the
+/// answer's batch of the event log. The answer that finishes the game opens its
+/// resolution.
+fn reduce_applied(state: &mut ClientState, applied: Applied) {
+    let Applied {
+        by,
+        what,
+        prompt,
+        state: game,
+        events,
+        outcome,
+        ..
+    } = applied;
+    state.resolution_open = live::finished(&game, &outcome).is_some();
+    state.outcome = Some(outcome);
+    state.game = Some(*game);
+    state.prompt = prompt;
+    let header = BatchHeader::Answer { by, what };
+    state.log.push(LogBatch { header, events });
+    state.abandon_asked &= matches!(state.outcome, Some(EngineOutcome::AwaitingInput { .. }));
 }
 
 /// Fold a `CampaignPage`'s `view` into the client state, `joined` if opening
