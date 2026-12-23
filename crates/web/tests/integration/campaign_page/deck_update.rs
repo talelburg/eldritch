@@ -27,7 +27,7 @@ use web::store::{self, ConnStatus};
 use web_sys::{HtmlButtonElement, HtmlInputElement};
 
 use super::offers::{accepted, offered_to_daisy, LITA};
-use super::{mount_page, page_arrives, tals_page_with, used_page, PICKS};
+use super::{mount_page, page_arrives, record_mut, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
 use crate::lobby::notes::{warn, WARNINGS};
@@ -322,10 +322,7 @@ fn haunted_left_out() -> DeckNote {
 /// [`PICKS`]' page, with Daisy's record holding `weaknesses`.
 fn dealt(weaknesses: Vec<CardCode>) -> CampaignPageView {
     let mut view = tals_page_with(&PICKS);
-    view.records
-        .get_mut(&CardCode::new(DAISY))
-        .expect("the page has Daisy's record")
-        .basic_weaknesses = weaknesses;
+    record_mut(&mut view, DAISY).basic_weaknesses = weaknesses;
     view
 }
 
@@ -360,10 +357,7 @@ async fn a_listed_weakness_is_noted_unless_it_is_the_one_the_campaign_drew() {
 async fn lita_is_noted_unless_she_is_earned_or_accepted_for_this_investigator() {
     let earned_by = |investigator| {
         let mut view = used_page();
-        view.records
-            .get_mut(&CardCode::new(investigator))
-            .expect("the page has their record")
-            .earned_cards = vec![CardCode::new(LITA)];
+        record_mut(&mut view, investigator).earned_cards = vec![CardCode::new(LITA)];
         view
     };
     let not_earned = "Lita Chantler is left out: Daisy Walker hasn't earned her.";

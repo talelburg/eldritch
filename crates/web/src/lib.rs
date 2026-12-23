@@ -11,6 +11,7 @@ pub mod badge;
 pub mod board;
 pub mod board_menu;
 pub mod campaign_introduction;
+pub mod campaign_log_drawer;
 pub mod campaign_page;
 pub mod card;
 pub mod card_image;

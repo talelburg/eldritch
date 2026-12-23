@@ -14,6 +14,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::GameState;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::deck_update::CheckNumber;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
 use protocol::live;
@@ -216,6 +217,9 @@ pub struct ClientState {
     pub start_strip: Option<Vec<StripEntry>>,
     pub game: Option<GameState>,
     pub outcome: Option<EngineOutcome>,
+    /// The campaign `game` is played in, as its Start left it: from the last
+    /// `Hello`. The campaign log drawer reads it while no campaign page is held.
+    pub game_campaign: Option<HelloCampaign>,
     /// The log position of the prompt `outcome` holds, which every submit
     /// sends back. From `Hello`, then each `Applied`; the start of the log
     /// before the first `Hello`, while the board is still locked.
@@ -777,6 +781,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state: s,
             outcome,
             log,
+            campaign,
         } => {
             let from_page = state.campaign_page.take().is_some();
             state.campaign_introduction_open = false;
@@ -813,6 +818,7 @@ pub fn reduce(state: &mut ClientState, msg: ServerMessage) {
             state.last_rejection = None;
             state.log = log;
             state.log_epoch += 1;
+            state.game_campaign = Some(campaign);
         }
         ServerMessage::Lobby {
             build: _,

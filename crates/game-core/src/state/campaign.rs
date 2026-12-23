@@ -267,9 +267,9 @@ impl CampaignRecord {
     /// This record with `note` crossed out in its log, recorded there first
     /// if it wasn't.
     #[must_use]
-    pub fn with_crossed_out_note(mut self, note: CampaignNote) -> Self {
+    pub fn with_crossed_out_note(mut self, note: &CampaignNote) -> Self {
         self.log.record(note.clone());
-        self.log.cross_out(&note);
+        self.log.cross_out(note);
         self
     }
 

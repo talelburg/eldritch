@@ -147,9 +147,10 @@ async fn a_used_investigator_has_no_remove() {
 async fn each_rows_weakness_shows_until_the_first_start() {
     let view = tals_page_with(&PICKS);
     let dealt: Vec<String> = view
+        .so_far
         .investigators
         .iter()
-        .flat_map(|seated| view.records[&seated.investigator].basic_weaknesses.clone())
+        .flat_map(|one| one.record.basic_weaknesses.clone())
         .map(|code| names_of(&code))
         .collect();
     assert_eq!(dealt.len(), 2, "Begin dealt each one");

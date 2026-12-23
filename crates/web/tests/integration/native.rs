@@ -3,10 +3,18 @@
 use game_core::engine::EngineOutcome;
 use game_core::state::InvestigatorId;
 use game_core::test_support::TestSession;
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::{Applied, LogPosition, ServerMessage};
 use web::store::{self, ClientState};
+
+/// What a `Hello` here says of its campaign, which no native test reads.
+pub(crate) fn a_campaign() -> HelloCampaign {
+    HelloCampaign::Unreadable {
+        campaign: "night-of-the-zealot".to_owned(),
+    }
+}
 
 /// A client that saw `session`'s events as they happened, and now holds its
 /// state.

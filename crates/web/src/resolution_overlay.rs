@@ -99,20 +99,7 @@ pub fn ResolutionOverlay() -> impl IntoView {
                 || names::ending_title(finished.ending),
                 |text| text.heading.to_owned(),
             );
-            let text = text.map(|text| {
-                let paragraphs = text
-                    .story
-                    .iter()
-                    .map(|line| view! { <p>{guide_text::text_view(line)}</p> });
-                let instructions = text
-                    .instructions
-                    .iter()
-                    .map(|line| view! { <li>{guide_text::text_view(line)}</li> });
-                view! {
-                    <div class="resolution-story">{paragraphs.collect_view()}</div>
-                    <ul class="resolution-instructions">{instructions.collect_view()}</ul>
-                }
-            });
+            let text = text.map(guide_text::resolution_view);
             let buttons = if finished.on_the_board {
                 view! {
                     <button class="look-at-board" on:click=move |_| set_open(store, false)>

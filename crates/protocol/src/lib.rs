@@ -1242,7 +1242,7 @@ mod tests {
                 online,
                 state: s,
                 log: l,
-                campaign: c,
+                campaign: back_campaign,
                 ..
             } => {
                 assert_eq!(build, "a1b2c3");
@@ -1257,7 +1257,10 @@ mod tests {
                 );
                 assert_eq!(*s, state);
                 assert_eq!(l, log, "the event log round-trips through JSON");
-                assert_eq!(c, campaign, "the campaign round-trips through JSON");
+                assert_eq!(
+                    back_campaign, campaign,
+                    "the campaign round-trips through JSON"
+                );
             }
             other => panic!("expected Hello, got {other:?}"),
         }

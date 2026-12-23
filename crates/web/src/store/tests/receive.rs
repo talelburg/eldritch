@@ -25,6 +25,7 @@ fn hello_frame_of(build: &str, state: GameState, log: Vec<LogBatch>) -> String {
         state: Box::new(state),
         outcome: EngineOutcome::Done,
         log,
+        campaign: a_campaign(),
     })
     .expect("a Hello serializes")
 }
@@ -379,6 +380,7 @@ fn the_start_strip_names_a_holder_who_joined_while_this_client_was_away() {
         state: Box::new(sample_state()),
         outcome: EngineOutcome::Done,
         log: Vec::new(),
+        campaign: a_campaign(),
     };
     receive(
         &mut s,

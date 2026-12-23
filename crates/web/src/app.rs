@@ -13,6 +13,7 @@ use crate::abandon::AbandonDialog;
 use crate::assign_layout::AssignLayout;
 use crate::board::BoardView;
 use crate::campaign_introduction::CampaignIntroductionOverlay;
+use crate::campaign_log_drawer::CampaignLogDrawer;
 #[cfg(target_arch = "wasm32")]
 use crate::campaign_page::CampaignPageScreen;
 use crate::card_modal::CardModalView;
@@ -59,9 +60,18 @@ pub fn App() -> impl IntoView {
         transport::start(store);
     }
 
-    // One screen, which never scrolls: the header and the main column on the
-    // left, the round band down the whole right edge. The event log is a
-    // drawer, so it takes no column: closed, it is a toggle in the header.
+    view! { <AppShell/> }
+}
+
+/// The app's one screen, which never scrolls: the header and the main column on
+/// the left, the round band down the whole right edge. The event log and the
+/// campaign log are drawers, so they take no column: closed, each is a button in
+/// the header.
+///
+/// A component of its own, without the transport [`App`] starts, so a headless
+/// test can mount the whole screen on a store it feeds.
+#[component]
+pub fn AppShell() -> impl IntoView {
     view! {
         <main class="app-shell">
             <div class="app-column">
@@ -73,8 +83,8 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// The app's header: its title, the event log's drawer and toggle, and the
-/// status bar.
+/// The app's header: its title, the event log's drawer and toggle, the campaign
+/// log's drawer and button, and the status bar.
 ///
 /// A component rather than inline tags, as [`MainColumn`] is, so a headless test
 /// can measure a board under the exact header the app puts over it.
@@ -84,6 +94,7 @@ pub fn AppHeader() -> impl IntoView {
         <header class="app-header">
             <h1>"Eldritch"</h1>
             <EventLogView/>
+            <CampaignLogDrawer/>
             <StatusBarView/>
         </header>
     }

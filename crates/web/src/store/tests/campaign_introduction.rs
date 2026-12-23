@@ -23,12 +23,14 @@ fn page_after_the_gathering() -> String {
     let ServerMessage::CampaignPage { view, .. } = &mut message else {
         panic!("a CampaignPage");
     };
-    view.what_happened = Some(WhatHappened {
+    view.so_far.finished = vec![WhatHappened {
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::NoResolution,
         notes: Vec::new(),
+        crossed_out: Vec::new(),
+        lists: Vec::new(),
         investigators: Vec::new(),
-    });
+    }];
     serde_json::to_string(&message).expect("a CampaignPage serializes")
 }
 

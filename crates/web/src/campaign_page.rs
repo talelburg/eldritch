@@ -287,7 +287,8 @@ fn StorySoFar() -> impl IntoView {
 }
 
 /// What happened in the scenario the campaign finished last: its name and
-/// ending, then a line for each note it recorded, and for each investigator
+/// ending, then a line for each note it recorded or crossed out and each list
+/// it added cards to, and for each investigator
 /// the trauma they took, the experience they earned with what it was counted
 /// from, and whether they were killed or driven insane; then Read the
 /// resolution. Nothing before the first finish.
@@ -298,12 +299,10 @@ fn LastScenario() -> impl IntoView {
     let shown = Memo::new(move |_| {
         store.with(|s| {
             let happened = s.campaign_page.as_ref()?.so_far.last_finished()?;
-            let title = format!(
-                "{}: {}",
-                names::scenario_name(&happened.scenario),
-                names::ending_title(happened.ending)
-            );
-            Some((title, what_happened_lines(cards, happened)))
+            Some((
+                finished_title(happened),
+                what_happened_lines(cards, happened),
+            ))
         })
     });
 
@@ -321,13 +320,36 @@ fn LastScenario() -> impl IntoView {
     }
 }
 
-/// The lines of `happened`, in order: its notes, then each investigator's
-/// trauma, experience and fate, leaving out what didn't happen.
+/// The name and ending of the scenario `happened` tells of: "The Gathering:
+/// Resolution 1".
+pub(crate) fn finished_title(happened: &WhatHappened) -> String {
+    format!(
+        "{}: {}",
+        names::scenario_name(&happened.scenario),
+        names::ending_title(happened.ending)
+    )
+}
+
+/// The lines of `happened`, in order: the notes it recorded, those it crossed
+/// out, the cards it added to each list, then each investigator's trauma,
+/// experience and fate, leaving out what didn't happen.
 pub(crate) fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened) -> Vec<String> {
     let notes = happened
         .notes
         .iter()
         .map(|note| format!("Campaign log: {}.", note.as_str()));
+    let crossed_out = happened
+        .crossed_out
+        .iter()
+        .map(|note| format!("Crossed out of the campaign log: {}.", note.as_str()));
+    let lists = happened.lists.iter().map(|list| {
+        let added: Vec<String> = list
+            .cards
+            .iter()
+            .map(|card| names::card_name(cards, card))
+            .collect();
+        format!("{}: {}.", list.name.as_str(), added.join(", "))
+    });
     let investigators = happened.investigators.iter().flat_map(|to| {
         let name = names::card_name(cards, &to.investigator);
         let trauma = trauma_words(to.physical_trauma, to.mental_trauma)
@@ -351,7 +373,11 @@ pub(crate) fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened)
         let fate = fate_words(to.fate).map(|fate| format!("{name} was {}.", fate.to_lowercase()));
         [trauma, experience, fate].into_iter().flatten()
     });
-    notes.chain(investigators).collect()
+    notes
+        .chain(crossed_out)
+        .chain(lists)
+        .chain(investigators)
+        .collect()
 }
 
 /// One thing experience was counted from: a victory card and its value, the
@@ -377,7 +403,7 @@ fn experience_line_words(cards: &CardRegistry, line: &ExperienceLine) -> String 
 }
 
 /// "1 physical and 2 mental trauma", or `None` for none.
-fn trauma_words(physical: u8, mental: u8) -> Option<String> {
+pub(crate) fn trauma_words(physical: u8, mental: u8) -> Option<String> {
     match (physical, mental) {
         (0, 0) => None,
         (physical, 0) => Some(format!("{physical} physical trauma")),
@@ -387,7 +413,7 @@ fn trauma_words(physical: u8, mental: u8) -> Option<String> {
 }
 
 /// "Killed" or "Driven insane", or `None` for an investigator still alive.
-fn fate_words(fate: InvestigatorFate) -> Option<&'static str> {
+pub(crate) fn fate_words(fate: InvestigatorFate) -> Option<&'static str> {
     match fate {
         InvestigatorFate::Alive => None,
         InvestigatorFate::Killed => Some("Killed"),
@@ -697,7 +723,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                 seated
                     .with(|s| s.as_ref().map(|s| s.weaknesses.clone()).unwrap_or_default())
                     .into_iter()
-                    .map(|code| view! { <WeaknessCard code=code/> })
+                    .map(|code| weakness_card(&code))
                     .collect_view()
             }}
             {move || {
@@ -720,14 +746,13 @@ fn SeatingPosition(position: usize) -> impl IntoView {
     }
 }
 
-/// A basic weakness dealt to an investigator not used yet: a small card on
-/// their row, its full image on hover.
-#[component]
-fn WeaknessCard(code: CardCode) -> impl IntoView {
+/// A basic weakness dealt to an investigator: a small card, its full image on
+/// hover.
+pub(crate) fn weakness_card(code: &CardCode) -> impl IntoView {
     let hover = Hover::new();
-    let image = CardImage::front(&code);
+    let image = CardImage::front(code);
     let cards = registry::use_cards();
-    let name = names::card_name(cards, &code);
+    let name = names::card_name(cards, code);
     let label = name.clone();
     view! {
         <span class="position-weakness" {..hover.handlers()} title=label>

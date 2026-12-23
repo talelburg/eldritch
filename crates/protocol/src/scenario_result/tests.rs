@@ -162,9 +162,9 @@ fn untouched() -> CampaignRecord {
 #[test]
 fn a_note_the_scenario_crossed_out_is_named_and_one_crossed_out_before_is_not() {
     let before = untouched()
-        .with_crossed_out_note(HOUSE_BURNED)
+        .with_crossed_out_note(&HOUSE_BURNED)
         .with_note(GHOUL_PRIEST_ALIVE);
-    let after = before.clone().with_crossed_out_note(GHOUL_PRIEST_ALIVE);
+    let after = before.clone().with_crossed_out_note(&GHOUL_PRIEST_ALIVE);
 
     let happened = finished(Some(before), after).what_happened();
 
@@ -174,7 +174,7 @@ fn a_note_the_scenario_crossed_out_is_named_and_one_crossed_out_before_is_not() 
 
 #[test]
 fn a_note_recorded_and_crossed_out_in_the_scenario_is_both() {
-    let after = untouched().with_crossed_out_note(GHOUL_PRIEST_ALIVE);
+    let after = untouched().with_crossed_out_note(&GHOUL_PRIEST_ALIVE);
 
     let happened = finished(Some(untouched()), after).what_happened();
 

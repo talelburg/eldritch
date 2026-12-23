@@ -100,6 +100,7 @@ fn hello_after_start(you: AccountId) -> String {
         state: Box::new(daisy_and_roland_seated()),
         outcome: EngineOutcome::Done,
         log: Vec::new(),
+        campaign: common::a_campaign(),
     })
     .expect("a Hello serializes")
 }

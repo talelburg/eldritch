@@ -1,7 +1,7 @@
 //! A campaign guide's text as the introductions' and the resolution's overlays
-//! show it.
+//! and the campaign log drawer's History show it.
 
-use game_core::scenario::{GuideLine, Passage};
+use game_core::scenario::{GuideLine, Passage, ResolutionText};
 use leptos::prelude::*;
 
 use crate::card;
@@ -23,7 +23,7 @@ pub(crate) fn overlay(
 }
 
 /// The lines of `passage`, in order, each run of steps and bullets as one list.
-fn lines_view(passage: Passage) -> impl IntoView {
+pub(crate) fn lines_view(passage: Passage) -> impl IntoView {
     passage
         .chunk_by(|a, b| is_listed(a) && is_listed(b))
         .map(|run| {
@@ -35,6 +35,22 @@ fn lines_view(passage: Passage) -> impl IntoView {
             }
         })
         .collect_view()
+}
+
+/// The story and the instructions of `text`, without its heading.
+pub(crate) fn resolution_view(text: &'static ResolutionText) -> impl IntoView {
+    let paragraphs = text
+        .story
+        .iter()
+        .map(|line| view! { <p>{text_view(line)}</p> });
+    let instructions = text
+        .instructions
+        .iter()
+        .map(|line| view! { <li>{text_view(line)}</li> });
+    view! {
+        <div class="resolution-story">{paragraphs.collect_view()}</div>
+        <ul class="resolution-instructions">{instructions.collect_view()}</ul>
+    }
 }
 
 /// Whether `line` is an item of a list.

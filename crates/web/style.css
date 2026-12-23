@@ -498,6 +498,11 @@ a { color: var(--accent); }
     padding: 0.5rem 1rem; font-weight: bold;
     box-shadow: 0 4px 14px var(--shadow);
 }
+/* Both logs' drawers and the header start under the lock banner while it shows,
+   so each can be opened, read and closed while the connection is down. */
+.app-shell:has(.lock-banner) .app-header { margin-top: 3rem; }
+.app-shell:has(.lock-banner) :is(.event-log.open, .campaign-log-drawer) { top: 2.5rem; }
+
 /* The event log is a drawer. Closed, it is only its toggle, in the
    header. Open, it lies over the board's left side, full height, scrolling with
    the newest entry pinned to the bottom. Monospace so raw Debug lines align.
@@ -513,7 +518,29 @@ a { color: var(--accent); }
 }
 .event-log h2 { font-size: 1rem; margin: 0; }
 .event-log-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
-.log-toggle { font-size: 0.75rem; }
+:is(.log-toggle, .campaign-log-toggle) { font-size: 0.75rem; }
+/* The campaign log's drawer, over the board's right side and the round band, at
+   the event log's level. The header's button stays in the header's flow, lifted
+   to the same level, so a decision's scrim doesn't cover it. */
+.campaign-log-toggle { position: relative; z-index: 30; }
+.campaign-log-drawer {
+    position: fixed; top: 0; bottom: 0; right: 0; z-index: 30; width: 25rem; max-width: 100vw;
+    display: flex; flex-direction: column; gap: 0.5rem; box-sizing: border-box; padding: 0.75rem 1rem;
+    background: var(--surface); border-left: 1px solid var(--accent-line); box-shadow: -4px 0 14px var(--shadow);
+}
+.drawer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.drawer-tabs { display: flex; gap: 0.3rem; }
+.drawer-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: bold; }
+.drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; font-size: 0.9rem; line-height: 1.4; }
+.drawer-body h3 { margin: 0.8rem 0 0.2rem; font-size: 1.02rem; color: var(--accent); }
+.drawer-body ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.drawer-body s { color: var(--muted); }
+.history-entry { padding: 0.3rem 0 0.7rem; }
+.history-entry + .history-entry { border-top: 1px solid var(--line-soft); }
+.history-weaknesses { display: flex; align-items: center; gap: 0.5rem; padding-top: 0.7rem; }
+.history-unreadable, .nothing-recorded { color: var(--muted); }
+.guide-text { margin-top: 0.4rem; }
+.guide-text > summary { cursor: pointer; color: var(--accent); }
 .hidden { display: none; }
 .log-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 4px; padding: 0.5rem; }
 .log-batch { border-top: 1px solid var(--line-soft); padding: 0.25rem 0; }
@@ -792,7 +819,7 @@ a { color: var(--accent); }
 .deck-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; }
 
 /* The pre-game screens: the home page, the lobby and the campaign page. Each
-   is a full-viewport page, not a strip sharing a container with in-game
+   is a page of its own, not a strip sharing a container with in-game
    controls. While one is up there is no board behind it, so it covers
    nothing. */
 .home, .lobby, .campaign-page {
@@ -800,6 +827,11 @@ a { color: var(--accent); }
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 1rem; background: var(--bg);
 }
+/* The campaign page leaves the header uncovered, for its Campaign log button,
+   and takes the round band's place, which has no round to show. It is over the
+   board's modals (28/29), which come before it, and under both logs (30). */
+.campaign-page { position: absolute; z-index: 29; }
+.app-shell:has(.campaign-page) .turn-tracker { display: none; }
 .home-new-game { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
 
 /* "Your campaigns": a heading carrying New campaign, then each group's rows. */
@@ -894,8 +926,8 @@ a { color: var(--accent); }
    instructions and What happened. The introduction of one: the guide's page
    from its title to the end of Setup, one passage at a time. The campaign
    introduction looks the same, over the campaign page. Each scrolls when it
-   doesn't fit. Above the board's modals (28/29), the event log and the
-   campaign page (30), and below the lock banner (35), which it leaves room for
+   doesn't fit. Above the board's modals (28/29), the campaign
+   page (29) and both logs (30), and below the lock banner (35), which it leaves room for
    at the top, the confirmations and the terminal overlays. */
 :is(.resolution-backdrop, .introduction-backdrop) { position: fixed; inset: 0; z-index: 33; background: var(--scrim-dialog); }
 :is(.resolution-overlay, .introduction-overlay) {
@@ -910,12 +942,12 @@ a { color: var(--accent); }
 .resolution-instructions li { margin-bottom: 0.4rem; }
 .resolution-happened { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
 :is(.resolution-choices, .introduction-choices) { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
-.introduction-overlay p { margin: 0 0 0.8rem; }
-.introduction-overlay ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
-.introduction-overlay li { margin-bottom: 0.4rem; }
+:is(.introduction-overlay, .guide-text) p { margin: 0 0 0.8rem; }
+:is(.introduction-overlay, .guide-text) ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+:is(.introduction-overlay, .guide-text) li { margin-bottom: 0.4rem; }
 /* A step prints its own number, in the margin a bullet's marker takes. */
-.introduction-overlay .guide-step { list-style: none; margin-left: -1.2rem; padding-left: 1.2rem; text-indent: -1.2rem; }
-.introduction-overlay .sub-bullet { margin-left: 1.2rem; list-style-type: circle; }
+:is(.introduction-overlay, .guide-text) .guide-step { list-style: none; margin-left: -1.2rem; padding-left: 1.2rem; text-indent: -1.2rem; }
+:is(.introduction-overlay, .guide-text) .sub-bullet { margin-left: 1.2rem; list-style-type: circle; }
 :is(.what-happened .read-resolution, .read-campaign-introduction) { margin-top: 0.6rem; }
 
 /* Joined banner: shown on the opening that made this account a member. */

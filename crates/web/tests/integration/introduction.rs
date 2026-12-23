@@ -112,6 +112,7 @@ fn hello_to(
         state: Box::new(state.clone()),
         outcome,
         log: vec![LogBatch::start(start)],
+        campaign: common::a_campaign(),
     }
 }
 

@@ -1,6 +1,8 @@
 //! What a finished scenario leaves, as a campaign keeps it (ADR 0027), and
-//! **What happened** in it: the summary the campaign page shows of the last
-//! scenario played, and the campaign log drawer's History of each.
+//! **What happened** in it.
+//!
+//! What happened is the summary the campaign page shows of the last scenario
+//! played, and the campaign log drawer's History of each.
 //!
 //! A [`FinishedScenario`] is one stored scenario result with the campaign
 //! records around it: the record as it stood at Start, and the record the
@@ -119,9 +121,12 @@ impl FinishedScenario {
         // A log only grows, and a line keeps its place: the lines past those
         // there at Start are the scenario's, and it crossed out each line that
         // wasn't at Start.
-        let noted = before.notes().len();
-        let notes = after.notes().iter().skip(noted);
-        let notes = notes.map(|logged| logged.note.clone()).collect();
+        let notes = after
+            .notes()
+            .iter()
+            .skip(before.notes().len())
+            .map(|logged| logged.note.clone())
+            .collect();
         let crossed_out = after
             .notes()
             .iter()

@@ -67,6 +67,8 @@ use protocol::{AccountId, Applied, Assignment, LogPosition, ServerMessage};
 use web::skill_test_panel;
 use web::store::{self, ClientState};
 
+use crate::native;
+
 /// Lita Chantler.
 const LITA: &str = "01117";
 
@@ -251,7 +253,10 @@ fn drive(state: GameState, action: &TurnAction, until: Until) -> Driven {
 
     let mut client = ClientState::default();
     let online = BTreeSet::from([player]);
-    store::reduce(&mut client, live.hello_for(player, online));
+    store::reduce(
+        &mut client,
+        live.hello_for(player, online, native::a_campaign()),
+    );
     let mut pauses = Vec::new();
     // Generous bound: the longest path here is four applies. A runaway loop is a
     // failure, not a hang.
@@ -371,7 +376,10 @@ fn a_client_connecting_at_the_acknowledge_pause_sees_what_one_that_saw_every_bat
 
     let mut fresh = ClientState::default();
     let online = BTreeSet::from([PLAYER]);
-    store::reduce(&mut fresh, live.hello_for(PLAYER, online));
+    store::reduce(
+        &mut fresh,
+        live.hello_for(PLAYER, online, native::a_campaign()),
+    );
 
     assert_eq!(fresh.log, stayed.log, "the same event log, batch for batch");
     let summary = skill_test_panel::summarize(&stayed);

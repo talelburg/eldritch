@@ -23,7 +23,7 @@ use web::composition::{Composition, Row};
 use web::skill_test_numbers::{self, Explanation, Numbers};
 use web::store::{self, ClientState};
 
-use crate::native::client_of;
+use crate::native::{self, client_of};
 
 /// Printed intellect 3.
 const ROLAND: &str = "01001";
@@ -101,6 +101,7 @@ fn joining(session: &TestSession) -> ClientState {
                 },
                 events: session.events().to_vec(),
             }],
+            campaign: native::a_campaign(),
         },
     );
     client

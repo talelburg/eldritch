@@ -22,10 +22,10 @@ mod start;
 mod unresumable;
 mod warnings;
 mod what_happened;
-pub(crate) use what_happened::after_the_gathering_with;
+pub(crate) use what_happened::{after_the_gathering_with, the_gathering};
 
 use game_core::scenario::ScenarioId;
-use game_core::state::CampaignRecord;
+use game_core::state::{CampaignRecord, InvestigatorRecord};
 use leptos::task;
 use protocol::campaign_page::{CampaignPage, CampaignPageView};
 use protocol::{AccountId, CampaignId, ServerMessage};
@@ -64,6 +64,9 @@ pub(crate) fn used_first(mut view: CampaignPageView, count: usize) -> CampaignPa
     for seated in view.investigators.iter_mut().take(count) {
         seated.first_seated_for = Some(ScenarioId::new("the-gathering"));
     }
+    for one in view.so_far.investigators.iter_mut().take(count) {
+        one.first_seated_for = Some(ScenarioId::new("the-gathering"));
+    }
     view
 }
 
@@ -87,6 +90,16 @@ pub(crate) fn used_page_with(edit: impl FnOnce(CampaignRecord) -> CampaignRecord
     )
 }
 
+/// The campaign record's entry of `investigator` as `view` has it.
+pub(crate) fn record_mut<'a>(
+    view: &'a mut CampaignPageView,
+    investigator: &str,
+) -> &'a mut InvestigatorRecord {
+    let mut investigators = view.so_far.investigators.iter_mut();
+    let found = investigators.find(|one| one.investigator.as_str() == investigator);
+    &mut found.expect("the campaign has them").record
+}
+
 /// Mount the app's main column at the campaign [`CAMPAIGN_ID`], signed in as
 /// `you`, after the `CampaignPage` frame carrying `view` and `joined` arrived.
 pub(crate) async fn mount_page(
@@ -94,6 +107,15 @@ pub(crate) async fn mount_page(
     you: AccountId,
     joined: bool,
 ) -> BoardHandle {
+    let client = client_on_page(view, you, joined);
+    let handle = common::mount_board(client, scenarios::TEST_REGISTRIES).await;
+    task::tick().await;
+    handle
+}
+
+/// The client of the campaign [`CAMPAIGN_ID`], signed in as `you`, after the
+/// `CampaignPage` frame carrying `view` and `joined` arrived.
+pub(crate) fn client_on_page(view: CampaignPageView, you: AccountId, joined: bool) -> ClientState {
     let mut client = ClientState {
         campaign_id: Some(CampaignId::new(CAMPAIGN_ID)),
         ..ClientState::default()
@@ -106,9 +128,7 @@ pub(crate) async fn mount_page(
     })
     .expect("a CampaignPage serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);
-    let handle = common::mount_board(client, scenarios::TEST_REGISTRIES).await;
-    task::tick().await;
-    handle
+    client
 }
 
 /// The page of `view` arrives on the socket of `you`, who was a member

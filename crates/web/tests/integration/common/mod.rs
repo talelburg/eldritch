@@ -19,6 +19,7 @@ use js_sys::{Object, Promise, Reflect};
 use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::task;
+use protocol::campaign_so_far::{CampaignSoFar, HelloCampaign};
 use protocol::event_log::LogBatch;
 use protocol::live::LiveGame;
 use protocol::lobby::Member;
@@ -27,7 +28,7 @@ use protocol::{AccountId, Assignment, CampaignId, ClientMessage, LogPosition, Se
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web::app::{self, AppHeader, MainColumn};
+use web::app::{self, AppHeader, AppShell, MainColumn};
 use web::delete_campaign::DeleteCampaign;
 use web::sender::Sender;
 use web::store::{self, ClientState, ConnStatus};
@@ -849,6 +850,22 @@ pub(crate) fn recorder() -> (Recorder, UnboundedReceiver<ClientMessage>) {
 /// The contexts come from `App`'s own [`app::provide_board_contexts`], so a board
 /// test can't miss one the app provides.
 pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> BoardHandle {
+    mount_as_the_app(client, registries, || view! { <MainColumn/> }).await
+}
+
+/// Mount [`AppShell`], the whole screen `App` shows, header and round band
+/// included, as [`mount_board`] mounts its main column.
+pub(crate) async fn mount_shell(client: ClientState, registries: Registries) -> BoardHandle {
+    mount_as_the_app(client, registries, || view! { <AppShell/> }).await
+}
+
+/// Mount `view` over `client` and `registries`, with every context the app
+/// provides, in a `.board-root` of its own, and tick once.
+async fn mount_as_the_app<V: IntoView + 'static>(
+    client: ClientState,
+    registries: Registries,
+    view: impl FnOnce() -> V + 'static,
+) -> BoardHandle {
     let store = RwSignal::new(client);
     let (recorder, rx) = recorder();
     let (delete_tx, deleted) = mpsc::unbounded::<CampaignId>();
@@ -864,7 +881,7 @@ pub(crate) async fn mount_board(client: ClientState, registries: Registries) -> 
         provide_context(DeleteCampaign(Callback::new(move |campaign_id| {
             let _ = delete_tx.unbounded_send(campaign_id);
         })));
-        view! { <div class="board-root" node_ref=root><MainColumn/></div> }
+        view! { <div class="board-root" node_ref=root>{view()}</div> }
     });
     task::tick().await;
     BoardHandle {
@@ -951,11 +968,30 @@ pub(crate) async fn another_account_answers(board: &BoardHandle) {
     task::tick().await;
 }
 
+/// What a `Hello` here says of its campaign, unless the test is about that:
+/// Night of the Zealot, with nothing finished.
+pub(crate) fn a_campaign() -> HelloCampaign {
+    HelloCampaign::SoFar(CampaignSoFar {
+        campaign: scenarios::night_of_the_zealot::CAMPAIGN.id.to_owned(),
+        finished: Vec::new(),
+        investigators: Vec::new(),
+    })
+}
+
 /// The client state a `Hello` carrying `state` and `outcome` leaves behind,
 /// folded through the transport's own reducer, signed in as [`YOU`] holding
 /// every investigator. The status is `Connected`, as the transport sets it when
 /// the `Hello` arrives, so the board takes input.
 pub(crate) fn hello(state: GameState, outcome: EngineOutcome) -> ClientState {
+    hello_in(a_campaign(), state, outcome)
+}
+
+/// [`hello`], of a game played in `campaign`.
+pub(crate) fn hello_in(
+    campaign: HelloCampaign,
+    state: GameState,
+    outcome: EngineOutcome,
+) -> ClientState {
     let mut client = ClientState {
         status: ConnStatus::Connected,
         ..ClientState::default()
@@ -974,6 +1010,7 @@ pub(crate) fn hello(state: GameState, outcome: EngineOutcome) -> ClientState {
             state: Box::new(state),
             outcome,
             log: Vec::new(),
+            campaign,
         },
     );
     client
@@ -1000,6 +1037,7 @@ pub(crate) fn hello_frame(
         state: Box::new(state),
         outcome,
         log,
+        campaign: a_campaign(),
     })
     .expect("a Hello serializes")
 }
