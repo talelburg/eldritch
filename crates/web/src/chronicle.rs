@@ -92,14 +92,11 @@ fn HowItWent() -> impl IntoView {
 
 /// The class that colours how a campaign ended.
 fn tone(how: HowItEnded) -> &'static str {
-    match how {
-        HowItEnded::ByThePlayers => "by-the-players",
-        HowItEnded::SequenceOver { reading, .. } => match reading {
-            CampaignReading::Won => "won",
-            CampaignReading::Lost => "lost",
-            CampaignReading::Survived => "survived",
-        },
-        HowItEnded::NobodyCanPlay => "lost",
+    match how.reading() {
+        None => "by-the-players",
+        Some(CampaignReading::Won) => "won",
+        Some(CampaignReading::Lost) => "lost",
+        Some(CampaignReading::Survived) => "survived",
     }
 }
 

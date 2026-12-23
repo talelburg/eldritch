@@ -12,21 +12,15 @@ use protocol::{CampaignReading, HowItEnded};
 use wasm_bindgen_test::*;
 use web::dates;
 
+use super::offers::LITA;
 use super::{
     after_the_gathering_with, days_in, ended_page, mount_page, record_mut, tals_page_with,
     the_gathering, used_first, used_page, CREATED_AT, PICKS,
 };
-use crate::campaign_log_drawer::the_midnight_masks;
+use crate::campaign_log_drawer::{the_midnight_masks, AMNESIA, PARANOIA};
 use crate::common::{self, YOU};
 use crate::lobby::{texts, AGNES, DAISY, HEADER, ROLAND, SAM};
 use crate::more_menu::open_menu;
-
-/// Lita Chantler.
-const LITA: &str = "01117";
-/// Amnesia, a basic weakness.
-const AMNESIA: &str = "01096";
-/// Paranoia, a basic weakness.
-const PARANOIA: &str = "01097";
 
 /// The campaign won after its two scenarios.
 const WON: HowItEnded = HowItEnded::SequenceOver {
@@ -230,6 +224,8 @@ async fn the_chronicle_has_no_control_but_the_creators_delete_campaign() {
         )
         .is_empty());
     }
+    let sams = mount_page(view.clone(), SAM, false).await;
+    assert!(texts(&sams, &format!("{HEADER} .more-menu-toggle")).is_empty());
     let handle = mount_page(view, YOU, false).await;
     assert_eq!(open_menu(&handle, HEADER).await, ["Delete campaign"]);
 }

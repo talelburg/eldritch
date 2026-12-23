@@ -20,7 +20,7 @@ use crate::common::YOU;
 use crate::lobby::{click, sent, texts, AGNES, DAISY, ROLAND, SAM};
 
 /// Lita Chantler 01117.
-pub(super) const LITA: &str = "01117";
+pub(crate) const LITA: &str = "01117";
 
 /// Lita offered as the result's first offer to `investigator`, or to
 /// nobody, answered with `answer` so far.

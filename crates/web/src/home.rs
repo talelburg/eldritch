@@ -232,10 +232,7 @@ fn place(entry: &CampaignEntry) -> Option<String> {
         CampaignEntryState::Ended {
             how: HowItEnded::SequenceOver { scenarios, .. },
             ..
-        } => Some(match scenarios {
-            1 => "The only scenario played".to_owned(),
-            scenarios => format!("All {scenarios} scenarios played"),
-        }),
+        } => Some(format!("All {scenarios} scenarios played")),
         CampaignEntryState::Ended { after, .. } => Some(after.as_ref().map_or_else(
             || "No scenario finished".to_owned(),
             |after| format!("Stopped after {}", names::scenario_name(after)),

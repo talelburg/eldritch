@@ -922,6 +922,19 @@ pub enum HowItEnded {
     NobodyCanPlay,
 }
 
+impl HowItEnded {
+    /// Whether the campaign was won, lost or survived, or `None` for one its
+    /// players ended, which is none of them.
+    #[must_use]
+    pub fn reading(self) -> Option<CampaignReading> {
+        match self {
+            Self::ByThePlayers => None,
+            Self::SequenceOver { reading, .. } => Some(reading),
+            Self::NobodyCanPlay => Some(CampaignReading::Lost),
+        }
+    }
+}
+
 /// What a campaign's guide says of its last scenario's ending: the wire form of
 /// `scenarios::campaign::CampaignReading`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

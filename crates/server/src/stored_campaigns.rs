@@ -68,10 +68,10 @@ impl Loader for StoredCampaigns {
     /// this build doesn't know, or whose record it can't read, is stored as
     /// [`StoredStage::Unreadable`], whatever its stage. What is ahead of a
     /// campaign page is worked out from the stored results and the record's
-    /// log, and a result this build can't read is unreadable too. A current game is stored with its campaign's page,
-    /// read the same way, and an unreadable page beside it stops nothing: the
-    /// game may still be played, and its `Hello` says the campaign can't be
-    /// read.
+    /// log, and a result this build can't read is unreadable too. A current
+    /// game is stored with its campaign's page, read the same way, and an
+    /// unreadable page beside it stops nothing: the game may still be played,
+    /// and its `Hello` says the campaign can't be read.
     ///
     /// # Errors
     ///

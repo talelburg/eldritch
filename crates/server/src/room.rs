@@ -1240,8 +1240,7 @@ impl CampaignRoom {
     /// [`RoomEvent::CampaignPage`]: every connection is sent the final board,
     /// then the page. Nothing follows the board where there is no page to
     /// send: one that can't be read is logged, and the room keeps the finished
-    /// game until it is next loaded, from the stored campaign page; and a
-    /// sequence that names no next scenario leaves the campaign unresumable.
+    /// game until it is next loaded, from the stored campaign page.
     ///
     /// # Errors
     ///
@@ -1327,8 +1326,8 @@ impl CampaignRoom {
     /// holding the merged record, the new result and no current game. What is
     /// ahead of it is what the sequence says after the stored results, with
     /// the merged record's log: the next scenario, or that the campaign has
-    /// ended. A record or a result this build can't
-    /// read leaves the campaign unresumable instead, as a load would. `creator` is the room's.
+    /// ended. A record or a result this build can't read leaves the campaign
+    /// unresumable instead, as a load would. `creator` is the room's.
     async fn stage_after_a_finish(&self, creator: AccountId) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
@@ -1465,6 +1464,10 @@ impl CampaignRoom {
                 &reason,
             )
         })?;
+        let abandoned = page
+            .next()
+            .expect("abandon: a campaign with an unfinished game hasn't ended")
+            .scenario;
         campaign::abandon(&self.db, &self.campaign_id, &game_id)
             .await
             .map_err(|error| failed(Some(&game_id), "it couldn't be stored", &error))?;
@@ -1473,12 +1476,10 @@ impl CampaignRoom {
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent this
         // command is.
-        if let Some(next) = view.next() {
-            let _ = self.tx.send(RoomEvent::Abandoned {
-                by: account,
-                scenario_id: next.scenario.clone(),
-            });
-        }
+        let _ = self.tx.send(RoomEvent::Abandoned {
+            by: account,
+            scenario_id: abandoned,
+        });
         let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
         Ok(())
     }

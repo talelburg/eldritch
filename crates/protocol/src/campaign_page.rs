@@ -1,4 +1,5 @@
-//! The **campaign page**: a campaign between Begin campaign and Start.
+//! The **campaign page**: a campaign with no game being played, from Begin
+//! campaign until it is deleted, once it has ended included.
 //!
 //! It holds what is ahead of it, its next scenario or that it has ended, the
 //! scenarios it has finished, its investigators each with their holder and
@@ -61,6 +62,17 @@ pub enum Ahead {
     /// Nothing: the campaign has ended (GLOSSARY **Ended campaign**), and the
     /// page takes no command.
     Ended(Ended),
+}
+
+impl Ahead {
+    /// The scenario Start plays next, or `None` once the campaign has ended.
+    #[must_use]
+    pub fn next(&self) -> Option<&NextScenario> {
+        match self {
+            Self::Next(next) => Some(next),
+            Self::Ended(_) => None,
+        }
+    }
 }
 
 /// How a campaign ended, and when.
@@ -309,20 +321,19 @@ impl CampaignPage {
         // one that was its last, or that killed or drove insane whoever was
         // left.
         let last_finish = self.finished.last().map(|last| last.finished_at);
-        let at = self.ended_by_players.or(last_finish);
         Ahead::Ended(Ended {
             how,
-            at: at.unwrap_or(self.created_at),
+            at: self
+                .ended_by_players
+                .or(last_finish)
+                .expect("ahead: only End campaign or a finished scenario ends a campaign"),
         })
     }
 
     /// The scenario Start plays next, or `None` once the campaign has ended.
     #[must_use]
     pub fn next(&self) -> Option<NextScenario> {
-        match self.ahead() {
-            Ahead::Next(next) => Some(next),
-            Ahead::Ended(_) => None,
-        }
+        self.ahead().next().cloned()
     }
 
     /// This page of a campaign whose current game this build can't resume, for
@@ -1317,10 +1328,7 @@ impl CampaignPageView {
     /// The scenario Start plays next, or `None` once the campaign has ended.
     #[must_use]
     pub fn next(&self) -> Option<&NextScenario> {
-        match &self.ahead {
-            Ahead::Next(next) => Some(next),
-            Ahead::Ended(_) => None,
-        }
+        self.ahead.next()
     }
 
     /// How and when the campaign ended, or `None` while it hasn't.

@@ -1,5 +1,5 @@
-//! The campaign page: what a member sees of a campaign between Begin
-//! campaign and Start.
+//! The campaign page: what a member sees of a campaign with no game being
+//! played, from Begin campaign on.
 //!
 //! The lobby's header, whose ⋯ menu holds Leave for a member, and for the
 //! creator Remove and the handover of the creator's role for each other member,
@@ -36,7 +36,7 @@
 //! done until the game is abandoned.
 //!
 //! Each part is a component of its own, reading what it shows from the store's
-//! [`CampaignPageView`](protocol::campaign_page::CampaignPageView).
+//! [`CampaignPageView`].
 
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRegistry;

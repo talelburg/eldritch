@@ -1,8 +1,8 @@
 //! Display names for the web UI: an entity code or id as its printed name, or
 //! raw when it has none.
 //!
-//! It also words a scenario's ending, a campaign's, a skill test's outcome and an additional
-//! action's restriction.
+//! It also words a scenario's ending, a campaign's, a skill test's outcome and
+//! an additional action's restriction.
 //!
 //! UI display only — never used for engine input.
 
@@ -147,21 +147,11 @@ pub fn ending_in_a_sentence(ending: ScenarioEnding) -> String {
 /// "Survived" or "Ended by the players".
 #[must_use]
 pub fn how_it_ended(how: HowItEnded) -> &'static str {
-    match how {
-        HowItEnded::ByThePlayers => "Ended by the players",
-        HowItEnded::SequenceOver {
-            reading: CampaignReading::Won,
-            ..
-        } => "Won",
-        HowItEnded::SequenceOver {
-            reading: CampaignReading::Survived,
-            ..
-        } => "Survived",
-        HowItEnded::SequenceOver {
-            reading: CampaignReading::Lost,
-            ..
-        }
-        | HowItEnded::NobodyCanPlay => "Lost",
+    match how.reading() {
+        None => "Ended by the players",
+        Some(CampaignReading::Won) => "Won",
+        Some(CampaignReading::Lost) => "Lost",
+        Some(CampaignReading::Survived) => "Survived",
     }
 }
 

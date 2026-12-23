@@ -39,7 +39,7 @@ use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID, DAISY, ROLAND, SAM};
 /// Sam's Daisy, then Tal's Roland: Daisy leads.
 pub(crate) const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
 
-/// When Tal's campaign was created: 13 September 2020, at noon UTC.
+/// When Tal's campaign was created, in September 2020.
 pub(crate) const CREATED_AT: i64 = 1_600_000_000_000;
 
 /// Some days after [`CREATED_AT`], at the same time of day.

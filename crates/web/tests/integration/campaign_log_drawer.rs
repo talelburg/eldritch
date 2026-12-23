@@ -43,9 +43,9 @@ const BUTTON: &str = ".app-header .campaign-log-toggle";
 const DRAWER: &str = ".campaign-log-drawer";
 
 /// Amnesia, a basic weakness.
-const AMNESIA: &str = "01096";
+pub(crate) const AMNESIA: &str = "01096";
 /// Paranoia, a basic weakness.
-const PARANOIA: &str = "01097";
+pub(crate) const PARANOIA: &str = "01097";
 /// Lita Chantler.
 const LITA: &str = "01117";
 

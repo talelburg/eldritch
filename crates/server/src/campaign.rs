@@ -20,13 +20,13 @@ use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{
-    CampaignInvestigator, CampaignPage, CampaignPageView, NextScenario, Sequence,
+    self, CampaignInvestigator, CampaignPage, CampaignPageView, Sequence,
 };
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::offer::OfferAnswers;
 use protocol::scenario_result::FinishedScenario;
-use protocol::{AccountId, CampaignId, CampaignReading, GameId};
+use protocol::{AccountId, CampaignId, GameId};
 use scenarios::campaign::{self, Campaign};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 
@@ -147,14 +147,14 @@ fn sequence(
 ) -> Sequence {
     let played = scenario_result::played(finished);
     match (campaign.next_scenario)(&played, log) {
-        campaign::NextScenario::Play(scenario) => Sequence::Next(NextScenario {
+        campaign::NextScenario::Play(scenario) => Sequence::Next(campaign_page::NextScenario {
             built: is_built(scenarios, &scenario),
             scenario,
         }),
         campaign::NextScenario::Over(reading) => Sequence::Over(match reading {
-            campaign::CampaignReading::Won => CampaignReading::Won,
-            campaign::CampaignReading::Lost => CampaignReading::Lost,
-            campaign::CampaignReading::Survived => CampaignReading::Survived,
+            campaign::CampaignReading::Won => protocol::CampaignReading::Won,
+            campaign::CampaignReading::Lost => protocol::CampaignReading::Lost,
+            campaign::CampaignReading::Survived => protocol::CampaignReading::Survived,
         }),
     }
 }
