@@ -51,9 +51,9 @@
 //! serve** — *"Museum Entrance gains: '\[action\]: Test \[combat\] (5) to
 //! attempt to break down the door to the Museum. If you are successful,
 //! immediately advance to Act 1b.'"* — a granted ability (below), which works
-//! without a special case: its back grants to a different location, and the side choice is
-//! already inside [`AbilityView::printed_in_effect`]. Its *restriction* clause is
-//! unconditional; the card is not.
+//! without a special case: its back grants to a different location, and the
+//! side choice is already inside [`AbilityView::printed_in_effect`]. Its
+//! *restriction* clause is unconditional; the card is not.
 //!
 //! # Why not "unrevealed ⇒ unenterable"
 //!
@@ -77,11 +77,11 @@
 //!
 //! # Granted abilities
 //!
-//! A card can have abilities that are not printed on it — `glossary/Gains.md`: *"If a card
-//! gains a characteristic (such as an icon, a trait, a keyword, or ability
-//! text), the card functions as if it possesses the gained characteristic."*,
-//! and *""Gained" characteristics are not considered to be "printed" on the
-//! card."*
+//! A card can have abilities that are not printed on it — `glossary/Gains.md`:
+//! *"If a card gains a characteristic (such as an icon, a trait, a keyword, or
+//! ability text), the card functions as if it possesses the gained
+//! characteristic."*, and *""Gained" characteristics are not considered to be
+//! "printed" on the card."*
 //!
 //! So [`for_source`] returns the side-in-effect **printed** abilities plus
 //! whatever the board **grants**. The grants are collected by the
@@ -94,15 +94,15 @@
 //!
 //! # Which constants reach something
 //!
-//! One sweep decides whom a constant affects, for every reader: [`AbilityView::reaching_investigator`],
-//! [`AbilityView::reaching_enemy`] and [`AbilityView::reaching_location`] ask
-//! every card on the [active walk](board::walk_active), so a constant on an
-//! enemy or a location reaches an investigator as one on their own card does.
-//! The sweep matches the effect first, then the audience, and the condition
-//! last. Three constants are read outside it: a grant, which the view collects
-//! as above because the sweep reads what a card has been granted; the text-box
-//! blank below; and *"cannot leave play"*, which [`cannot_leave_play`] asks one
-//! card about itself.
+//! One sweep decides whom a constant affects, for every reader:
+//! [`AbilityView::reaching_investigator`], [`AbilityView::reaching_enemy`] and
+//! [`AbilityView::reaching_location`] ask every card on the [active
+//! walk](board::walk_active), so a constant on an enemy or a location reaches
+//! an investigator as one on their own card does. The sweep matches the effect
+//! first, then the audience, and the condition last. Three constants are read
+//! outside it: a grant, which the view collects as above because the sweep
+//! reads what a card has been granted; the text-box blank below; and *"cannot
+//! leave play"*, which [`cannot_leave_play`] asks one card about itself.
 //!
 //! # Blanked text
 //!
