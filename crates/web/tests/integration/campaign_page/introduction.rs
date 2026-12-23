@@ -15,7 +15,7 @@ use web::store::ConnStatus;
 use web_sys::Element;
 
 use super::{mount_page, page_arrives, tals_page_with, PICKS};
-use crate::common::{self, BoardHandle, YOU};
+use crate::common::{self, BoardHandle, Style, YOU};
 use crate::double_click::click_counted;
 use crate::lobby::connection::{connection_becomes, locked};
 use crate::lobby::{mount_lobby, tals_ready_lobby_with_picks, texts, SAM};
@@ -76,6 +76,60 @@ async fn begin_campaign_opens_the_guides_two_sections_for_every_member_with_only
         assert!(!is_open(&handle));
         assert!(handle.rx.try_recv().is_err(), "closing sends nothing");
     }
+}
+
+/// The story is in italics. The paragraph that says what the campaign is isn't,
+/// but for its titles, and neither is the one after it.
+#[wasm_bindgen_test]
+async fn the_story_is_in_italics_and_the_rest_upright_with_its_titles_in_italics() {
+    common::inject_style();
+    let handle = begun_for(SAM).await;
+
+    let paragraphs: Vec<_> = common::all(&handle.root, &format!("{OVERLAY} p"))
+        .iter()
+        .map(common::styled_runs)
+        .collect();
+
+    for story in &paragraphs[..3] {
+        assert!(matches!(&story[..], [(_, Style::Italic)]), "{story:?}");
+    }
+    let [(title, Style::Italic), (says, Style::Upright), (game, Style::Italic), (_, Style::Upright), (again, Style::Italic), (end, Style::Upright)] =
+        &paragraphs[3][..]
+    else {
+        panic!("three titles in upright text: {:?}", paragraphs[3]);
+    };
+    assert_eq!(title, "Night of the Zealot");
+    assert_eq!(says, " is a campaign for ");
+    assert_eq!([game, again], ["Arkham Horror: The Card Game"; 2]);
+    assert_eq!(end, " core set.");
+    assert!(
+        matches!(&paragraphs[4][..], [(_, Style::Upright)]),
+        "{:?}",
+        paragraphs[4]
+    );
+}
+
+#[wasm_bindgen_test]
+async fn each_step_opens_in_bold_with_its_number_and_no_marker_is_visible() {
+    common::inject_style();
+    let handle = begun_for(SAM).await;
+
+    let opens: Vec<_> = common::all(&handle.root, &format!("{OVERLAY} li.guide-step"))
+        .iter()
+        .map(|step| common::styled_runs(step).swap_remove(0))
+        .collect();
+
+    assert_eq!(
+        opens,
+        [
+            "1. Choose investigator(s).",
+            "2. Each player assembles his or her investigator deck.",
+            "3. Choose difficulty level.",
+            "4. Assemble the campaign chaos bag.",
+        ]
+        .map(|open| (open.to_owned(), Style::Bold))
+    );
+    assert!(!in_overlay(&handle, ":is(h2, p, li)").concat().contains('*'));
 }
 
 /// *"Standard (I want a challenge): +1, 0, 0, –1, –1, –1, –2, –2, –3, –4,

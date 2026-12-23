@@ -40,16 +40,20 @@ upstream commit to pin, so provenance is the URL, the pull date and the hash.
 ```
 night_of_the_zealot_campaign_guide.pdf               the publisher's artifact, pinned
 raw/night_of_the_zealot_campaign_guide.bbox.xml      the page geometry the converter reads
+raw/night_of_the_zealot_campaign_guide.fonts.xml     the font runs it reads beside it
 night-of-the-zealot/*.md                             the conversion
 ```
 
-**The `raw/` geometry is the converter's actual input.** It is
-`pdftotext -bbox-layout` output: every word on every page with its bounding
-box. Committing it is what makes the conversion reproducible on a machine with
-no poppler installed, since `pdftotext` output is not stable across poppler
-versions. The PDF is kept as the pinned original, which any question about
-the conversion's fidelity is settled against. Nobody should read it in normal
-work; that is what the markdown is for.
+**The two `raw/` files are the converter's actual input**, both exactly as
+poppler wrote them. The geometry is `pdftotext -bbox-layout` output: every word
+on every page with its bounding box, and nothing about how it is set. The font
+runs are `pdftohtml -xml -i -zoom 1 -noroundcoord` output: the same text again,
+each run of it marked bold or italic, at the geometry's scale. Committing them
+is what makes the conversion reproducible on a machine with no poppler
+installed, since poppler's output is not stable across versions. The PDF is
+kept as the pinned original, which any question about the conversion's fidelity
+is settled against. Nobody should read it in normal work; that is what the
+markdown is for.
 
 ## Layout
 
@@ -85,11 +89,20 @@ are a four-column table, so each label appears four times, as printed.
 `convert` never writes it, but `verify` checks its words against p. 8
 (below).
 
+**Bold and italics are written as markdown**, `*italic*` and `**bold**`, one
+inside the other where the guide does so: `**Easy (*I want to experience the
+story*):** +1, …`. Punctuation is inside or outside the markers as its own font
+says, which differs between lines that otherwise read alike: *"your house is
+still standing."* has an italic full stop under no resolution and an upright one
+under Resolutions 2 and 3. Headings carry no emphasis, those cut from a bold
+run-in label included, and `campaign_log.md` carries none. A search for a phrase
+can be interrupted by a marker, so search for a shorter one if it finds nothing.
+
 ## How the conversion works
 
 `scripts/ffg-campaign-guide.py`, standard library only. `convert` reads the
-committed geometry; `convert --pdf <pdf>` regenerates it first and is the only
-path that needs poppler. It builds on `scripts/ffg_geometry.py`, the
+committed raw files; `convert --pdf <pdf>` regenerates both first and is the
+only path that needs poppler. It builds on `scripts/ffg_geometry.py`, the
 document-independent core it shares with the Official FAQ's converter
 (`../official-faq/SOURCE.md` describes that core). What is here is each
 guide's own, as one `Guide` value: its measurements, icon map, file split,
@@ -141,6 +154,17 @@ the setup beside it. The converter works from geometry instead:
   this converter's, not the shared core's: the Official FAQ's geometry has
   words opening with `)`, `…”` and `.38`, and its conversion is left as it
   was verified.
+- **Emphasis.** The font runs are joined to the geometry line by line, and by
+  character within a line, because some words mix styles, such as an italic
+  *standing* with an upright full stop. A run belongs to the line whose middle
+  is nearest its own. Of the 471 lines on pp. 1–7, thumbnails left out, 397 are
+  spelled alike in both files. In 73 the geometry doubles the list marker, and
+  in 1, p. 4's *"red‑haired"*, it has a non-breaking hyphen where the runs have a
+  plain one. **A line that differs in any other way aborts the run**, as does a
+  font run on no line. An emphasised run with no letter or digit in it is left
+  plain, such as the lone italic comma on p. 4, and bold and italics that overlap
+  without nesting abort, since neither can be written as markdown. The markers go
+  in last, so everything above matches on the text without them.
 - **Furniture.** The page number (y=516.1 on pp. 2–7) and p. 8's photocopy
   and copyright footer are dropped, and only those: anything else below the
   threshold aborts the run.
@@ -209,7 +233,7 @@ arrows of the Scenarios list, and the blank space the form leaves to write in.
 python3 -I scripts/ffg-campaign-guide.py verify
 ```
 
-It re-runs the conversion from the committed geometry and byte-compares every
+It re-runs the conversion from the committed raw files and byte-compares every
 generated file, and it fails on any glyph sentinel or private-use codepoint
 left in any file in the directory. It then checks **completeness**: every
 alphanumeric character in pp. 1–7's geometry appears in the generated files,
@@ -226,7 +250,9 @@ would break does not hold:
 - Campaign Setup's steps read 1–4;
 - every file exists, which means every part title was found.
 
-The two-column pages, 2–7, were also read against the rendered PDF.
+The two-column pages, 2–7, were also read against the rendered PDF, and so was
+the emphasis on pp. 1–7. How a full stop is set is too small to see there, and
+rests on the font runs.
 
 ## Refreshing
 
@@ -238,20 +264,20 @@ re-pinning one.
 2. For a new guide, add a `Guide` to `GUIDES` in
    `scripts/ffg-campaign-guide.py`, measuring its constants against the
    geometry rather than copying them.
-3. Convert, which regenerates the geometry under `raw/`:
+3. Convert, which regenerates the geometry and the font runs under `raw/`:
 
    ```sh
    python3 -I scripts/ffg-campaign-guide.py convert --pdf data/campaign-guides/<file>.pdf
    ```
 
-   It needs `pdftotext` (poppler-utils) on PATH. An abort names what it could
+   It needs `pdftotext` and `pdftohtml` (both poppler-utils) on PATH. An abort names what it could
    not place: treat it as a signal to update the converter, not to work
    around it.
 4. Transcribe the guide's Campaign Log sheet by hand into `campaign_log.md`.
 5. Verify, and read the two-column pages against the rendered PDF.
 
 To re-run after changing the converter, drop the flag: `convert` alone reads
-the committed geometry and needs no poppler.
+the committed raw files and needs no poppler.
 
 ## Attribution
 

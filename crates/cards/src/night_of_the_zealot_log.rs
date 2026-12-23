@@ -2,7 +2,8 @@
 //!
 //! Each phrase is verbatim from the campaign guide
 //! (`data/campaign-guides/night-of-the-zealot/`), curly apostrophe included,
-//! and a test checks them against it both ways. Here rather than in
+//! without the italics it is set in there, and a test checks them against it
+//! both ways. Here rather than in
 //! `scenarios`, so that a card and a scenario name the same constant: act
 //! 01146 reads *"each enemy recorded in your Campaign Log under "Cultists Who
 //! Got Away,""*.
@@ -62,13 +63,16 @@ mod tests {
     }
 
     /// Every note is the whole text the guide prints between *"record that"*
-    /// and the full stop, and the guide asks for no other.
+    /// and the full stop, its emphasis markers aside, and the guide asks for no
+    /// other.
     #[test]
     fn the_notes_are_the_guides_record_that_lines() {
         let mut printed = BTreeSet::new();
         for entry in fs::read_dir(guide()).expect("the guide is vendored") {
             let path = entry.expect("directory entry").path();
-            let page = fs::read_to_string(&path).expect("a guide page is text");
+            let page = fs::read_to_string(&path)
+                .expect("a guide page is text")
+                .replace('*', "");
             for (_, rest) in page
                 .match_indices("record that ")
                 .map(|(at, lead)| page.split_at(at + lead.len()))

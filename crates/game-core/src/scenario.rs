@@ -200,6 +200,9 @@ pub struct MapCell {
 
 /// One line of a campaign guide's page, verbatim, and how the guide sets it.
 ///
+/// The text is the vendored guide's markdown, without the line's own marker:
+/// `*italic*` and `**bold**`, one inside the other where the guide prints it so.
+///
 /// A picture the guide prints that the app makes unnecessary is left out, along
 /// with the words that point to it. The encounter-set icons help a group find
 /// cards in their physical collection, and a suggested location placement tells
@@ -214,8 +217,8 @@ pub enum GuideLine {
     Paragraph(&'static str),
     /// A bullet of a list.
     Bullet(&'static str),
-    /// A numbered step, its printed number included: *"1. Choose
-    /// investigator(s)."*
+    /// A numbered step, its printed number included: `**1. Choose
+    /// investigator(s).** Each player…`
     Step(&'static str),
     /// A bullet under the [`Bullet`](Self::Bullet) or the [`Step`](Self::Step)
     /// before it.
@@ -229,6 +232,9 @@ pub enum GuideLine {
 pub type Passage = &'static [GuideLine];
 
 /// What a scenario's campaign guide prints for one of its endings, verbatim.
+///
+/// The story and the instructions are the vendored guide's markdown, as
+/// [`GuideLine`]'s text is. The heading carries no emphasis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolutionText {
     /// The ending it is printed for.

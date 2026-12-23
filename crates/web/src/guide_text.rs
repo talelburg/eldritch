@@ -1,4 +1,5 @@
-//! A campaign guide's text as the introductions' overlays show it.
+//! A campaign guide's text as the introductions' and the resolution's overlays
+//! show it.
 
 use game_core::scenario::{GuideLine, Passage};
 use leptos::prelude::*;
@@ -44,16 +45,44 @@ fn is_listed(line: &GuideLine) -> bool {
     }
 }
 
-/// One line of the guide, its symbol tokens drawn as glyphs.
+/// One line of the guide.
 fn line_view(line: GuideLine) -> AnyView {
-    let markup = card::render_markup;
     match line {
-        GuideLine::Heading(text) => view! { <h2>{markup(text)}</h2> }.into_any(),
-        GuideLine::Paragraph(text) => view! { <p>{markup(text)}</p> }.into_any(),
-        GuideLine::Bullet(text) => view! { <li>{markup(text)}</li> }.into_any(),
-        GuideLine::Step(text) => view! { <li class="guide-step">{markup(text)}</li> }.into_any(),
+        GuideLine::Heading(text) => view! { <h2>{text_view(text)}</h2> }.into_any(),
+        GuideLine::Paragraph(text) => view! { <p>{text_view(text)}</p> }.into_any(),
+        GuideLine::Bullet(text) => view! { <li>{text_view(text)}</li> }.into_any(),
+        GuideLine::Step(text) => view! { <li class="guide-step">{text_view(text)}</li> }.into_any(),
         GuideLine::SubBullet(text) => {
-            view! { <li class="sub-bullet">{markup(text)}</li> }.into_any()
+            view! { <li class="sub-bullet">{text_view(text)}</li> }.into_any()
         }
     }
+}
+
+/// `text`, in the vendored guide's markdown, with its bold and italics set and
+/// its symbol tokens drawn as glyphs.
+///
+/// `**` turns bold on or off and `*` italics, each whatever the other is, so
+/// either may hold the other.
+pub(crate) fn text_view(text: &str) -> Vec<AnyView> {
+    let mut views = Vec::new();
+    let mut italic = false;
+    for (doubles, run) in text.split("**").enumerate() {
+        let bold = doubles % 2 == 1;
+        for (singles, piece) in run.split('*').enumerate() {
+            if singles > 0 {
+                italic = !italic;
+            }
+            if piece.is_empty() {
+                continue;
+            }
+            let piece = card::render_markup(piece);
+            views.push(match (bold, italic) {
+                (false, false) => piece.into_any(),
+                (false, true) => view! { <em>{piece}</em> }.into_any(),
+                (true, false) => view! { <strong>{piece}</strong> }.into_any(),
+                (true, true) => view! { <strong><em>{piece}</em></strong> }.into_any(),
+            });
+        }
+    }
+    views
 }

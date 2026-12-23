@@ -20,7 +20,7 @@ use wasm_bindgen_test::*;
 use web::store::ConnStatus;
 
 use crate::campaign_page::{after_the_gathering_with, mount_page, page_arrives};
-use crate::common::{self, arrives, BoardHandle, YOU};
+use crate::common::{self, arrives, BoardHandle, Run, Style, YOU};
 use crate::lobby::{click, texts, SAM};
 
 /// Resolution 1: the house burns.
@@ -168,6 +168,54 @@ async fn each_of_the_gatherings_endings_opens_with_its_own_story_and_instruction
             ["Look at the board", "Continue to the campaign page"]
         );
     }
+}
+
+/// The runs of each instruction in the overlay.
+fn instructions(handle: &BoardHandle) -> Vec<Vec<Run>> {
+    common::all(
+        &handle.root,
+        &format!("{OVERLAY} .resolution-instructions li"),
+    )
+    .iter()
+    .map(common::styled_runs)
+    .collect()
+}
+
+#[wasm_bindgen_test]
+async fn the_story_and_what_the_log_records_are_in_italics_and_killed_is_in_bold() {
+    common::inject_style();
+    let handle = mount_finished(ScenarioEnding::Resolution(ResolutionId::new(3))).await;
+
+    let story = common::styled_runs(&common::one(
+        &handle.root,
+        &format!("{OVERLAY} .resolution-story p"),
+    ));
+    assert!(matches!(&story[..], [(_, Style::Italic)]), "{story:?}");
+
+    let instructions = instructions(&handle);
+    let records = "In your Campaign Log, record that ".to_owned();
+    assert_eq!(
+        instructions[0],
+        [
+            (records, Style::Upright),
+            (
+                "Lita was forced to find others to help her cause".to_owned(),
+                Style::Italic
+            ),
+            (".".to_owned(), Style::Upright),
+        ]
+    );
+    assert_eq!(
+        instructions[3][..2],
+        [
+            (
+                "Each investigator who has not resigned is ".to_owned(),
+                Style::Upright
+            ),
+            ("killed".to_owned(), Style::Bold),
+        ]
+    );
+    assert!(!in_overlay(&handle, ":is(h2, p, li)").concat().contains('*'));
 }
 
 /// A scenario whose guide's text isn't carried: The Midnight Masks isn't built.
@@ -323,6 +371,7 @@ async fn the_overlay_is_on_top_of_the_board() {
 /// finished game may no longer replay.
 #[wasm_bindgen_test]
 async fn the_campaign_page_opens_the_same_text_with_only_close() {
+    common::inject_style();
     let handle = mount_page(page(), SAM, false).await;
     assert!(!is_open(&handle));
 
@@ -330,7 +379,15 @@ async fn the_campaign_page_opens_the_same_text_with_only_close() {
 
     assert_eq!(in_overlay(&handle, "h2"), ["Resolution 1"]);
     assert_eq!(in_overlay(&handle, ".resolution-story p").len(), 1);
-    assert_eq!(in_overlay(&handle, ".resolution-instructions li").len(), 4);
+    let instructions = instructions(&handle);
+    assert_eq!(instructions.len(), 4);
+    assert_eq!(
+        instructions[0][1],
+        (
+            "your house has burned to the ground".to_owned(),
+            Style::Italic
+        )
+    );
     assert_eq!(in_overlay(&handle, ".resolution-happened li"), HAPPENED);
     assert_eq!(in_overlay(&handle, "button"), ["Close"]);
 

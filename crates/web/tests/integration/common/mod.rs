@@ -34,7 +34,7 @@ use web::store::{self, ClientState, ConnStatus};
 use web::{card_image, registry};
 use web_sys::{
     DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
-    PointerEvent, PointerEventInit,
+    Node, PointerEvent, PointerEventInit,
 };
 
 /// The last element matching `sel`: the browser tests share one page, where
@@ -278,6 +278,50 @@ pub(crate) fn computed(el: &Element, property: &str) -> String {
         .expect("a style declaration")
         .get_property_value(property)
         .expect("the property")
+}
+
+/// How a run of text is set, as a reader sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Style {
+    Upright,
+    Italic,
+    Bold,
+    BoldItalic,
+}
+
+/// A run of text in one style.
+pub(crate) type Run = (String, Style);
+
+/// The text under `el`, in runs of one style each.
+///
+/// Read from the computed style, so a test injects the stylesheet first.
+pub(crate) fn styled_runs(el: &Element) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    add_styled_runs(el, &mut runs);
+    runs
+}
+
+fn add_styled_runs(el: &Element, runs: &mut Vec<Run>) {
+    let weight: f64 = computed(el, "font-weight").parse().expect("a number");
+    let style = match (weight >= 600.0, computed(el, "font-style") == "italic") {
+        (false, false) => Style::Upright,
+        (false, true) => Style::Italic,
+        (true, false) => Style::Bold,
+        (true, true) => Style::BoldItalic,
+    };
+    let nodes = el.child_nodes();
+    for node in (0..nodes.length()).filter_map(|i| nodes.item(i)) {
+        if let Some(child) = node.dyn_ref::<Element>() {
+            add_styled_runs(child, runs);
+        } else if node.node_type() == Node::TEXT_NODE {
+            let text = node.text_content().unwrap_or_default();
+            match runs.last_mut() {
+                _ if text.is_empty() => {}
+                Some((run, set)) if *set == style => run.push_str(&text),
+                _ => runs.push((text, style)),
+            }
+        }
+    }
 }
 
 /// Point at `host` and let the popover it carries render.
