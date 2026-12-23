@@ -29,18 +29,19 @@
 use std::fmt;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::TokenOutcome;
+use card_dsl::dsl::{ScenarioSymbol, TokenOutcome, Trigger};
 use serde::{Deserialize, Serialize};
 
+use crate::card_registry::CardRegistry;
 use crate::engine::{EngineOutcome, ResolutionCx, SetupCx};
-use crate::state::{CampaignLog, ChaosToken, GameState, InvestigatorId, LocationId};
+use crate::state::CampaignLog;
 
 /// Stable, serializable identifier for a scenario.
 ///
 /// Newtype around [`String`]: the scenario-side counterpart of
 /// [`CardCode`], which wraps a `Cow<'static, str>` instead so a card's
 /// code can be a `const`. Kept on
-/// [`GameState`] so action-log replay can
+/// [`GameState`](crate::state::GameState) so action-log replay can
 /// resolve the active scenario module via the registry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ScenarioId(String);
@@ -130,48 +131,6 @@ pub enum ScenarioEnding {
     NoResolution,
 }
 
-/// Read-only board view handed to a scenario's symbol-token hook
-/// ([`ScenarioModule::resolve_symbol`]).
-///
-/// Carries the testing investigator and the live state so the hook can compute
-/// board-dependent values (e.g. "number of Ghoul enemies at your location").
-pub struct SymbolCtx<'a> {
-    state: &'a GameState,
-    investigator: InvestigatorId,
-}
-
-impl<'a> SymbolCtx<'a> {
-    /// Construct a context for `investigator` over `state`.
-    #[must_use]
-    pub(crate) fn new(state: &'a GameState, investigator: InvestigatorId) -> Self {
-        Self {
-            state,
-            investigator,
-        }
-    }
-
-    /// The full game state (read-only).
-    #[must_use]
-    pub fn state(&self) -> &GameState {
-        self.state
-    }
-
-    /// The investigator whose skill test drew the symbol.
-    #[must_use]
-    pub fn investigator(&self) -> InvestigatorId {
-        self.investigator
-    }
-
-    /// The testing investigator's current location, if placed.
-    #[must_use]
-    pub fn investigator_location(&self) -> Option<LocationId> {
-        self.state
-            .investigators
-            .get(&self.investigator)
-            .and_then(|inv| inv.current_location)
-    }
-}
-
 /// A scenario's **location layout**: the connections printed as connection
 /// symbols on its location cards, as unordered pairs of card codes.
 ///
@@ -247,39 +206,26 @@ pub struct ResolutionText {
     pub instructions: &'static [&'static str],
 }
 
-/// Static bundle of function pointers for one
-/// scenario module.
+/// Static bundle of function pointers and data for one scenario module.
 ///
-/// Mirrors [`CardRegistry`](crate::card_registry::CardRegistry)'s
+/// Mirrors [`CardRegistry`]'s
 /// shape: no `dyn`, no `Box`, [`Copy`]-able.
 #[derive(Debug, Clone, Copy)]
 pub struct ScenarioModule {
-    /// Resolve a drawn chaos **symbol** token (Skull/Cultist/Tablet/
-    /// `ElderThing`) against live board state, as the scenario reference
-    /// card's [`TokenOutcome`] — the same shape an investigator's elder sign
-    /// carries. `None` means this scenario has no reference-card symbol
-    /// effects (test fixtures); the engine then falls back to the static
-    /// [`TokenModifiers`](crate::state::TokenModifiers) table. Never called
-    /// for Numeric/AutoFail/ElderSign tokens.
+    /// The code of the scenario's **reference card**, whose abilities are what
+    /// the `[skull]` / `[cultist]` / `[tablet]` / `[elder_thing]` tokens do
+    /// ([`Trigger::ScenarioSymbol`]). The card is a card module like any other,
+    /// and the engine looks its abilities up in the
+    /// [`CardRegistry`] the game runs with.
     ///
-    /// The hook is called twice per revealed symbol, and each call's result is
-    /// read for different parts:
+    /// `None` for a scenario with no reference card (test fixtures): those
+    /// tokens are then the static
+    /// [`TokenModifiers`](crate::state::TokenModifiers).
     ///
-    /// - **At token reveal (ST.3).** Its `immediate` part is pushed for ST.4,
-    ///   so a board-gated branch (The Gathering's `[tablet]` damage) is decided
-    ///   against the board at reveal. Its `modifier` is recorded unevaluated
-    ///   and read at ST.5, so a hook that wants a live value returns a live
-    ///   [`IntExpr`](card_dsl::dsl::IntExpr); one that returns `IntExpr::Lit`
-    ///   freezes the value it computed at reveal.
-    /// - **Again at ST.7**, after the test's result is known. Only its
-    ///   result-conditional parts, `on_success` / `on_fail`, are read, and
-    ///   they are read live (ADR 0005): a board-gated choice between them is
-    ///   decided against the board at ST.7, not at reveal. Nothing from the
-    ///   ST.3 call is kept for this one.
-    ///
-    /// So the hook must be a pure function of its token and the board it is
-    /// handed.
-    pub resolve_symbol: Option<fn(ChaosToken, &SymbolCtx) -> TokenOutcome>,
+    /// A code with no record is a panic when a symbol is revealed. The
+    /// `scenarios` crate's `every_reference_card_has_a_record` proves every
+    /// shipped scenario's has one.
+    pub reference_card: Option<&'static CardCode>,
     /// Set the scenario up, in the order its campaign guide prints: put
     /// locations into play, set cards aside, build the encounter, act and
     /// agenda decks, start the investigators somewhere.
@@ -301,7 +247,7 @@ pub struct ScenarioModule {
     pub resolution: fn(ScenarioEnding, &mut ResolutionCx) -> EngineOutcome,
     /// This scenario's [`LocationLayout`]. Read when a location enters
     /// play, in setup or later, which is the only moment both of a connection's
-    /// [`LocationId`]s exist. `&[]` for a scenario with no connected
+    /// [`LocationId`](crate::state::LocationId)s exist. `&[]` for a scenario with no connected
     /// locations (test fixtures).
     pub layout: LocationLayout,
     /// Where each location stands on the map a client draws. Presentation
@@ -366,8 +312,7 @@ impl ScenarioRegistry {
 /// scenario module (no active scenario, or an id the scenario registry doesn't
 /// know).
 ///
-/// `scenario` is the module the apply resolved once from `state.scenario_id`;
-/// mirrors [`resolve_symbol_token`].
+/// `scenario` is the module the apply resolved once from `state.scenario_id`.
 ///
 /// An absent layout is not an error: it connects nothing.
 #[must_use]
@@ -375,23 +320,42 @@ pub fn scenario_layout(scenario: Option<&ScenarioModule>) -> LocationLayout {
     scenario.map_or(&[], |module| module.layout)
 }
 
-/// Resolve a drawn chaos symbol token against the active scenario's
-/// reference-card effects, if any.
+/// What `symbol` does on the active scenario's reference card, cloned as the
+/// card declares it, nothing evaluated.
 ///
-/// Resolution goes through [`ScenarioModule::resolve_symbol`] on `scenario`,
-/// the module the apply resolved once from `state.scenario_id`. Returns `None`
-/// when the apply runs no scenario module, or the module has no symbol hook —
-/// callers then fall back to the static
-/// [`TokenModifiers`](crate::state::TokenModifiers) path.
-#[must_use]
-pub fn resolve_symbol_token(
+/// `scenario` is the module the apply resolved once from `state.scenario_id`.
+/// `None` when the apply runs no scenario module, or the module names no
+/// [`reference_card`](ScenarioModule::reference_card): the caller then falls
+/// back to the static [`TokenModifiers`](crate::state::TokenModifiers). A
+/// symbol the reference card doesn't print is the default outcome, 0 with no
+/// effect.
+///
+/// # Panics
+///
+/// Panics if `cards` has no record of the reference card.
+pub(crate) fn reference_card_outcome(
     scenario: Option<&ScenarioModule>,
-    state: &GameState,
-    token: ChaosToken,
-    investigator: InvestigatorId,
+    cards: &CardRegistry,
+    symbol: ScenarioSymbol,
 ) -> Option<TokenOutcome> {
-    let hook = scenario?.resolve_symbol?;
-    Some(hook(token, &SymbolCtx::new(state, investigator)))
+    let code = scenario?.reference_card?;
+    let Some(abilities) = cards.abilities_for(code) else {
+        unreachable!(
+            "reference_card_outcome: reference card {code} must have a record, as \
+             every_reference_card_has_a_record proves for every shipped scenario"
+        )
+    };
+    let outcome = abilities
+        .iter()
+        .find_map(|ability| match &ability.trigger {
+            Trigger::ScenarioSymbol {
+                symbol: printed,
+                outcome,
+            } if *printed == symbol => Some(outcome.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    Some(outcome)
 }
 
 #[cfg(test)]
@@ -399,7 +363,6 @@ mod tests {
     use std::ptr;
 
     use super::*;
-    use crate::state::GameStateBuilder;
     use crate::test_support::NO_OP_MODULE;
 
     static FAKE_MODULE: ScenarioModule = NO_OP_MODULE;
@@ -431,15 +394,5 @@ mod tests {
         let reg = fake_registry();
         let id = ScenarioId::new("nonexistent");
         assert!((reg.module_for)(&id).is_none());
-    }
-
-    #[test]
-    fn symbol_ctx_exposes_investigator_and_state() {
-        let state = GameStateBuilder::new().build();
-        let inv = InvestigatorId(1);
-        let ctx = SymbolCtx::new(&state, inv);
-        assert_eq!(ctx.investigator(), inv);
-        // No investigator placed → location is None.
-        assert!(ctx.investigator_location().is_none());
     }
 }

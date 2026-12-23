@@ -336,7 +336,7 @@ pub(in crate::engine::dispatch) fn resume_result_order(
 ///   [`chaos_symbol_effect`] from the token on
 ///   [`revealed`](InFlightSkillTest::revealed), the way the committed cards'
 ///   abilities are looked up: an elder sign from the investigator card, sourced
-///   to it; a scenario symbol from the scenario's symbol hook, controller-only.
+///   to it; a scenario symbol from the scenario reference card, controller-only.
 /// - [`St7Result::Addition`]: the committed card's added effect, named after that
 ///   card, with its position, so the effect can act on its own card (Opportunist
 ///   01053 returns itself to hand).

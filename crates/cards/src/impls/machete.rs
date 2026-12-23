@@ -45,7 +45,7 @@
 
 use card_dsl::dsl::{self, Ability, IntExpr};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::GameState;
 
@@ -93,7 +93,7 @@ pub fn abilities() -> Vec<Ability> {
 /// engaged with you". `Massive` is unparsed corpus-wide, so such an enemy is
 /// absent from the engaged set and the bonus is withheld. Under-granting, not
 /// over-granting; this is the keyword's first live consumer.
-fn sole_engaged_target(state: &GameState, ctx: &EvalContext) -> bool {
+fn sole_engaged_target(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     let Some(target) = ctx.chosen_enemy() else {
         return false;
     };
@@ -140,23 +140,23 @@ mod tests {
         ctx.set_chosen_enemy(TARGET);
 
         assert!(
-            sole_engaged_target(&board(&[(1, Some(ACTOR))]), &ctx),
+            sole_engaged_target(&board(&[(1, Some(ACTOR))]), &crate::REGISTRY, &ctx),
             "target is the only enemy engaged with you → bonus"
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(ACTOR)), (2, Some(ACTOR))]), &ctx),
+            !sole_engaged_target(&board(&[(1, Some(ACTOR)), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
             "a second enemy engaged with you → no bonus"
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, None), (2, Some(ACTOR))]), &ctx),
+            !sole_engaged_target(&board(&[(1, None), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
             "attacking an unengaged enemy while engaged with exactly one other → no bonus",
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, None)]), &ctx),
+            !sole_engaged_target(&board(&[(1, None)]), &crate::REGISTRY, &ctx),
             "engaged with nothing at all → no bonus",
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(OTHER))]), &ctx),
+            !sole_engaged_target(&board(&[(1, Some(OTHER))]), &crate::REGISTRY, &ctx),
             "enemy engaged to another player → no bonus (FAQ)",
         );
         // The two shapes above agree with a count-only encoding (the actor is
@@ -164,14 +164,14 @@ mod tests {
         // actor is engaged with exactly one enemy, so a count of 1
         // holds and would wrongly grant the bonus.
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(OTHER)), (2, Some(ACTOR))]), &ctx),
+            !sole_engaged_target(&board(&[(1, Some(OTHER)), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
             "target engaged to another player while you are engaged with exactly \
              one *other* enemy → no bonus",
         );
 
         let unbound = EvalContext::for_controller(ACTOR);
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(ACTOR))]), &unbound),
+            !sole_engaged_target(&board(&[(1, Some(ACTOR))]), &crate::REGISTRY, &unbound),
             "no attacked enemy bound → no bonus",
         );
     }

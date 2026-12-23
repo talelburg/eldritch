@@ -39,7 +39,7 @@
 
 use card_dsl::dsl::{self, Ability, LocationTarget};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::{GameState, Status};
@@ -81,7 +81,7 @@ fn draw(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 }
 
 /// `true` while the controller is still in the game (not eliminated).
-fn drawer_active(state: &GameState, ctx: &EvalContext) -> bool {
+fn drawer_active(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     state
         .investigators
         .get(&ctx.controller)

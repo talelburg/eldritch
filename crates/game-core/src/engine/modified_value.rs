@@ -657,9 +657,8 @@ fn sweep(
 ///
 /// The delta is an expression evaluated **here**, at read time, against
 /// the row's investigator as "you". A `Modify` writes an
-/// [`IntExpr::Lit`](card_dsl::dsl::IntExpr::Lit), as does the revealed chaos
-/// token's ±N; the elder-sign row carries the investigator card's own
-/// expression, so Roland Banks 01001's *"+1 for each clue on your
+/// [`IntExpr::Lit`](card_dsl::dsl::IntExpr::Lit), as does a numeric chaos
+/// token's ±N; a symbol's row carries the expression its card declares, so Roland Banks 01001's *"+1 for each clue on your
 /// location"* counts the clues that are there at ST.5 rather than the ones
 /// that were there at the reveal.
 fn collect_recorded(

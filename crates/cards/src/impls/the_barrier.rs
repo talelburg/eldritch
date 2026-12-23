@@ -76,7 +76,7 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::state::{GameState, Owner};
@@ -161,7 +161,7 @@ pub fn abilities() -> Vec<Ability> {
 /// player order, and the Hallway group can afford the current act's clue
 /// threshold — the affordability half is the offer-side gate shared with the
 /// resolve-side `round_end_advance`.
-fn can_advance(state: &GameState, ctx: &EvalContext) -> bool {
+fn can_advance(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     let Some(hallway) = evaluator::location_id_by_code(state, &codes::HALLWAY) else {
         return false;
     };

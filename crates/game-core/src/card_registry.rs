@@ -95,15 +95,26 @@ use crate::state::GameState;
 pub type NativeEffectFn = fn(&mut NativeCx, &EvalContext) -> EngineOutcome;
 
 /// A card-local read-only predicate backing a [`Condition::Native`] gate:
-/// returns whether the condition holds against the current board and evaluation
-/// context.
+/// whether the condition holds.
+///
+/// It reads the board, the [`CardRegistry`] the game runs with (for what it
+/// asks of a card's metadata) and the evaluation context.
 ///
 /// Dispatched from `eval_condition` via [`CardRegistry::native_condition_for`],
 /// whether the condition guards an effect or an ability's
 /// [`eligibility`](card_dsl::dsl::Ability::eligibility).
 ///
 /// [`Condition::Native`]: card_dsl::dsl::Condition::Native
-pub type NativeConditionFn = fn(&GameState, &EvalContext) -> bool;
+pub type NativeConditionFn = fn(&GameState, &CardRegistry, &EvalContext) -> bool;
+
+/// A card-local read-only number backing an [`IntExpr::Native`]: returns the
+/// signed number itself, so a printed *"-X"* comes back negative.
+///
+/// It takes what a [`NativeConditionFn`] takes, and is dispatched from
+/// `eval_int_expr` via [`CardRegistry::native_number_for`] at every read.
+///
+/// [`IntExpr::Native`]: card_dsl::dsl::IntExpr::Native
+pub type NativeNumberFn = fn(&GameState, &CardRegistry, &EvalContext) -> i8;
 
 /// One card's whole registration: its code, the abilities on each side, and the
 /// native fns its abilities name by tag.
@@ -112,9 +123,9 @@ pub type NativeConditionFn = fn(&GameState, &EvalContext) -> bool;
 /// `cards::impls::ALL`; a [`CardRegistry`] layer holds a slice of them, and
 /// every ability and native lookup is a search over it.
 ///
-/// The two native namespaces stay separate because the engine resolves them
-/// through separate lookups — an effect mutates, a condition only reads — so a
-/// tag listed in the wrong slice is never found. Build one with
+/// The three native namespaces stay separate because the engine resolves them
+/// through separate lookups — an effect mutates, a condition and a number only
+/// read, and each returns its own type — so a tag listed in the wrong slice is never found. Build one with
 /// [`CardRecord::new`] and chain only the setters the card needs.
 #[derive(Debug, Clone)]
 pub struct CardRecord {
@@ -132,6 +143,9 @@ pub struct CardRecord {
     /// [`Condition::Native`](card_dsl::dsl::Condition::Native) tags and their
     /// predicates.
     pub native_conditions: &'static [(&'static str, NativeConditionFn)],
+    /// [`IntExpr::Native`](card_dsl::dsl::IntExpr::Native) tags and their
+    /// numbers.
+    pub native_numbers: &'static [(&'static str, NativeNumberFn)],
 }
 
 impl CardRecord {
@@ -144,6 +158,7 @@ impl CardRecord {
             back_abilities: None,
             native_effects: &[],
             native_conditions: &[],
+            native_numbers: &[],
         }
     }
 
@@ -158,6 +173,7 @@ impl CardRecord {
             back_abilities: None,
             native_effects: &[],
             native_conditions: &[],
+            native_numbers: &[],
         }
     }
 
@@ -191,6 +207,15 @@ impl CardRecord {
         conditions: &'static [(&'static str, NativeConditionFn)],
     ) -> Self {
         self.native_conditions = conditions;
+        self
+    }
+
+    /// Register the card's native numbers: every
+    /// [`IntExpr::Native`](card_dsl::dsl::IntExpr::Native) the card names by
+    /// tag.
+    #[must_use]
+    pub const fn numbers(mut self, numbers: &'static [(&'static str, NativeNumberFn)]) -> Self {
+        self.native_numbers = numbers;
         self
     }
 
@@ -346,6 +371,7 @@ pub struct CardRegistry {
     /// probe natives. A corpus card's natives ride its [`CardRecord`].
     native_effects: &'static [(&'static str, NativeEffectFn)],
     native_conditions: &'static [(&'static str, NativeConditionFn)],
+    native_numbers: &'static [(&'static str, NativeNumberFn)],
     base: Option<&'static CardRegistry>,
     playability: Playability,
     weakness_pool: fn() -> &'static [CardCode],
@@ -365,6 +391,7 @@ impl CardRegistry {
         metadata: MetadataSource::Slice(&[]),
         native_effects: &[],
         native_conditions: &[],
+        native_numbers: &[],
         base: None,
         playability: Playability::AnyCode,
         weakness_pool: || &[],
@@ -401,6 +428,16 @@ impl CardRegistry {
         conditions: &'static [(&'static str, NativeConditionFn)],
     ) -> Self {
         self.native_conditions = conditions;
+        self
+    }
+
+    /// This layer serving native numbers under tags no record owns.
+    #[must_use]
+    pub const fn with_native_numbers(
+        mut self,
+        numbers: &'static [(&'static str, NativeNumberFn)],
+    ) -> Self {
+        self.native_numbers = numbers;
         self
     }
 
@@ -503,7 +540,7 @@ impl CardRegistry {
     /// [`Condition::Native`](card_dsl::dsl::Condition::Native) tag, or `None`
     /// for an unregistered tag.
     ///
-    /// The registry's **one** read-only native lookup: every card predicate
+    /// The registry's **one** native predicate lookup: every card predicate
     /// the declarative vocabulary can't express resolves here, whether it
     /// guards an effect or an ability's
     /// [`eligibility`](card_dsl::dsl::Ability::eligibility). See
@@ -520,6 +557,19 @@ impl CardRegistry {
             tag,
         )
         .or_else(|| self.base?.native_condition_for(tag))
+    }
+
+    /// The card-local number registered under an
+    /// [`IntExpr::Native`](card_dsl::dsl::IntExpr::Native) tag, or `None` for
+    /// an unregistered tag.
+    #[must_use]
+    pub fn native_number_for(&self, tag: &str) -> Option<NativeNumberFn> {
+        find_tag(
+            self.records.iter().flat_map(|record| record.native_numbers),
+            self.native_numbers,
+            tag,
+        )
+        .or_else(|| self.base?.native_number_for(tag))
     }
 
     /// Whether `code` has an implementation and may be taken into a scenario,

@@ -55,7 +55,7 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, UsageLimit, UsagePeriod};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::board::{self, MoveResourcesError};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
@@ -108,7 +108,7 @@ pub fn abilities() -> Vec<Ability> {
 }
 
 /// True while the triggering investigator has at least 1 resource to move.
-fn has_resource(state: &GameState, ctx: &EvalContext) -> bool {
+fn has_resource(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     state
         .investigators
         .get(&ctx.controller)
@@ -145,7 +145,7 @@ fn unpaid_bearer(state: &GameState, source: CardInstanceId) -> Option<Investigat
 }
 
 /// *"if Hospital Debts has fewer than 6 resources on it"*.
-fn is_unpaid(state: &GameState, ctx: &EvalContext) -> bool {
+fn is_unpaid(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     ctx.source_instance()
         .and_then(|source| unpaid_bearer(state, source))
         .is_some()

@@ -1782,7 +1782,7 @@ pub(crate) fn eval_condition(
                      every corpus tag"
                 )
             };
-            predicate(state, eval_ctx)
+            predicate(state, reg, eval_ctx)
         }
     }
 }
@@ -1858,7 +1858,12 @@ fn eval_count(
 /// Resolve an [`IntExpr`] against the current state for `controller`.
 ///
 /// [`IntExpr::Cond`] evaluates its [`Condition`] through
-/// [`eval_condition`].
+/// [`eval_condition`]. An [`IntExpr::Native`] tag resolves in `cards`.
+///
+/// # Panics
+///
+/// Panics on an [`IntExpr::Native`] tag with no registered number, an engine
+/// invariant for the reason [`eval_condition`] gives.
 pub(crate) fn eval_int_expr(
     state: &GameState,
     cards: &CardRegistry,
@@ -1879,6 +1884,16 @@ pub(crate) fn eval_int_expr(
             }
         }
         IntExpr::Count(q) => eval_quantity(state, cards, eval_ctx, q),
+        IntExpr::Native { tag } => {
+            let Some(number) = cards.native_number_for(tag) else {
+                unreachable!(
+                    "eval_int_expr: Native number {tag:?} must have a registered fn, as \
+                     every_referenced_native_tag_resolves_in_its_own_namespace proves for every \
+                     corpus tag"
+                )
+            };
+            number(state, cards, eval_ctx)
+        }
     }
 }
 

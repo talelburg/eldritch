@@ -66,9 +66,9 @@ pub(crate) fn build_corpus(raw_cards: impl IntoIterator<Item = RawCard>) -> Resu
         };
         // A `scenario` entry is a reference card and a `story` entry is campaign
         // text. Neither is a card a deck or the board holds, so there is no
-        // `CardKind` for them, and a reference card's symbol effects are the
-        // scenario's code (The Gathering 01104). The skip loses the whole card by
-        // design, not a fact of one.
+        // `CardKind` for them, and a reference card's symbols are abilities in
+        // its `cards` module (The Gathering 01104). The skip loses the whole card
+        // by design, not a fact of one.
         let card_type = map_type(raw.type_code.as_deref(), &raw.code)?;
         if matches!(card_type, CardType::Scenario | CardType::Story) {
             continue;

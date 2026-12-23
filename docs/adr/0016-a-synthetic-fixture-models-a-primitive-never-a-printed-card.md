@@ -106,7 +106,7 @@ cleanly. Most of the rest name the real corpus (`cards::TEST_REGISTRIES`), and
 already working; this ADR names it rather than inventing it.
 
 **The toy scenario splits at the seam where sharing is real.** The
-`ScenarioModule` shell — a no-op `resolution`, `resolve_symbol: None`,
+`ScenarioModule` shell — a no-op `resolution`, `reference_card: None`,
 `layout: &[]`, `map_cells: &[]`, and the local scenario registry — is identical across every reader,
 so where several tests in one crate need it, it is shared *there*, in that crate's
 own `tests/common/`. The *board* is local, composed per test with
@@ -236,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234, #1244, #1536, #1699.*
+*Folded: #868, #878, #1038, #1234, #1244, #1536, #1647, #1699.*

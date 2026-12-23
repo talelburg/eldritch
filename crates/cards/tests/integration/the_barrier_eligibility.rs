@@ -35,8 +35,8 @@ fn barrier_advance_eligibility_gates_on_hallway_affordability() {
     let ctx = EvalContext::for_controller(INV);
 
     assert!(
-        !pred(&board(0), &ctx),
+        !pred(&board(0), reg, &ctx),
         "#470: not offered at 0/3 clues (Hallway group can't afford)"
     );
-    assert!(pred(&board(3), &ctx), "offered at 3/3 clues");
+    assert!(pred(&board(3), reg, &ctx), "offered at 3/3 clues");
 }

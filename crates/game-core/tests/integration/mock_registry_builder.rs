@@ -21,6 +21,7 @@ const PROBE: &str = "_mrb_probe";
 const BACK: &str = "_mrb_back";
 
 const EFFECT_TAG: &str = "_mrb:effect";
+const NUMBER_TAG: &str = "_mrb:number";
 const CONDITION_TAG: &str = "_mrb:condition";
 
 fn probe_metadata(code: &str) -> CardMetadata {
@@ -70,8 +71,12 @@ fn probe_effect(_cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     EngineOutcome::Done
 }
 
-fn probe_condition(_state: &GameState, _ctx: &EvalContext) -> bool {
+fn probe_condition(_state: &GameState, _cards: &CardRegistry, _ctx: &EvalContext) -> bool {
     false
+}
+
+fn probe_number(_state: &GameState, _cards: &CardRegistry, _ctx: &EvalContext) -> i8 {
+    0
 }
 
 /// This file's mock, built once on first use.
@@ -83,6 +88,7 @@ fn registry() -> &'static CardRegistry {
             .with_back_abilities(BACK, back_ability)
             .with_native_effect(EFFECT_TAG, probe_effect)
             .with_native_condition(CONDITION_TAG, probe_condition)
+            .with_native_number(NUMBER_TAG, probe_number)
             .build()
     });
     *CARDS
@@ -156,6 +162,8 @@ fn native_tags_dispatch_per_slot() {
     );
     assert!(registry().native_condition_for(EFFECT_TAG).is_none());
     assert!(registry().native_condition_for(CONDITION_TAG).is_some());
+    assert!(registry().native_number_for(CONDITION_TAG).is_none());
+    assert!(registry().native_number_for(NUMBER_TAG).is_some());
     assert!(registry().native_effect_for("_mrb:missing").is_none());
 }
 

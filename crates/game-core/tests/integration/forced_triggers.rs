@@ -15,6 +15,7 @@ use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind, TestOutcome,
     TestedLocationScope,
 };
+use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, OptionTarget, Registries, TimingEvent};
@@ -137,11 +138,11 @@ fn enemy_phase_end_horror() -> Vec<Ability> {
     )]
 }
 
-fn always(_: &GameState, _: &EvalContext) -> bool {
+fn always(_: &GameState, _cards: &CardRegistry, _: &EvalContext) -> bool {
     true
 }
 
-fn never(_: &GameState, _: &EvalContext) -> bool {
+fn never(_: &GameState, _cards: &CardRegistry, _: &EvalContext) -> bool {
     false
 }
 

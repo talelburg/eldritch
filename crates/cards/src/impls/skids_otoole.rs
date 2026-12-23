@@ -43,7 +43,7 @@ use card_dsl::dsl::{
     self, Ability, Cost, IntExpr, InvestigatorTarget, TokenOutcome, UsageLimit, UsagePeriod,
 };
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::{self, evaluator::EvalContext};
 use game_core::state::GameState;
 
@@ -85,6 +85,6 @@ pub fn abilities() -> Vec<Ability> {
 /// would be forfeited at once (FAQ 1.31, `glossary/Action.md`: *"Any unused
 /// actions are forfeited at the end of an investigator's turn"*), so the
 /// ability is not offered there.
-fn during_your_turn(state: &GameState, ctx: &EvalContext) -> bool {
+fn during_your_turn(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     engine::turn_open(state, ctx.controller)
 }

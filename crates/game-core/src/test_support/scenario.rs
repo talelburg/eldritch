@@ -18,7 +18,7 @@ pub const STOCK_SCENARIO: &str = "_TEST_SCENARIO";
 /// fields its test is about and takes the rest from here:
 /// `ScenarioModule { setup, ..NO_OP_MODULE }`.
 pub const NO_OP_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: None,
+    reference_card: None,
     setup: |_| EngineOutcome::Done,
     resolution: |_, _| EngineOutcome::Done,
     layout: &[],

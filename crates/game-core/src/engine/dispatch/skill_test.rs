@@ -700,10 +700,10 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// [`ChaosTokenRevealed`](Event::ChaosTokenRevealed) announces is the same
 /// expression evaluated once, here, at reveal — a display value, as
 /// `SkillTestStarted`'s announced difficulty is. The two agree for every
-/// `IntExpr::Lit` a scenario returns today. A live expression, as The
-/// Gathering's `[skull]` would be once it counts Ghouls at ST.5, could drift
-/// between reveal and ST.5, and the ST.5 read is the one the test resolves
-/// against.
+/// `IntExpr::Lit`. A live one can drift between reveal and ST.5, and the ST.5
+/// read is the one the test resolves against: The Gathering 01104's `[skull]`
+/// counts the Ghouls at the performer's location, and one may be defeated in
+/// between.
 fn run_resolution(cx: &mut Cx, investigator: InvestigatorId) {
     // Known already? Then ST.3 and ST.4 do not happen at all: no draw, no
     // `ChaosTokenRevealed`, no symbol effects — straight to ST.5. Every other

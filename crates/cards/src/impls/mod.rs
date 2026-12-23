@@ -11,7 +11,10 @@
 //!    and `pub const CARD: CardRecord = CardRecord::new(CODE, abilities)`.
 //!    Chain [`back`](CardRecord::back) for a printed reverse, and
 //!    [`effects`](CardRecord::effects) / [`conditions`](CardRecord::conditions)
-//!    for each native tag an ability names — an eligibility's included. The native fns stay private to the module.
+//!    / [`numbers`](CardRecord::numbers) for each native tag an ability names —
+//!    an eligibility's included. The native fns stay private to the module.
+//!    A scenario reference card is a module like any other, its symbols built
+//!    with [`scenario_symbol`](card_dsl::dsl::scenario_symbol).
 //! 2. Add `<name>` to the `cards!` list below, in alphabetical order. The
 //!    list declares the module and adds its `CARD` to [`ALL`].
 //!
@@ -159,6 +162,7 @@ cards! {
     survival_instinct,
     switchblade,
     the_barrier,
+    the_gathering,
     the_necronomicon,
     theyre_getting_out,
     trapped,

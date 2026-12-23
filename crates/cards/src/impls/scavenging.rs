@@ -37,7 +37,7 @@ use card_dsl::dsl::{
     TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{Answerer, DiscardIndex, GameState, InvestigatorId};
@@ -79,7 +79,7 @@ pub fn abilities() -> Vec<Ability> {
 
 /// The Items in `investigator`'s discard pile, as `(index into the pile,
 /// code)`, in pile order.
-fn items_in_discard(state: &GameState, investigator: InvestigatorId) -> Vec<(usize, CardCode)> {
+fn items_in_discard(state: &GameState, cards: &CardRegistry, investigator: InvestigatorId) -> Vec<(usize, CardCode)> {
     state
         .investigators
         .get(&investigator)
@@ -87,18 +87,18 @@ fn items_in_discard(state: &GameState, investigator: InvestigatorId) -> Vec<(usi
             inv.discard
                 .iter()
                 .enumerate()
-                .filter(|(_, code)| crate::has_trait(code, ITEM))
+                .filter(|(_, code)| crate::has_trait(cards, code, ITEM))
                 .map(|(i, code)| (i, code.clone()))
                 .collect()
         })
 }
 
-fn has_item(state: &GameState, ctx: &EvalContext) -> bool {
-    !items_in_discard(state, ctx.controller).is_empty()
+fn has_item(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
+    !items_in_discard(state, cards, ctx.controller).is_empty()
 }
 
 fn take_item(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let items = items_in_discard(cx.state(), ctx.controller);
+    let items = items_in_discard(cx.state(), cx.cards(), ctx.controller);
     let anchors: Vec<OptionTarget> = items
         .iter()
         .map(|(i, _)| OptionTarget::DiscardCard {

@@ -55,17 +55,17 @@ pub fn all() -> &'static [CardMetadata] {
 }
 
 /// Whether the card `code` prints `trait_name` — a
-/// [`CardMetadata::has_trait`] on [`REGISTRY`]'s metadata, `false` for a code
-/// not in the corpus.
+/// [`CardMetadata::has_trait`] on `cards`' metadata, `false` for a code `cards`
+/// has none for.
 ///
 /// Spell the trait with a [`generated::traits`] constant.
 ///
-/// Reads the production [`REGISTRY`], not one passed in, so card and scenario
-/// code asking about an entity's traits (an enemy's, through its code) needs
-/// no registry in hand.
+/// A native passes the registry the game runs with: a condition or a number is
+/// handed it, and an effect reads
+/// [`NativeCx::cards`](game_core::engine::NativeCx::cards).
 #[must_use]
-pub fn has_trait(code: &CardCode, trait_name: &str) -> bool {
-    REGISTRY
+pub fn has_trait(cards: &CardRegistry, code: &CardCode, trait_name: &str) -> bool {
+    cards
         .metadata_for(code)
         .is_some_and(|m| m.has_trait(trait_name))
 }
@@ -286,7 +286,11 @@ mod tests {
             .native_conditions
             .iter()
             .map(|(tag, _)| (NativeKind::Condition, *tag));
-        effects.chain(conditions).collect()
+        let numbers = record
+            .native_numbers
+            .iter()
+            .map(|(tag, _)| (NativeKind::Number, *tag));
+        effects.chain(conditions).chain(numbers).collect()
     }
 
     /// Whether `tag` resolves through `REGISTRY`'s lookup for `kind`.
@@ -294,6 +298,7 @@ mod tests {
         match kind {
             NativeKind::Effect => REGISTRY.native_effect_for(tag).is_some(),
             NativeKind::Condition => REGISTRY.native_condition_for(tag).is_some(),
+            NativeKind::Number => REGISTRY.native_number_for(tag).is_some(),
         }
     }
 
@@ -481,6 +486,16 @@ mod tests {
         printed: Option<&'static str>,
     }
 
+    /// Whether `record` is a scenario reference card: it has abilities, and each
+    /// is a scenario symbol's.
+    fn is_reference_card(record: &CardRecord) -> bool {
+        let abilities = record_abilities(record);
+        !abilities.is_empty()
+            && abilities
+                .iter()
+                .all(|a| matches!(a.trigger, Trigger::ScenarioSymbol { .. }))
+    }
+
     /// Every ability list of `record`: its front, its back, and each grant
     /// either side prints. A grant is always a top-level ability's effect, so
     /// this reaches every granted list.
@@ -488,13 +503,22 @@ mod tests {
     /// An act or agenda models its *"1b"* advance effect in its front list
     /// although that text is printed on its back; no such ability carries a
     /// distinguisher, so the front text is the one checked.
+    ///
+    /// Every record has metadata but a reference card's, which the pipeline
+    /// skips: none of its abilities is ever offered in a prompt.
     fn ability_lists(record: &CardRecord) -> Vec<AbilityList> {
-        let meta = REGISTRY
-            .metadata_for(&record.code)
-            .expect("every implemented card has metadata");
-        let mut sides = vec![("front", record.front_abilities(), meta.text.as_deref())];
+        let meta = REGISTRY.metadata_for(&record.code);
+        assert_eq!(
+            meta.is_none(),
+            is_reference_card(record),
+            "{}: a record has metadata unless it is a scenario reference card",
+            record.code,
+        );
+        let text = meta.and_then(|meta| meta.text.as_deref());
+        let back_text = meta.and_then(|meta| meta.back_text.as_deref());
+        let mut sides = vec![("front", record.front_abilities(), text)];
         if let Some(back) = record.back_abilities {
-            sides.push(("back", back(), meta.back_text.as_deref()));
+            sides.push(("back", back(), back_text));
         }
         let mut lists = Vec::new();
         for (side, abilities, printed) in sides {
@@ -636,7 +660,11 @@ mod tests {
         assert!(REGISTRY.metadata_for(&code).is_none());
         assert!(REGISTRY.abilities_for(&code).is_none());
         assert!(REGISTRY.back_abilities_for(&code).is_none());
-        for kind in [NativeKind::Effect, NativeKind::Condition] {
+        for kind in [
+            NativeKind::Effect,
+            NativeKind::Condition,
+            NativeKind::Number,
+        ] {
             assert!(
                 !resolves(kind, "99999:unknown"),
                 "{kind:?} resolved an unknown tag"

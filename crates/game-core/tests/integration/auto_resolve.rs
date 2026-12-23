@@ -34,20 +34,20 @@
 //! The two clauses are the same determination query asked at two different
 //! moments, so they are asserted the same way: on the presence or absence of
 //! `ChaosTokenRevealed` and of the ST.4 symbol effect, never on the RNG
-//! cursor. The `[skull]` symbol effect comes from a mock scenario module
-//! named alongside the mock card registry.
+//! cursor. The `[skull]` symbol effect comes from the mock scenario's reference
+//! card.
 
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Cost, Determination, Effect, HarmKind, IntExpr, InvestigatorTarget, TestOutcome,
-    TokenOutcome,
+    self, Ability, Cost, Determination, Effect, HarmKind, IntExpr, InvestigatorTarget,
+    ScenarioSymbol, TestOutcome, TokenOutcome,
 };
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::{Event, FailureReason, SuccessReason};
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     AbilityAddress, AbilitySource, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
     GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution, Zone,
@@ -87,6 +87,9 @@ const ON_RESOLUTION_GAIN: CardCode = CardCode::from_static("MOCK-OSR-GAIN");
 /// shape, minus the Ghoul condition.
 const SYMBOL_SCENARIO: &str = "_mock_symbols";
 
+/// The mock scenario's reference card.
+const REFERENCE: CardCode = CardCode::from_static("MOCK-REFERENCE");
+
 /// Metadata for [`PLAY_AUTO_SUCCEED`] — the one mock here that is *played*
 /// rather than activated, so the play gate reads its type, cost and `[fast]`
 /// flag. Every other mock is an in-play instance the registry only needs
@@ -114,11 +117,12 @@ fn play_auto_succeed_metadata() -> CardMetadata {
     }
 }
 
-/// Mock symbol hook: a `[skull]` contributes nothing to the total and deals
-/// 1 damage at ST.4.
-fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
-    match token {
-        ChaosToken::Skull => TokenOutcome {
+/// The mock reference card: a `[skull]` contributes nothing to the total and
+/// deals 1 damage at ST.4.
+fn symbols() -> Vec<Ability> {
+    vec![dsl::scenario_symbol(
+        ScenarioSymbol::Skull,
+        TokenOutcome {
             immediate: Some(Effect::Deal {
                 kind: HarmKind::Damage,
                 target: InvestigatorTarget::You,
@@ -127,12 +131,11 @@ fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
             }),
             ..TokenOutcome::modifier(IntExpr::Lit(0))
         },
-        _ => TokenOutcome::default(),
-    }
+    )]
 }
 
 static SYMBOL_MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: Some(mock_resolve_symbol),
+    reference_card: Some(&REFERENCE),
     ..NO_OP_MODULE
 };
 
@@ -147,6 +150,7 @@ fn registries() -> Registries {
         // which would otherwise not know the fixture investigator's card.
         cards: MockRegistry::new()
             .with_card(play_auto_succeed_metadata())
+            .with_abilities(REFERENCE, symbols)
             .with_abilities(AUTO_SUCCEED, || {
                 vec![dsl::activated(
                     0,
@@ -202,7 +206,7 @@ fn board_with(
         )
         .open_turn(INV)
         .with_chaos_bag(bag)
-        // Named so the mock module's symbol hook is reachable; only a
+        // Named so the mock scenario's reference card is reachable; only a
         // `[skull]` in the bag actually consults it.
         .with_scenario_id(ScenarioId::new(SYMBOL_SCENARIO))
         .build();

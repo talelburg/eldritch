@@ -31,7 +31,7 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::Ability;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::GameState;
@@ -67,6 +67,6 @@ fn move_to_connecting_location(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOu
     elusive::move_by(cx, ctx, Destinations::Connecting)
 }
 
-fn can_resolve(state: &GameState, ctx: &EvalContext) -> bool {
+fn can_resolve(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     elusive::can_resolve_by(state, ctx, Destinations::Connecting)
 }

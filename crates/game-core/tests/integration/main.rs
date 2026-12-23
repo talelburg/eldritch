@@ -48,6 +48,7 @@ mod player_order;
 mod playout;
 mod reaction_windows;
 mod redetermination;
+mod reference_card;
 mod registries_per_apply;
 mod resolution_module;
 mod round_end_rescan;

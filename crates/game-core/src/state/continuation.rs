@@ -1928,7 +1928,7 @@ pub enum TestToken {
     /// result-conditional parts the
     /// [`ApplyResults`](SkillTestStep::ApplyResults) step (RR ST.7) looks up
     /// again — the investigator card's `[elder_sign]` ability, or the
-    /// scenario's symbol hook. Which token came out of the bag, and what it
+    /// scenario reference card's. Which token came out of the bag, and what it
     /// counted as when it did, are fixed facts of this test, not snapshots of a
     /// live value, so ADR 0005's ban on re-reading a stored value in place of
     /// live state does not reach them; the parts they name are read live at
