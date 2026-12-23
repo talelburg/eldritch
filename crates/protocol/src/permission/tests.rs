@@ -10,7 +10,6 @@ use cards::impls::{
     agnes_baker, daisy_walker, lita_chantler, roland_banks, skids_otoole, wendy_adams,
 };
 
-use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorFate;
 
 use super::*;
@@ -35,17 +34,9 @@ fn membership() -> Membership {
 /// Sam's Daisy in position 1, then Tal's Roland, each marked ready.
 fn picks() -> Vec<Pick> {
     vec![
-        ready(fixtures::pick(daisy_walker::CODE, SAM)),
-        ready(fixtures::pick(roland_banks::CODE, TAL)),
+        fixtures::ready(fixtures::pick(daisy_walker::CODE, SAM)),
+        fixtures::ready(fixtures::pick(roland_banks::CODE, TAL)),
     ]
-}
-
-/// `pick`, marked ready.
-fn ready(pick: Pick) -> Pick {
-    Pick {
-        ready: true,
-        ..pick
-    }
 }
 
 /// [`picks`], with neither marked ready.
@@ -59,28 +50,10 @@ fn unready_picks() -> Vec<Pick> {
         .collect()
 }
 
-/// `picks` as the campaign page's investigators, in the same order.
-fn seated(picks: Vec<Pick>) -> Vec<CampaignInvestigator> {
-    picks
-        .into_iter()
-        .map(|pick| CampaignInvestigator {
-            investigator: pick.investigator,
-            holder: pick.account,
-            decklist: pick.deck.decklist,
-            link: pick.deck.link,
-            ready: pick.ready,
-            sitting_out: false,
-            first_seated_for: None,
-            deck_updated: false,
-            fate: InvestigatorFate::Alive,
-        })
-        .collect()
-}
-
 /// Sam's Daisy in position 1, then Tal's Roland, on the campaign page, each
 /// marked ready.
 fn investigators() -> Vec<CampaignInvestigator> {
-    seated(picks())
+    fixtures::seated(picks())
 }
 
 /// On the campaign page, with `investigators` and a next scenario that is
@@ -495,7 +468,7 @@ fn tal_starts(
 
 #[test]
 fn starting_before_everyone_is_ready_is_not_possible_now_and_names_who_isnt() {
-    let mut investigators = seated(unready_picks());
+    let mut investigators = fixtures::seated(unready_picks());
     investigators[0].ready = true;
     assert_eq!(
         tal_starts(&investigators, true),
@@ -519,7 +492,7 @@ fn starting_a_scenario_not_built_yet_is_not_possible_now() {
 #[test]
 fn start_waits_for_everyone_to_be_ready_and_for_the_scenario_to_be_built() {
     assert_eq!(
-        start_waits(&seated(unready_picks()), &[], false),
+        start_waits(&fixtures::seated(unready_picks()), &[], false),
         [
             CampaignPageRefusal::NotReady {
                 investigators: vec![daisy_walker::CODE, roland_banks::CODE]
@@ -754,20 +727,9 @@ fn reassigning_to_the_holder_or_a_non_member_is_not_possible_now() {
     );
 }
 
-/// `investigators`, each seated by a Start already: used.
-fn used(investigators: Vec<CampaignInvestigator>) -> Vec<CampaignInvestigator> {
-    investigators
-        .into_iter()
-        .map(|seated| CampaignInvestigator {
-            first_seated_for: Some(ScenarioId::new("the-gathering")),
-            ..seated
-        })
-        .collect()
-}
-
 /// [`investigators`], used, with Daisy changed by `change`.
 fn with_daisy(change: impl FnOnce(&mut CampaignInvestigator)) -> Vec<CampaignInvestigator> {
-    let mut investigators = used(investigators());
+    let mut investigators = fixtures::used(investigators());
     change(&mut investigators[0]);
     investigators
 }
@@ -823,7 +785,7 @@ fn not_now_on_the_page(refusal: CampaignPageRefusal) -> Result<(), (Refused, Ref
 fn the_holder_or_the_creator_may_sit_a_used_investigator_out() {
     assert_eq!(
         on_a_page_with(
-            &used(investigators()),
+            &fixtures::used(investigators()),
             CampaignPageCommand::SitOut(&daisy_walker::CODE)
         ),
         daisys_holder_or_the_creator()
@@ -936,7 +898,7 @@ fn sitting_out_twice_or_returning_one_playing_is_not_possible_now() {
     assert_eq!(
         tal_on(
             &membership,
-            &used(investigators()),
+            &fixtures::used(investigators()),
             CampaignPageCommand::ReturnToPlay(&daisy_walker::CODE)
         ),
         not_now_on_the_page(CampaignPageRefusal::AlreadyPlaying {
@@ -948,7 +910,7 @@ fn sitting_out_twice_or_returning_one_playing_is_not_possible_now() {
 #[test]
 fn returning_a_fifth_investigator_to_play_is_not_possible_now() {
     let membership = membership();
-    let mut five = used(
+    let mut five = fixtures::used(
         [
             picks(),
             vec![
@@ -958,7 +920,7 @@ fn returning_a_fifth_investigator_to_play_is_not_possible_now() {
             ],
         ]
         .into_iter()
-        .flat_map(seated)
+        .flat_map(fixtures::seated)
         .collect(),
     );
     five[4].sitting_out = true;
@@ -1045,7 +1007,7 @@ fn the_lead_and_the_ready_mark_are_only_for_an_investigator_playing() {
 
 #[test]
 fn starting_with_nobody_playing_is_not_possible_now() {
-    let mut investigators = used(investigators());
+    let mut investigators = fixtures::used(investigators());
     investigators[0].sitting_out = true;
     investigators[1].fate = InvestigatorFate::Killed;
     assert_eq!(
@@ -1056,7 +1018,7 @@ fn starting_with_nobody_playing_is_not_possible_now() {
 
 #[test]
 fn start_waits_only_for_the_investigators_playing() {
-    let mut investigators = used(seated(unready_picks()));
+    let mut investigators = fixtures::used(fixtures::seated(unready_picks()));
     investigators[0].sitting_out = true;
     assert_eq!(
         start_waits(&investigators, &[], true),
@@ -1101,7 +1063,7 @@ fn adding_an_investigator_already_used_or_held_is_not_possible_now() {
     assert_eq!(
         tal_on(
             &membership,
-            &used(investigators()),
+            &fixtures::used(investigators()),
             CampaignPageCommand::AddInvestigator(&daisy_walker::CODE)
         ),
         not_now_on_the_page(CampaignPageRefusal::Used {
@@ -1135,7 +1097,7 @@ fn adding_an_investigator_already_used_or_held_is_not_possible_now() {
 #[test]
 fn adding_a_fifth_investigator_playing_is_not_possible_now() {
     let membership = membership();
-    let mut four = used(
+    let mut four = fixtures::used(
         [
             picks(),
             vec![
@@ -1144,7 +1106,7 @@ fn adding_a_fifth_investigator_playing_is_not_possible_now() {
             ],
         ]
         .into_iter()
-        .flat_map(seated)
+        .flat_map(fixtures::seated)
         .collect(),
     );
     assert_eq!(
@@ -1184,7 +1146,7 @@ fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() 
     assert_eq!(
         tal_on(
             &membership,
-            &used(investigators()),
+            &fixtures::used(investigators()),
             CampaignPageCommand::RemoveInvestigator(&daisy_walker::CODE)
         ),
         not_now_on_the_page(CampaignPageRefusal::Used {
@@ -1209,7 +1171,7 @@ fn removing_a_used_investigator_or_one_the_campaign_lacks_is_not_possible_now() 
 fn the_holder_or_the_creator_may_hand_an_investigator_to_another_member() {
     assert_eq!(
         on_a_page_with(
-            &used(investigators()),
+            &fixtures::used(investigators()),
             CampaignPageCommand::HandOver {
                 investigator: &daisy_walker::CODE,
                 to: ALEX
@@ -1358,7 +1320,10 @@ fn only_the_creator_may_hand_the_role_to_another_member() {
 #[test]
 fn only_the_creator_may_end_the_campaign() {
     assert_eq!(
-        on_a_page_with(&used(investigators()), CampaignPageCommand::EndCampaign),
+        on_a_page_with(
+            &fixtures::used(investigators()),
+            CampaignPageCommand::EndCampaign
+        ),
         creator_only_on_the_page()
     );
 }
@@ -1379,7 +1344,7 @@ fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
 #[test]
 fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
     let membership = membership();
-    let investigators = used(investigators());
+    let investigators = fixtures::used(investigators());
     let ended = Standing {
         membership: &membership,
         stage: Stage::CampaignPage {
@@ -1428,17 +1393,6 @@ fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
     }
 }
 
-/// Lita Chantler offered to `investigator`, or to nobody, at position 0, with
-/// `answer`.
-fn lita_offered(investigator: Option<CardCode>, answer: Option<OfferAnswer>) -> AskedOffer {
-    AskedOffer {
-        offer: 0,
-        card: lita_chantler::CODE,
-        investigator,
-        answer,
-    }
-}
-
 /// On the campaign page, with `investigators`, `offers` and a next scenario
 /// that is built.
 fn offering<'a>(
@@ -1477,8 +1431,11 @@ fn accepted(investigator: CardCode) -> OfferAnswer {
 
 /// [`investigators`], used, and Alex's Wendy, added since and not used.
 fn with_wendy_added() -> Vec<CampaignInvestigator> {
-    let mut investigators = used(investigators());
-    investigators.extend(seated(vec![fixtures::pick(wendy_adams::CODE, ALEX)]));
+    let mut investigators = fixtures::used(investigators());
+    investigators.extend(fixtures::seated(vec![fixtures::pick(
+        wendy_adams::CODE,
+        ALEX,
+    )]));
     investigators
 }
 
@@ -1487,7 +1444,7 @@ fn with_wendy_added() -> Vec<CampaignInvestigator> {
 /// investigator's holder answers, not the creator.
 #[test]
 fn only_the_holder_of_the_investigator_named_answers_their_offer() {
-    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    let offers = [fixtures::lita_offered(Some(daisy_walker::CODE), None)];
     let not_holder = || {
         page_refusal(
             CampaignPageRefusal::NotHolder {
@@ -1498,7 +1455,7 @@ fn only_the_holder_of_the_investigator_named_answers_their_offer() {
     };
     for answer in [accepted(daisy_walker::CODE), OfferAnswer::Declined] {
         assert_eq!(
-            answering(&used(investigators()), &offers, &answer),
+            answering(&fixtures::used(investigators()), &offers, &answer),
             [
                 not_holder(),
                 Ok(()),
@@ -1514,7 +1471,7 @@ fn only_the_holder_of_the_investigator_named_answers_their_offer() {
 /// choice: an investigator not yet used, or nobody.
 #[test]
 fn only_the_creator_answers_an_offer_naming_nobody() {
-    let offers = [lita_offered(None, None)];
+    let offers = [fixtures::lita_offered(None, None)];
     for answer in [accepted(wendy_adams::CODE), OfferAnswer::Declined] {
         assert_eq!(
             answering(&with_wendy_added(), &offers, &answer),
@@ -1525,7 +1482,7 @@ fn only_the_creator_answers_an_offer_naming_nobody() {
 
 #[test]
 fn an_offer_naming_nobody_goes_only_to_an_investigator_not_yet_used() {
-    let offers = [lita_offered(None, None)];
+    let offers = [fixtures::lita_offered(None, None)];
     let tal = |answer| answering(&with_wendy_added(), &offers, &answer)[0].clone();
     assert_eq!(
         tal(accepted(daisy_walker::CODE)),
@@ -1543,10 +1500,10 @@ fn an_offer_naming_nobody_goes_only_to_an_investigator_not_yet_used() {
 
 #[test]
 fn accepting_an_offer_for_another_investigator_or_answering_none_is_not_possible_now() {
-    let offers = [lita_offered(Some(daisy_walker::CODE), None)];
+    let offers = [fixtures::lita_offered(Some(daisy_walker::CODE), None)];
     assert_eq!(
         answering(
-            &used(investigators()),
+            &fixtures::used(investigators()),
             &offers,
             &accepted(roland_banks::CODE)
         )[1],
@@ -1555,7 +1512,11 @@ fn accepting_an_offer_for_another_investigator_or_answering_none_is_not_possible
         })
     );
     assert_eq!(
-        answering(&used(investigators()), &[], &OfferAnswer::Declined)[1],
+        answering(
+            &fixtures::used(investigators()),
+            &[],
+            &OfferAnswer::Declined
+        )[1],
         not_now_on_the_page(CampaignPageRefusal::NoSuchOffer { offer: 0 }),
         "an offer not asked, or no offer at all"
     );
@@ -1563,12 +1524,12 @@ fn accepting_an_offer_for_another_investigator_or_answering_none_is_not_possible
 
 #[test]
 fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
-    let unready = used(seated(unready_picks()));
+    let unready = fixtures::used(fixtures::seated(unready_picks()));
     let offers = [
-        lita_offered(Some(daisy_walker::CODE), None),
+        fixtures::lita_offered(Some(daisy_walker::CODE), None),
         AskedOffer {
             offer: 1,
-            ..lita_offered(None, Some(OfferAnswer::Declined))
+            ..fixtures::lita_offered(None, Some(OfferAnswer::Declined))
         },
     ];
     assert_eq!(
@@ -1585,7 +1546,7 @@ fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
         ]
     );
     let membership = membership();
-    let ready = used(investigators());
+    let ready = fixtures::used(investigators());
     assert_eq!(
         with_kind(check(
             offering(&membership, &ready, &offers),
@@ -1597,7 +1558,7 @@ fn start_waits_for_every_offer_to_be_answered_after_the_ready_marks() {
             investigator: Some(daisy_walker::CODE),
         })
     );
-    let answered = [lita_offered(
+    let answered = [fixtures::lita_offered(
         Some(daisy_walker::CODE),
         Some(accepted(daisy_walker::CODE)),
     )];

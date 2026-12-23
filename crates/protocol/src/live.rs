@@ -44,6 +44,7 @@ use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, ReplayFailure, Unrecordable};
 use crate::membership::Membership;
 use crate::permission::{self, Command, Stage, Standing};
+use crate::waiting::{self, WaitsOn};
 use crate::{AccountId, Applied, Assignment, LogPosition, ReassignRefusal, Refusal, ServerMessage};
 
 /// A game as it is being played: its current state, its place in the log, who
@@ -329,35 +330,31 @@ impl LiveGame {
     }
 
     /// Where the game stands, as `account` sees it on "Your campaigns": the round
-    /// and phase, and each investigator the live prompt waits on, with its
-    /// holder and whether that is `account`. Nothing is waited on with no
-    /// prompt live. A game whose last apply came back `Done` with the ending
-    /// latched is finished, and carries that ending.
+    /// and phase, and who the live prompt waits on.
     #[must_use]
     pub fn summary_for(&self, account: AccountId) -> LiveSummary {
         let waited = match &self.outcome {
             EngineOutcome::AwaitingInput { request } => waited_on(request),
             _ => Vec::new(),
         };
-        let waiting_on = waited
-            .into_iter()
-            .filter_map(|investigator| {
-                let card = self.state.investigators.get(&investigator)?;
-                let holder = self.assignment.holder(investigator);
-                Some(WaitedOn {
-                    investigator,
-                    card: card.investigator_card.code.clone(),
-                    holder,
-                    yours: holder == Some(account),
-                })
-            })
-            .collect();
+        let waited = waited.into_iter().filter_map(|investigator| {
+            Some((
+                self.assignment.holder(investigator)?,
+                self.investigator_code(investigator)?.clone(),
+            ))
+        });
         LiveSummary {
             round: self.state.round,
             phase: self.state.phase,
-            waiting_on,
-            finished: self.finished(),
+            waits_on: waiting::at_prompt(waited, account),
         }
+    }
+
+    /// The card code of the investigator who leads, or who led last once
+    /// nobody is left in the game.
+    #[must_use]
+    pub fn lead(&self) -> Option<&CardCode> {
+        self.investigator_code(engine::the_lead_or_last(&self.state)?)
     }
 
     /// The ending a **finished game** reached, "no resolution" included, or
@@ -609,7 +606,7 @@ impl Committed {
 }
 
 /// A live game's place summarised for one account: what "Your campaigns" shows
-/// of a started game. Read off the game each time it is asked for, never
+/// of a game being played. Read off the game each time it is asked for, never
 /// stored (ADR 0022).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveSummary {
@@ -617,53 +614,8 @@ pub struct LiveSummary {
     pub round: u32,
     /// The phase.
     pub phase: Phase,
-    /// Each investigator the live prompt waits on, in the order the prompt
-    /// names them; empty with no prompt live.
-    pub waiting_on: Vec<WaitedOn>,
-    /// The ending a **finished game** reached, "no resolution" included. A
-    /// game is finished once its scenario ending latched and finished
-    /// resolving, so nothing is left on the stack; `None` for a game still
-    /// being played or still resolving its ending.
-    pub finished: Option<ScenarioEnding>,
-}
-
-impl LiveSummary {
-    /// Whether the prompt waits on an investigator the account holds.
-    #[must_use]
-    pub fn needs_you(&self) -> bool {
-        self.waiting_on.iter().any(|waited| waited.yours)
-    }
-
-    /// The waited-on investigators the account holds.
-    pub fn yours(&self) -> impl Iterator<Item = &WaitedOn> {
-        self.waiting_on.iter().filter(|waited| waited.yours)
-    }
-
-    /// The accounts holding a waited-on investigator, each once, in the
-    /// order their investigators are waited on.
-    #[must_use]
-    pub fn waiting_for(&self) -> Vec<AccountId> {
-        let mut accounts = Vec::new();
-        for holder in self.waiting_on.iter().filter_map(|waited| waited.holder) {
-            if !accounts.contains(&holder) {
-                accounts.push(holder);
-            }
-        }
-        accounts
-    }
-}
-
-/// One investigator a live prompt waits on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WaitedOn {
-    /// The investigator.
-    pub investigator: InvestigatorId,
-    /// Its investigator card, which names it.
-    pub card: CardCode,
-    /// The account holding it, if one does.
-    pub holder: Option<AccountId>,
-    /// Whether the account the summary is for holds it.
-    pub yours: bool,
+    /// Who the live prompt waits on.
+    pub waits_on: WaitsOn,
 }
 
 /// The ending of a game at `state` whose last apply left `outcome`, if it is a
@@ -671,8 +623,7 @@ pub struct WaitedOn {
 ///
 /// Its ending latched and finished resolving, so the apply came back `Done`
 /// with nothing left to ask. The one definition, which
-/// [`LiveGame::finished`], the summary, [`Accepted::finished`] and the client
-/// all read.
+/// [`LiveGame::finished`], [`Accepted::finished`] and the client all read.
 #[must_use]
 pub fn finished(state: &GameState, outcome: &EngineOutcome) -> Option<ScenarioEnding> {
     match outcome {

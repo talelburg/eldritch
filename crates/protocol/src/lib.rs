@@ -7,17 +7,16 @@
 //! I/O-free, so the web crate's tests run the server's exact submit path.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::time::Duration;
-use std::{fmt, iter};
 
 use card_dsl::card_data::CardCode;
 use game_core::action::PlayerAction;
-use game_core::engine;
 use game_core::engine::EngineOutcome;
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::GameState;
+use game_core::state::{Difficulty, GameState, InvestigatorFate};
 use serde::{Deserialize, Serialize};
 
 pub mod campaign_page;
@@ -35,17 +34,19 @@ pub mod membership;
 pub mod offer;
 pub mod permission;
 pub mod scenario_result;
+pub mod waiting;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use crate::campaign_so_far::HelloCampaign;
 use crate::deck_update::{CheckNumber, UpdateAnswer};
 use crate::event_log::{Answered, LogBatch};
-use crate::live::{LiveGame, LiveSummary};
+use crate::live::LiveSummary;
 use crate::lobby::{Direction, LobbyRefusal, LobbyView, Member};
 use crate::logged_answer::{LoggedResponse, ReplayFailure};
 use crate::membership::Membership;
 use crate::offer::OfferAnswer;
 use crate::permission::RefusalKind;
+use crate::waiting::WaitsOn;
 
 /// The id of the build this crate was compiled into: the `ELDRITCH_BUILD`
 /// environment variable at compile time, or `"dev"` when it was unset.
@@ -741,142 +742,71 @@ pub struct CreateCampaignResponse {
 
 /// One campaign in the body of `GET /campaigns`, the "Your campaigns" listing.
 ///
-/// A campaign the signed-in account is a member of, as its lobby or its
-/// current game. It is structured, with no prose: the client words and
-/// groups it.
+/// A campaign the signed-in account is a member of. It is structured, with no
+/// prose: the client words and groups it. What this build can't read of a
+/// campaign is absent rather than guessed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignEntry {
     /// The campaign's id, which its link names.
     pub campaign_id: CampaignId,
-    /// The scenario it plays, or plays next.
-    pub scenario_id: ScenarioId,
-    /// The account that created it.
+    /// Which campaign is played: its `scenarios` id.
+    pub campaign: String,
+    /// Its difficulty, or `None` when its record doesn't read.
+    pub difficulty: Option<Difficulty>,
+    /// The account that created it, or was handed the role since.
     pub creator: AccountId,
-    /// Its investigators in seating order, each with its holder: in a lobby,
-    /// its picks in the order they were taken.
+    /// Its investigators in seating order: in a lobby, its picks in the order
+    /// they were taken.
     pub investigators: Vec<EntryInvestigator>,
-    /// The display name of every account the entry mentions: its creator and
-    /// each investigator's holder, once each.
+    /// The display name of every member the entry mentions, once each: its
+    /// creator, each investigator's holder and whoever it waits on. A holder
+    /// who has left has none.
     pub names: Vec<Member>,
-    /// When the game last moved, in unix millis.
+    /// When it was last played, in unix millis: the latest of its creation,
+    /// its last finished scenario's finish, its current game's start or last
+    /// answer, and End campaign.
     pub last_activity: i64,
-    /// Where the game stands.
+    /// Where it stands.
     pub state: CampaignEntryState,
 }
 
 impl CampaignEntry {
-    /// The entry for the lobby `view` of the campaign `campaign_id`, created
-    /// at `created_at` (unix millis): its picks are its investigators, none
-    /// leading yet, and nothing has happened in it since it was created.
+    /// The entry for `listed`, which stands at `state`.
     #[must_use]
-    pub fn of_lobby(campaign_id: CampaignId, view: &LobbyView, created_at: i64) -> Self {
-        let investigators: Vec<EntryInvestigator> = view
-            .picks
-            .iter()
-            .map(|pick| EntryInvestigator {
-                investigator: pick.investigator.clone(),
-                holder: Some(pick.account),
-                lead: false,
-            })
-            .collect();
-        let names = mentioned_names(&view.membership, &investigators, &[]);
+    pub fn new(listed: ListedCampaign, state: CampaignEntryState) -> Self {
+        let ListedCampaign {
+            campaign_id,
+            campaign,
+            difficulty,
+            membership,
+            investigators,
+            last_activity,
+        } = listed;
+        let mut mentioned = vec![membership.creator];
+        mentioned.extend(investigators.iter().map(|seated| seated.holder));
+        mentioned.extend(state.waits_on().map_or(&[][..], WaitsOn::others));
+        let mut names: Vec<Member> = Vec::new();
+        for account in mentioned {
+            if names.iter().any(|named| named.account == account) {
+                continue;
+            }
+            names.extend(
+                membership
+                    .members
+                    .iter()
+                    .find(|member| member.account == account)
+                    .cloned(),
+            );
+        }
         Self {
             campaign_id,
-            scenario_id: view.scenario_id.clone(),
-            creator: view.membership.creator,
+            campaign,
+            difficulty,
+            creator: membership.creator,
             investigators,
             names,
-            last_activity: created_at,
-            state: CampaignEntryState::Lobby,
-        }
-    }
-
-    /// The entry for the campaign page `view` of the campaign `campaign_id`,
-    /// created at `created_at` (unix millis): its investigators in seating
-    /// order, and its next scenario, or that it has ended. No game has moved
-    /// since it was created.
-    #[must_use]
-    pub fn of_campaign_page(
-        campaign_id: CampaignId,
-        view: &CampaignPageView,
-        created_at: i64,
-    ) -> Self {
-        let investigators: Vec<EntryInvestigator> = view
-            .investigators
-            .iter()
-            .map(|seated| EntryInvestigator {
-                investigator: seated.investigator.clone(),
-                holder: Some(seated.holder),
-                lead: view.lead.as_ref() == Some(&seated.investigator),
-            })
-            .collect();
-        let names = mentioned_names(&view.membership, &investigators, &[]);
-        Self {
-            campaign_id,
-            scenario_id: view.scenario_id.clone(),
-            creator: view.membership.creator,
-            investigators,
-            names,
-            last_activity: created_at,
-            state: if view.ended {
-                CampaignEntryState::Ended
-            } else {
-                CampaignEntryState::CampaignPage
-            },
-        }
-    }
-
-    /// The entry `account` is shown for the started game `listed`, loaded as
-    /// `live`: its seated investigators in seating order, and its
-    /// [`LiveSummary`] for `account`.
-    #[must_use]
-    pub fn of_live(listed: ListedCampaign, live: &LiveGame, account: AccountId) -> Self {
-        let state = live.state();
-        let lead = engine::the_lead_or_last(state);
-        let investigators: Vec<EntryInvestigator> = state
-            .seating
-            .iter()
-            .filter_map(|id| {
-                let investigator = state.investigators.get(id)?;
-                Some(EntryInvestigator {
-                    investigator: investigator.investigator_card.code.clone(),
-                    // Start gives every seat a holder.
-                    holder: live.assignment().holder(*id),
-                    lead: lead == Some(*id),
-                })
-            })
-            .collect();
-        let summary = live.summary_for(account);
-        let names = mentioned_names(&listed.membership, &investigators, &summary.waiting_for());
-        Self {
-            campaign_id: listed.campaign_id,
-            scenario_id: listed.scenario_id,
-            creator: listed.membership.creator,
-            investigators,
-            names,
-            last_activity: listed.last_activity,
-            state: CampaignEntryState::Live(summary),
-        }
-    }
-
-    /// The entry for the started game `listed`, which this build can't
-    /// replay, with its `investigators` as its stored rows give them and why
-    /// it stopped.
-    #[must_use]
-    pub fn of_unresumable(
-        listed: ListedCampaign,
-        investigators: Vec<EntryInvestigator>,
-        summary: UnresumableSummary,
-    ) -> Self {
-        let names = mentioned_names(&listed.membership, &investigators, &[]);
-        Self {
-            campaign_id: listed.campaign_id,
-            scenario_id: listed.scenario_id,
-            creator: listed.membership.creator,
-            investigators,
-            names,
-            last_activity: listed.last_activity,
-            state: CampaignEntryState::Unresumable(summary),
+            last_activity,
+            state,
         }
     }
 
@@ -890,18 +820,21 @@ impl CampaignEntry {
     }
 }
 
-/// A campaign whose game has started, as "Your campaigns" reads it from its
-/// stored rows before loading the game: what its [`CampaignEntry`] carries
-/// whether the game loads or is unresumable.
+/// What "Your campaigns" reads of a campaign from its stored rows, whatever
+/// it stands at: everything of its [`CampaignEntry`] but the state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedCampaign {
-    /// The id of the game's campaign, which its link names.
+    /// The campaign's id, which its link names.
     pub campaign_id: CampaignId,
-    /// The scenario it plays.
-    pub scenario_id: ScenarioId,
-    /// Its campaign's creator and members, each with its display name.
+    /// Which campaign is played: its `scenarios` id.
+    pub campaign: String,
+    /// Its difficulty, or `None` when its record doesn't read.
+    pub difficulty: Option<Difficulty>,
+    /// Its creator and members, each with its display name.
     pub membership: Membership,
-    /// When the game last moved, in unix millis.
+    /// Its investigators, in seating order.
+    pub investigators: Vec<EntryInvestigator>,
+    /// When it was last played, in unix millis.
     pub last_activity: i64,
 }
 
@@ -910,30 +843,74 @@ pub struct ListedCampaign {
 pub struct EntryInvestigator {
     /// The investigator's card code.
     pub investigator: CardCode,
-    /// The account holding it: in a lobby, the member who picked it. `None`
-    /// for an investigator an unresumable game's stored roster seats that its
-    /// campaign has none of.
-    pub holder: Option<AccountId>,
-    /// Whether it leads, or led last once nobody is left in the game.
+    /// The account holding them: in a lobby, the member who picked them.
+    pub holder: AccountId,
+    /// Whether they lead: in a game being played, whoever leads it now, or led
+    /// last once nobody is left in it. Nobody does in a lobby.
     pub lead: bool,
+    /// Whether they sit out, the game being played or the next scenario.
+    pub sitting_out: bool,
+    /// Their fate, as the campaign record keeps it, so one killed during a
+    /// game is so only once it finishes. `None` when the record doesn't read.
+    pub fate: Option<InvestigatorFate>,
 }
 
-/// Where a [`CampaignEntry`]'s game stands.
+/// Where a [`CampaignEntry`]'s campaign stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CampaignEntryState {
-    /// In its lobby, waiting for its creator to press Begin campaign.
-    Lobby,
-    /// On its campaign page, between Begin campaign and Start: its next
-    /// scenario is the entry's.
-    CampaignPage,
-    /// Ended, by its players or because nobody at all can play it: it takes
-    /// no command.
-    Ended,
-    /// Started, and loaded by this build: who it waits on, summarised for the
-    /// account listing it.
-    Live(LiveSummary),
-    /// Started, and this build can't replay it: an unresumable game.
-    Unresumable(UnresumableSummary),
+    /// In its lobby, waiting on this.
+    Lobby(WaitsOn),
+    /// On its campaign page, between Begin campaign and Start or between two
+    /// scenarios.
+    BetweenScenarios {
+        /// The scenario it plays next.
+        next: ScenarioId,
+        /// Who it waits on.
+        waits_on: WaitsOn,
+    },
+    /// Playing a game, which this build loaded.
+    Playing {
+        /// The scenario being played.
+        scenario: ScenarioId,
+        /// Where the game stands, for the account listing it.
+        summary: LiveSummary,
+    },
+    /// Ended (GLOSSARY **Ended campaign**): it takes no command.
+    Finished {
+        /// The last scenario it finished, or `None` when it finished none.
+        after: Option<ScenarioId>,
+        /// How it ended.
+        how: HowItEnded,
+    },
+    /// This build can't replay its game, or can't read the campaign.
+    Unresumable {
+        /// The scenario its game plays, or `None` with no game, or when the
+        /// game's inputs name none.
+        scenario: Option<ScenarioId>,
+        /// Where it stopped, and why.
+        summary: UnresumableSummary,
+    },
+}
+
+impl CampaignEntryState {
+    /// Who the campaign waits on, or `None` for one that can't be played on.
+    #[must_use]
+    pub fn waits_on(&self) -> Option<&WaitsOn> {
+        match self {
+            Self::Lobby(waits_on) | Self::BetweenScenarios { waits_on, .. } => Some(waits_on),
+            Self::Playing { summary, .. } => Some(&summary.waits_on),
+            Self::Finished { .. } | Self::Unresumable { .. } => None,
+        }
+    }
+}
+
+/// How an ended campaign ended. Worked out when it is listed, never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HowItEnded {
+    /// Its creator pressed End campaign, whatever else is true of it.
+    ByThePlayers,
+    /// Nobody at all can play it any more.
+    Lost,
 }
 
 /// Where an unresumable game stopped and why, and the two builds involved: a
@@ -1007,38 +984,6 @@ impl From<&ReplayFailure> for ReplayCause {
             ReplayFailure::Draws { .. } => Self::Draws,
         }
     }
-}
-
-/// The display name of every account an entry mentions, each once, from
-/// `members`: its creator, each investigator's holder, then each account
-/// in `also`.
-fn mentioned_names(
-    membership: &Membership,
-    investigators: &[EntryInvestigator],
-    also: &[AccountId],
-) -> Vec<Member> {
-    let mut mentioned = Vec::new();
-    let holders = investigators
-        .iter()
-        .filter_map(|investigator| investigator.holder);
-    for account in iter::once(membership.creator)
-        .chain(holders)
-        .chain(also.iter().copied())
-    {
-        if !mentioned.contains(&account) {
-            mentioned.push(account);
-        }
-    }
-    mentioned
-        .into_iter()
-        .filter_map(|account| {
-            membership
-                .members
-                .iter()
-                .find(|member| member.account == account)
-        })
-        .cloned()
-        .collect()
 }
 
 /// The close code ending a game's WebSocket whose upgrade had no valid session.
