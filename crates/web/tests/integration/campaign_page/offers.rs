@@ -4,8 +4,8 @@
 //!
 //! After no resolution or Resolution 1 The Gathering offers Lita Chantler
 //! 01117 to the lead, whose holder answers. After Resolution 3 it offers her
-//! to nobody, and the creator chooses an investigator not yet used, or
-//! nobody.
+//! to nobody, and the creator chooses a living investigator of the
+//! campaign, or nobody.
 
 use card_dsl::card_data::CardCode;
 use game_core::state::InvestigatorFate;
@@ -139,24 +139,28 @@ async fn an_offer_whose_holder_has_left_says_so_on_the_checklist() {
     );
 }
 
+/// Roland, used by an abandoned game, sat out the one that killed Daisy.
 #[wasm_bindgen_test]
-async fn the_creator_gives_lita_to_an_investigator_not_yet_used_or_to_nobody() {
-    let mut handle = mount_page(offered_to_nobody(None), YOU, false).await;
+async fn the_creator_gives_lita_to_any_living_investigator_or_to_nobody() {
+    let mut view = offered_to_nobody(None);
+    view.investigators[1].fate = InvestigatorFate::Alive;
+    view.investigators[1].sitting_out = true;
+    let mut handle = mount_page(view, YOU, false).await;
 
     assert_eq!(
         texts(&handle, ".offers .offer-text"),
-        ["Lita Chantler is offered to an investigator not yet used, chosen by Tal."]
+        ["Lita Chantler is offered to an investigator chosen by Tal."]
     );
     assert_eq!(
         texts(&handle, ".offers button.offer-choice"),
-        ["Agnes Baker", "Nobody"],
-        "the killed aren't offered"
+        ["Roland Banks", "Agnes Baker", "Nobody"],
+        "Daisy, killed, isn't listed"
     );
     click(&handle, ".offers button.offer-choice");
     task::tick().await;
     match sent(&mut handle) {
         ClientMessage::AnswerOffer { offer, answer } => {
-            assert_eq!((offer, answer), (0, accepted(AGNES)));
+            assert_eq!((offer, answer), (0, accepted(ROLAND)));
         }
         other => panic!("expected an AnswerOffer, got {other:?}"),
     }

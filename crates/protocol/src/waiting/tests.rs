@@ -224,14 +224,19 @@ fn an_offer_naming_nobody_needs_the_creator_only_once_someone_can_be_given_it() 
     );
 }
 
-/// Start still waits for the offer, so the row can't say it is ready.
+/// An abandoned game leaves an investigator used and alive, and the guide's
+/// Resolution 3 lets the creator choose them.
 #[test]
-fn an_offer_nobody_can_be_given_yet_is_never_ready_to_start() {
+fn an_offer_naming_nobody_needs_the_creator_when_the_living_are_all_used() {
     let offers = [fixtures::lita_offered(None, None)];
 
     assert_eq!(
         told_on_the_page(&everyone_ready(), &offers, true),
-        [const { WaitsOn::Investigator }; 3]
+        [
+            WaitsOn::You(vec![Need::ChooseWhoEarns(lita_chantler::CODE)]),
+            waiting_for(&[TAL]),
+            waiting_for(&[TAL]),
+        ]
     );
 }
 

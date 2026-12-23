@@ -8,7 +8,8 @@
 //! left"*). The killing scenario's ending has the shape of The Gathering's
 //! Resolution 3: *"Each investigator who has not resigned is killed."* and
 //! *"If the lead investigator was killed, choose an investigator to earn the
-//! Lita Chantler card."*, so it kills everyone and offers her to nobody.
+//! Lita Chantler card."*, so it kills everyone in the game and offers her to
+//! nobody.
 
 use card_dsl::card_data::CardCode;
 use cards::impls::{daisy_walker, lita_chantler, roland_banks, wendy_adams};
@@ -20,7 +21,7 @@ use protocol::ClientMessage;
 use super::adding::{add_investigator, remove_investigator, sam_adds_wendy};
 use super::{
     after_a_restart, deck_link, page_now, page_seen_by_both, ready_everyone, recv_hello, recv_page,
-    recv_page_refusal, set_ready, stored_record, TwoMembers,
+    recv_page_refusal, return_to_play, set_ready, sit_out, stored_record, TwoMembers,
 };
 use crate::common::arkham_build::DAISY_STARTER;
 use crate::common::finishing::{FINISHING_CAMPAIGN, KILLING_CAMPAIGN, UNENDING_CAMPAIGN};
@@ -338,6 +339,85 @@ async fn the_answer_is_reset_when_the_holder_of_the_investigator_given_lita_leav
         [lita_offered(None, None)],
         "as stored"
     );
+}
+
+/// The killing campaign's first game is abandoned, which used Daisy, and she
+/// sits out the second, which kills Roland alone and offers Lita to nobody.
+/// Both sockets have read the page.
+async fn daisy_outlived_the_ending_that_killed_roland() -> TwoMembers {
+    let mut members = scenario_result::begun_of(&KILLING_CAMPAIGN).await;
+    let _ = scenario_result::start(&mut members).await;
+    let _ = abandon_seen_by_both(&mut members).await;
+    let _ = page_seen_by_both(&mut members, false, async |ws| {
+        sit_out(ws, &daisy_walker::CODE).await;
+    })
+    .await;
+    let board = scenario_result::start(&mut members).await;
+    let _ = scenario_result::resign(&mut members, board, 1).await;
+    let view = scenario_result::finish_page(&mut members).await;
+    assert_eq!(view.offers, [lita_offered(None, None)]);
+    members
+}
+
+/// The guide's *"choose an investigator to earn the Lita Chantler card"* sets
+/// no limit: Daisy, used by an abandoned game and sitting out, is given Lita,
+/// and the Start that seats Daisy again includes the card. Roland, killed, is
+/// refused.
+#[tokio::test]
+async fn the_creator_gives_lita_to_an_investigator_only_an_abandoned_game_seated() {
+    let mut members = daisy_outlived_the_ending_that_killed_roland().await;
+    answer_offer(&mut members.tal_ws, 0, accepted(roland_banks::CODE)).await;
+    assert_eq!(
+        recv_page_refusal(&mut members.tal_ws).await,
+        CampaignPageRefusal::Killed {
+            investigator: roland_banks::CODE
+        }
+    );
+
+    let view = answered_by(&mut members, true, accepted(daisy_walker::CODE)).await;
+    assert_eq!(
+        view.offers,
+        [lita_offered(None, Some(accepted(daisy_walker::CODE)))]
+    );
+    let view = page_seen_by_both(&mut members, false, async |ws| {
+        return_to_play(ws, &daisy_walker::CODE).await;
+    })
+    .await;
+    assert_eq!(
+        view.offers,
+        [lita_offered(None, Some(accepted(daisy_walker::CODE)))],
+        "returning keeps the answer"
+    );
+
+    let _ = page_seen_by_both(&mut members, false, async |ws| {
+        set_ready(ws, &daisy_walker::CODE, true).await;
+    })
+    .await;
+    tal_starts(&mut members).await;
+    assert_eq!(
+        earned(&members, &daisy_walker::CODE).await,
+        [lita_chantler::CODE]
+    );
+    let deck = seated_deck(&members, &daisy_walker::CODE)
+        .await
+        .expect("Daisy is seated");
+    assert_eq!(litas(&deck), 1, "{deck:?}");
+}
+
+/// A used investigator stays in the campaign when their holder leaves, so the
+/// answer giving them Lita stands.
+#[tokio::test]
+async fn the_answer_stands_when_the_holder_of_the_used_investigator_given_lita_leaves() {
+    let mut members = daisy_outlived_the_ending_that_killed_roland().await;
+    let _ = answered_by(&mut members, true, accepted(daisy_walker::CODE)).await;
+
+    common::send(&mut members.sam_ws, &ClientMessage::LeaveCampaign).await;
+    let (_, view, _) = recv_page(&mut members.tal_ws).await;
+    let given = [lita_offered(None, Some(accepted(daisy_walker::CODE)))];
+    assert_eq!(view.offers, given);
+
+    let (view, _) = after_a_restart(&members).await;
+    assert_eq!(view.offers, given, "as stored");
 }
 
 /// Every offer the page asks is declined by whoever answers it, the holder

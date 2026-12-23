@@ -139,11 +139,11 @@ pub fn in_lobby(creator: AccountId, picks: &[Pick], account: AccountId) -> Waits
 ///
 /// Each unready investigator playing needs their holder, each unanswered
 /// offer naming an investigator needs theirs, and each naming nobody needs the
-/// creator, once the campaign has an investigator it can be given to. Before
-/// that the only answer is nobody, so the row doesn't push the creator to turn
-/// the card down. With none of those, it waits for an investigator to join if
-/// nobody is playing or such an offer is left, then for its next scenario to
-/// be built, and otherwise it is the creator's to start.
+/// creator, once the campaign has a living investigator, whom it can be given
+/// to. Before that the only answer is nobody, so the row doesn't push the
+/// creator to turn the card down. With none of those, it waits for an
+/// investigator to join if nobody is playing, then for its next scenario to be
+/// built, and otherwise it is the creator's to start.
 ///
 /// # Panics
 ///
@@ -184,10 +184,10 @@ pub fn between_scenarios(
                 card,
                 investigator: None,
             } => {
+                // With nobody to give it to, nobody is alive, so Start waits
+                // for someone to play too.
                 if can_be_given(membership, investigators, offers, &card) {
                     needs.push((creator, Need::ChooseWhoEarns(card)));
-                } else {
-                    for_an_investigator = true;
                 }
             }
             CampaignPageRefusal::NotBuilt => for_the_scenario = true,
