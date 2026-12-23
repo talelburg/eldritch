@@ -367,7 +367,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
 fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist) -> Vec<String> {
     let investigator = &decklist.investigator;
     let name = names::card_name(cards, investigator);
-    let record = page.records.get(investigator);
+    let record = page.so_far.record_of(investigator);
     let weaknesses = record.map_or(&[][..], |record| &record.basic_weaknesses);
     let has_lita = record.is_some_and(|record| record.earned_cards.contains(&lita_chantler::CODE))
         || page

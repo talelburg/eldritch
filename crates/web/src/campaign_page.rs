@@ -297,7 +297,7 @@ fn LastScenario() -> impl IntoView {
     let cards = registry::use_cards();
     let shown = Memo::new(move |_| {
         store.with(|s| {
-            let happened = s.campaign_page.as_ref()?.what_happened.as_ref()?;
+            let happened = s.campaign_page.as_ref()?.so_far.last_finished()?;
             let title = format!(
                 "{}: {}",
                 names::scenario_name(&happened.scenario),
@@ -631,7 +631,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .member_name(seated.holder)
                     .unwrap_or("holder has left")
             );
-            let record = page.records.get(&seated.investigator);
+            let record = page.so_far.record_of(&seated.investigator);
             Some(Seated {
                 investigator: seated.investigator.clone(),
                 text,

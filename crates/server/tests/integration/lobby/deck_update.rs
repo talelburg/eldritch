@@ -762,7 +762,10 @@ async fn an_investigator_sitting_out_or_not_used_yet_can_be_updated() {
 #[tokio::test]
 async fn after_a_restart_the_next_start_seats_the_updated_deck_her_weakness_and_lita() {
     let mut members = upgraded_after_a_scenario().await;
-    let drawn = page_now(&members).await.records[&daisy_walker::CODE]
+    let page = page_now(&members).await;
+    let daisy = page.so_far.record_of(&daisy_walker::CODE);
+    let drawn = daisy
+        .expect("Daisy is in the campaign")
         .basic_weaknesses
         .clone();
     assert_eq!(drawn.len(), 1);

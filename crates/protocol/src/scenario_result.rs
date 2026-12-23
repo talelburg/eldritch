@@ -1,21 +1,22 @@
 //! What a finished scenario leaves, as a campaign keeps it (ADR 0027), and
 //! **What happened** in it: the summary the campaign page shows of the last
-//! scenario played.
+//! scenario played, and the campaign log drawer's History of each.
 //!
 //! A [`FinishedScenario`] is one stored scenario result with the campaign
 //! records around it: the record as it stood at Start, and the record the
 //! game left. [`FinishedScenario::what_happened`] compares the two, so what
 //! changed the record between scenarios (an offer accepted at Start, an
 //! upgrade) is never credited to the scenario. It does no I/O: the server
-//! reads the stored row, and the page, the resolution overlay and the
-//! History read the summary.
+//! reads the stored row, and the page, the resolution overlay and History read
+//! the summary.
 
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
 use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{
-    CampaignNote, CampaignRecord, EarnedExperience, GameState, InvestigatorFate, InvestigatorId,
+    CampaignLog, CampaignNote, CampaignRecord, EarnedExperience, GameState, InvestigatorFate,
+    InvestigatorId, LoggedList,
 };
 use serde::{Deserialize, Serialize};
 
@@ -103,25 +104,49 @@ pub struct FinishedScenario {
 }
 
 impl FinishedScenario {
-    /// What happened in the scenario: the notes it recorded, and for each
-    /// investigator who played it, the trauma they took, the experience they
+    /// What happened in the scenario: the notes it recorded and those it
+    /// crossed out, the cards it added to each list, and for each investigator
+    /// who played it, the trauma they took, the experience they
     /// earned with its lines, and whether they were killed or driven insane.
     #[must_use]
     pub fn what_happened(&self) -> WhatHappened {
-        let recorded_before = |note: &CampaignNote| {
-            self.record_at_start
-                .as_ref()
-                .is_some_and(|before| before.log().is_recorded(note))
-        };
-        // TODO(#1669): a note the scenario recorded and then crossed out is
-        // left out of What happened. History should decide whether to show it.
-        let notes = self
-            .record
-            .log()
+        let blank = CampaignLog::default();
+        let before = self
+            .record_at_start
+            .as_ref()
+            .map_or(&blank, CampaignRecord::log);
+        let after = self.record.log();
+        // A log only grows, and a line keeps its place: the lines past those
+        // there at Start are the scenario's, and it crossed out each line that
+        // wasn't at Start.
+        let noted = before.notes().len();
+        let notes = after.notes().iter().skip(noted);
+        let notes = notes.map(|logged| logged.note.clone()).collect();
+        let crossed_out = after
             .notes()
             .iter()
-            .filter(|logged| !logged.crossed_out && !recorded_before(&logged.note))
-            .map(|logged| logged.note.clone())
+            .enumerate()
+            .filter(|(line, logged)| {
+                let crossed_before = before.notes().get(*line).is_some_and(|at| at.crossed_out);
+                logged.crossed_out && !crossed_before
+            })
+            .map(|(_, logged)| logged.note.clone())
+            .collect();
+        let lists = after
+            .lists()
+            .iter()
+            .filter_map(|list| {
+                let listed = before
+                    .lists()
+                    .iter()
+                    .find(|earlier| earlier.name == list.name)
+                    .map_or(0, |earlier| earlier.cards.len());
+                let cards: Vec<CardCode> = list.cards.iter().skip(listed).cloned().collect();
+                (!cards.is_empty()).then(|| LoggedList {
+                    name: list.name.clone(),
+                    cards,
+                })
+            })
             .collect();
         let investigators = self
             .record
@@ -150,6 +175,8 @@ impl FinishedScenario {
             scenario: self.scenario.clone(),
             ending: self.ending,
             notes,
+            crossed_out,
+            lists,
             investigators,
         }
     }
@@ -163,8 +190,14 @@ pub struct WhatHappened {
     pub scenario: ScenarioId,
     /// How it ended.
     pub ending: ScenarioEnding,
-    /// The notes it recorded in the campaign log, in the order recorded.
+    /// The notes it recorded in the campaign log, in the order recorded, one
+    /// it then crossed out included.
     pub notes: Vec<CampaignNote>,
+    /// The notes it crossed out of the campaign log, in the order they were
+    /// recorded.
+    pub crossed_out: Vec<CampaignNote>,
+    /// Each named list it added cards to, with only the cards it added.
+    pub lists: Vec<LoggedList>,
     /// Each investigator who played it, by card code.
     pub investigators: Vec<WhatHappenedTo>,
 }

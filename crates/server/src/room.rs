@@ -16,6 +16,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::CampaignRecord;
 use protocol::campaign_page::{CampaignPage, CampaignPageRefusal, CampaignPageView};
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::deck_update::DeckUpdate;
 use protocol::live::{Committed, LiveGame, Refused};
 use protocol::lobby::{DeckRefusal, ImportedDeck, Lobby, LobbyRefusal, LobbyView, Member};
@@ -139,8 +140,14 @@ pub(crate) enum RoomStage {
     /// ([`CampaignPage::unresumable`]). Boxed: the campaign record dwarfs a
     /// lobby.
     CampaignPage(Box<CampaignPage>),
-    /// Its current game. Boxed: a live game dwarfs a lobby.
-    Live(Box<GameSession>),
+    /// Its current game.
+    Live {
+        /// The game. Boxed: a live game dwarfs a lobby.
+        session: Box<GameSession>,
+        /// The campaign as Start left it, which the game itself doesn't know
+        /// and every `Hello` says.
+        campaign: Arc<HelloCampaign>,
+    },
     /// A campaign this build can't read. It is still listed and can be
     /// deleted, but no connection attaches to it.
     Unreadable {
@@ -163,7 +170,7 @@ impl RoomStage {
         match self {
             Self::Lobby(lobby) => Some(lobby.standing()),
             Self::CampaignPage(page) => Some(page.standing()),
-            Self::Live(session) => Some(session.live().standing()),
+            Self::Live { session, .. } => Some(session.live().standing()),
             Self::Unreadable { .. } | Self::Deleted => None,
         }
     }
@@ -250,6 +257,8 @@ pub(crate) enum RoomEvent {
         live: Arc<LiveGame>,
         /// The accounts online as it started, which every `Hello` names.
         online: Arc<BTreeSet<AccountId>>,
+        /// The campaign as Start left it, which every `Hello` says.
+        campaign: Arc<HelloCampaign>,
     },
     /// An account opened the started game's link for the first time, and the
     /// members now read like this.
@@ -457,7 +466,7 @@ impl CampaignRoom {
                     reason: reason.to_string(),
                 })
             }
-            RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Live(_) => {}
+            RoomStage::Lobby(_) | RoomStage::CampaignPage(_) | RoomStage::Live { .. } => {}
         }
         let joined = campaign::add_member(&self.db, &self.campaign_id, account)
             .await
@@ -465,7 +474,7 @@ impl CampaignRoom {
         let came_online = state.connect(account);
         let online = state.online();
         let first = match &mut state.stage {
-            RoomStage::Live(session) => {
+            RoomStage::Live { session, campaign } => {
                 // As the lobby's below: nobody else to tell if a send fails.
                 if joined && session.join(member) {
                     let members = session.live().membership().members.clone();
@@ -474,7 +483,9 @@ impl CampaignRoom {
                 if came_online {
                     let _ = self.tx.send(RoomEvent::Presence(Arc::new(online.clone())));
                 }
-                session.live().hello_for(account, online)
+                session
+                    .live()
+                    .hello_for(account, online, HelloCampaign::clone(campaign))
             }
             RoomStage::Lobby(lobby) => {
                 if joined && lobby.join(member) {
@@ -521,8 +532,12 @@ impl CampaignRoom {
     pub(crate) async fn resync(&self, account: AccountId) -> Resync {
         let state = self.state.lock().await;
         let first = match &state.stage {
-            RoomStage::Live(session) if session.live().membership().is_member(account) => {
-                session.live().hello_for(account, state.online())
+            RoomStage::Live { session, campaign }
+                if session.live().membership().is_member(account) =>
+            {
+                session
+                    .live()
+                    .hello_for(account, state.online(), HelloCampaign::clone(campaign))
             }
             RoomStage::Lobby(lobby) if lobby.membership().is_member(account) => {
                 lobby_message(account, lobby.view(), false)
@@ -530,7 +545,7 @@ impl CampaignRoom {
             RoomStage::CampaignPage(page) if page.membership().is_member(account) => {
                 page_message(account, page.view(), false)
             }
-            RoomStage::Live(_) | RoomStage::Lobby(_) | RoomStage::CampaignPage(_) => {
+            RoomStage::Live { .. } | RoomStage::Lobby(_) | RoomStage::CampaignPage(_) => {
                 return Resync::Close(Close::NO_LONGER_A_MEMBER)
             }
             RoomStage::Unreadable { .. } => return Resync::Close(Close::UNRESUMABLE),
@@ -549,7 +564,7 @@ impl CampaignRoom {
     pub(crate) async fn detach(&self, account: AccountId) {
         let mut state = self.state.lock().await;
         let went_offline = state.disconnect(account);
-        if went_offline && matches!(state.stage, RoomStage::Live(_)) {
+        if went_offline && matches!(state.stage, RoomStage::Live { .. }) {
             // Sent under the room's lock, as every change is. A send fails
             // only when no connection is subscribed, and then nobody is there
             // to tell.
@@ -1182,13 +1197,21 @@ impl CampaignRoom {
             page.membership().clone(),
         );
         let live = Arc::new(session.live().clone());
-        state.stage = RoomStage::Live(Box::new(session));
+        let campaign = Arc::new(HelloCampaign::SoFar(page.so_far_at_start()));
+        state.stage = RoomStage::Live {
+            session: Box::new(session),
+            campaign: Arc::clone(&campaign),
+        };
         // Every account the page counted online is online in the started
         // game.
         let online = Arc::new(state.online());
         // Sent under the room's lock, as every change is. A send fails only
         // when no connection is subscribed, and the one that sent Start is.
-        let _ = self.tx.send(RoomEvent::Started { live, online });
+        let _ = self.tx.send(RoomEvent::Started {
+            live,
+            online,
+            campaign,
+        });
         Ok(())
     }
 
@@ -1222,7 +1245,7 @@ impl CampaignRoom {
         action: PlayerAction,
     ) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
-        let RoomStage::Live(session) = &mut state.stage else {
+        let RoomStage::Live { session, .. } = &mut state.stage else {
             // A deleted room's connection never sees this refusal: it
             // forwards the queued `Deleted`, which closes the socket, before
             // the reply.
@@ -1334,7 +1357,7 @@ impl CampaignRoom {
         to: AccountId,
     ) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
-        let RoomStage::Live(session) = &mut state.stage else {
+        let RoomStage::Live { session, .. } = &mut state.stage else {
             return Err(state.stage.refuse_reassign(by, investigator, to));
         };
         let assigned =
@@ -1366,7 +1389,7 @@ impl CampaignRoom {
         live: impl FnOnce(&LiveGame) -> T,
     ) -> Option<Result<T, UnresumableCause>> {
         match &self.state.lock().await.stage {
-            RoomStage::Live(session) => Some(Ok(live(session.live()))),
+            RoomStage::Live { session, .. } => Some(Ok(live(session.live()))),
             RoomStage::Unreadable { game, reason } => {
                 let reason = game.as_ref().map_or(reason, |(_, reason)| reason);
                 Some(Err(reason.cause()))
@@ -1670,7 +1693,11 @@ mod tests {
 
         // Nobody attached, so the Hello names nobody online.
         let expected = match &room.state.lock().await.stage {
-            RoomStage::Live(session) => session.live().hello_for(sam, BTreeSet::new()),
+            RoomStage::Live { session, campaign } => {
+                session
+                    .live()
+                    .hello_for(sam, BTreeSet::new(), HelloCampaign::clone(campaign))
+            }
             _ => panic!("the room is started"),
         };
         assert_eq!(json(&first), json(&expected));

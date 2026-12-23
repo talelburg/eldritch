@@ -4,8 +4,9 @@
 //! Everyone reads it, through
 //! [`campaign_record`](crate::state::GameState::campaign_record), and only the
 //! engine's exits write it, so the mutators here are crate-private. A record no
-//! game holds is built by value, with [`CampaignRecord::with_investigator`] and
-//! [`CampaignRecord::with_note`], and starts the next game.
+//! game holds is built by value, with [`CampaignRecord::with_investigator`],
+//! [`CampaignRecord::with_note`], [`CampaignRecord::with_crossed_out_note`] and
+//! [`CampaignRecord::with_listed_card`], and starts the next game.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -147,8 +148,8 @@ pub struct LoggedList {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CampaignLog {
     notes: Vec<LoggedNote>,
-    /// TODO(#1684): the exit that adds a card to a list. No list has an entry
-    /// until then.
+    /// TODO(#1684): the engine's exit that adds a card to a list. No game
+    /// writes one until then.
     lists: Vec<LoggedList>,
 }
 
@@ -203,6 +204,18 @@ impl CampaignLog {
         logged.crossed_out = true;
         true
     }
+
+    /// Add `card` at the end of the list `name`, which it starts if the log
+    /// has none.
+    fn add_to_list(&mut self, name: CampaignListName, card: CardCode) {
+        match self.lists.iter_mut().find(|list| list.name == name) {
+            Some(list) => list.cards.push(card),
+            None => self.lists.push(LoggedList {
+                name,
+                cards: vec![card],
+            }),
+        }
+    }
 }
 
 /// Everything a campaign carries from one scenario to the next.
@@ -248,6 +261,22 @@ impl CampaignRecord {
     #[must_use]
     pub fn with_note(mut self, note: CampaignNote) -> Self {
         self.log.record(note);
+        self
+    }
+
+    /// This record with `note` crossed out in its log, recorded there first
+    /// if it wasn't.
+    #[must_use]
+    pub fn with_crossed_out_note(mut self, note: CampaignNote) -> Self {
+        self.log.record(note.clone());
+        self.log.cross_out(&note);
+        self
+    }
+
+    /// This record with `card` at the end of its log's list `name`.
+    #[must_use]
+    pub fn with_listed_card(mut self, name: CampaignListName, card: impl Into<CardCode>) -> Self {
+        self.log.add_to_list(name, card.into());
         self
     }
 

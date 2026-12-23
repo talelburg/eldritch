@@ -282,7 +282,7 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
         .expect("Agnes is seated");
     let view = page.view();
     let restored = CampaignPage::new(
-        view.campaign.clone(),
+        view.so_far.campaign.clone(),
         view.scenario_id.clone(),
         view.scenario_built,
         view.membership.clone(),
@@ -300,7 +300,7 @@ fn after_a_start(record: impl FnOnce(&CampaignRecord) -> CampaignRecord) -> Camp
     let page = begun();
     let view = page.view();
     CampaignPage::new(
-        view.campaign,
+        view.so_far.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

@@ -240,7 +240,7 @@ async fn a_finished_game_cannot_be_abandoned() {
 
     let (games, actions) = common::stored_rows(&members.pool, &finished).await;
     assert!(games == 1 && actions > 0, "the finished game is kept");
-    assert!(page_now(&members).await.what_happened.is_some());
+    assert!(page_now(&members).await.so_far.last_finished().is_some());
 }
 
 #[tokio::test]

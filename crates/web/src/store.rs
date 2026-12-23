@@ -948,7 +948,7 @@ fn reduce_page(state: &mut ClientState, view: CampaignPageView, joined: bool) {
     let begun = state.lobby.take().is_some();
     state.introduction.open = false;
     state.campaign_introduction_open =
-        (state.campaign_introduction_open || begun) && view.what_happened.is_none();
+        (state.campaign_introduction_open || begun) && view.so_far.finished.is_empty();
     let unresumable = view.unresumable.is_some();
     // The page's first frame says whether opening it joined: one that ends a
     // lobby doesn't, whatever the lobby's said.

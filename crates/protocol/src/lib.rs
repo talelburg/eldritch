@@ -21,6 +21,7 @@ use game_core::state::GameState;
 use serde::{Deserialize, Serialize};
 
 pub mod campaign_page;
+pub mod campaign_so_far;
 pub mod card_area;
 pub mod deck_json;
 pub mod deck_update;
@@ -36,6 +37,7 @@ pub mod permission;
 pub mod scenario_result;
 
 use crate::campaign_page::{CampaignPageRefusal, CampaignPageView};
+use crate::campaign_so_far::HelloCampaign;
 use crate::deck_update::{CheckNumber, UpdateAnswer};
 use crate::event_log::{Answered, LogBatch};
 use crate::live::{LiveGame, LiveSummary};
@@ -299,6 +301,11 @@ pub enum ServerMessage {
         /// the log it held, so a reconnect, a reload or a second tab shows
         /// the log a connection that saw every `Applied` shows.
         log: Vec<LogBatch>,
+        /// The campaign the game is played in, as Start left it: what the
+        /// campaign log drawer shows beside the game's own campaign record.
+        /// It doesn't change while the game is played, so no later message of
+        /// the game's carries it.
+        campaign: HelloCampaign,
     },
     /// The whole lobby: the first message on a socket to a campaign still in
     /// its lobby, and sent again to every connection after each change to it.
@@ -1166,11 +1173,13 @@ mod id_tests {
 #[cfg(test)]
 mod tests {
     use cards::impls::{lita_chantler, roland_banks};
+    use cards::night_of_the_zealot_log::GHOUL_PRIEST_ALIVE;
     use game_core::scenario::ScenarioEnding;
-    use game_core::state::{GameStateBuilder, InvestigatorFate, InvestigatorRecord};
+    use game_core::state::{CampaignLog, GameStateBuilder, InvestigatorFate, InvestigatorRecord};
     use game_core::test_support;
 
     use super::*;
+    use crate::campaign_so_far::{CampaignSoFar, InvestigatorSoFar};
     use crate::event_log::{BatchHeader, MultiPick};
     use crate::fixtures;
 
@@ -1203,6 +1212,9 @@ mod tests {
                 display_name: "Sam".to_string(),
             },
         ];
+        let campaign = HelloCampaign::Unreadable {
+            campaign: fixtures::CAMPAIGN.to_string(),
+        };
         let msg = ServerMessage::Hello {
             build: "a1b2c3".to_string(),
             you: AccountId(8),
@@ -1214,6 +1226,7 @@ mod tests {
             state: Box::new(state.clone()),
             outcome: EngineOutcome::Done,
             log: log.clone(),
+            campaign: campaign.clone(),
         };
 
         let json = serde_json::to_string(&msg).expect("serialize");
@@ -1229,6 +1242,7 @@ mod tests {
                 online,
                 state: s,
                 log: l,
+                campaign: c,
                 ..
             } => {
                 assert_eq!(build, "a1b2c3");
@@ -1243,6 +1257,7 @@ mod tests {
                 );
                 assert_eq!(*s, state);
                 assert_eq!(l, log, "the event log round-trips through JSON");
+                assert_eq!(c, campaign, "the campaign round-trips through JSON");
             }
             other => panic!("expected Hello, got {other:?}"),
         }
@@ -1378,7 +1393,32 @@ mod tests {
     #[test]
     fn a_campaign_page_round_trips_through_json_under_its_stable_tag() {
         let view = CampaignPageView {
-            campaign: fixtures::CAMPAIGN.to_string(),
+            so_far: CampaignSoFar {
+                campaign: fixtures::CAMPAIGN.to_string(),
+                finished: vec![scenario_result::WhatHappened {
+                    scenario: ScenarioId::new("the-gathering"),
+                    ending: ScenarioEnding::NoResolution,
+                    notes: Vec::new(),
+                    crossed_out: vec![GHOUL_PRIEST_ALIVE],
+                    lists: Vec::new(),
+                    investigators: vec![scenario_result::WhatHappenedTo {
+                        investigator: roland_banks::CODE,
+                        physical_trauma: 0,
+                        mental_trauma: 1,
+                        experience: None,
+                        fate: InvestigatorFate::Alive,
+                    }],
+                }],
+                investigators: vec![InvestigatorSoFar {
+                    investigator: roland_banks::CODE,
+                    record: InvestigatorRecord {
+                        mental_trauma: 1,
+                        ..InvestigatorRecord::default()
+                    },
+                    first_seated_for: Some(ScenarioId::new("the-gathering")),
+                }],
+            },
+            log: CampaignLog::default(),
             scenario_id: ScenarioId::new("the-gathering"),
             scenario_built: true,
             membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
@@ -1394,25 +1434,6 @@ mod tests {
                 fate: InvestigatorFate::Alive,
             }],
             lead: Some(roland_banks::CODE),
-            records: BTreeMap::from([(
-                roland_banks::CODE,
-                InvestigatorRecord {
-                    mental_trauma: 1,
-                    ..InvestigatorRecord::default()
-                },
-            )]),
-            what_happened: Some(scenario_result::WhatHappened {
-                scenario: ScenarioId::new("the-gathering"),
-                ending: ScenarioEnding::NoResolution,
-                notes: Vec::new(),
-                investigators: vec![scenario_result::WhatHappenedTo {
-                    investigator: roland_banks::CODE,
-                    physical_trauma: 0,
-                    mental_trauma: 1,
-                    experience: None,
-                    fate: InvestigatorFate::Alive,
-                }],
-            }),
             offers: vec![offer::AskedOffer {
                 offer: 0,
                 card: lita_chantler::CODE,

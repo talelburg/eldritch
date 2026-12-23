@@ -38,6 +38,7 @@ use game_core::state::investigator::InvestigatorId;
 use game_core::state::{GameState, Phase};
 use serde::{Deserialize, Serialize};
 
+use crate::campaign_so_far::HelloCampaign;
 use crate::event_log::{Answered, LogBatch};
 use crate::lobby::Member;
 use crate::logged_answer::{self, LoggedAnswer, ReplayFailure, Unrecordable};
@@ -303,9 +304,15 @@ impl LiveGame {
 
     /// The render baseline a connection signed in as `account` is sent when
     /// it attaches, saying the accounts in `online` have a live connection to
-    /// the game: the live game itself doesn't know who is connected.
+    /// the game and that `campaign` is the campaign it is played in: the live
+    /// game itself knows neither who is connected nor its campaign's past.
     #[must_use]
-    pub fn hello_for(&self, account: AccountId, online: BTreeSet<AccountId>) -> ServerMessage {
+    pub fn hello_for(
+        &self,
+        account: AccountId,
+        online: BTreeSet<AccountId>,
+        campaign: HelloCampaign,
+    ) -> ServerMessage {
         ServerMessage::Hello {
             build: crate::build_id().to_string(),
             you: account,
@@ -317,6 +324,7 @@ impl LiveGame {
             state: Box::new(view_for(account, self.state.clone())),
             outcome: self.outcome.clone(),
             log: self.log.clone(),
+            campaign,
         }
     }
 

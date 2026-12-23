@@ -7,6 +7,7 @@
 
 mod abandon;
 mod adding;
+pub(crate) use adding::sam_adds_wendy;
 mod begin;
 mod deck_update;
 mod delete;
@@ -17,7 +18,7 @@ mod members;
 mod not_updated;
 mod notes;
 mod offers;
-pub(crate) use offers::decline_every_offer;
+pub(crate) use offers::{answered_by, decline_every_offer};
 mod picks;
 mod ready;
 mod reassign;

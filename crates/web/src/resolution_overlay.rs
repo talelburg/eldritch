@@ -44,7 +44,7 @@ impl Finished {
                 on_the_board: true,
             }),
             Screen::CampaignPage => {
-                let happened = s.campaign_page.as_ref()?.what_happened.as_ref()?;
+                let happened = s.campaign_page.as_ref()?.so_far.last_finished()?;
                 Some(Self {
                     ending: happened.ending,
                     scenario: Some(happened.scenario.clone()),
@@ -69,8 +69,8 @@ impl Finished {
     fn what_happened<'a>(&self, s: &'a ClientState) -> Option<&'a WhatHappened> {
         s.campaign_page
             .as_ref()?
-            .what_happened
-            .as_ref()
+            .so_far
+            .last_finished()
             .filter(|happened| {
                 Some(&happened.scenario) == self.scenario.as_ref() && happened.ending == self.ending
             })

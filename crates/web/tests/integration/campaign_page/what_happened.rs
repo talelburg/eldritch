@@ -94,7 +94,7 @@ pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> Campaig
         .with_investigator(daisy, daisys);
     let view = begun.view();
     let mut view = CampaignPage::new(
-        view.campaign,
+        view.so_far.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

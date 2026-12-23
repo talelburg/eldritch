@@ -12,7 +12,6 @@
 //! [`protocol::lobby::Lobby`]'s and [`protocol::campaign_page::CampaignPage`]'s;
 //! this module only moves their rows in and out.
 
-use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use card_dsl::card_data::CardCode;
@@ -21,6 +20,7 @@ use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
+use protocol::campaign_so_far::CampaignSoFar;
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::offer::OfferAnswers;
@@ -177,18 +177,17 @@ pub(crate) async fn read_page(
         Ok(record) => record,
         Err(reason) => return Ok(Err(reason)),
     };
-    let (scenario_id, last_scenario) =
-        match page_scenario(db, campaign_id, campaign, &record).await? {
-            Ok(page_scenario) => page_scenario,
-            Err(reason) => return Ok(Err(reason)),
-        };
+    let (scenario_id, finished) = match page_scenario(db, campaign_id, campaign, &record).await? {
+        Ok(page_scenario) => page_scenario,
+        Err(reason) => return Ok(Err(reason)),
+    };
     let answers = match offer_answers(db, campaign_id).await? {
         Ok(answers) => answers,
         Err(reason) => return Ok(Err(reason)),
     };
     campaign_page(db, campaign_id, scenario_id, registries, creator, record)
         .await
-        .map(|page| Ok(page.with_last_scenario(last_scenario, answers)))
+        .map(|page| Ok(page.with_finished(finished, answers)))
 }
 
 /// [`read_page`] of the page `row`, the campaign `campaign_id`'s, is on, or
@@ -254,8 +253,8 @@ pub(crate) async fn save_offer_answers(
 
 /// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
 /// campaign page, whose stored record is `record`: what its sequence names
-/// after its stored results, with the record's log. Beside it, the scenario
-/// it finished last, or `None` before its first Start.
+/// after its stored results, with the record's log. Beside it, the scenarios it
+/// has finished, in the order they finished.
 ///
 /// # Errors
 ///
@@ -267,11 +266,11 @@ async fn page_scenario(
     campaign_id: &CampaignId,
     campaign: &Campaign,
     record: &CampaignRecord,
-) -> Result<Result<(ScenarioId, Option<FinishedScenario>), UnresumableReason>, sqlx::Error> {
+) -> Result<Result<(ScenarioId, Vec<FinishedScenario>), UnresumableReason>, sqlx::Error> {
     let results = scenario_result::stored_results(db, campaign_id).await?;
-    Ok(results.read().and_then(|mut finished| {
+    Ok(results.read().and_then(|finished| {
         let next = next_scenario(campaign, &scenario_result::played(&finished), record.log())?;
-        Ok((next, finished.pop()))
+        Ok((next, finished))
     }))
 }
 
@@ -384,7 +383,7 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 /// order with their ready marks and whether they sit out, its lead, if any, and
 /// whether its players ended it. It reads neither the record nor the stored
 /// results, so each investigator's fate is the default and it holds no
-/// investigator's record, no What happened and no offers, and it doesn't
+/// campaign log, no investigator's record, no What happened and no offers, and it doesn't
 /// work out whether nobody can play: [`read_page`]'s page, through
 /// [`CampaignPage::new`], renders those.
 ///
@@ -404,14 +403,17 @@ pub(crate) async fn page_view(
             .fetch_one(db)
             .await?;
     Ok(CampaignPageView {
-        campaign,
+        so_far: CampaignSoFar {
+            campaign,
+            finished: Vec::new(),
+            investigators: Vec::new(),
+        },
+        log: CampaignLog::default(),
         scenario_built: is_built(*scenarios, &scenario_id),
         scenario_id,
         membership: Membership::new(creator, named_members(db, campaign_id).await?),
         investigators: investigators(db, campaign_id).await?,
         lead: lead.map(CardCode::new),
-        records: BTreeMap::new(),
-        what_happened: None,
         offers: Vec::new(),
         ended: ended_at.is_some(),
         unresumable: None,
@@ -435,7 +437,7 @@ async fn campaign_page(
 ) -> Result<CampaignPage, sqlx::Error> {
     let view = page_view(db, campaign_id, scenario_id, registries.scenarios, creator).await?;
     Ok(CampaignPage::new(
-        view.campaign,
+        view.so_far.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,

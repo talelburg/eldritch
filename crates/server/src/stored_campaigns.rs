@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use game_core::engine::Registries;
 use protocol::campaign_page::CampaignPage;
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::lobby::Lobby;
 use protocol::{AccountId, CampaignId};
 use scenarios::campaign::Campaign;
@@ -46,8 +47,9 @@ enum StoredStage {
     /// Its campaign page, read whole. Boxed: the record dwarfs a lobby.
     CampaignPage(Box<CampaignPage>),
     /// Its current game's rows, to rebuild, and the campaign page shown in
-    /// its place if this build can't resume it: the page the game was started
-    /// from, or why this build can't read that.
+    /// its place if this build can't resume it, which is also where a
+    /// game it can resume reads its campaign so far: the page the game was
+    /// started from, or why this build can't read that.
     Game {
         game: Box<StoredGame>,
         page: Result<Box<CampaignPage>, UnresumableReason>,
@@ -69,7 +71,8 @@ impl Loader for StoredCampaigns {
     /// and a result this build can't read, or no next scenario, is
     /// unreadable too. A current game is stored with its campaign's page,
     /// read the same way, and an unreadable page beside it stops nothing: the
-    /// game may still be played.
+    /// game may still be played, and its `Hello` says the campaign can't be
+    /// read.
     ///
     /// # Errors
     ///
@@ -148,7 +151,30 @@ impl Loader for StoredCampaigns {
                     GameSession::rebuild(self.db.clone(), self.registries, *game),
                     page,
                 ) {
-                    (Ok(session), _) => RoomStage::Live(Box::new(session)),
+                    (Ok(session), page) => {
+                        let campaign = match page {
+                            Ok(page) => HelloCampaign::SoFar(page.so_far()),
+                            Err(reason) => {
+                                tracing::error!(
+                                    campaign_id = stored.campaign_id.as_str(),
+                                    %reason,
+                                    "playing on: this campaign's game loads, its page doesn't read",
+                                );
+                                HelloCampaign::Unreadable {
+                                    campaign: stored
+                                        .campaign
+                                        .as_ref()
+                                        .expect("rebuild: a campaign with a stored game is known")
+                                        .id
+                                        .to_owned(),
+                                }
+                            }
+                        };
+                        RoomStage::Live {
+                            session: Box::new(session),
+                            campaign: Arc::new(campaign),
+                        }
+                    }
                     (Err(SessionError::Unresumable { game_id, reason }), Ok(page)) => {
                         tracing::error!(
                             campaign_id = stored.campaign_id.as_str(),

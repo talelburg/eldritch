@@ -76,8 +76,8 @@ async fn rolands_campaign() -> TwoMembers {
 
 /// The basic weaknesses `view`'s record holds for `investigator`.
 fn weaknesses(view: &CampaignPageView, investigator: &CardCode) -> Vec<CardCode> {
-    view.records
-        .get(investigator)
+    view.so_far
+        .record_of(investigator)
         .map(|entry| entry.basic_weaknesses.clone())
         .unwrap_or_default()
 }
@@ -111,7 +111,7 @@ async fn an_investigator_added_after_a_scenario_is_unready_at_the_end_with_no_ex
         ]
     );
     assert_eq!(
-        view.records.get(&wendy_adams::CODE),
+        view.so_far.record_of(&wendy_adams::CODE),
         Some(&InvestigatorRecord::default()),
         "no experience, no trauma, and no weakness until her first mark"
     );
