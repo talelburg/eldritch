@@ -52,7 +52,7 @@ Then in any order, as their blockers allow:
 | [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ✅ PR #1772 |
 | [#1771](https://github.com/talelburg/eldritch/issues/1771) — after Resolution 3, Lita can join any living investigator, used or not | ✅ PR #1773 |
 | [#1671](https://github.com/talelburg/eldritch/issues/1671) — an ended campaign's page is its chronicle | ✅ PR #1774 |
-| [#1672](https://github.com/talelburg/eldritch/issues/1672) — the dev start | ⏳ |
+| [#1672](https://github.com/talelburg/eldritch/issues/1672) — a dev campaign, created from JSON under `--dev-auth` | ✅ PR #1777 |
 | [#1063](https://github.com/talelburg/eldritch/issues/1063) — taboo versions (Elusive 01050, Dr. Milan Christopher 01033) | ⏳ |
 
 ### 3. Shared effects and rules
