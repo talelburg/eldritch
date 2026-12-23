@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use card_dsl::card_data::{CardCode, CardKind};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::card_registry::CardRegistry;
-use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
+use game_core::state::{
+    CampaignListName, CampaignNote, CampaignRecord, InvestigatorFate, InvestigatorRecord,
+};
 use protocol::lobby::{self, DeckRefusal, ImportedDeck, Pick, MAX_PICKS};
 use protocol::{card_names, AccountId, CampaignId};
 use scenarios::campaign::Campaign;
@@ -195,7 +197,7 @@ fn with_log(
             .ok_or_else(|| Refusal::UnknownNote {
                 campaign: campaign.name,
                 note: phrase.clone(),
-                known: listed(campaign.notes.iter().map(|note| note.as_str())),
+                known: listed(campaign.notes.iter().map(CampaignNote::as_str)),
             })
     };
     for phrase in notes {
@@ -209,7 +211,7 @@ fn with_log(
             return Err(Refusal::UnknownList {
                 campaign: campaign.name,
                 list: name,
-                known: listed(campaign.lists.iter().map(|list| list.as_str())),
+                known: listed(campaign.lists.iter().map(CampaignListName::as_str)),
             });
         };
         for code in codes {

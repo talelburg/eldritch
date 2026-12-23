@@ -11,8 +11,8 @@
 //! A session starts through one of two sign-ins. Each configured identity
 //! provider has its routes in `oauth`, behind the [`provider`] seam. The
 //! dev picker is routed when the server runs with `--dev-auth`, and answered
-//! only for a loopback `Host`. So is the page beside it, [`dev_campaign`]'s,
-//! which creates a campaign from JSON.
+//! only for a loopback `Host`. So is the page beside it,
+//! `/auth/dev/campaign`, which creates a campaign from JSON.
 
 mod dev_campaign;
 pub mod github;

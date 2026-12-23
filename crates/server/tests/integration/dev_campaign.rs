@@ -151,13 +151,13 @@ fn typed_text(page: &str) -> String {
 
 /// The JSON of a Night of the Zealot campaign of `investigators`, with
 /// nothing else said.
-fn night_of_the_zealot_of(investigators: Value) -> Value {
+fn night_of_the_zealot_of(investigators: &Value) -> Value {
     json!({ "campaign": night_of_the_zealot::CAMPAIGN.id, "investigators": investigators })
 }
 
 /// The JSON of a finishing campaign of `investigators`, whose weakness pool is
 /// Silver Twilight Acolyte 01102 and Amnesia 01096.
-fn two_weaknesses_of(investigators: Value) -> Value {
+fn two_weaknesses_of(investigators: &Value) -> Value {
     json!({ "campaign": FINISHING_CAMPAIGN.id, "investigators": investigators })
 }
 
@@ -258,7 +258,7 @@ async fn everything_left_out_is_what_begin_campaign_gives() {
 
     let (mut ws, page) = developer
         .create(&night_of_the_zealot_of(
-            json!([{ "deck": deck_link(ROLAND_STARTER) }]),
+            &json!([{ "deck": deck_link(ROLAND_STARTER) }]),
         ))
         .await;
 
@@ -301,7 +301,7 @@ async fn a_named_basic_weakness_is_kept_and_the_rest_are_dealt_from_what_it_leav
         (silver_twilight_acolyte::CODE, amnesia::CODE),
     ] {
         let (_, page) = developer
-            .create(&two_weaknesses_of(json!([
+            .create(&two_weaknesses_of(&json!([
                 { "deck": deck_link(DAISY_STARTER) },
                 { "deck": deck_link(ROLAND_STARTER), "basic_weakness": named },
             ])))
@@ -326,7 +326,7 @@ async fn trauma_that_reaches_the_printed_value_kills_or_drives_insane() {
     let developer = Developer::at(server::REGISTRIES).await;
 
     let (mut ws, page) = developer
-        .create(&night_of_the_zealot_of(json!([
+        .create(&night_of_the_zealot_of(&json!([
             { "deck": deck_link(ROLAND_STARTER), "physical_trauma": 9 },
             { "deck": deck_link(DAISY_STARTER), "mental_trauma": 9 },
             { "deck": deck_link(AGNES_STARTER), "physical_trauma": 6, "mental_trauma": 8 },
@@ -367,7 +367,7 @@ async fn a_campaign_whose_one_investigator_is_killed_opens_with_nobody_leading()
 
     let (_, page) = developer
         .create(&night_of_the_zealot_of(
-            json!([{ "deck": deck_link(ROLAND_STARTER), "physical_trauma": 9 }]),
+            &json!([{ "deck": deck_link(ROLAND_STARTER), "physical_trauma": 9 }]),
         ))
         .await;
 
@@ -393,7 +393,7 @@ async fn a_deck_is_a_link_or_the_exported_json_as_a_string_or_an_object() {
         (exported, None),
     ] {
         let (_, page) = developer
-            .create(&night_of_the_zealot_of(json!([{ "deck": deck }])))
+            .create(&night_of_the_zealot_of(&json!([{ "deck": deck }])))
             .await;
 
         let [daisy] = page.investigators.as_slice() else {
@@ -414,14 +414,14 @@ async fn json_that_does_not_read_is_refused() {
     let reason = developer.refused_typed(r#"{ "campaign": "#).await;
     assert!(reason.contains("EOF while parsing"), "{reason}");
 
-    let mut misspelled = night_of_the_zealot_of(json!([{ "deck": deck_link(ROLAND_STARTER) }]));
+    let mut misspelled = night_of_the_zealot_of(&json!([{ "deck": deck_link(ROLAND_STARTER) }]));
     misspelled["noets"] = json!([]);
     let reason = developer.refused(&misspelled).await;
     assert!(reason.contains("unknown field `noets`"), "{reason}");
 
     let reason = developer
         .refused(&night_of_the_zealot_of(
-            json!([{ "deck": deck_link(ROLAND_STARTER), "metnal_trauma": 1 }]),
+            &json!([{ "deck": deck_link(ROLAND_STARTER), "metnal_trauma": 1 }]),
         ))
         .await;
     assert!(reason.contains("unknown field `metnal_trauma`"), "{reason}");
@@ -432,7 +432,7 @@ async fn what_the_campaign_does_not_have_is_refused() {
     let developer = Developer::at(server::REGISTRIES).await;
     let roland = json!([{ "deck": deck_link(ROLAND_STARTER) }]);
     let with = |field: &str, value: Value| {
-        let mut json = night_of_the_zealot_of(roland.clone());
+        let mut json = night_of_the_zealot_of(&roland);
         json[field] = value;
         json
     };
@@ -509,7 +509,7 @@ async fn an_investigator_the_campaign_cannot_have_is_refused() {
         ),
     ] {
         let reason = developer
-            .refused(&night_of_the_zealot_of(investigators))
+            .refused(&night_of_the_zealot_of(&investigators))
             .await;
         assert!(reason.contains(named), "{named}: {reason}");
     }
@@ -520,7 +520,7 @@ async fn a_weakness_pool_that_runs_out_is_refused() {
     let developer = Developer::at(finishing::finishing_registries()).await;
 
     let reason = developer
-        .refused(&two_weaknesses_of(json!([
+        .refused(&two_weaknesses_of(&json!([
             { "deck": deck_link(ROLAND_STARTER), "basic_weakness": amnesia::CODE },
             { "deck": deck_link(DAISY_STARTER) },
             { "deck": deck_link(WENDY_STARTER) },
@@ -566,7 +566,7 @@ async fn a_deck_the_lobby_would_refuse_is_refused_in_the_same_words() {
         (led_by_lita, "Lita Chantler (01117) isn't an investigator."),
     ] {
         let reason = developer
-            .refused(&night_of_the_zealot_of(json!([
+            .refused(&night_of_the_zealot_of(&json!([
                 { "deck": deck_link(DAISY_STARTER) },
                 { "deck": deck },
             ])))
