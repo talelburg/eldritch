@@ -39,15 +39,19 @@ pub fn with_level(cards: &CardRegistry, code: &CardCode, name: String) -> String
 
 #[cfg(test)]
 mod tests {
+    use cards::impls::magnifying_glass;
     use cards::REGISTRY;
     use game_core::test_support::TEST_REGISTRY;
 
     use super::*;
 
+    /// A code that is no card.
+    const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
+
     #[test]
     fn card_name_returns_printed_name_with_registry() {
         assert_eq!(
-            card_name(&REGISTRY, &CardCode::new("01030")),
+            card_name(&REGISTRY, &magnifying_glass::CODE),
             "Magnifying Glass"
         );
     }
@@ -55,6 +59,6 @@ mod tests {
     #[test]
     fn card_name_falls_back_to_code_for_unknown() {
         // Unknown code ⇒ no metadata ⇒ the raw code is shown.
-        assert_eq!(card_name(&TEST_REGISTRY, &CardCode::new("99999")), "99999");
+        assert_eq!(card_name(&TEST_REGISTRY, &UNKNOWN_CODE), "99999");
     }
 }

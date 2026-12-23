@@ -9,8 +9,7 @@
 use card_dsl::card_data::CardCode;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignInvestigator, CampaignPageView};
-use protocol::card_names;
-use protocol::{CampaignReading, HowItEnded};
+use protocol::{card_names, CampaignReading, HowItEnded};
 
 use crate::card_image::{CardImage, Frame};
 use crate::history::{History, Story, Telling};

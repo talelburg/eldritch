@@ -13,10 +13,10 @@ use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use game_core::state::Phase;
 use leptos::prelude::*;
-use protocol::card_names;
-use protocol::permission;
 use protocol::waiting::{Need, WaitsOn};
-use protocol::{CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded};
+use protocol::{
+    card_names, permission, CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded,
+};
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, ConnStatus, Screen};

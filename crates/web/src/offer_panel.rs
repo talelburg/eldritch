@@ -14,10 +14,9 @@ use card_dsl::card_data::CardCode;
 use game_core::state::InvestigatorFate;
 use leptos::prelude::*;
 use protocol::campaign_page::CampaignPageView;
-use protocol::card_names;
 use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::permission::CampaignPageCommand;
-use protocol::ClientMessage;
+use protocol::{card_names, ClientMessage};
 
 use crate::campaign_page::offer;
 use crate::lobby::Offer;

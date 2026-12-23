@@ -17,11 +17,10 @@ use cards::impls::lita_chantler;
 use game_core::card_registry::CardRegistry;
 use leptos::{html, prelude::*};
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
-use protocol::card_names;
 use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
 use protocol::lobby::DeckRefusal;
 use protocol::permission::CampaignPageCommand;
-use protocol::ClientMessage;
+use protocol::{card_names, ClientMessage};
 
 use crate::lobby::{self, Offer};
 use crate::store::{self, ClientState, Screen, Store};

@@ -18,11 +18,10 @@ use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
 use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
-use protocol::card_names;
 use protocol::deck_json::DeckJson;
 use protocol::lobby::{self, DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
 use protocol::permission::{self, Command, LobbyCommand, RefusalKind, Refused};
-use protocol::{CampaignId, ClientMessage};
+use protocol::{card_names, CampaignId, ClientMessage};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 

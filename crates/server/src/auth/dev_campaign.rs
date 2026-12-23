@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse as _, Redirect, Response};
 use axum::Form;
 use axum_extra::extract::cookie::CookieJar;
+use card_dsl::card_data::CardCode;
 use cards::impls::{
     agnes_baker, daisy_walker, lita_chantler, roland_banks, skids_otoole, wendy_adams,
 };
@@ -27,10 +28,15 @@ use crate::AppState;
 /// The page's path.
 const PAGE: &str = "/auth/dev/campaign";
 
-/// Roland Banks's starter deck, which the example plays.
-const ROLAND_STARTER: &str = "https://arkham.build/deck/view/2624931";
-/// Daisy Walker's starter deck, which the example plays too.
-const DAISY_STARTER: &str = "https://arkham.build/deck/view/2624938";
+/// The link of each Core investigator's starter deck. The [`example`] plays the
+/// first two.
+const STARTERS: [(CardCode, &str); 5] = [
+    (roland_banks::CODE, "https://arkham.build/deck/view/2624931"),
+    (daisy_walker::CODE, "https://arkham.build/deck/view/2624938"),
+    (skids_otoole::CODE, "https://arkham.build/deck/view/2624940"),
+    (agnes_baker::CODE, "https://arkham.build/deck/view/2624944"),
+    (wendy_adams::CODE, "https://arkham.build/deck/view/2624949"),
+];
 
 /// The page's form.
 #[derive(Deserialize)]
@@ -84,16 +90,18 @@ pub(super) async fn create(
 
 /// A campaign to edit, which can be created as it stands: Night of the Zealot
 /// before The Midnight Masks, with what The Gathering's Resolution 1 can leave:
-/// trauma, a note and an earned card.
+/// a note, and the lead's mental trauma and earned card. The lead is Roland, the
+/// first of the two.
 fn example() -> String {
+    let [(_, roland), (_, daisy), ..] = STARTERS;
     format!(
         r#"{{
   "campaign": "{campaign}",
   "finished": [{{ "scenario": "{gathering}", "ending": 1 }}],
   "notes": ["{note}"],
   "investigators": [
-    {{ "deck": "{ROLAND_STARTER}", "mental_trauma": 1 }},
-    {{ "deck": "{DAISY_STARTER}", "earned_cards": ["{lita}"] }}
+    {{ "deck": "{roland}", "mental_trauma": 1, "earned_cards": ["{lita}"] }},
+    {{ "deck": "{daisy}" }}
   ]
 }}"#,
         campaign = night_of_the_zealot::CAMPAIGN.id,
@@ -110,13 +118,7 @@ fn campaign_page(json: &str, refusal: Option<&str>) -> String {
         format!(r#"<p role="alert">{}</p>"#, auth::escape(reason))
     });
     let mut starters = String::new();
-    for (investigator, link) in [
-        (roland_banks::CODE, ROLAND_STARTER),
-        (daisy_walker::CODE, DAISY_STARTER),
-        (skids_otoole::CODE, "https://arkham.build/deck/view/2624940"),
-        (agnes_baker::CODE, "https://arkham.build/deck/view/2624944"),
-        (wendy_adams::CODE, "https://arkham.build/deck/view/2624949"),
-    ] {
+    for (investigator, link) in STARTERS {
         let name = card_names::card_name(&cards::REGISTRY, &investigator);
         let _ = write!(
             starters,
@@ -142,7 +144,7 @@ fn campaign_page(json: &str, refusal: Option<&str>) -> String {
              <p>And each investigator:</p>\
              <ul><li><code>physical_trauma</code>, <code>mental_trauma</code> and \
              <code>experience</code>: numbers.</li>\
-             <li><code>earned_cards</code>: card codes.</li>\
+             <li><code>earned_cards</code>: codes of assets, events or skills.</li>\
              <li><code>basic_weakness</code>: a card code. One is dealt if it is left out.</li></ul>\
              <p>A <code>deck</code> is an arkham.build link or its exported JSON. \
              The Core starter decks:</p><ul>{starters}</ul>",

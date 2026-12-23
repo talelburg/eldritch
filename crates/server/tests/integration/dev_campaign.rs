@@ -10,8 +10,8 @@ use axum::http::Request;
 use card_dsl::card_data::CardCode;
 use cards::codes::{UNIMPLEMENTED_FIRE_AXE, UNIMPLEMENTED_SHOTGUN};
 use cards::impls::{
-    agnes_baker, amnesia, daisy_walker, lita_chantler, roland_banks, silver_twilight_acolyte,
-    skids_otoole, wendy_adams,
+    agnes_baker, amnesia, daisy_walker, lita_chantler, roland_banks, rotting_remains,
+    silver_twilight_acolyte, skids_otoole, wendy_adams,
 };
 use cards::night_of_the_zealot_log::{CULTISTS_WHO_GOT_AWAY, GHOUL_PRIEST_ALIVE, HOUSE_BURNED};
 use game_core::engine::Registries;
@@ -34,11 +34,10 @@ use crate::common::arkham_build::{
 };
 use crate::common::finishing::{
     self, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID,
-    KILLING_CAMPAIGN, KILLING_SCENARIO_ID, UNENDING_CAMPAIGN,
+    KILLING_CAMPAIGN, KILLING_SCENARIO_ID,
 };
 use crate::common::{self, Client, TEST_ACCOUNT, TEST_CAMPAIGN};
-use crate::lobby::{self, deck_link};
-use crate::{scenario_result, your_games};
+use crate::{lobby, scenario_result, your_games};
 
 /// A code that is no card.
 const UNKNOWN_CODE: CardCode = CardCode::from_static("99999");
@@ -168,7 +167,7 @@ fn night_of_the_zealot_of(investigators: &Value) -> Value {
 /// The JSON of a Night of the Zealot campaign of Roland that has finished
 /// `finished`.
 fn night_of_the_zealot_after(finished: &Value) -> Value {
-    let mut json = night_of_the_zealot_of(&json!([{ "deck": deck_link(ROLAND_STARTER) }]));
+    let mut json = night_of_the_zealot_of(&json!([{ "deck": lobby::deck_link(ROLAND_STARTER) }]));
     json["finished"] = finished.clone();
     json
 }
@@ -213,7 +212,7 @@ async fn a_campaign_begins_the_gathering_with_the_trauma_note_and_earned_card_of
             "campaign": night_of_the_zealot::CAMPAIGN.id,
             "notes": [HOUSE_BURNED.as_str()],
             "investigators": [{
-                "deck": deck_link(ROLAND_STARTER),
+                "deck": lobby::deck_link(ROLAND_STARTER),
                 "mental_trauma": 1,
                 "earned_cards": [lita_chantler::CODE],
             }],
@@ -253,7 +252,7 @@ async fn a_crossed_out_note_and_a_card_in_a_list_are_in_the_campaign_log() {
             "notes": [HOUSE_BURNED.as_str()],
             "crossed_out": [GHOUL_PRIEST_ALIVE.as_str()],
             "lists": { CULTISTS_WHO_GOT_AWAY.as_str(): [silver_twilight_acolyte::CODE] },
-            "investigators": [{ "deck": deck_link(ROLAND_STARTER) }],
+            "investigators": [{ "deck": lobby::deck_link(ROLAND_STARTER) }],
         }))
         .await;
 
@@ -285,7 +284,7 @@ async fn everything_left_out_is_what_begin_campaign_gives() {
 
     let (mut ws, page) = developer
         .create(&night_of_the_zealot_of(
-            &json!([{ "deck": deck_link(ROLAND_STARTER) }]),
+            &json!([{ "deck": lobby::deck_link(ROLAND_STARTER) }]),
         ))
         .await;
 
@@ -329,8 +328,8 @@ async fn a_named_basic_weakness_is_kept_and_the_rest_are_dealt_from_what_it_leav
     ] {
         let (_, page) = developer
             .create(&two_weaknesses_of(&json!([
-                { "deck": deck_link(DAISY_STARTER) },
-                { "deck": deck_link(ROLAND_STARTER), "basic_weakness": named },
+                { "deck": lobby::deck_link(DAISY_STARTER) },
+                { "deck": lobby::deck_link(ROLAND_STARTER), "basic_weakness": named },
             ])))
             .await;
 
@@ -354,11 +353,11 @@ async fn trauma_that_reaches_the_printed_value_kills_or_drives_insane() {
 
     let (mut ws, page) = developer
         .create(&night_of_the_zealot_of(&json!([
-            { "deck": deck_link(ROLAND_STARTER), "physical_trauma": 9 },
-            { "deck": deck_link(DAISY_STARTER), "mental_trauma": 9 },
-            { "deck": deck_link(AGNES_STARTER), "physical_trauma": 6, "mental_trauma": 8 },
-            { "deck": deck_link(SKIDS_STARTER), "physical_trauma": 7, "mental_trauma": 5 },
-            { "deck": deck_link(WENDY_STARTER), "experience": 3 },
+            { "deck": lobby::deck_link(ROLAND_STARTER), "physical_trauma": 9 },
+            { "deck": lobby::deck_link(DAISY_STARTER), "mental_trauma": 9 },
+            { "deck": lobby::deck_link(AGNES_STARTER), "physical_trauma": 6, "mental_trauma": 8 },
+            { "deck": lobby::deck_link(SKIDS_STARTER), "physical_trauma": 7, "mental_trauma": 5 },
+            { "deck": lobby::deck_link(WENDY_STARTER), "experience": 3 },
         ])))
         .await;
 
@@ -394,7 +393,7 @@ async fn a_campaign_whose_one_investigator_is_killed_opens_with_nobody_leading()
 
     let (_, page) = developer
         .create(&night_of_the_zealot_of(
-            &json!([{ "deck": deck_link(ROLAND_STARTER), "physical_trauma": 9 }]),
+            &json!([{ "deck": lobby::deck_link(ROLAND_STARTER), "physical_trauma": 9 }]),
         ))
         .await;
 
@@ -413,8 +412,8 @@ async fn a_deck_is_a_link_or_the_exported_json_as_a_string_or_an_object() {
 
     for (deck, link) in [
         (
-            json!(deck_link(DAISY_STARTER)),
-            Some(deck_link(DAISY_STARTER)),
+            json!(lobby::deck_link(DAISY_STARTER)),
+            Some(lobby::deck_link(DAISY_STARTER)),
         ),
         (json!(exported.to_string()), None),
         (exported, None),
@@ -441,14 +440,15 @@ async fn json_that_does_not_read_is_refused() {
     let reason = developer.refused_typed(r#"{ "campaign": "#).await;
     assert!(reason.contains("EOF while parsing"), "{reason}");
 
-    let mut misspelled = night_of_the_zealot_of(&json!([{ "deck": deck_link(ROLAND_STARTER) }]));
+    let mut misspelled =
+        night_of_the_zealot_of(&json!([{ "deck": lobby::deck_link(ROLAND_STARTER) }]));
     misspelled["noets"] = json!([]);
     let reason = developer.refused(&misspelled).await;
     assert!(reason.contains("unknown field `noets`"), "{reason}");
 
     let reason = developer
         .refused(&night_of_the_zealot_of(
-            &json!([{ "deck": deck_link(ROLAND_STARTER), "metnal_trauma": 1 }]),
+            &json!([{ "deck": lobby::deck_link(ROLAND_STARTER), "metnal_trauma": 1 }]),
         ))
         .await;
     assert!(reason.contains("unknown field `metnal_trauma`"), "{reason}");
@@ -457,7 +457,7 @@ async fn json_that_does_not_read_is_refused() {
 #[tokio::test]
 async fn what_the_campaign_does_not_have_is_refused() {
     let developer = Developer::at(server::REGISTRIES).await;
-    let roland = json!([{ "deck": deck_link(ROLAND_STARTER) }]);
+    let roland = json!([{ "deck": lobby::deck_link(ROLAND_STARTER) }]);
     let with = |field: &str, value: Value| {
         let mut json = night_of_the_zealot_of(&roland);
         json[field] = value;
@@ -503,16 +503,29 @@ async fn what_the_campaign_does_not_have_is_refused() {
 async fn an_investigator_the_campaign_cannot_have_is_refused() {
     let developer = Developer::at(server::REGISTRIES).await;
     let with = |field: &str, value: Value| {
-        let mut roland = json!({ "deck": deck_link(ROLAND_STARTER) });
+        let mut roland = json!({ "deck": lobby::deck_link(ROLAND_STARTER) });
         roland[field] = value;
         roland
     };
-    let playing = |starter: &str| json!({ "deck": deck_link(starter) });
+    let playing = |starter: &str| json!({ "deck": lobby::deck_link(starter) });
 
     for (investigators, named) in [
         (
             json!([with("earned_cards", json!([UNIMPLEMENTED_FIRE_AXE]))]),
             UNIMPLEMENTED_FIRE_AXE.as_str(),
+        ),
+        // An investigator, an encounter card and a basic weakness, all playable.
+        (
+            json!([with("earned_cards", json!([roland_banks::CODE]))]),
+            "Investigator 1 can't have earned Roland Banks (01001)",
+        ),
+        (
+            json!([with("earned_cards", json!([rotting_remains::CODE]))]),
+            "Investigator 1 can't have earned Rotting Remains (01163)",
+        ),
+        (
+            json!([with("earned_cards", json!([silver_twilight_acolyte::CODE]))]),
+            "Investigator 1 can't have earned Silver Twilight Acolyte (01102)",
         ),
         (
             json!([with("basic_weakness", json!(lita_chantler::CODE))]),
@@ -521,7 +534,7 @@ async fn an_investigator_the_campaign_cannot_have_is_refused() {
         // The pool holds one Silver Twilight Acolyte.
         (
             json!([
-                { "deck": deck_link(DAISY_STARTER), "basic_weakness": silver_twilight_acolyte::CODE },
+                { "deck": lobby::deck_link(DAISY_STARTER), "basic_weakness": silver_twilight_acolyte::CODE },
                 with("basic_weakness", json!(silver_twilight_acolyte::CODE)),
             ]),
             "no copy of Silver Twilight Acolyte (01102) left for investigator 2",
@@ -548,9 +561,9 @@ async fn a_weakness_pool_that_runs_out_is_refused() {
 
     let reason = developer
         .refused(&two_weaknesses_of(&json!([
-            { "deck": deck_link(ROLAND_STARTER), "basic_weakness": amnesia::CODE },
-            { "deck": deck_link(DAISY_STARTER) },
-            { "deck": deck_link(WENDY_STARTER) },
+            { "deck": lobby::deck_link(ROLAND_STARTER), "basic_weakness": amnesia::CODE },
+            { "deck": lobby::deck_link(DAISY_STARTER) },
+            { "deck": lobby::deck_link(WENDY_STARTER) },
         ])))
         .await;
 
@@ -583,7 +596,7 @@ async fn a_deck_the_lobby_would_refuse_is_refused_in_the_same_words() {
         ),
         (json!({ "a": 1 }), "That isn't an arkham.build deck."),
         (
-            json!(deck_link("1")),
+            json!(lobby::deck_link("1")),
             "\"https://arkham.build/deck/view/1\". arkham.build has no deck at that link",
         ),
         (
@@ -594,7 +607,7 @@ async fn a_deck_the_lobby_would_refuse_is_refused_in_the_same_words() {
     ] {
         let reason = developer
             .refused(&night_of_the_zealot_of(&json!([
-                { "deck": deck_link(DAISY_STARTER) },
+                { "deck": lobby::deck_link(DAISY_STARTER) },
                 { "deck": deck },
             ])))
             .await;
@@ -632,7 +645,7 @@ async fn the_page_links_the_starter_decks_and_its_example_creates_a_campaign_as_
     assert_eq!(page.status(), StatusCode::OK);
     let page = page.text().await.expect("a body");
     for starter in STARTERS {
-        let link = format!(r#"<a href="{}">"#, deck_link(starter));
+        let link = format!(r#"<a href="{}">"#, lobby::deck_link(starter));
         assert!(page.contains(&link), "{link} in {page}");
     }
 
@@ -743,8 +756,8 @@ async fn without_the_flag_or_for_a_public_host_the_page_is_not_found_whatever_th
 async fn a_campaign_with_a_finished_scenario_starts_its_second_with_the_trauma_and_the_note() {
     let developer = Developer::at(finishing::finishing_registries()).await;
     let mut json = two_weaknesses_of(&json!([
-        { "deck": deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
-        { "deck": deck_link(DAISY_STARTER), "physical_trauma": 2 },
+        { "deck": lobby::deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
+        { "deck": lobby::deck_link(DAISY_STARTER), "physical_trauma": 2 },
     ]));
     json["finished"] = json!([{ "scenario": FINISHING_SCENARIO_ID }]);
     json["notes"] = json!([EVERYONE_RESIGNED.as_str()]);
@@ -778,20 +791,22 @@ async fn a_campaign_with_a_finished_scenario_starts_its_second_with_the_trauma_a
 /// The last finished scenario is credited with everything in the JSON, and an
 /// earlier one shows its ending alone.
 #[tokio::test]
-async fn what_happened_shows_the_notes_and_trauma_under_the_last_finished_scenario() {
-    let developer = Developer::at(finishing::finishing_registries()).await;
+async fn what_happened_shows_the_log_and_trauma_under_the_last_finished_scenario() {
+    let developer = Developer::at(server::REGISTRIES).await;
 
     let (_, page) = developer
         .create(&json!({
-            "campaign": UNENDING_CAMPAIGN.id,
+            "campaign": night_of_the_zealot::CAMPAIGN.id,
             "finished": [
-                { "scenario": FINISHING_SCENARIO_ID },
-                { "scenario": FOLLOWING_SCENARIO_ID, "ending": 2 },
+                { "scenario": the_gathering::ID },
+                { "scenario": the_midnight_masks::SCENARIO.id, "ending": 2 },
             ],
-            "notes": [EVERYONE_RESIGNED.as_str()],
+            "notes": [HOUSE_BURNED.as_str()],
+            "crossed_out": [GHOUL_PRIEST_ALIVE.as_str()],
+            "lists": { CULTISTS_WHO_GOT_AWAY.as_str(): [silver_twilight_acolyte::CODE] },
             "investigators": [
-                { "deck": deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
-                { "deck": deck_link(DAISY_STARTER), "physical_trauma": 5 },
+                { "deck": lobby::deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
+                { "deck": lobby::deck_link(DAISY_STARTER), "physical_trauma": 5 },
             ],
         }))
         .await;
@@ -802,7 +817,7 @@ async fn what_happened_shows_the_notes_and_trauma_under_the_last_finished_scenar
     assert_eq!(
         *first,
         WhatHappened {
-            scenario: ScenarioId::new(FINISHING_SCENARIO_ID),
+            scenario: ScenarioId::new(the_gathering::ID),
             ending: ScenarioEnding::NoResolution,
             finished_at: first.finished_at,
             notes: vec![],
@@ -821,12 +836,15 @@ async fn what_happened_shows_the_notes_and_trauma_under_the_last_finished_scenar
     assert_eq!(
         *last,
         WhatHappened {
-            scenario: ScenarioId::new(FOLLOWING_SCENARIO_ID),
+            scenario: ScenarioId::new(the_midnight_masks::SCENARIO.id),
             ending: ScenarioEnding::Resolution(ResolutionId::new(2)),
             finished_at: last.finished_at,
-            notes: vec![EVERYONE_RESIGNED],
-            crossed_out: vec![],
-            lists: vec![],
+            notes: vec![HOUSE_BURNED, GHOUL_PRIEST_ALIVE],
+            crossed_out: vec![GHOUL_PRIEST_ALIVE],
+            lists: vec![LoggedList {
+                name: CULTISTS_WHO_GOT_AWAY,
+                cards: vec![silver_twilight_acolyte::CODE],
+            }],
             investigators: vec![
                 happened_to(roland_banks::CODE, 0, 1, InvestigatorFate::Alive),
                 happened_to(daisy_walker::CODE, 5, 0, InvestigatorFate::Killed),
@@ -836,7 +854,7 @@ async fn what_happened_shows_the_notes_and_trauma_under_the_last_finished_scenar
     for one in &page.so_far.investigators {
         assert_eq!(
             one.first_seated_for,
-            Some(ScenarioId::new(FINISHING_SCENARIO_ID))
+            Some(ScenarioId::new(the_gathering::ID))
         );
     }
 }
@@ -850,7 +868,7 @@ async fn finished_scenarios_that_are_not_the_campaigns_from_its_beginning_are_re
         the_devourer_below::SCENARIO.id,
     ];
 
-    for (finished, named) in [
+    for (scenarios, named) in [
         (
             vec!["the-gatherin"],
             r#""the-gatherin" isn't Night of the Zealot's scenario 1, which is "the-gathering""#,
@@ -872,12 +890,12 @@ async fn finished_scenarios_that_are_not_the_campaigns_from_its_beginning_are_re
             r#""the-gathering" can't be finished: Night of the Zealot is over after 3 scenarios"#,
         ),
     ] {
-        let finished: Vec<Value> = finished
+        let sequence: Vec<Value> = scenarios
             .into_iter()
             .map(|scenario| json!({ "scenario": scenario }))
             .collect();
         let reason = developer
-            .refused(&night_of_the_zealot_after(&json!(finished)))
+            .refused(&night_of_the_zealot_after(&json!(sequence)))
             .await;
         assert!(reason.contains(named), "{named}: {reason}");
     }
@@ -921,7 +939,7 @@ async fn an_ending_the_scenario_does_not_print_is_refused() {
             .refused(&json!({
                 "campaign": campaign.id,
                 "finished": finished(&[(scenario, ending)]),
-                "investigators": [{ "deck": deck_link(ROLAND_STARTER) }],
+                "investigators": [{ "deck": lobby::deck_link(ROLAND_STARTER) }],
             }))
             .await;
         let named = format!("\"{scenario}\" has no Resolution {ending}");

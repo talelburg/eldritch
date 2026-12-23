@@ -605,9 +605,8 @@ impl CampaignRoom {
     /// Import the deck `pasted` names as `sender` asks, in place of the deck
     /// of their pick of `replaces`, or picking its investigator: read it
     /// through `arkham_build` and check it against the room's card registry
-    /// ([`ArkhamBuild::import`]), then apply
-    /// [`Lobby::import`] as [`change_lobby`](Self::change_lobby) applies a
-    /// command.
+    /// ([`ArkhamBuild::import`]), then apply [`Lobby::import`] as
+    /// [`change_lobby`](Self::change_lobby) applies a command.
     ///
     /// The read, which may fetch, runs outside the room's lock, so a slow
     /// arkham.build holds up only the sender. Before it, the lobby's gate

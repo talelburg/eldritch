@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use card_dsl::card_data::{CardCode, CardKind};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, WeaknessKind};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::card_registry::CardRegistry;
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId, ScenarioRegistry};
@@ -31,6 +31,8 @@ use crate::store::{self, GameRow};
 use crate::{campaign, db, id, scenario_result, AppState};
 
 /// The JSON of a dev campaign: a shape of its own, not the stored record's.
+/// The page lists its fields, and those of the structs in it, in prose
+/// (`auth::dev_campaign`'s `campaign_page`): a field added here is added there.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DevCampaign {
@@ -148,6 +150,12 @@ pub(crate) enum Refusal {
     /// An earned card can't be played.
     #[error("Investigator {position} can't have earned {card}: Eldritch can't play it.")]
     UnplayableEarnedCard { position: usize, card: String },
+    /// An earned card is of a type no deck holds, or a basic weakness.
+    #[error(
+        "Investigator {position} can't have earned {card}: an earned card is an asset, \
+         an event or a skill, and not a basic weakness."
+    )]
+    NotEarnable { position: usize, card: String },
     /// A basic weakness named isn't one Begin campaign could deal.
     #[error("Investigator {position}'s basic weakness {card} isn't in the weakness pool.")]
     NotInWeaknessPool { position: usize, card: String },
@@ -210,7 +218,7 @@ pub(crate) async fn create(
         &crossed_out,
         lists,
     )?;
-    let played = played(
+    let played = played_scenarios(
         finished,
         &campaign,
         record.log(),
@@ -221,12 +229,20 @@ pub(crate) async fn create(
     }
     check_earned_cards(&investigators, cards)?;
     let weaknesses = basic_weaknesses(&investigators, cards)?;
-    let mut seats = Vec::new();
+    let mut new_investigators = Vec::new();
     for ((position, investigator), weakness) in (1..).zip(investigators).zip(weaknesses) {
-        seats.push(seat(state, position, investigator, weakness).await?);
+        new_investigators.push(new_investigator(state, position, investigator, weakness).await?);
     }
-    check_seating(&seats, cards)?;
-    Ok(store(&state.db, &campaign, account, record, seats, played).await?)
+    check_investigators(&new_investigators, cards)?;
+    Ok(store(
+        &state.db,
+        &campaign,
+        account,
+        record,
+        new_investigators,
+        played,
+    )
+    .await?)
 }
 
 /// `record` with its log as the JSON has it: `notes` recorded, `crossed_out`
@@ -275,8 +291,9 @@ fn with_log(
 }
 
 /// The scenarios `finished` names, which must be `campaign`'s sequence with
-/// `log` from its beginning, each ended as it can be.
-fn played(
+/// `log` from its beginning, each ended as it can be. `log` is the finished one
+/// at every step, since the JSON doesn't say which scenario recorded what.
+fn played_scenarios(
     finished: Vec<DevFinished>,
     campaign: &Campaign,
     log: &CampaignLog,
@@ -341,8 +358,8 @@ fn ending_of(
     Ok(ending)
 }
 
-/// Refuse a card earned that `cards` can't play: Start would refuse the deck
-/// it is seated in.
+/// Refuse an earned card that `cards` can't play, since Start would refuse the
+/// deck it is in, or that is [not one to earn](is_earnable).
 fn check_earned_cards(
     investigators: &[DevInvestigator],
     cards: &CardRegistry,
@@ -355,9 +372,24 @@ fn check_earned_cards(
                     card: name_and_code(cards, code),
                 });
             }
+            if !cards.metadata_for(code).is_some_and(is_earnable) {
+                return Err(Refusal::NotEarnable {
+                    position,
+                    card: name_and_code(cards, code),
+                });
+            }
         }
     }
     Ok(())
+}
+
+/// Whether `card` is one an investigator can have earned: an asset, an event or
+/// a skill, and not a basic weakness, which `basic_weakness` names instead.
+fn is_earnable(card: &CardMetadata) -> bool {
+    matches!(
+        card.kind,
+        CardKind::Asset { .. } | CardKind::Event { .. } | CardKind::Skill { .. }
+    ) && card.weakness != Some(WeaknessKind::Basic)
 }
 
 /// Each investigator's basic weakness, in seating order: the one they name, and
@@ -402,12 +434,12 @@ fn basic_weaknesses(
 
 /// An investigator of the new campaign: their deck, and their entry in its
 /// record.
-struct Seat {
+struct NewInvestigator {
     deck: ImportedDeck,
     entry: InvestigatorRecord,
 }
 
-impl Seat {
+impl NewInvestigator {
     /// Their card code.
     fn code(&self) -> &CardCode {
         &self.deck.decklist.investigator
@@ -419,15 +451,15 @@ impl Seat {
     }
 }
 
-/// The [`Seat`] of `investigator`, at `position` (from 1), with `weakness` as
+/// The [`NewInvestigator`] `investigator` describes, at `position` (from 1), with `weakness` as
 /// their basic weakness: their deck read as the lobby's import reads one, and
 /// their fate worked out from their trauma.
-async fn seat(
+async fn new_investigator(
     state: &AppState,
     position: usize,
     investigator: DevInvestigator,
     weakness: CardCode,
-) -> Result<Seat, Refusal> {
+) -> Result<NewInvestigator, Refusal> {
     let cards = state.registries.cards;
     let pasted = match investigator.deck {
         Value::String(pasted) => pasted,
@@ -456,24 +488,43 @@ async fn seat(
         experience_earned: investigator.experience,
         earned_cards: investigator.earned_cards,
         basic_weaknesses: vec![weakness],
-        fate: fate(
-            (investigator.physical_trauma, *health),
-            (investigator.mental_trauma, *sanity),
-        ),
+        fate: fate(TraumaAndPrinted {
+            physical_trauma: investigator.physical_trauma,
+            health: *health,
+            mental_trauma: investigator.mental_trauma,
+            sanity: *sanity,
+        }),
     };
-    Ok(Seat { deck, entry })
+    Ok(NewInvestigator { deck, entry })
 }
 
-/// The fate of an investigator whose trauma of each kind is given with the
-/// **printed** health or sanity it is compared with.
+/// An investigator's trauma of each kind, and the **printed** value it is
+/// compared with.
+struct TraumaAndPrinted {
+    physical_trauma: u8,
+    health: u8,
+    mental_trauma: u8,
+    sanity: u8,
+}
+
+/// The fate of an investigator with this trauma.
 /// `glossary/Killed_Insane_Investigators.md`: *"An investigator with physical
 /// trauma equal to or higher than his or her printed health is killed."* and
 /// *"An investigator with mental trauma equal to or higher than his or her
-/// printed sanity is driven insane."* With both, they are killed.
-fn fate((physical, health): (u8, u8), (mental, sanity): (u8, u8)) -> InvestigatorFate {
-    if physical >= health {
+/// printed sanity is driven insane."* No clause says which holds with both.
+/// Killed is our choice, matching the order the engine checks them in when it
+/// refuses to seat a lost investigator.
+fn fate(
+    TraumaAndPrinted {
+        physical_trauma,
+        health,
+        mental_trauma,
+        sanity,
+    }: TraumaAndPrinted,
+) -> InvestigatorFate {
+    if physical_trauma >= health {
         InvestigatorFate::Killed
-    } else if mental >= sanity {
+    } else if mental_trauma >= sanity {
         InvestigatorFate::Insane
     } else {
         InvestigatorFate::Alive
@@ -482,21 +533,24 @@ fn fate((physical, health): (u8, u8), (mental, sanity): (u8, u8)) -> Investigato
 
 /// Refuse the same investigator twice, or more living ones than a scenario
 /// seats.
-fn check_seating(seats: &[Seat], cards: &CardRegistry) -> Result<(), Refusal> {
+fn check_investigators(
+    investigators: &[NewInvestigator],
+    cards: &CardRegistry,
+) -> Result<(), Refusal> {
     let mut seen = BTreeSet::new();
-    if let Some(twice) = seats.iter().find(|seat| !seen.insert(seat.code())) {
+    if let Some(twice) = investigators.iter().find(|one| !seen.insert(one.code())) {
         return Err(Refusal::Twice {
             investigator: name_and_code(cards, twice.code()),
         });
     }
-    let alive = seats.iter().filter(|seat| seat.is_alive()).count();
+    let alive = investigators.iter().filter(|one| one.is_alive()).count();
     if alive > MAX_PICKS {
         return Err(Refusal::TooManyAlive { alive });
     }
     Ok(())
 }
 
-/// Store the campaign, with `record` and an entry in it for each of `seats`,
+/// Store the campaign, with `record` and an entry in it for each of `investigators`,
 /// in one transaction: the rows of a campaign past Begin campaign, all of whose
 /// living investigators are ready and the first of them leading. Returns the
 /// campaign's id.
@@ -510,7 +564,7 @@ async fn store(
     campaign: &Campaign,
     account: AccountId,
     mut record: CampaignRecord,
-    seats: Vec<Seat>,
+    investigators: Vec<NewInvestigator>,
     played: Vec<PlayedScenario>,
 ) -> Result<CampaignId, SessionError> {
     let campaign_id = id::random_campaign_id();
@@ -518,20 +572,20 @@ async fn store(
     let mut tx = db.begin().await?;
     campaign::insert(&mut tx, &campaign_id, campaign, account, now).await?;
     let mut lead = None;
-    for (position, seat) in (0..).zip(seats) {
-        let investigator = seat.code().clone();
-        let ready = seat.is_alive();
+    for (position, new) in (0..).zip(investigators) {
+        let investigator = new.code().clone();
+        let ready = new.is_alive();
         if ready && lead.is_none() {
             lead = Some(investigator.clone());
         }
         let pick = Pick {
             investigator: investigator.clone(),
             account,
-            deck: seat.deck,
+            deck: new.deck,
             ready,
         };
         campaign::insert_investigator(&mut tx, &campaign_id, position, &pick).await?;
-        record = record.with_investigator(investigator, seat.entry);
+        record = record.with_investigator(investigator, new.entry);
     }
     campaign::save_record(&mut tx, &campaign_id, &record).await?;
     campaign::set_lead(&mut tx, &campaign_id, lead.as_ref()).await?;

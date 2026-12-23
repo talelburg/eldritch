@@ -43,11 +43,10 @@ use game_core::card_registry::CardRegistry;
 use game_core::state::{AdjustmentSource, ExperienceLine, InvestigatorFate};
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignInvestigator, CampaignPageRefusal, CampaignPageView};
-use protocol::card_names;
 use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::scenario_result::WhatHappened;
-use protocol::ClientMessage;
+use protocol::{card_names, ClientMessage};
 
 use crate::campaign_introduction::CampaignIntroductionBox;
 use crate::card_image::{CardImage, Frame};
