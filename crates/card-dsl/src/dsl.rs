@@ -3199,11 +3199,11 @@ pub struct Choose<S> {
     pub scope: S,
 }
 
-/// The chooser-relative set of locations a choice is measured against: where
-/// the chosen investigator or enemy must be.
+/// A set of locations relative to the controller ("you"): where a chosen
+/// investigator, or an enemy in an [`EnemyScope`], must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LocationSet {
-    /// The chooser's own location ("your location"). Empty when the chooser is
+    /// The controller's own location ("your location"). Empty when they are
     /// between locations.
     Here,
     /// Any location in play.
@@ -3243,14 +3243,17 @@ pub struct EnemyScope {
     /// Only enemies whose printed card passes this filter (The Gathering
     /// 01104's *"\[\[Ghoul\]\] enemies at your location"*); `None` admits every
     /// card. Matched like [`exempt`](Self::exempt), and composes with it.
-    pub only: Option<CardFilter>,
+    ///
+    /// Both filters are boxed so a scope stays small: it sits inline in every
+    /// [`Effect`].
+    pub only: Option<Box<CardFilter>>,
     /// Enemies whose printed card passes this filter are **not** candidates
     /// (Stray Cat 01076's *"a non-\[\[Elite\]\] enemy"*); `None` excludes
     /// none. The same shape as
     /// [`CannotAttack`](Restriction::CannotAttack)'s `exempt`, matched
     /// against the enemy's card metadata, so reading it needs the card
     /// registry.
-    pub exempt: Option<CardFilter>,
+    pub exempt: Option<Box<CardFilter>>,
 }
 
 impl EnemyScope {
@@ -3279,7 +3282,7 @@ impl EnemyScope {
     #[must_use]
     pub fn only(self, only: CardFilter) -> Self {
         EnemyScope {
-            only: Some(only),
+            only: Some(Box::new(only)),
             ..self
         }
     }
@@ -3289,7 +3292,7 @@ impl EnemyScope {
     #[must_use]
     pub fn except(self, exempt: CardFilter) -> Self {
         EnemyScope {
-            exempt: Some(exempt),
+            exempt: Some(Box::new(exempt)),
             ..self
         }
     }
@@ -3612,7 +3615,7 @@ pub enum Quantity {
     /// each \[\[Tome\]\] you control"*. Their investigator card is not
     /// counted.
     ///
-    /// Boxed so a `Quantity` stays pointer-sized: it sits inline in every
+    /// Boxed so a `Quantity` stays small: it sits inline in every
     /// [`Condition`] and [`IntExpr`], and through them in every [`Effect`].
     ControlledCards(Box<CardFilter>),
     /// Enemies in the scope — The Gathering 01104's *"X is the number of

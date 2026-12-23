@@ -54,7 +54,7 @@ pub(crate) fn enemies_in_scope(
     let mut enemies = enemies_in_scope_before_card_filters(state, controller, scope);
     enemies.retain(|id| {
         let passes = |filter| card_registry::card_matches(cards, &state.enemies[id].code, filter);
-        scope.only.as_ref().is_none_or(passes) && !scope.exempt.as_ref().is_some_and(passes)
+        scope.only.as_deref().is_none_or(passes) && !scope.exempt.as_deref().is_some_and(passes)
     });
     enemies
 }

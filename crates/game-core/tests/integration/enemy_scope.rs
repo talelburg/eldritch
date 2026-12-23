@@ -210,7 +210,7 @@ fn a_reaction_over_a_trait_is_offered_and_reaches_only_matching_enemies() {
     let reactor = OptionTarget::CardInstance(session.state().in_play(INV, REACTOR));
     let session = session.pick(reactor);
     session.assert_at_turn_menu(INV);
-    let exhausted = |id| session.state().enemies[&EnemyId(id)].exhausted;
+    let exhausted = |id| session.state().enemy(EnemyId(id)).exhausted;
     assert_eq!([1, 2, 3, 4].map(exhausted), [true, true, false, false]);
 }
 

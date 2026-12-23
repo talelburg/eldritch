@@ -2788,12 +2788,12 @@ fn resolve_investigator_target(
 /// Whether `effect`, resolved against the current `state` and binding `ctx`, has
 /// the potential to change the game state.
 ///
-/// This is the generic encoding of the Rules Reference initiation rule (RR p.2:
-/// "If a forced ability does not have the potential to change the game state, the
-/// ability does not initiate"; RR p.3: "A triggered ability can only be initiated
-/// if its effect has the potential to change the game state…"). It gates both the
-/// forced-trigger scan and the reaction/fast-window scan, so a no-op ability —
-/// forced or triggered — never initiates.
+/// This is the generic encoding of the initiation rule (`glossary/Ability.md`:
+/// *"If a forced ability does not have the potential to change the game state,
+/// the ability does not initiate."* and *"A triggered ability can only be
+/// initiated if its effect has the potential to change the game state, …"*). It
+/// gates both the forced-trigger scan and the reaction/fast-window scan, so a
+/// no-op ability — forced or triggered — never initiates.
 ///
 /// **Conservative by construction:** returns `true` unless it can *prove* the
 /// effect is inert. A meaningful ability is therefore never wrongly suppressed;

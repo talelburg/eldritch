@@ -2,7 +2,7 @@ use super::*;
 use crate::test_support::MockRegistry;
 
 /// Regression for #495: discovering a clue at your location changes the game
-/// state only if there is a clue to discover (RR p.2).
+/// state only if there is a clue to discover (`glossary/Ability.md`).
 #[test]
 fn discover_clue_can_change_state_only_with_clues_present() {
     let discover = dsl::discover_clue(LocationTarget::YourLocation, 1);
