@@ -135,7 +135,10 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use card_dsl::dsl::{Ability, ActionDesignator, Effect, NativeKind, Trigger};
+    use card_dsl::dsl::{
+        self, Ability, ActionDesignator, ChaosSymbolAbility, Effect, InitiatedAbility, NativeKind,
+        Trigger,
+    };
     use game_core::card_registry::CardRecord;
     use game_core::state::Act;
 
@@ -347,9 +350,11 @@ mod tests {
     /// ignore it silently, so no card in the corpus may carry one there.
     #[test]
     fn only_activated_and_on_play_abilities_carry_a_designator() {
-        use card_dsl::dsl::Trigger;
         for record in impls::ALL {
-            for ability in record_abilities(record) {
+            for ability in record_abilities(record)
+                .iter()
+                .filter_map(Ability::as_initiated)
+            {
                 if ability.designator.is_some() {
                     assert!(
                         matches!(ability.trigger, Trigger::Activated { .. } | Trigger::OnPlay),
@@ -491,13 +496,16 @@ mod tests {
     fn is_reference_card(record: &CardRecord) -> bool {
         let abilities = record_abilities(record);
         !abilities.is_empty()
-            && abilities
-                .iter()
-                .all(|a| matches!(a.trigger, Trigger::ScenarioSymbol { .. }))
+            && abilities.iter().all(|a| {
+                matches!(
+                    a,
+                    Ability::ChaosSymbol(ChaosSymbolAbility::ScenarioSymbol { .. })
+                )
+            })
     }
 
     /// Every ability list of `record`: its front, its back, and each grant
-    /// either side prints. A grant is always a top-level ability's effect, so
+    /// either side prints. A grant is always a top-level constant's effect, so
     /// this reaches every granted list.
     ///
     /// An act or agenda models its *"1b"* advance effect in its front list
@@ -523,7 +531,9 @@ mod tests {
         let mut lists = Vec::new();
         for (side, abilities, printed) in sides {
             for (index, ability) in abilities.iter().enumerate() {
-                if let Effect::Grant { abilities, .. } = &ability.effect {
+                if let Some(Effect::Grant { abilities, .. }) =
+                    ability.as_constant().map(|constant| &constant.effect)
+                {
                     lists.push(AbilityList {
                         name: format!("{} {side} #{index} grant", record.code),
                         abilities: abilities.clone(),
@@ -546,34 +556,36 @@ mod tests {
     /// their designators print the same word (or neither prints one), and
     /// they do not both carry distinguishers that differ. A colliding pair
     /// needs a distinguisher on each ability, so both options say what they
-    /// do. Constant, on-play, revelation and result abilities are never
-    /// offered and never collide.
+    /// do. Constant, chaos symbol, on-play, revelation and result abilities are
+    /// never offered and never collide.
     ///
     /// This mirrors how game-core composes a label, in
     /// `enumerate::activation_label` and `with_distinguisher`; the two change
     /// together.
     fn label_collisions(abilities: &[Ability]) -> Vec<(usize, usize)> {
-        let offered = |a: &Ability| {
-            matches!(
-                a.trigger,
-                Trigger::Activated { .. } | Trigger::OnEvent { .. }
-            )
-        };
-        let word = |a: &Ability| a.designator.as_ref().map(ActionDesignator::word);
-        let distinct = |a: &Ability, b: &Ability| match (&a.distinguisher, &b.distinguisher) {
-            (Some(x), Some(y)) => x != y,
-            _ => false,
-        };
+        let offered: Vec<(usize, &InitiatedAbility)> = abilities
+            .iter()
+            .enumerate()
+            .filter_map(|(index, ability)| Some((index, ability.as_initiated()?)))
+            .filter(|(_, ability)| {
+                matches!(
+                    ability.trigger,
+                    Trigger::Activated { .. } | Trigger::OnEvent { .. }
+                )
+            })
+            .collect();
+        let word = |a: &InitiatedAbility| a.designator.as_ref().map(ActionDesignator::word);
+        let distinct =
+            |a: &InitiatedAbility, b: &InitiatedAbility| match (&a.distinguisher, &b.distinguisher)
+            {
+                (Some(x), Some(y)) => x != y,
+                _ => false,
+            };
         let mut collisions = Vec::new();
-        for (i, a) in abilities.iter().enumerate() {
-            for (j, b) in abilities.iter().enumerate().skip(i + 1) {
-                if offered(a)
-                    && offered(b)
-                    && a.trigger == b.trigger
-                    && word(a) == word(b)
-                    && !distinct(a, b)
-                {
-                    collisions.push((i, j));
+        for (n, (i, a)) in offered.iter().enumerate() {
+            for (j, b) in &offered[n + 1..] {
+                if a.trigger == b.trigger && word(a) == word(b) && !distinct(a, b) {
+                    collisions.push((*i, *j));
                 }
             }
         }
@@ -602,19 +614,30 @@ mod tests {
     fn knifes_fights_collide_without_two_distinct_distinguishers() {
         let pristine = impls::knife::CARD.front_abilities();
         assert_eq!(label_collisions(&pristine), []);
+        let [Ability::Initiated(fight), Ability::Initiated(discard)] = pristine.as_slice() else {
+            unreachable!("Knife 01086 prints two activated abilities")
+        };
 
-        let mut knife = pristine.clone();
-        knife[1].distinguisher = knife[0].distinguisher.clone();
-        assert_eq!(label_collisions(&knife), [(0, 1)]);
+        let mut same = discard.clone();
+        same.distinguisher.clone_from(&fight.distinguisher);
+        assert_eq!(
+            label_collisions(&dsl::abilities![fight.clone(), same]),
+            [(0, 1)]
+        );
 
-        let mut knife = pristine.clone();
-        knife[0].distinguisher = None;
-        assert_eq!(label_collisions(&knife), [(0, 1)]);
+        let mut bare_fight = fight.clone();
+        bare_fight.distinguisher = None;
+        assert_eq!(
+            label_collisions(&dsl::abilities![bare_fight.clone(), discard.clone()]),
+            [(0, 1)]
+        );
 
-        let mut knife = pristine;
-        knife[0].distinguisher = None;
-        knife[1].distinguisher = None;
-        assert_eq!(label_collisions(&knife), [(0, 1)]);
+        let mut bare_discard = discard.clone();
+        bare_discard.distinguisher = None;
+        assert_eq!(
+            label_collisions(&dsl::abilities![bare_fight, bare_discard]),
+            [(0, 1)]
+        );
     }
 
     #[test]
@@ -622,7 +645,10 @@ mod tests {
         for record in impls::ALL {
             for list in ability_lists(record) {
                 for (index, ability) in list.abilities.iter().enumerate() {
-                    let Some(distinguisher) = &ability.distinguisher else {
+                    let Some(distinguisher) = ability
+                        .as_initiated()
+                        .and_then(|ability| ability.distinguisher.as_ref())
+                    else {
                         continue;
                     };
                     assert!(

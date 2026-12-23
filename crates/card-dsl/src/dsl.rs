@@ -1,5 +1,6 @@
 //! The card-effect DSL: the vocabulary a card declares its abilities in, as
-//! [`Ability`] values that pair a [`Trigger`] with an [`Effect`] tree.
+//! [`Ability`] values: a constant, a chaos symbol ability, or an initiated
+//! ability, which pairs a [`Trigger`] with an [`Effect`] tree.
 //!
 //! The DSL describes and the engine resolves. `game-core`'s evaluator steps an
 //! [`Effect`] tree, and its timing machinery resolves a [`Trigger::OnEvent`]
@@ -45,7 +46,7 @@ use crate::card_data::{CardCode, CardMetadata, CardType, SkillKind, Slot, UseKin
 /// > designated action as described in the rules, but modified in the manner
 /// > described by the ability.
 ///
-/// It is **declared on the [`Ability`], not inferred from the effect**, because
+/// It is **declared on the ability, not inferred from the effect**, because
 /// the rules quote the designator and not the effect the ability happens to have.
 /// `glossary/Attack_of_Opportunity.md`, verbatim:
 ///
@@ -99,7 +100,8 @@ use crate::card_data::{CardCode, CardMetadata, CardType, SkillKind, Slot, UseKin
 /// - **Parley performs nothing.** `glossary/Parley.md`, in full: *"Some
 ///   abilities are identified with a **Parley** action designator. Such
 ///   abilities are initiated using the 'Activate' action."* The rules give it
-///   no procedure, so the whole ability is its [`Ability::effect`] residual.
+///   no procedure, so the whole ability is its [`InitiatedAbility::effect`]
+///   residual.
 /// - **Resign performs the elimination**, per `glossary/Resign.md`: *"When an
 ///   investigator resigns, the investigator is eliminated by resignation (see
 ///   'Elimination' on page 10.) An investigator who resigns is not considered
@@ -112,7 +114,7 @@ use crate::card_data::{CardCode, CardMetadata, CardType, SkillKind, Slot, UseKin
 /// reached — the FAQ answers for Ursula Downs 04002 that *"Ursula's reaction
 /// allows you to take any investigate action, including those performed via
 /// the activate action or via the play action."* So it is
-/// [`Ability::designator`], and an *event* can print one on its
+/// [`InitiatedAbility::designator`], and an *event* can print one on its
 /// [`Trigger::OnPlay`] ability (Blinding Light 01066's **Evade**, Backstab
 /// 01051's **Fight**) as readily as an asset prints one on its
 /// [`Trigger::Activated`] ability. Those are the only two triggers that carry
@@ -186,7 +188,7 @@ pub enum ActionDesignator {
         /// evaded."*). It resolves inside the test, at Skill Test Timing step
         /// 7, where the evaded enemy is still the test's; the ability's
         /// residual effect runs only after the test has ended. Boxed so the
-        /// designator (carried on every [`Ability`]) stays small.
+        /// designator (carried on every [`InitiatedAbility`]) stays small.
         on_success: Option<Box<Effect>>,
     },
     /// **Move** — performs a move action. **No corpus card prints it**, though
@@ -230,14 +232,14 @@ pub enum ActionDesignator {
         /// (its ruling). The effect resolves at Skill Test Timing step 7 with
         /// the test's performer as controller, as
         /// [`Evade`](Self::Evade)'s `on_success` does. Boxed so the designator
-        /// (carried on every [`Ability`]) stays small.
+        /// (carried on every [`InitiatedAbility`]) stays small.
         instead_of_discovery: Option<Box<Effect>>,
     },
     /// **Parley** — `glossary/Parley.md` in full: *"Some abilities are
     /// identified with a **Parley** action designator. Such abilities are
     /// initiated using the 'Activate' action."* The Midnight Masks cultists
     /// (01138-01140) and Mob Enforcer 01101 print one. Performs nothing; the
-    /// ability's whole content is its [`Ability::effect`].
+    /// ability's whole content is its [`InitiatedAbility::effect`].
     Parley,
     /// **Resign** — the Parlor 01115 and every resign location. Eliminates the
     /// controller from the scenario **by resignation**, running
@@ -253,7 +255,7 @@ pub enum ActionDesignator {
     /// 02322's *"\[action\] Spend 2 clues: **Resign.**"* rides [`Cost`], and
     /// Escape the Tower 11617's *"\[action\] If you are at Twisting Catwalks:
     /// **Resign.**"* rides the ability's eligibility. Both hang off the
-    /// [`Ability`], not off the designator.
+    /// [`InitiatedAbility`], not off the designator.
     Resign,
     /// **Evade**, made automatically: Cunning Distraction 01078's *"**Evade.**
     /// Automatically evade all enemies at your location."* It **is** an Evade
@@ -503,17 +505,18 @@ impl RevealClause {
     }
 }
 
-/// When an [`Ability`] is active.
+/// When an [`InitiatedAbility`] initiates.
+///
+/// A constant ability has no trigger (`glossary/Ability.md`: *"Constant
+/// abilities have no point of initiation."*), and a chaos symbol ability's is
+/// the reveal of its symbol, so [`ConstantAbility`] and [`ChaosSymbolAbility`]
+/// carry none.
 ///
 /// A reactive timing — a phase boundary, a defeated enemy, a card entering
 /// play — is an [`EventPattern`] under [`OnEvent`](Self::OnEvent), not a
 /// trigger of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Trigger {
-    /// Always-on while the card is in play. The ability's `effect`
-    /// describes a passive contribution to engine queries (most
-    /// commonly a [`Effect::Modify`] in [`ModifierScope::WhileInPlay`]).
-    Constant,
     /// Fires when the card is played out of hand. For events the
     /// effect *is* the card's resolution; for assets it triggers
     /// once at enter-play time (separately from any constant abilities).
@@ -544,13 +547,13 @@ pub enum Trigger {
     /// `action_cost` mirrors the printed activation cost: `0` for the
     /// `[fast]` symbol (no action), `1` for `[action]`, `N` for multi-
     /// action abilities. Additional costs (resources, exhaust, named-
-    /// uses spending) live on [`Ability::costs`], not here — separating
+    /// uses spending) live on [`InitiatedAbility::costs`], not here — separating
     /// the action-economy cost from arbitrary payment costs keeps
     /// validation and event-emission straightforward.
     Activated {
         /// Number of action points required to activate. `0` = Fast.
         /// The bold action designator, if the ability prints one, is
-        /// [`Ability::designator`].
+        /// [`InitiatedAbility::designator`].
         action_cost: u8,
     },
     /// Fires at ST.7 of a skill test the card is committed to, gated on
@@ -638,73 +641,6 @@ pub enum Trigger {
         /// shared by forced and reaction listeners, now relies on this
         /// `kind` to route to the right phase.
         kind: TriggerKind,
-    },
-    /// Fires when the investigator's **elder-sign** chaos token (`[O]`)
-    /// is revealed during a skill test they are taking. The elder-sign is
-    /// the investigator's *own* symbol token: its effect is sourced from
-    /// the investigator card rather than the scenario bag.
-    ///
-    /// `outcome` is the sign's [`TokenOutcome`], the same shape a reference
-    /// card's [`ScenarioSymbol`](Self::ScenarioSymbol) abilities carry. Its `modifier` is an [`IntExpr`] so board-state-dependent
-    /// values (Roland Banks's "+1 for each clue on your location" →
-    /// `Count(CluesAtControllerLocation)`) stay live: ST.3 copies the
-    /// expression **unevaluated** into a test-scoped recorded row, and the
-    /// ST.5 fold evaluates it at every read (ADR 0005, ADR 0007). Nothing
-    /// freezes it at reveal.
-    ///
-    /// Config-on-trigger, like [`Activated`](Self::Activated) /
-    /// [`OnSkillTestResolution`](Self::OnSkillTestResolution). The ability's
-    /// own `effect` slot stays the inert empty `Seq`; the sign's effects live
-    /// in the outcome's `immediate` / `on_success` / `on_fail` arms.
-    ///
-    /// The arms run with the investigator card as their source, so anything
-    /// they latch names that card. `immediate` runs at ST.4, where the
-    /// ability initiates; `on_success` / `on_fail` ("If you succeed, gain 2
-    /// resources", "Skids" O'Toole 01003) are skill test results and run at
-    /// ST.7.
-    ///
-    /// An automatic success is an `immediate` effect, not an override of the
-    /// outcome: Wendy Adams 01005's sign is
-    /// `If(<Amulet in play>, AutoResolve(AutomaticSuccess))`, a test-scoped
-    /// determination that ST.6 reads (ADR 0007). The token has already been
-    /// revealed, so nothing is skipped
-    /// (`data/rules-reference/rules/glossary/Automatic_Failure_Success.md`):
-    ///
-    /// > If a chaos token effect causes an investigator to automatically
-    /// > succeed or fail at a skill test, continue with Steps 3 and 4, as
-    /// > normal.
-    ///
-    /// The determination substitutes the difficulty, not the skill value, so
-    /// ST.5 still determines the modified skill value. Wendy's ruling
-    /// (<https://arkhamdb.com/card/01005>):
-    ///
-    /// > If a skill test automatically succeeds, the total difficulty of that
-    /// > test is considered 0.
-    ElderSign {
-        /// What the elder sign does when revealed.
-        outcome: TokenOutcome,
-    },
-    /// An ability of a **scenario reference card**: what `symbol` does when a
-    /// token showing it is revealed during a skill test.
-    ///
-    /// The scenario's counterpart of [`ElderSign`](Self::ElderSign), and its
-    /// `outcome` lands at the same steps, with two differences. The reference
-    /// card is not in play, so the outcome's parts have no source instance, and
-    /// harm they deal is named after the token. And "you" is the investigator
-    /// performing the test.
-    ///
-    /// The declaration is fixed data. A check against the board is an
-    /// [`Effect::If`] or a live [`IntExpr`] inside the outcome, read when the
-    /// step that uses it runs (The Gathering 01104's `[tablet]`: *"If there is
-    /// a \[\[Ghoul\]\] enemy at your location, take 1 damage."*).
-    ///
-    /// The ability's own `effect` slot stays the inert empty `Seq`, as an elder
-    /// sign's does.
-    ScenarioSymbol {
-        /// The symbol whose reveal initiates the ability.
-        symbol: ScenarioSymbol,
-        /// What it does.
-        outcome: TokenOutcome,
     },
 }
 
@@ -1688,25 +1624,237 @@ pub enum UsagePeriod {
 
 // ---- abilities -------------------------------------------------
 
-/// One ability on a card: a trigger paired with payment costs and
-/// the effect that resolves once the costs are paid.
+/// One ability on a card: a constant, a chaos symbol ability or an initiated
+/// ability. Each kind holds only what it can use.
 ///
-/// A card may have multiple [`Ability`] entries — e.g. a constant
-/// modifier plus an activated `[fast]` ability.
+/// A card lists its abilities in printed order, whatever their kinds, with
+/// [`abilities!`].
 ///
-/// `costs` carries any non-action-economy payment (resources, exhaust,
-/// named-uses spent) the ability demands. Constant / on-play / on-
-/// commit abilities use an empty `costs` vec. Activated abilities
-/// list their payment here in addition to the `action_cost` baked
-/// into [`Trigger::Activated`].
+/// The builder methods belong to [`InitiatedAbility`], so a cost on a constant
+/// doesn't compile:
 ///
-/// `usage_limit` carries the "Limit X per period" cap on firing — see
-/// [`UsageLimit`]. `None` means "unlimited within the rules' default
-/// once-per-occurrence cap on reaction abilities" (Rules Reference
-/// page 2). A `Some(...)` value applies the stronger printed cap.
+/// ```compile_fail,E0599
+/// use card_dsl::dsl::{self, Cost, ModifierScope, Stat};
+///
+/// let bonus = dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay);
+/// dsl::constant(bonus).with_costs(vec![Cost::Exhaust]);
+/// ```
+///
+/// Nor does an eligibility on an elder sign:
+///
+/// ```compile_fail,E0599
+/// use card_dsl::dsl::{self, IntExpr};
+///
+/// dsl::elder_sign(IntExpr::Lit(1)).with_eligibility(dsl::native_condition("x:gate"));
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Ability {
+    /// Always on while its card is in play.
+    Constant(ConstantAbility),
+    /// An elder sign, or a scenario symbol on a reference card.
+    ChaosSymbol(ChaosSymbolAbility),
+    /// Any other ability: a played card's, forced, revelation, triggered, or
+    /// applied by a skill test the card is committed to.
+    Initiated(InitiatedAbility),
+}
+
+impl Ability {
+    /// The constant ability, or `None` for another kind.
+    #[must_use]
+    pub fn as_constant(&self) -> Option<&ConstantAbility> {
+        match self {
+            Self::Constant(constant) => Some(constant),
+            Self::ChaosSymbol(_) | Self::Initiated(_) => None,
+        }
+    }
+
+    /// [`as_constant`](Self::as_constant), by value.
+    #[must_use]
+    pub fn into_constant(self) -> Option<ConstantAbility> {
+        match self {
+            Self::Constant(constant) => Some(constant),
+            Self::ChaosSymbol(_) | Self::Initiated(_) => None,
+        }
+    }
+
+    /// The initiated ability, or `None` for another kind.
+    #[must_use]
+    pub fn as_initiated(&self) -> Option<&InitiatedAbility> {
+        match self {
+            Self::Initiated(initiated) => Some(initiated),
+            Self::Constant(_) | Self::ChaosSymbol(_) => None,
+        }
+    }
+
+    /// [`as_initiated`](Self::as_initiated), by value.
+    #[must_use]
+    pub fn into_initiated(self) -> Option<InitiatedAbility> {
+        match self {
+            Self::Initiated(initiated) => Some(initiated),
+            Self::Constant(_) | Self::ChaosSymbol(_) => None,
+        }
+    }
+
+    /// Every native tag this ability references, each with the registry
+    /// namespace it resolves in — the `cards` crate's corpus test checks each
+    /// one is registered.
+    ///
+    /// Walks the whole ability: a constant's effect; a chaos symbol ability's
+    /// outcome; an initiated ability's eligibility, its action designator and
+    /// its effect. It descends into every [`Effect`], [`Condition`] and
+    /// [`IntExpr`] those hold, granted abilities included. The matches carry no
+    /// wildcard arms, so a new variant does not compile until someone decides
+    /// whether it can carry a tag. Order follows the walk; a tag referenced
+    /// twice is reported twice.
+    #[must_use]
+    pub fn native_refs(&self) -> Vec<NativeRef<'_>> {
+        let mut refs = Vec::new();
+        self.collect_native_refs(&mut refs);
+        refs
+    }
+
+    fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
+        match self {
+            Self::Constant(ConstantAbility { effect }) => effect.collect_native_refs(refs),
+            Self::ChaosSymbol(
+                ChaosSymbolAbility::ElderSign { outcome }
+                | ChaosSymbolAbility::ScenarioSymbol { outcome, .. },
+            ) => outcome.collect_native_refs(refs),
+            Self::Initiated(initiated) => initiated.collect_native_refs(refs),
+        }
+    }
+}
+
+impl From<ConstantAbility> for Ability {
+    fn from(constant: ConstantAbility) -> Self {
+        Self::Constant(constant)
+    }
+}
+
+impl From<ChaosSymbolAbility> for Ability {
+    fn from(chaos_symbol: ChaosSymbolAbility) -> Self {
+        Self::ChaosSymbol(chaos_symbol)
+    }
+}
+
+impl From<InitiatedAbility> for Ability {
+    fn from(initiated: InitiatedAbility) -> Self {
+        Self::Initiated(initiated)
+    }
+}
+
+/// A **constant** ability: always on while its card is in play.
+///
+/// `glossary/Ability.md`: *"Constant abilities are always interacting with the
+/// game state as long as the card is in play."* It never initiates, so it has
+/// no costs, limit or eligibility. The engine reads its effect where the answer
+/// depends on it and never executes it.
+///
+/// Built by [`constant`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct Ability {
+pub struct ConstantAbility {
+    /// What the card contributes while in play, most commonly an
+    /// [`Effect::Modify`] in [`ModifierScope::WhileInPlay`].
+    pub effect: Effect,
+}
+
+/// A **chaos symbol** ability: what a symbol on a revealed chaos token does,
+/// printed on an investigator card or a scenario reference card.
+///
+/// **It initiates too**, at ST.4 (`Appendix_II_Timing_and_Gameplay.md`):
+///
+/// > Each of the following symbols indicates that an ability on the scenario
+/// > reference card must initiate: \[skull\], \[cultist\], \[tablet\], or
+/// > \[elder_thing\].
+/// >
+/// > The \[elder_sign\] symbol indicates that the \[elder_sign\] ability on the
+/// > investigator card belonging to the player performing the test must
+/// > initiate.
+///
+/// It is not an [`InitiatedAbility`] because its payload is a
+/// [`TokenOutcome`], whose parts land at different steps of the test, rather
+/// than one [`Effect`]; and it has no costs, limit or eligibility.
+///
+/// The outcome is fixed data. A check against the board is an [`Effect::If`] or
+/// a live [`IntExpr`] inside it, read when the step that uses it runs (The
+/// Gathering 01104's `[tablet]`: *"If there is a \[\[Ghoul\]\] enemy at your
+/// location, take 1 damage."*).
+///
+/// Built by [`elder_sign`], [`elder_sign_with`] and [`scenario_symbol`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ChaosSymbolAbility {
+    /// What an investigator card's **elder sign** does when the
+    /// `[elder_sign]` token is revealed during a skill test that investigator
+    /// is taking.
+    ///
+    /// The outcome's `modifier` is an [`IntExpr`] so board-state-dependent
+    /// values (Roland Banks's "+1 for each clue on your location" →
+    /// `Count(CluesAtControllerLocation)`) stay live: ST.3 copies the
+    /// expression **unevaluated** into a test-scoped recorded row, and the
+    /// ST.5 fold evaluates it at every read (ADR 0005, ADR 0007). Nothing
+    /// freezes it at reveal.
+    ///
+    /// The outcome's effects run with the investigator card as their source, so
+    /// anything they latch names that card. `immediate` runs at ST.4, where the
+    /// ability initiates; `on_success` / `on_fail` ("If you succeed, gain 2
+    /// resources", "Skids" O'Toole 01003) are skill test results and run at
+    /// ST.7.
+    ///
+    /// An automatic success is an `immediate` effect, not an override of the
+    /// outcome: Wendy Adams 01005's sign is
+    /// `If(<Amulet in play>, AutoResolve(AutomaticSuccess))`, a test-scoped
+    /// determination that ST.6 reads (ADR 0007). The token has already been
+    /// revealed, so nothing is skipped
+    /// (`data/rules-reference/rules/glossary/Automatic_Failure_Success.md`):
+    ///
+    /// > If a chaos token effect causes an investigator to automatically
+    /// > succeed or fail at a skill test, continue with Steps 3 and 4, as
+    /// > normal.
+    ///
+    /// The determination substitutes the difficulty, not the skill value, so
+    /// ST.5 still determines the modified skill value. Wendy's ruling
+    /// (<https://arkhamdb.com/card/01005>):
+    ///
+    /// > If a skill test automatically succeeds, the total difficulty of that
+    /// > test is considered 0.
+    ElderSign {
+        /// What the elder sign does when revealed.
+        outcome: TokenOutcome,
+    },
+    /// An ability of a **scenario reference card**: what `symbol` does when a
+    /// token showing it is revealed during a skill test.
+    ///
+    /// Its outcome lands at the same steps as an
+    /// [`ElderSign`](Self::ElderSign)'s, with two differences. The reference
+    /// card is not in play, so the outcome's parts have no source instance, and
+    /// harm they deal is named after the token. And "you" is the investigator
+    /// performing the test.
+    ScenarioSymbol {
+        /// The symbol whose reveal initiates the ability.
+        symbol: ScenarioSymbol,
+        /// What it does.
+        outcome: TokenOutcome,
+    },
+}
+
+/// An **initiated** ability (`GLOSSARY.md`): one with a point of initiation,
+/// which [`Trigger`] names, and one effect that resolves once its costs are
+/// paid.
+///
+/// Every kind but a constant and a chaos symbol ability: a `[free]`,
+/// `[reaction]` or `[action]` ability, a forced ability, a revelation, what a
+/// played card does, and what a committed card contributes to its test. Not
+/// "triggered", which the rules keep for the first three.
+///
+/// The fields are shared by every trigger, so a revelation can be given costs
+/// that nothing would pay.
+///
+/// Built by the constructors in this module ([`on_play`], [`activated`],
+/// [`forced_on_event`] and the rest) and their chained builder methods.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct InitiatedAbility {
     pub trigger: Trigger,
     /// The **bold action designator** the ability prints, if any — `None` for
     /// an ability that prints none. It performs the designated action, carrying
@@ -1724,7 +1872,9 @@ pub struct Ability {
     pub costs: Vec<Cost>,
     pub effect: Effect,
     /// "Limit X per \[period\]" cap. `None` for abilities with no
-    /// printed cap. Stays implicitly optional:
+    /// printed cap, which leaves a reaction the rules' own (`glossary/Ability.md`:
+    /// *"Each \[reaction\] ability may be triggered only once each time the
+    /// specified condition on the ability is met."*). Stays implicitly optional:
     /// serde treats a missing `Option` field as `None`, the genuine
     /// absent-by-design case.
     pub usage_limit: Option<UsageLimit>,
@@ -1771,15 +1921,15 @@ pub struct Ability {
     pub distinguisher: Option<String>,
 }
 
-/// The zone a card's ability is live in — see [`Ability::active_in`].
+/// The zone a card's ability is live in — see [`InitiatedAbility::active_in`].
 ///
 /// `glossary/Ability.md`: *"Card abilities only interact with the game if the
 /// card bearing the ability is in play, unless the ability (or rules for the
 /// cardtype) specifically references its use from an out-of-play area."* The
 /// default is the rule; a card whose ability names an out-of-play area says so
-/// with [`Ability::with_active_in`]. The forced trigger scan reads a zone's
-/// cards only for the abilities live there. A Fast event's reaction is not read
-/// through this: it is played from hand, a rule of the event cardtype.
+/// with [`InitiatedAbility::with_active_in`]. The forced trigger scan reads a
+/// zone's cards only for the abilities live there. A Fast event's reaction is
+/// not read through this: it is played from hand, a rule of the event cardtype.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AbilityZone {
     /// On the board: in a play area, a threat area, at a location, or the
@@ -1790,11 +1940,11 @@ pub enum AbilityZone {
     Hand,
 }
 
-impl Ability {
+impl InitiatedAbility {
     /// Attach a [`UsageLimit`] to this ability. Builder-style sugar so
     /// card impls can chain off the `on_event(...)` / `activated(...)`
     /// constructors instead of mutating fields by name (which the
-    /// `cards` crate can't do anyway — [`Ability`] is
+    /// `cards` crate can't do anyway — [`InitiatedAbility`] is
     /// `#[non_exhaustive]`).
     #[must_use]
     pub fn with_usage_limit(mut self, limit: UsageLimit) -> Self {
@@ -1838,23 +1988,6 @@ impl Ability {
     pub fn distinguished_as(mut self, fragment: impl Into<String>) -> Self {
         self.distinguisher = Some(fragment.into());
         self
-    }
-
-    /// Every native tag this ability references, each with the registry
-    /// namespace it resolves in — the `cards` crate's corpus test checks each
-    /// one is registered.
-    ///
-    /// Walks the whole ability: its own eligibility, its action designator,
-    /// the trigger's token outcome, and the effect tree, descending into every [`Effect`], [`Condition`] and [`IntExpr`] it holds,
-    /// granted abilities included. The matches carry no wildcard arms, so a
-    /// new variant does not compile until someone decides whether it can
-    /// carry a tag. Order follows the walk; a tag referenced twice is
-    /// reported twice.
-    #[must_use]
-    pub fn native_refs(&self) -> Vec<NativeRef<'_>> {
-        let mut refs = Vec::new();
-        self.collect_native_refs(&mut refs);
-        refs
     }
 
     fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
@@ -1903,18 +2036,15 @@ impl Ability {
                 }
             }
         }
+        // The trigger holds no effect, condition or integer expression: an event
+        // pattern names what happened, never a condition on it. The match is
+        // here so that a new trigger can't compile without a decision.
         match &self.trigger {
-            // None of these holds an effect, condition or integer expression: an
-            // event pattern names what happened, never a condition on it.
-            Trigger::Constant
-            | Trigger::OnPlay
+            Trigger::OnPlay
             | Trigger::Revelation
             | Trigger::OnSkillTestResolution { .. }
             | Trigger::OnEvent { .. }
             | Trigger::Activated { .. } => {}
-            Trigger::ElderSign { outcome } | Trigger::ScenarioSymbol { outcome, .. } => {
-                outcome.collect_native_refs(refs);
-            }
         }
         self.effect.collect_native_refs(refs);
     }
@@ -2506,7 +2636,7 @@ pub enum Effect {
     /// the FAQ that settles it.
     DiscoverAdditionalClues(u8),
     /// A constant restriction its card imposes while in play
-    /// (under [`Trigger::Constant`]). **Inspected, not executed** — the
+    /// (in a [`ConstantAbility`]). **Inspected, not executed** — the
     /// engine reads it at the relevant decision point (`play_is_prohibited`
     /// for `CannotPlay`, `pending_action_surcharge` for `ExtraActionCost`);
     /// resolving it as an effect is a misuse and rejects.
@@ -2515,7 +2645,7 @@ pub enum Effect {
     /// once during each of its controller's turns (see **Standard action /
     /// additional action** in `GLOSSARY.md`): Leo De Luca 01048's *"You may
     /// take an additional action during your turn."* A constant marker like
-    /// [`Restrict`](Self::Restrict), under a [`Trigger::Constant`]:
+    /// [`Restrict`](Self::Restrict), in a [`ConstantAbility`]:
     /// **inspected, not executed** — the engine reads it off the card in play
     /// each time it works out the investigator's actions, so the grant is gone
     /// the moment the card leaves play. Resolving it rejects.
@@ -2532,7 +2662,7 @@ pub enum Effect {
     /// Daisy's Tote Bag 01008's *"You have 2 additional hand slots, which can
     /// only be used to hold \[\[Tome\]\] assets."* A constant marker like
     /// [`AdditionalActionWhileInPlay`](Self::AdditionalActionWhileInPlay),
-    /// under a [`Trigger::Constant`]: **inspected, not executed** — the engine
+    /// in a [`ConstantAbility`]: **inspected, not executed** — the engine
     /// reads it off the investigator's cards each time it works out their slot
     /// capacity, so the slots are gone the moment the card leaves play.
     /// Resolving it rejects.
@@ -2550,8 +2680,8 @@ pub enum Effect {
     /// **Treat one revealed chaos symbol as another**, for each token the
     /// controller of its card reveals: The Necronomicon 01009's *"Treat each
     /// \[elder_sign\] you reveal on a chaos token as a \[auto_fail\]."* A
-    /// constant marker like [`Restrict`](Self::Restrict), under a
-    /// [`Trigger::Constant`]: **inspected, not executed** — the skill test
+    /// constant marker like [`Restrict`](Self::Restrict), in a
+    /// [`ConstantAbility`]: **inspected, not executed** — the skill test
     /// reads it off the performer's cards as the token comes out of the bag,
     /// and everything downstream of the reveal reads the symbol it counts as.
     /// Resolving it rejects.
@@ -2566,15 +2696,15 @@ pub enum Effect {
     /// Wendy's Amulet 01014's *"**Forced** - After you play an event or discard
     /// an event from play: Place it on the bottom of your deck instead of in
     /// your discard pile."* A constant marker like
-    /// [`AdditionalSlots`](Self::AdditionalSlots), under a
-    /// [`Trigger::Constant`]: **inspected, not executed** — the engine reads it
+    /// [`AdditionalSlots`](Self::AdditionalSlots), in a
+    /// [`ConstantAbility`]: **inspected, not executed** — the engine reads it
     /// off the owner's cards where it places the event, so it is a routing rule
     /// rather than an ability with a window of its own. Resolving it rejects.
     PlaceEventsOnBottomOfDeck,
     /// **Its controller may play the topmost card of their discard pile, if it
     /// is an event, as if it were in their hand**: Wendy's Amulet 01014's *"You
     /// may play the topmost event in your discard pile as if it were in your
-    /// hand."* A play permission, under a [`Trigger::Constant`]: **inspected,
+    /// hand."* A play permission, in a [`ConstantAbility`]: **inspected,
     /// not executed** — the play paths read it off the controller's cards when
     /// they list where a card may be played from. It reaches plays only, never
     /// a commit (<https://arkhamdb.com/card/01014>: *"'Play' and 'Commit' are
@@ -2584,8 +2714,8 @@ pub enum Effect {
     /// were blank, except for traits**: Stubborn Detective 01103's *"While
     /// Stubborn Detective is at your location, treat your investigator as if
     /// his or her printed text box were blank (except for \[\[Traits\]\])."* A
-    /// constant marker like [`Grant`](Self::Grant), under a
-    /// [`Trigger::Constant`]: **inspected, not executed** — the engine's
+    /// constant marker like [`Grant`](Self::Grant), in a
+    /// [`ConstantAbility`]: **inspected, not executed** — the engine's
     /// ability lookup reads it off the board each time it is asked what is
     /// printed on an investigator card, and answers *nothing* for a blanked
     /// one. Gained text survives (`glossary/Blank.md`: *"Text and/or icons
@@ -2660,7 +2790,7 @@ pub enum Effect {
     /// # The condition is a field, not an `Effect::If` around it
     ///
     /// **`Effect::If { then: Grant }` is silently invisible to the sweep.** A
-    /// `Trigger::Constant` effect is inspected, never executed, so it cannot
+    /// constant ability's effect is inspected, never executed, so it cannot
     /// borrow the evaluator's control flow: there is no resolution in flight
     /// and the "else" of *"this ability applies"* is silence. A constant effect
     /// that wants a condition carries it as data. The alternative — teaching a
@@ -3049,7 +3179,7 @@ pub enum Determination {
 /// A restriction a card imposes while it is in play, which the engine inspects
 /// at decision points rather than executing.
 ///
-/// Carried by a [`Trigger::Constant`] [`Effect::Restrict`].
+/// Carried by a [`ConstantAbility`]'s [`Effect::Restrict`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Restriction {
     /// The controller cannot play cards of this type (Dissonant Voices
@@ -3439,7 +3569,7 @@ impl EnemyTarget {
 // ---- conditions -----------------------------------------------
 
 /// A boolean predicate guarding an [`Effect::If`], an [`IntExpr::Cond`], a
-/// [`grant`], or an ability's [`eligibility`](Ability::eligibility).
+/// [`grant`], or an ability's [`eligibility`](InitiatedAbility::eligibility).
 ///
 /// A minimal set, grown per consumer under the DSL-primitive threshold;
 /// [`Native`](Self::Native) holds what it can't yet say.
@@ -3463,7 +3593,7 @@ pub enum Condition {
     /// `CardRegistry.native_condition_for`. The read-only mirror of
     /// [`Effect::Native`], and the **single** escape hatch for a card
     /// predicate, whether it guards an effect or an ability's
-    /// [`eligibility`](Ability::eligibility): a gate the declarative vocabulary
+    /// [`eligibility`](InitiatedAbility::eligibility): a gate the declarative vocabulary
     /// above cannot express. The `cards` crate maps the tag to a
     /// `fn(&GameState, &CardRegistry, &EvalContext) -> bool`; the evaluator
     /// panics on an unknown tag. [`IntExpr::Native`] is the same hatch for a
@@ -3482,7 +3612,7 @@ pub enum Condition {
     /// - **Cover Up 01007** and **The Barrier 01109**, as eligibility — each
     ///   stands in for a change-state check its opaque [`Effect::Native`] hides.
     /// - **Lita Chantler 01117**, as eligibility — a trigger narrowing, and a
-    ///   misfit there (see [`Ability::eligibility`]).
+    ///   misfit there (see [`InitiatedAbility::eligibility`]).
     /// - **"Skids" O'Toole 01003**, as eligibility — *"During your turn"* on a
     ///   `[fast]` ability, a play restriction no declarative condition names.
     ///
@@ -3742,9 +3872,9 @@ pub enum ResultController {
 
 /// Lists a card's abilities, in printed order, as a `Vec<Ability>`.
 ///
-/// Each entry is converted with `Ability::from`, so an entry may be any
-/// value that converts to an [`Ability`], and the call site writes no
-/// `.into()`. Reach it through this module, as `dsl::abilities![..]`.
+/// Each entry is converted with [`Ability::from`], so the list takes whichever
+/// kind each constructor returns, and the call site writes no `.into()`. Reach
+/// it through this module, as `dsl::abilities![..]`.
 ///
 /// ```
 /// use card_dsl::dsl::{self, Ability, InvestigatorTarget, ModifierScope, Stat};
@@ -3771,13 +3901,18 @@ macro_rules! abilities {
 }
 pub use crate::abilities;
 
-/// Construct a [`Trigger::Constant`]-driven [`Ability`] wrapping the
-/// given effect. Costs are empty — constant abilities don't pay
-/// anything to "fire."
+/// Construct a [`ConstantAbility`] with the given effect.
 #[must_use]
-pub fn constant(effect: Effect) -> Ability {
-    Ability {
-        trigger: Trigger::Constant,
+pub fn constant(effect: Effect) -> ConstantAbility {
+    ConstantAbility { effect }
+}
+
+/// An ability `trigger` initiates, with no designator, costs, limit,
+/// eligibility or distinguisher, live in play. The base every
+/// [`InitiatedAbility`] constructor starts from.
+fn initiated(trigger: Trigger, effect: Effect) -> InitiatedAbility {
+    InitiatedAbility {
+        trigger,
         designator: None,
         costs: Vec::new(),
         effect,
@@ -3788,24 +3923,15 @@ pub fn constant(effect: Effect) -> Ability {
     }
 }
 
-/// Construct a [`Trigger::OnPlay`]-driven [`Ability`] wrapping the given
+/// Construct a [`Trigger::OnPlay`]-driven [`InitiatedAbility`] wrapping the given
 /// effect.
 ///
 /// Costs are empty — the card's play cost (resources to play, action point) is
 /// a play-time concern handled elsewhere; the on-play *ability* itself doesn't
 /// pay anything additional.
 #[must_use]
-pub fn on_play(effect: Effect) -> Ability {
-    Ability {
-        trigger: Trigger::OnPlay,
-        designator: None,
-        costs: Vec::new(),
-        effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+pub fn on_play(effect: Effect) -> InitiatedAbility {
+    initiated(Trigger::OnPlay, effect)
 }
 
 /// [`on_play`], for an event that prints a bold [`ActionDesignator`] —
@@ -3818,8 +3944,8 @@ pub fn on_play(effect: Effect) -> Ability {
 /// the activate action or via the play action"*
 /// (<https://arkhamdb.com/card/04002>) — see [`ActionDesignator`].
 #[must_use]
-pub fn on_play_as(designator: ActionDesignator, effect: Effect) -> Ability {
-    Ability {
+pub fn on_play_as(designator: ActionDesignator, effect: Effect) -> InitiatedAbility {
+    InitiatedAbility {
         designator: Some(designator),
         ..on_play(effect)
     }
@@ -3831,7 +3957,7 @@ pub fn on_play_as(designator: ActionDesignator, effect: Effect) -> Ability {
 /// already produces, gated on the given outcome: Vicious Blow 01025's +1 attack
 /// damage. It is the [performer's](ResultController::Performer).
 #[must_use]
-pub fn modifies_result(outcome: TestOutcome, effect: Effect) -> Ability {
+pub fn modifies_result(outcome: TestOutcome, effect: Effect) -> InitiatedAbility {
     on_skill_test_resolution(
         outcome,
         ResultContribution::Modifies,
@@ -3847,7 +3973,7 @@ pub fn modifies_result(outcome: TestOutcome, effect: Effect) -> Ability {
 /// [committer's](ResultController::Committer): a helper who commits Guts draws
 /// the card.
 #[must_use]
-pub fn adds_result(outcome: TestOutcome, effect: Effect) -> Ability {
+pub fn adds_result(outcome: TestOutcome, effect: Effect) -> InitiatedAbility {
     on_skill_test_resolution(
         outcome,
         ResultContribution::Adds,
@@ -3871,7 +3997,7 @@ pub fn adds_result(outcome: TestOutcome, effect: Effect) -> Ability {
 /// uses, under a committer-controlled addition. Switch to that once a second
 /// card prints the pattern.
 #[must_use]
-pub fn adds_result_for_performer(outcome: TestOutcome, effect: Effect) -> Ability {
+pub fn adds_result_for_performer(outcome: TestOutcome, effect: Effect) -> InitiatedAbility {
     on_skill_test_resolution(
         outcome,
         ResultContribution::Adds,
@@ -3890,81 +4016,68 @@ fn on_skill_test_resolution(
     contributes: ResultContribution,
     controller: ResultController,
     effect: Effect,
-) -> Ability {
-    Ability {
-        trigger: Trigger::OnSkillTestResolution {
+) -> InitiatedAbility {
+    initiated(
+        Trigger::OnSkillTestResolution {
             outcome,
             contributes,
             controller,
         },
-        designator: None,
-        costs: Vec::new(),
         effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+    )
 }
 
 /// Construct a [`Trigger::OnEvent`] ability for the given pattern
 /// and timing. Costs are empty; a reaction that prints one (Pickpocketing
-/// 01046's *"exhaust Pickpocketing"*) chains [`Ability::with_costs`].
+/// 01046's *"exhaust Pickpocketing"*) chains [`InitiatedAbility::with_costs`].
 #[must_use]
 pub fn on_event(
     pattern: EventPattern,
     timing: EventTiming,
     kind: TriggerKind,
     effect: Effect,
-) -> Ability {
-    Ability {
-        trigger: Trigger::OnEvent {
+) -> InitiatedAbility {
+    initiated(
+        Trigger::OnEvent {
             pattern,
             timing,
             kind,
         },
-        designator: None,
-        costs: Vec::new(),
         effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+    )
 }
 
 /// Construct a mandatory **forced** [`Trigger::OnEvent`] ability
 /// (`TriggerKind::Forced`). Convenience wrapper over [`on_event`].
 #[must_use]
-pub fn forced_on_event(pattern: EventPattern, timing: EventTiming, effect: Effect) -> Ability {
+pub fn forced_on_event(
+    pattern: EventPattern,
+    timing: EventTiming,
+    effect: Effect,
+) -> InitiatedAbility {
     on_event(pattern, timing, TriggerKind::Forced, effect)
 }
 
 /// Construct an optional player **reaction** [`Trigger::OnEvent`] ability
 /// (`TriggerKind::Reaction`). Convenience wrapper over [`on_event`].
 #[must_use]
-pub fn reaction_on_event(pattern: EventPattern, timing: EventTiming, effect: Effect) -> Ability {
+pub fn reaction_on_event(
+    pattern: EventPattern,
+    timing: EventTiming,
+    effect: Effect,
+) -> InitiatedAbility {
     on_event(pattern, timing, TriggerKind::Reaction, effect)
 }
 
-/// Construct a [`Trigger::Revelation`]-driven [`Ability`] wrapping the given
+/// Construct a [`Trigger::Revelation`]-driven [`InitiatedAbility`] wrapping the given
 /// effect.
 ///
 /// Mirrors [`on_play`]; costs and usage limits are empty
 /// (Revelation effects pay nothing and have no per-period cap — the rules treat
 /// each draw as a fresh occurrence).
 #[must_use]
-pub fn revelation(effect: Effect) -> Ability {
-    Ability {
-        trigger: Trigger::Revelation,
-        designator: None,
-        costs: Vec::new(),
-        effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+pub fn revelation(effect: Effect) -> InitiatedAbility {
+    initiated(Trigger::Revelation, effect)
 }
 
 /// Construct a [`Trigger::Activated`] ability with the given action
@@ -3980,16 +4093,10 @@ pub fn revelation(effect: Effect) -> Ability {
 /// The ability prints **no bold action designator**; one that does is built by
 /// [`activated_as`].
 #[must_use]
-pub fn activated(action_cost: u8, costs: Vec<Cost>, effect: Effect) -> Ability {
-    Ability {
-        trigger: Trigger::Activated { action_cost },
-        designator: None,
+pub fn activated(action_cost: u8, costs: Vec<Cost>, effect: Effect) -> InitiatedAbility {
+    InitiatedAbility {
         costs,
-        effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
+        ..initiated(Trigger::Activated { action_cost }, effect)
     }
 }
 
@@ -4011,57 +4118,27 @@ pub fn activated_as(
     action_cost: u8,
     costs: Vec<Cost>,
     effect: Effect,
-) -> Ability {
-    Ability {
-        trigger: Trigger::Activated { action_cost },
+) -> InitiatedAbility {
+    InitiatedAbility {
         designator: Some(designator),
-        costs,
-        effect,
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
+        ..activated(action_cost, costs, effect)
     }
 }
 
-/// Construct a modifier-only [`Trigger::ElderSign`]-driven [`Ability`]: its
+/// Construct a modifier-only [`ChaosSymbolAbility::ElderSign`]: its
 /// [`TokenOutcome`] carries `modifier` and no effects (Roland Banks 01001).
 ///
 /// [`elder_sign_with`] builds a sign that also has effects.
-///
-/// Called by investigator card impls in the `cards` crate and by tests in
-/// `game-core` that build mock registries. (The `Ability` struct is
-/// [`non_exhaustive`](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute),
-/// so a struct literal is only legal inside `card-dsl` itself.)
 #[must_use]
-pub fn elder_sign(modifier: IntExpr) -> Ability {
+pub fn elder_sign(modifier: IntExpr) -> ChaosSymbolAbility {
     elder_sign_with(TokenOutcome::modifier(modifier))
 }
 
-/// Construct a [`Trigger::ElderSign`]-driven [`Ability`] carrying the whole
-/// `outcome`: its modifier and its `immediate` / `on_success` / `on_fail`
-/// effects.
-///
-/// The ability's own `effect` slot is the inert empty `Seq` for every elder
-/// sign; a sign's effects belong in its outcome's arms, never in that slot.
+/// Construct a [`ChaosSymbolAbility::ElderSign`] carrying the whole `outcome`:
+/// its modifier and its `immediate` / `on_success` / `on_fail` effects.
 #[must_use]
-pub fn elder_sign_with(outcome: TokenOutcome) -> Ability {
-    token_ability(Trigger::ElderSign { outcome })
-}
-
-/// An ability a revealed chaos symbol initiates: everything it does is in its
-/// `trigger`'s [`TokenOutcome`], so every other field is inert.
-fn token_ability(trigger: Trigger) -> Ability {
-    Ability {
-        trigger,
-        designator: None,
-        costs: Vec::new(),
-        effect: Effect::Seq(Vec::new()),
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+pub fn elder_sign_with(outcome: TokenOutcome) -> ChaosSymbolAbility {
+    ChaosSymbolAbility::ElderSign { outcome }
 }
 
 /// Build an [`Effect::GainResources`].
@@ -4444,14 +4521,11 @@ pub fn there_is_an_enemy(scope: EnemyScope) -> Condition {
     }
 }
 
-/// Construct a [`Trigger::ScenarioSymbol`]-driven [`Ability`]: what `symbol`
-/// does on the scenario reference card that declares it.
-///
-/// The ability's own `effect` slot is the inert empty `Seq`, as
-/// [`elder_sign_with`]'s is.
+/// Construct a [`ChaosSymbolAbility::ScenarioSymbol`]: what `symbol` does on
+/// the scenario reference card that declares it.
 #[must_use]
-pub fn scenario_symbol(symbol: ScenarioSymbol, outcome: TokenOutcome) -> Ability {
-    token_ability(Trigger::ScenarioSymbol { symbol, outcome })
+pub fn scenario_symbol(symbol: ScenarioSymbol, outcome: TokenOutcome) -> ChaosSymbolAbility {
+    ChaosSymbolAbility::ScenarioSymbol { symbol, outcome }
 }
 
 /// Build an [`IntExpr::Native`] referencing a host-registered Rust number by
@@ -4617,7 +4691,7 @@ pub fn restrict(restriction: Restriction) -> Effect {
 
 /// Build an [`Effect::Grant`] — the constant *"X gains: '…'"* clause.
 ///
-/// A **bare** `Grant` under [`Trigger::Constant`] is the only shape the grant
+/// A **bare** `Grant` under [`constant`] is the only shape the grant
 /// sweep sees; wrapping one in an [`Effect::If`] makes it silently inert. Pass
 /// the gate as `condition` instead, which is what this builder's second
 /// argument is for.

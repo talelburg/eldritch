@@ -117,7 +117,6 @@ fn on_event_distinct_from_other_triggers_and_internally() {
         timing: EventTiming::When,
         kind: TriggerKind::Reaction,
     };
-    assert_ne!(after_any, Trigger::Constant);
     assert_ne!(after_any, Trigger::OnPlay);
     assert_ne!(after_any, after_controller);
     assert_ne!(after_controller, when_controller);
@@ -143,32 +142,47 @@ fn on_event_ability_round_trips_through_serde_json() {
             discover_clue(LocationTarget::YourLocation, 1),
         );
         let json = serde_json::to_string(&original).expect("serialize");
-        let recovered: Ability = serde_json::from_str(&json).expect("deserialize");
+        let recovered: InitiatedAbility = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(original, recovered);
     }
 }
 
-/// `Trigger::ElderSign` is a config-on-trigger variant (like
-/// `Activated { action_cost }`): it carries the elder-sign's
-/// [`TokenOutcome`], whose modifier is an `IntExpr`, and round-trips through
-/// serde. Roland's "+1 for each clue on your location" is
+/// The chaos symbol abilities carry their [`TokenOutcome`], whose modifier is
+/// an `IntExpr`: Roland's "+1 for each clue on your location" is
 /// `Count(CluesAtControllerLocation)`.
 #[test]
-fn elder_sign_trigger_carries_int_expr_and_round_trips() {
-    let t = Trigger::ElderSign {
-        outcome: TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),
-    };
-    let json = serde_json::to_string(&t).expect("serialize");
-    let back: Trigger = serde_json::from_str(&json).expect("deserialize");
-    assert_eq!(t, back);
-    // Distinct from a literal-modifier elder-sign and from other triggers.
-    assert_ne!(
-        t,
-        Trigger::ElderSign {
-            outcome: TokenOutcome::modifier(IntExpr::Lit(1)),
+fn chaos_symbol_builders_carry_the_outcome() {
+    let modifier = IntExpr::Count(Quantity::CluesAtControllerLocation);
+    let outcome = TokenOutcome::modifier(modifier.clone());
+    assert_eq!(
+        elder_sign(modifier),
+        ChaosSymbolAbility::ElderSign {
+            outcome: outcome.clone(),
         },
     );
-    assert_ne!(t, Trigger::Constant);
+    assert_eq!(
+        scenario_symbol(ScenarioSymbol::Skull, outcome.clone()),
+        ChaosSymbolAbility::ScenarioSymbol {
+            symbol: ScenarioSymbol::Skull,
+            outcome,
+        },
+    );
+}
+
+/// Every kind of ability round-trips through serde: a grant's list rides the
+/// effect frames the clients are sent.
+#[test]
+fn every_kind_of_ability_round_trips_through_serde_json() {
+    for original in abilities![
+        constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
+        elder_sign(IntExpr::Count(Quantity::CluesAtControllerLocation)),
+        scenario_symbol(ScenarioSymbol::Tablet, TokenOutcome::default()),
+        revelation(gain_resources(InvestigatorTarget::You, 1)),
+    ] {
+        let json = serde_json::to_string(&original).expect("serialize");
+        let recovered: Ability = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(original, recovered);
+    }
 }
 
 /// The default token outcome is inert: `+0` and no effect in any arm.
@@ -183,24 +197,6 @@ fn the_default_token_outcome_is_inert() {
             on_fail: None,
         },
     );
-}
-
-/// The `elder_sign` builder produces an [`Ability`] with the correct
-/// trigger, empty costs, empty effect `Seq`, and no usage limit.
-/// Distinct from the `elder_sign_trigger_carries_int_expr_and_round_trips`
-/// test which only exercises the `Trigger` variant itself.
-#[test]
-fn elder_sign_builder_constructs_the_trigger() {
-    let a = elder_sign(IntExpr::Count(Quantity::CluesAtControllerLocation));
-    assert_eq!(
-        a.trigger,
-        Trigger::ElderSign {
-            outcome: TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),
-        },
-    );
-    assert!(a.costs.is_empty());
-    assert!(a.usage_limit.is_none());
-    assert!(matches!(a.effect, Effect::Seq(ref v) if v.is_empty()));
 }
 
 /// `Trigger::OnEvent` carries an explicit `TriggerKind` (forced vs
@@ -254,13 +250,4 @@ fn revelation_builder_constructs_treachery_shape() {
 #[test]
 fn revelation_distinct_from_other_triggers() {
     assert_ne!(Trigger::Revelation, Trigger::OnPlay);
-    assert_ne!(Trigger::Revelation, Trigger::Constant);
-}
-
-#[test]
-fn revelation_ability_round_trips_through_serde_json() {
-    let original = revelation(gain_resources(InvestigatorTarget::You, 1));
-    let json = serde_json::to_string(&original).expect("serialize");
-    let recovered: Ability = serde_json::from_str(&json).expect("deserialize");
-    assert_eq!(original, recovered);
 }

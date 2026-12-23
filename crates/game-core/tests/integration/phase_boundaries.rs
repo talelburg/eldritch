@@ -21,7 +21,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata};
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InitiatedAbility};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
@@ -93,7 +93,7 @@ fn blank_treachery_metadata() -> CardMetadata {
     }
 }
 
-fn started(phase: dsl::Phase, tag: &'static str) -> Ability {
+fn started(phase: dsl::Phase, tag: &'static str) -> InitiatedAbility {
     dsl::forced_on_event(
         EventPattern::PhaseStarted { phase },
         EventTiming::At,
@@ -101,7 +101,7 @@ fn started(phase: dsl::Phase, tag: &'static str) -> Ability {
     )
 }
 
-fn ended(phase: dsl::Phase, tag: &'static str) -> Ability {
+fn ended(phase: dsl::Phase, tag: &'static str) -> InitiatedAbility {
     dsl::forced_on_event(
         EventPattern::PhaseEnded { phase },
         EventTiming::At,

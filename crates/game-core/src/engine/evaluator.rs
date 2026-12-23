@@ -1940,7 +1940,7 @@ fn modify(
             reason: format!(
                 "Modify with audience {audience:?} under scope {scope:?}: only \
                  ModifierAudience::Controller can be recorded as a pending row today. Declare \
-                 the wider audience under Trigger::Constant, where the modified-value sweep \
+                 the wider audience in a constant ability, where the modified-value sweep \
                  finds it. Stat = {stat:?}, delta = {delta}."
             )
             .into(),
@@ -1986,8 +1986,8 @@ fn modify(
         ModifierScope::WhileInPlay | ModifierScope::WhileInPlayDuring(_) => {
             EngineOutcome::Rejected {
                 reason: format!(
-                    "Modify with constant scope ({scope:?}) under a non-constant trigger isn't \
-                     applied via the evaluator; declare it under Trigger::Constant so the \
+                    "Modify with constant scope ({scope:?}) in an ability that isn't constant is \
+                     not applied via the evaluator; declare it with dsl::constant so the \
                      constant-modifier query picks it up. Stat = {stat:?}, delta = {delta}."
                 )
                 .into(),
@@ -3066,7 +3066,7 @@ pub fn play_is_prohibited(
 /// plus the `first_each_round` source instances to mark spent on commit.
 ///
 /// Sums `Restriction::ExtraActionCost` deltas (1 each) from active
-/// `Trigger::Constant` abilities on the investigator's controlled
+/// constant abilities on the investigator's controlled
 /// instances whose `actions` include `action_class` (Frozen in Fear
 /// 01164: move / fight / evade). A `first_each_round` source already in
 /// `action_surcharge_spent_this_round` contributes 0; the returned

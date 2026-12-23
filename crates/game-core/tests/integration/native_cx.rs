@@ -234,14 +234,14 @@ fn registries() -> Registries {
             .with_native_effect(HARM_THEN_TAKE, harm_then_take)
             .with_abilities(DEFEAT_THEN_WRITE_ACT, || {
                 let mut abilities = forced_native("test:defeat-then-write");
-                abilities.push(dsl::forced_on_event(
+                abilities.push(Ability::from(dsl::forced_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: false,
                         code: None,
                     },
                     EventTiming::After,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
-                ));
+                )));
                 abilities
             })
             .with_native_effect("test:defeat-then-write", defeat_then_write)

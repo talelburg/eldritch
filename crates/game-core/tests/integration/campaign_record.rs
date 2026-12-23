@@ -58,7 +58,7 @@ const NOTE: CampaignNote = CampaignNote::from_static("the probe was here");
 const OTHER_NOTE: CampaignNote = CampaignNote::from_static("the probe was elsewhere");
 
 fn abilities() -> Vec<Ability> {
-    TAGS.map(|tag| dsl::activated(0, vec![], dsl::native(tag)))
+    TAGS.map(|tag| dsl::activated(0, vec![], dsl::native(tag)).into())
         .into()
 }
 

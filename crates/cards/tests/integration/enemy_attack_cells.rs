@@ -23,7 +23,7 @@
 //! `HorrorPlacedOnInvestigator` mark the condition's own resolution.
 
 use card_dsl::dsl::{
-    self, Ability, AttackerScope, Effect, EventPattern, EventTiming, InvestigatorTarget,
+    self, AttackerScope, Effect, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget,
     TargetScope,
 };
 use game_core::assert_event;
@@ -62,7 +62,7 @@ const ENEMY_FORCED_WHEN: &str = "_ea_enemy_forced_when";
 
 /// A reaction in `timing`'s cell of the one condition under test, gaining
 /// `amount` resources — the marker these tests read cell order off.
-fn on_attack(timing: EventTiming, amount: u8) -> Ability {
+fn on_attack(timing: EventTiming, amount: u8) -> InitiatedAbility {
     dsl::reaction_on_event(
         EventPattern::EnemyAttacks {
             attacker: AttackerScope::Any,
@@ -80,7 +80,7 @@ const PLAIN_ENEMY: &str = "_ea_plain";
 
 /// A forced ability in `timing`'s cell of the one condition under test, on the
 /// **enemy's** own card, gaining `amount` resources.
-fn enemy_forced(timing: EventTiming, amount: u8) -> Ability {
+fn enemy_forced(timing: EventTiming, amount: u8) -> InitiatedAbility {
     dsl::forced_on_event(
         EventPattern::EnemyAttacks {
             attacker: AttackerScope::This,

@@ -124,7 +124,7 @@ fn registries() -> Registries {
             .with_card(test_investigator_card(SPAWNER))
             .with_abilities(SPAWNER, || {
                 ["test:spawn-first", "test:spawn-both", "test:spawn-record"]
-                    .map(|tag| dsl::activated(0, vec![], dsl::native(tag)))
+                    .map(|tag| dsl::activated(0, vec![], dsl::native(tag)).into())
                     .into()
             })
             .with_native_effect("test:spawn-first", spawn_first)

@@ -27,7 +27,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, HarmKind, HarmPlacedScope, InvestigatorTarget,
+    self, Effect, EventPattern, EventTiming, HarmKind, HarmPlacedScope, InitiatedAbility,
+    InvestigatorTarget,
 };
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Registries};
@@ -54,12 +55,12 @@ const ATTACKER: EnemyId = EnemyId(7);
 
 /// A reaction on [`EventPattern::EnemyAttackDamagedSelf`] — the one pattern on
 /// the `DamageDealt` condition today.
-fn on_dealt(timing: EventTiming, effect: Effect) -> Ability {
+fn on_dealt(timing: EventTiming, effect: Effect) -> InitiatedAbility {
     dsl::reaction_on_event(EventPattern::EnemyAttackDamagedSelf, timing, effect)
 }
 
 /// A reaction on 1 or more horror placed on the controller's investigator.
-fn on_placed(timing: EventTiming, amount: u8) -> Ability {
+fn on_placed(timing: EventTiming, amount: u8) -> InitiatedAbility {
     dsl::reaction_on_event(
         EventPattern::HarmPlaced {
             kind: HarmKind::Horror,

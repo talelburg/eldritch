@@ -936,7 +936,7 @@ fn fire_pending_trigger(cx: &mut Cx, i: u32) -> EngineOutcome {
     // rather than panicking — `unreachable!()` is for invariant violations, and
     // "no location was revealed mid-window" is a property of today's corpus
     // (no back side declares a *triggered* ability; the Parlor 01115's is a
-    // `Trigger::Constant`, inspected rather than scanned), not an invariant the
+    // constant, inspected rather than scanned), not an invariant the
     // engine enforces. `candidate_still_offerable` above has already rejected a
     // source that left play, so what survives to here is the side flip.
     //
@@ -1095,6 +1095,14 @@ fn play_fast_event(
         .unwrap_or_else(|| {
             unreachable!(
                 "play_fast_event: printed index {index} out of range for {:?}",
+                candidate.code,
+            )
+        })
+        .as_initiated()
+        .unwrap_or_else(|| {
+            unreachable!(
+                "play_fast_event: printed ability {index} of {:?} must be an initiated one, \
+                 since the scan offers no other kind",
                 candidate.code,
             )
         })
@@ -1430,7 +1438,9 @@ pub(super) fn enumerate_fast_plays(state: &GameState, cards: &CardRegistry) -> V
                 continue;
             };
             for (address, ability) in abilities {
-                let Trigger::Activated { action_cost: 0, .. } = ability.trigger else {
+                let Some(Trigger::Activated { action_cost: 0 }) =
+                    ability.as_initiated().map(|ability| &ability.trigger)
+                else {
                     continue;
                 };
                 if check_activate_ability(state, cards, inv_id, source, &address).is_ok() {

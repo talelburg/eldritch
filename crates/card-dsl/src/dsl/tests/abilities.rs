@@ -27,9 +27,9 @@ fn a_designator_maps_onto_the_action_class_it_performs() {
 
 /// The designator is the ability's, and only two builders set it:
 /// `activated_as` on an `Activated` ability and `on_play_as` on an
-/// event's `OnPlay` ability. Every other builder leaves it `None`, so a
-/// designator on a reaction, constant, commit, revelation or elder-sign
-/// ability is not something a card can build.
+/// event's `OnPlay` ability. Every other builder of an initiated ability leaves
+/// it `None`, so a designator on a reaction, commit or revelation ability is not
+/// something a card can build.
 #[test]
 fn only_the_activated_and_on_play_builders_carry_a_designator() {
     let parlor = activated_as(ActionDesignator::Resign, 1, vec![], seq([]));
@@ -44,7 +44,6 @@ fn only_the_activated_and_on_play_builders_carry_a_designator() {
     assert!(played.costs.is_empty());
 
     for undesignated in [
-        constant(seq([])),
         on_play(seq([])),
         modifies_result(TestOutcome::Success, seq([])),
         adds_result(TestOutcome::Success, seq([])),
@@ -52,7 +51,6 @@ fn only_the_activated_and_on_play_builders_carry_a_designator() {
         forced_on_event(EventPattern::RoundEnded, EventTiming::After, seq([])),
         revelation(seq([])),
         activated(1, vec![], seq([])),
-        elder_sign(IntExpr::Lit(1)),
     ] {
         assert_eq!(
             undesignated.designator, None,
@@ -78,7 +76,6 @@ fn with_eligibility_sets_the_condition_and_default_is_none() {
 #[test]
 fn holy_rosary_willpower_modifier_compiles() {
     let ability = constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay));
-    assert_eq!(ability.trigger, Trigger::Constant);
     assert!(matches!(
         ability.effect,
         Effect::Modify {
@@ -159,7 +156,7 @@ fn omitting_any_required_ability_field_is_rejected() {
         discover_clue(LocationTarget::YourLocation, 1),
     );
     let full = serde_json::to_value(&ability).expect("serialize");
-    serde_json::from_value::<Ability>(full.clone()).expect("full object deserializes");
+    serde_json::from_value::<InitiatedAbility>(full.clone()).expect("full object deserializes");
     // `costs` is required; omitting it is rejected, not defaulted.
     let mut v = full.clone();
     v.as_object_mut()
@@ -167,7 +164,7 @@ fn omitting_any_required_ability_field_is_rejected() {
         .remove("costs")
         .expect("`costs` present in serialized form");
     assert!(
-        serde_json::from_value::<Ability>(v).is_err(),
+        serde_json::from_value::<InitiatedAbility>(v).is_err(),
         "omitting `costs` must be rejected, not defaulted"
     );
     // `usage_limit` stays implicitly optional (it is an `Option`; serde
@@ -177,7 +174,8 @@ fn omitting_any_required_ability_field_is_rejected() {
         .unwrap()
         .remove("usage_limit")
         .expect("present in serialized form");
-    let back = serde_json::from_value::<Ability>(v).expect("absent Option deserializes to None");
+    let back =
+        serde_json::from_value::<InitiatedAbility>(v).expect("absent Option deserializes to None");
     assert!(back.usage_limit.is_none());
 }
 
@@ -185,10 +183,15 @@ fn omitting_any_required_ability_field_is_rejected() {
 fn an_ability_list_keeps_its_entries_in_the_order_written() {
     let grip = constant(modify(Stat::Combat, 1, ModifierScope::WhileInPlay));
     let rest = activated(1, vec![], gain_resources(InvestigatorTarget::You, 1));
-    let list = abilities![grip.clone(), rest.clone()];
-    assert_eq!(list.len(), 2);
-    assert_eq!(list[0], grip);
-    assert_eq!(list[1], rest);
+    let sign = elder_sign(IntExpr::Lit(1));
+    assert_eq!(
+        abilities![grip.clone(), rest.clone(), sign.clone()],
+        [
+            Ability::Constant(grip),
+            Ability::Initiated(rest),
+            Ability::ChaosSymbol(sign),
+        ]
+    );
 }
 
 #[test]

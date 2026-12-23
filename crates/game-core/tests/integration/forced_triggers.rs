@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind, TestOutcome,
-    TestedLocationScope,
+    self, Ability, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, SkillTestKind,
+    TestOutcome, TestedLocationScope,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::TurnAction;
@@ -88,7 +88,7 @@ const AFTER_INVESTIGATE_CARD: &str = "test-after-investigate";
 
 /// Mock locations exercising the forced scan's **eligibility gate**: the
 /// `EnteredLocation` horror ability of [`HORROR_ATTIC`], carrying an
-/// `Ability::eligibility` native condition that respectively passes, fails,
+/// `InitiatedAbility::eligibility` native condition that respectively passes, fails,
 /// and has no registered predicate at all. `glossary/Ability.md` → "Forced
 /// Abilities": *"If a forced ability does not have the potential to change the
 /// game state, the ability does not initiate."* So the second fires nothing, and
@@ -105,7 +105,7 @@ const UNKNOWN_TAG: &str = "test:unregistered";
 
 /// One forced ability on `pattern` in `cell`, dealing `horror` to the
 /// investigator it fires for — the single shape every mock card here prints.
-fn forced_horror(pattern: EventPattern, cell: EventTiming, horror: u8) -> Ability {
+fn forced_horror(pattern: EventPattern, cell: EventTiming, horror: u8) -> InitiatedAbility {
     dsl::forced_on_event(
         pattern,
         cell,
@@ -123,7 +123,7 @@ fn gated_on_enter(tag: &'static str) -> Vec<Ability> {
 
 /// A `LeftLocation` forced ability in `cell` — a card printing two of these
 /// opens a lead-ordered run that suspends mid-move.
-fn left_location(cell: EventTiming) -> Ability {
+fn left_location(cell: EventTiming) -> InitiatedAbility {
     forced_horror(EventPattern::LeftLocation, cell, 1)
 }
 

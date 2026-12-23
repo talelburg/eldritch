@@ -62,17 +62,12 @@ fn inert() -> Effect {
     dsl::discover_clue(LocationTarget::YourLocation, 1)
 }
 
-fn reaction(effect: Effect) -> Ability {
+fn reaction(effect: Effect) -> InitiatedAbility {
     dsl::reaction_on_event(EventPattern::RoundEnded, EventTiming::When, effect)
 }
 
-fn forced(effect: Effect) -> Ability {
+fn forced(effect: Effect) -> InitiatedAbility {
     dsl::forced_on_event(EventPattern::RoundEnded, EventTiming::When, effect)
-}
-
-fn exhaust_cost(mut ability: Ability) -> Ability {
-    ability.costs = vec![Cost::Exhaust];
-    ability
 }
 
 /// A declarative eligibility condition: there is a clue at the controller's
@@ -127,12 +122,12 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
                 reaction(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
                 reaction(live()).with_eligibility(dsl::native_condition(UNREGISTERED_TAG)),
                 reaction(live()).with_usage_limit(once_per_round()),
-                exhaust_cost(reaction(live())),
+                reaction(live()).with_costs(vec![Cost::Exhaust]),
                 forced(live()),
                 forced(inert()),
                 forced(live()).with_eligibility(dsl::native_condition(SHUT_TAG)),
                 forced(live()).with_usage_limit(once_per_round()),
-                exhaust_cost(forced(live())),
+                forced(live()).with_costs(vec![Cost::Exhaust]),
                 dsl::activated(0, vec![], live()),
                 dsl::activated(0, vec![], inert()),
                 dsl::activated(0, vec![], live()).with_eligibility(dsl::native_condition(SHUT_TAG)),

@@ -379,6 +379,7 @@ fn complete_play(cx: &mut Cx, investigator: InvestigatorId, card: CardCode) -> E
     });
     let on_play_effects: Vec<Effect> = abilities
         .iter()
+        .filter_map(Ability::as_initiated)
         .filter(|a| a.trigger == Trigger::OnPlay)
         .map(|a| a.effect.clone())
         .collect();
@@ -398,6 +399,7 @@ pub(in crate::engine::dispatch) fn play_designator(
 ) -> Option<&ActionDesignator> {
     abilities
         .iter()
+        .filter_map(Ability::as_initiated)
         .filter(|a| a.trigger == Trigger::OnPlay)
         .find_map(|a| a.designator.as_ref())
 }

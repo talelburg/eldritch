@@ -141,7 +141,7 @@ fn listener_abilities() -> Vec<Ability> {
         .iter()
         .flatten()
         .map(|pattern| dsl::forced_on_event(pattern.clone(), EventTiming::After, gain()));
-    reactions.chain(forced).collect()
+    reactions.chain(forced).map(Ability::from).collect()
 }
 
 fn listener_registries() -> Registries {

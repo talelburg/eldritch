@@ -3,7 +3,7 @@ use crate::engine::InputKind;
 
 #[test]
 fn modify_with_while_in_play_scope_under_non_constant_trigger_rejects() {
-    // WhileInPlay belongs under Trigger::Constant; reaching the
+    // WhileInPlay belongs in a constant ability; reaching the
     // evaluator with this combination means the card author
     // wired the ability wrong. Reject loudly.
     let session = at_turn_menu(seat(1)).session().resolve(

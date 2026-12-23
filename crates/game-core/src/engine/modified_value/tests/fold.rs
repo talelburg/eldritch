@@ -86,7 +86,7 @@ fn a_breakdown_attributes_each_contribution_to_its_source() {
 }
 
 /// `elder_sign_outcome` reads the controller's investigator card's
-/// `Trigger::ElderSign { outcome }`, whose modifier is the expression
+/// `ChaosSymbolAbility::ElderSign`, whose outcome's modifier is the expression
 /// itself. Roland's `Count(CluesAtControllerLocation)` evaluates to the
 /// clue count at his location; an investigator with no elder-sign
 /// ability has no expression to record at all.

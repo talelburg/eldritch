@@ -88,8 +88,8 @@
 
 use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{
-    Determination, Effect, ModifierAudience, ModifierScope, SkillTestKind, Stat, TokenOutcome,
-    Trigger,
+    Ability, ChaosSymbolAbility, Determination, Effect, ModifierAudience, ModifierScope,
+    SkillTestKind, Stat, TokenOutcome,
 };
 use serde::{Deserialize, Serialize};
 
@@ -546,7 +546,7 @@ fn base_value(
 /// nothing reads that order, since [`ModifierBreakdown::total`] is a
 /// commutative fold.
 ///
-/// Matches a **bare** `Effect::Modify` under `Trigger::Constant`. A
+/// Matches a constant ability's **bare** `Effect::Modify`. A
 /// modifier gated on a predicate — `Effect::If { condition, then:
 /// Modify }` — is skipped. That is a card-expressiveness gap
 /// rather than a read-time one: everything matched here is re-derived
@@ -598,15 +598,12 @@ fn sweep(
             return;
         };
         for (_, ability) in &abilities {
-            if ability.trigger != Trigger::Constant {
-                continue;
-            }
-            let Effect::Modify {
+            let Some(Effect::Modify {
                 stat,
                 delta,
                 scope,
                 audience,
-            } = &ability.effect
+            }) = ability.as_constant().map(|constant| &constant.effect)
             else {
                 continue;
             };
@@ -777,7 +774,7 @@ fn audience_reaches(
 }
 
 /// The controller's **elder-sign** [`TokenOutcome`]: the whole outcome on
-/// their investigator card's [`Trigger::ElderSign`] ability — the modifier
+/// their investigator card's [`ChaosSymbolAbility::ElderSign`] — the modifier
 /// and the `immediate` / `on_success` / `on_fail` effects — cloned as
 /// declared, nothing evaluated.
 ///
@@ -835,12 +832,10 @@ pub(crate) fn elder_sign_outcome(
         AbilitySource::InPlay(card.instance_id),
         &card.code,
     )?;
-    abilities
-        .iter()
-        .find_map(|(_, ability)| match &ability.trigger {
-            Trigger::ElderSign { outcome } => Some(outcome.clone()),
-            _ => None,
-        })
+    abilities.iter().find_map(|(_, ability)| match ability {
+        Ability::ChaosSymbol(ChaosSymbolAbility::ElderSign { outcome }) => Some(outcome.clone()),
+        _ => None,
+    })
 }
 
 /// The [`Stat`] a tested [`SkillKind`] names.

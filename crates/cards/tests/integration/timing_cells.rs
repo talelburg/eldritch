@@ -47,7 +47,7 @@
 //! (`PhaseEnded { Upkeep }`, in `game-core/tests/integration/timing_resolve_step.rs`).
 
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, TestOutcome,
+    self, Effect, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, TestOutcome,
     TestedLocationScope,
 };
 use game_core::engine::Registries;
@@ -84,7 +84,7 @@ fn succeeded() -> EventPattern {
 
 /// A forced ability in `timing`'s cell that gains `amount` resources — the
 /// marker these tests read cell order off.
-fn on_success(timing: EventTiming, amount: u8) -> Ability {
+fn on_success(timing: EventTiming, amount: u8) -> InitiatedAbility {
     dsl::forced_on_event(
         succeeded(),
         timing,

@@ -102,7 +102,7 @@ pub type NativeEffectFn = fn(&mut NativeCx, &EvalContext) -> EngineOutcome;
 ///
 /// Dispatched from `eval_condition` via [`CardRegistry::native_condition_for`],
 /// whether the condition guards an effect or an ability's
-/// [`eligibility`](card_dsl::dsl::Ability::eligibility).
+/// [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility).
 ///
 /// [`Condition::Native`]: card_dsl::dsl::Condition::Native
 pub type NativeConditionFn = fn(&GameState, &CardRegistry, &EvalContext) -> bool;
@@ -193,7 +193,7 @@ impl CardRecord {
 
     /// Register the card's native conditions: every read-only predicate the
     /// card names by tag, whether a [`Condition::Native`] inside an effect or
-    /// an ability's [`eligibility`](Ability::eligibility).
+    /// an ability's [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility).
     ///
     /// Before registering one, check the DSL can't say it — see
     /// [`Condition::Native`] for its consumers and the promotion that retires
@@ -543,7 +543,7 @@ impl CardRegistry {
     /// The registry's **one** native predicate lookup: every card predicate
     /// the declarative vocabulary can't express resolves here, whether it
     /// guards an effect or an ability's
-    /// [`eligibility`](card_dsl::dsl::Ability::eligibility). See
+    /// [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility). See
     /// [`Condition::Native`](card_dsl::dsl::Condition::Native) for its
     /// consumers. TODO(#609): promote the compound, target-referencing ones to
     /// declarative vocabulary.

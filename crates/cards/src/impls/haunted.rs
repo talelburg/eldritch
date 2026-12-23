@@ -47,8 +47,8 @@ pub fn abilities() -> Vec<Ability> {
             Stat::Combat,
             Stat::Agility,
         ]
-        .map(|stat| dsl::constant(dsl::modify(stat, -1, ModifierScope::WhileInPlay))),
+        .map(|stat| dsl::constant(dsl::modify(stat, -1, ModifierScope::WhileInPlay)).into()),
     );
-    abilities.push(dsl::activated(2, vec![], dsl::discard_self()));
+    abilities.push(dsl::activated(2, vec![], dsl::discard_self()).into());
     abilities
 }

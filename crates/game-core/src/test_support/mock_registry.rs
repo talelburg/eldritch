@@ -156,7 +156,7 @@ impl MockRegistry {
     /// Register the condition predicate served for the
     /// [`Condition::Native`](card_dsl::dsl::Condition::Native) `tag` — whether
     /// it guards an effect or an ability's
-    /// [`eligibility`](card_dsl::dsl::Ability::eligibility), since both resolve
+    /// [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility), since both resolve
     /// in [`CardRegistry::native_condition_for`]. Like
     /// [`with_native_effect`](Self::with_native_effect), it adds no code.
     #[must_use]

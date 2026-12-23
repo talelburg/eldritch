@@ -47,8 +47,8 @@ fn a_modifier_to_another_skill_does_not_contribute() {
     assert_eq!(skill(&state, id, SkillKind::Intellect), 5);
 }
 
-/// `ThisSkillTest` is a recorded scope: a card declaring it under
-/// `Trigger::Constant` is not swept.
+/// `ThisSkillTest` is a recorded scope: a card declaring it in a
+/// constant ability is not swept.
 #[test]
 fn a_non_constant_scope_is_not_swept() {
     let (state, id) = state_with_cards_in_play(&["willpower-plus-1-this-test-only"]);

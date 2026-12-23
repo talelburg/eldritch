@@ -35,7 +35,7 @@ const FAST_RESOURCE_LOOP: &str = "MOCK1";
 /// exhaust check that blocks re-activation.
 const ACTION_EXHAUST_GAIN: &str = "MOCK2";
 
-/// Mock card code: holds only a `Trigger::Constant` modifier, no
+/// Mock card code: holds only a constant modifier, no
 /// activated abilities. Used to test "`ability_index` points at non-
 /// Activated trigger" rejection.
 const CONSTANT_ONLY: &str = "MOCK3";

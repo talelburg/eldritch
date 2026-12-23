@@ -16,7 +16,7 @@
 //!
 //! # Scope
 //!
-//! The Easy / Standard face, one [`Trigger::ScenarioSymbol`] ability per
+//! The Easy / Standard face, one [`ChaosSymbolAbility::ScenarioSymbol`] per
 //! symbol. The card prints no `[elder_thing]`, so that token is a 0 with no
 //! effect.
 //!
@@ -33,7 +33,7 @@
 //! campaign's difficulty. Its `[cultist]` also needs *"Reveal another token"*,
 //! which [`TokenOutcome`] can't express.
 //!
-//! [`Trigger::ScenarioSymbol`]: card_dsl::dsl::Trigger::ScenarioSymbol
+//! [`ChaosSymbolAbility::ScenarioSymbol`]: card_dsl::dsl::ChaosSymbolAbility::ScenarioSymbol
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{

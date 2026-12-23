@@ -9,7 +9,7 @@
 //!
 //! Three abilities on one card: `OnPlay` attaches the played event to the
 //! controller's location (`Effect::AttachSelfToLocation` — one card, no
-//! duplicate); a `Constant` `Restriction::EnemyMovementBlocked` whose
+//! duplicate); a constant `Restriction::EnemyMovementBlocked` whose
 //! exemption filter is the printed *"Non-Elite"* (inspected by enemy movement —
 //! an enemy whose card lacks the Elite trait cannot move into the attached
 //! location); and a `Forced` self-discard when an investigator leaves the

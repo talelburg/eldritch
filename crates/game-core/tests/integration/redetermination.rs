@@ -15,8 +15,8 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, ModifierScope, Stat,
-    TestOutcome, TestedLocationScope,
+    self, Effect, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, ModifierScope,
+    Stat, TestOutcome, TestedLocationScope,
 };
 use game_core::engine::Registries;
 use game_core::event::Event;
@@ -60,7 +60,7 @@ fn mark(amount: u8) -> Effect {
     dsl::gain_resources(InvestigatorTarget::You, amount)
 }
 
-fn forced(outcome: TestOutcome, timing: EventTiming, effect: Effect) -> Ability {
+fn forced(outcome: TestOutcome, timing: EventTiming, effect: Effect) -> InitiatedAbility {
     dsl::forced_on_event(resolved(outcome), timing, effect)
 }
 

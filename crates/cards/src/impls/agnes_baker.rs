@@ -33,12 +33,12 @@
 //! horror is on her card, and any defeat it caused has been determined, before
 //! the damage is dealt.
 //!
-//! The elder sign is a modifier-only [`Trigger::ElderSign`] reading
+//! The elder sign is a modifier-only [`ChaosSymbolAbility::ElderSign`] reading
 //! [`Quantity::HorrorOnSource`]. The elder sign is sourced to her investigator
 //! card, so it counts the horror on her and not the horror on her assets.
 //!
 //! [`Trigger::OnEvent`]: card_dsl::dsl::Trigger::OnEvent
-//! [`Trigger::ElderSign`]: card_dsl::dsl::Trigger::ElderSign
+//! [`ChaosSymbolAbility::ElderSign`]: card_dsl::dsl::ChaosSymbolAbility::ElderSign
 //! [`EventPattern::HarmPlaced`]: card_dsl::dsl::EventPattern::HarmPlaced
 //! [`EventTiming::After`]: card_dsl::dsl::EventTiming::After
 //! [`UsageLimit`]: card_dsl::dsl::UsageLimit

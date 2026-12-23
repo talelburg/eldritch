@@ -28,7 +28,9 @@
 use std::borrow::Cow;
 
 use card_dsl::card_data::{CardCode, CardMetadata, CardType};
-use card_dsl::dsl::{Ability, ActionDesignator, Cost, Effect, Trigger, UsageLimit};
+use card_dsl::dsl::{
+    Ability, ActionDesignator, Cost, Effect, InitiatedAbility, Trigger, UsageLimit,
+};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::emit::TimingEvent;
@@ -323,6 +325,7 @@ pub(super) fn check_play(
                 .abilities_for(code)
                 .unwrap_or_default()
                 .iter()
+                .filter_map(Ability::as_initiated)
                 .filter(|ability| matches!(ability.trigger, Trigger::OnPlay))
                 .any(|ability| {
                     restrictions_met(state, reg, ability, CandidateSource::Hand, controller, kind)
@@ -455,7 +458,7 @@ fn no_copy_in_play(
 fn restrictions_met(
     state: &GameState,
     reg: &CardRegistry,
-    ability: &Ability,
+    ability: &InitiatedAbility,
     source: CandidateSource,
     controller: InvestigatorId,
     kind: InitiationKind,
@@ -499,7 +502,7 @@ fn restrictions_met(
 /// activation path asks it: `check_play_card` asks `designator::can_perform`
 /// before this gate, so Blinding Light 01066's **Evade** with no enemy engaged
 /// is refused there.
-fn performs_an_action(ability: &Ability) -> bool {
+fn performs_an_action(ability: &InitiatedAbility) -> bool {
     matches!(
         &ability.designator,
         Some(designator) if !matches!(
@@ -549,7 +552,7 @@ fn ability_cost_payable(
     state: &GameState,
     reg: &CardRegistry,
     inv: &Investigator,
-    ability: &Ability,
+    ability: &InitiatedAbility,
     source: CandidateSource,
 ) -> Result<(), Cow<'static, str>> {
     if ability.costs.is_empty() {
@@ -576,7 +579,10 @@ fn ability_cost_payable(
 /// is the
 /// hand-discard cost's — the bound effect pushed first, the cost on top
 /// ([`initiate`], `hand_discard_cost::park`).
-fn triggered_harm_cost(code: &CardCode, ability: &Ability) -> Result<(), Cow<'static, str>> {
+fn triggered_harm_cost(
+    code: &CardCode,
+    ability: &InitiatedAbility,
+) -> Result<(), Cow<'static, str>> {
     if ability
         .costs
         .iter()

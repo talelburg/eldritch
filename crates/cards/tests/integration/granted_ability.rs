@@ -27,7 +27,8 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, CmpOp, Condition, ControlStatus, GrantTarget, InvestigatorTarget, Quantity,
+    self, Ability, CmpOp, Condition, ControlStatus, GrantTarget, InitiatedAbility,
+    InvestigatorTarget, Quantity,
 };
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
@@ -65,7 +66,7 @@ const SECOND_INST: CardInstanceId = CardInstanceId(51);
 /// The one ability every grant in this file hands over: a plain one-action
 /// activation that always changes state, so nothing but the grant itself can
 /// decide whether it is offered.
-fn granted_activation() -> Ability {
+fn granted_activation() -> InitiatedAbility {
     dsl::activated(
         1,
         vec![],

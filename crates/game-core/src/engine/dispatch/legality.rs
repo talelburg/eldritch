@@ -228,7 +228,7 @@ pub(crate) fn check_play_card(
     // attachment's Forced discards it on leave). Such an event is played as a
     // standard action.
     if card_type == CardType::Event
-        && abilities.iter().any(|a| {
+        && abilities.iter().filter_map(Ability::as_initiated).any(|a| {
             matches!(
                 a.trigger,
                 Trigger::OnEvent {

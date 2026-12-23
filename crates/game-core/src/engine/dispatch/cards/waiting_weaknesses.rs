@@ -30,7 +30,7 @@
 //! leaving it out would mean inventing one.
 
 use card_dsl::card_data::{CardCode, CardType};
-use card_dsl::dsl::Trigger;
+use card_dsl::dsl::{Ability, Trigger};
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
@@ -92,6 +92,7 @@ fn weakness_resolution(
                 .abilities_for(code)
                 .unwrap_or_default()
                 .iter()
+                .filter_map(Ability::as_initiated)
                 .any(|a| a.trigger == Trigger::Revelation) =>
         {
             WeaknessResolution::Revelation

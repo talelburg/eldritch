@@ -1,7 +1,7 @@
 //! End-to-end test that Holy Rosary's +1 willpower applies during a
 //! real skill test once the card is in play.
 //!
-//! A real card's `Trigger::Constant` ability contributes to skill-test
+//! A real card's constant ability contributes to skill-test
 //! totals through the registry, via the in-play state populated by
 //! `PlayCard`, summed by the constant-modifier query. Setup uses
 //! `PlayCard` to land the rosary in

@@ -43,7 +43,7 @@
 //! TODO on [`location_carries_restriction`] says why that is a choice rather
 //! than an oversight.
 
-use card_dsl::dsl::{Ability, CardFilter, Effect, Restriction, Trigger};
+use card_dsl::dsl::{Ability, CardFilter, Effect, Restriction};
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::abilities_in_effect;
@@ -53,7 +53,7 @@ use crate::state::{Enemy, GameState, LocationId};
 /// the location's own in-effect side, or on any card attached to it.
 ///
 /// Read the way `play_is_prohibited` reads constant restrictions: a
-/// `Trigger::Constant` ability whose effect is `Effect::Restrict(r)` with
+/// constant ability whose effect is `Effect::Restrict(r)` with
 /// `bites(r)`. A predicate rather than an equality, because a restriction can
 /// carry data the reader inspects (the enemy side's exemption filter).
 ///
@@ -76,10 +76,10 @@ fn location_carries_restriction(
     bites: impl Fn(&Restriction) -> bool,
 ) -> bool {
     let carries = |abilities: &[Ability]| {
-        abilities.iter().any(|a| {
-            a.trigger == Trigger::Constant
-                && matches!(&a.effect, Effect::Restrict(got) if bites(got))
-        })
+        abilities
+            .iter()
+            .filter_map(Ability::as_constant)
+            .any(|constant| matches!(&constant.effect, Effect::Restrict(got) if bites(got)))
     };
     if carries(abilities_in_effect::location_abilities_or_empty(
         state, reg, loc,

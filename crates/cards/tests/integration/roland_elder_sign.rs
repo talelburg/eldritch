@@ -6,7 +6,7 @@
 //! > [elder_sign] effect: +1 for each clue on your location.
 //!
 //! Integration test so it runs against the real corpus (which carries
-//! Roland's `Trigger::ElderSign` ability), via `cards::TEST_REGISTRIES`.
+//! Roland's elder sign ability), via `cards::TEST_REGISTRIES`.
 
 use cards::impls::{cover_up, roland_banks};
 use cards::TEST_REGISTRIES;

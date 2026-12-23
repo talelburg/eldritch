@@ -122,13 +122,15 @@ fn registries() -> Registries {
             .with_abilities(ABANDONING, || fight_with_skull_clause(ABANDON_TAG))
             .with_abilities(PINNED, || {
                 let mut abilities = fight_with_skull_clause(MARK_TAG);
-                abilities.push(dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
-                    while_: Condition::Compare {
-                        quantity: Quantity::HorrorOnSource,
-                        op: CmpOp::Ge,
-                        value: 0,
+                abilities.push(Ability::from(dsl::constant(dsl::restrict(
+                    Restriction::CannotLeavePlay {
+                        while_: Condition::Compare {
+                            quantity: Quantity::HorrorOnSource,
+                            op: CmpOp::Ge,
+                            value: 0,
+                        },
                     },
-                })));
+                ))));
                 abilities
             })
             .with_native_effect(MARK_TAG, mark)

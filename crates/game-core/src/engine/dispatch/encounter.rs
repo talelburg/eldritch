@@ -31,10 +31,11 @@ use crate::state::{
 const MAX_SURGE_CHAIN: usize = 64;
 
 /// A treachery is **persistent** (stays in play after its Revelation,
-/// owning its own disposition) iff it has at least one ability whose
-/// trigger is not [`Trigger::Revelation`] — the ongoing `Constant`
-/// restriction / `OnEvent` forced-discard abilities a persistent treachery
-/// carries. One-shot treacheries have only a `Revelation`, so
+/// owning its own disposition) iff it has at least one ability that is not a
+/// [`Trigger::Revelation`] one — the ongoing constant restriction /
+/// `OnEvent` forced-discard abilities a persistent treachery carries. A
+/// constant counts, so it is every ability that is asked, not only the
+/// initiated ones. One-shot treacheries have only a `Revelation`, so
 /// they auto-discard after it resolves.
 ///
 /// This assumes every persistent treachery carries an ongoing ability
@@ -43,7 +44,11 @@ const MAX_SURGE_CHAIN: usize = 64;
 /// treachery must persist with no ongoing ability, or auto-discard
 /// despite carrying one.
 pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
-    abilities.iter().any(|a| a.trigger != Trigger::Revelation)
+    abilities.iter().any(|ability| {
+        ability
+            .as_initiated()
+            .is_none_or(|initiated| initiated.trigger != Trigger::Revelation)
+    })
 }
 
 /// Shared post-draw resolution helper. Frames the per-card 5-step
@@ -251,6 +256,7 @@ pub(super) fn push_revelation(
         .abilities_for(code)
         .unwrap_or_default()
         .iter()
+        .filter_map(Ability::as_initiated)
         .filter(|a| a.trigger == Trigger::Revelation)
         .map(|a| a.effect.clone())
         .collect();

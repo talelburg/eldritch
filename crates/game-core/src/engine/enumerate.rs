@@ -8,7 +8,7 @@
 use std::fmt;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::Ability;
+use card_dsl::dsl::InitiatedAbility;
 
 use crate::card_registry::CardRegistry;
 use crate::engine::abilities_in_effect::AbilityView;
@@ -329,7 +329,7 @@ fn activation_label(
 /// the activation label and the reaction window's in-place ability label, so
 /// two abilities on one card that could share a prompt never share a label: a
 /// saved game finds each logged pick by its label (ADR 0022).
-pub(crate) fn with_distinguisher(label: String, ability: Option<&Ability>) -> String {
+pub(crate) fn with_distinguisher(label: String, ability: Option<&InitiatedAbility>) -> String {
     match ability.and_then(|a| a.distinguisher.as_deref()) {
         Some(distinguisher) => format!("{label} — {distinguisher}"),
         None => label,

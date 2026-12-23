@@ -11,7 +11,7 @@
 //! # The card prints a grant, not two abilities
 //!
 //! *"While you control Lita Chantler, **she gains**"* — so what 01117 prints is
-//! a `Trigger::Constant` [`Effect::Grant`](card_dsl::dsl::Effect::Grant) addressed at itself, conditioned on
+//! a constant [`Effect::Grant`](card_dsl::dsl::Effect::Grant) addressed at itself, conditioned on
 //! being controlled by a player, and the two abilities inside it are what she
 //! *has* while that holds. `glossary/Gains.md`: *"If a card gains a
 //! characteristic (such as an icon, a trait, a keyword, or ability text), the
@@ -158,7 +158,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
 /// answered off the same in-flight Fight frame.
 const MONSTER_ATTACKED_HERE_TAG: &str = "01117:monster-attacked-here";
 
-/// What 01117 prints: one `Trigger::Constant` [`Effect::Grant`](card_dsl::dsl::Effect::Grant)
+/// What 01117 prints: one constant [`Effect::Grant`](card_dsl::dsl::Effect::Grant)
 /// to herself, holding the two abilities she gains while a player controls her.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {

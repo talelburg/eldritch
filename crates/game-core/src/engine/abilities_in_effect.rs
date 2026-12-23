@@ -26,7 +26,7 @@
 //! - **Seven unconditional** — Parlor 01115, Dormitories 02052, Faculty Offices
 //!   02054/02055, Alchemy Labs 02057, Museum Halls 02127, Ascending Path 02283
 //!   — each a bare *"You cannot move into X."* that needs nothing beyond this
-//!   module and a `Trigger::Constant` `Restrict`.
+//!   module and a constant `Restrict`.
 //! - **Twelve conditional** — Train Car 02167-02174, Engine Car 02175-02177,
 //!   The Edge of the Universe 02321 — each gating on discovered clues, which a
 //!   constant `Restrict` cannot carry. TODO(#821): a conditional constant
@@ -117,7 +117,10 @@
 //! [`Location::revealed`]: crate::state::Location::revealed
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{Ability, BlankTarget, Condition, Effect, GrantTarget, Restriction, Trigger};
+use card_dsl::dsl::{
+    Ability, BlankTarget, Condition, ConstantAbility, Effect, GrantTarget, InitiatedAbility,
+    Restriction,
+};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board;
@@ -179,7 +182,7 @@ pub(crate) fn for_source(
 /// A card's printed abilities are its own, but its grants and its blank come
 /// from other cards on the board. Building the view walks the board once (the
 /// [active walk](board::walk_active), so an eliminated investigator's cards
-/// grant and blank nothing) and keeps two things: every `Constant`
+/// grant and blank nothing) and keeps two things: every constant
 /// `Effect::Grant` printed on a card in play, in walk order, and the locations
 /// a text-box blanker stands at. Every question about a card is then answered
 /// from those without walking again.
@@ -199,7 +202,7 @@ pub(crate) struct AbilityView<'a> {
     grants: Vec<CollectedGrant<'a>>,
 }
 
-/// One `Constant` `Effect::Grant` printed on a card in play, as the view
+/// One constant `Effect::Grant` printed on a card in play, as the view
 /// collected it.
 struct CollectedGrant<'a> {
     /// The card it is printed on.
@@ -242,15 +245,15 @@ impl<'a> AbilityView<'a> {
             // read above. A blanked granter grants nothing, since its grant
             // is printed text.
             let printed = view.printed_side(card.source, || front);
+            // Numbered before the constants are picked out: an
+            // `AbilityAddress::Granted` names the grant by its index among all
+            // the granter's printed abilities.
             for (idx, ability) in printed.into_iter().flatten().enumerate() {
-                if ability.trigger != Trigger::Constant {
-                    continue;
-                }
-                let Effect::Grant {
+                let Some(Effect::Grant {
                     to,
                     condition,
                     abilities,
-                } = &ability.effect
+                }) = ability.as_constant().map(|constant| &constant.effect)
                 else {
                     continue;
                 };
@@ -342,11 +345,11 @@ impl<'a> AbilityView<'a> {
     ) -> Option<CardInstanceId> {
         self.constants_of(investigator)
             .into_iter()
-            .find(|(_, ability)| ability.effect == Effect::PlayTopmostEventInDiscardPile)
+            .find(|(_, constant)| constant.effect == Effect::PlayTopmostEventInDiscardPile)
             .map(|(instance, _)| instance)
     }
 
-    /// Every in-effect [`Trigger::Constant`] ability on the cards
+    /// Every in-effect constant ability on the cards
     /// `investigator` controls (their investigator card, their play area,
     /// their threat area), each paired with the instance it is on, so a
     /// constant the board grants one of those cards counts as one printed on
@@ -369,7 +372,7 @@ impl<'a> AbilityView<'a> {
     pub(crate) fn constants_of(
         &self,
         investigator: InvestigatorId,
-    ) -> Vec<(CardInstanceId, Ability)> {
+    ) -> Vec<(CardInstanceId, ConstantAbility)> {
         let Some(inv) = self.state.investigators.get(&investigator) else {
             return Vec::new();
         };
@@ -378,8 +381,9 @@ impl<'a> AbilityView<'a> {
                 self.for_source(AbilitySource::InPlay(card.instance_id), &card.code)
                     .unwrap_or_default()
                     .into_iter()
-                    .filter(|(_, ability)| ability.trigger == Trigger::Constant)
-                    .map(move |(_, ability)| (card.instance_id, ability))
+                    .filter_map(move |(_, ability)| {
+                        Some((card.instance_id, ability.into_constant()?))
+                    })
             })
             .collect()
     }
@@ -473,7 +477,7 @@ impl<'a> AbilityView<'a> {
 
     /// Every ability the board currently grants the card behind `recipient`.
     ///
-    /// The grants are the bare `Effect::Grant`s under [`Trigger::Constant`]
+    /// The grants are the constant abilities' bare `Effect::Grant`s
     /// the view collected, as `modified_value::sweep` matches a bare
     /// `Effect::Modify`. A grant wrapped in an `Effect::If` is invisible here,
     /// deliberately and for the reason the variant's own doc-comment gives.
@@ -529,13 +533,15 @@ impl<'a> AbilityView<'a> {
 /// Whether `abilities` hold a constant [`Effect::BlankText`] — the mark of a
 /// text-box blanker.
 fn blanks_text(abilities: &[Ability]) -> bool {
-    abilities.iter().any(|ability| {
-        ability.trigger == Trigger::Constant
-            && ability.effect
+    abilities
+        .iter()
+        .filter_map(Ability::as_constant)
+        .any(|constant| {
+            constant.effect
                 == Effect::BlankText {
                     target: BlankTarget::InvestigatorsAtThisLocation,
                 }
-    })
+        })
 }
 
 /// [`AbilityView::for_candidate_source`] on a view built for the one question.
@@ -555,7 +561,7 @@ pub(crate) fn constants_of(
     state: &GameState,
     reg: &CardRegistry,
     investigator: InvestigatorId,
-) -> Vec<(CardInstanceId, Ability)> {
+) -> Vec<(CardInstanceId, ConstantAbility)> {
     AbilityView::new(state, reg).constants_of(investigator)
 }
 
@@ -577,8 +583,8 @@ pub(crate) fn cannot_leave_play(state: &GameState, reg: &CardRegistry, id: CardI
     for_source(state, reg, source, &card.code)
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, ability)| ability.trigger == Trigger::Constant)
-        .any(|(_, ability)| match &ability.effect {
+        .filter_map(|(_, ability)| ability.into_constant())
+        .any(|constant| match &constant.effect {
             Effect::Restrict(Restriction::CannotLeavePlay { while_ }) => {
                 condition_holds(state, reg, while_, placement.investigator(), source)
             }
@@ -611,7 +617,7 @@ pub(crate) fn events_go_to_bottom_of_deck(
 ) -> bool {
     constants_of(state, reg, owner)
         .iter()
-        .any(|(_, ability)| ability.effect == Effect::PlaceEventsOnBottomOfDeck)
+        .any(|(_, constant)| constant.effect == Effect::PlaceEventsOnBottomOfDeck)
 }
 
 /// [`AbilityView::discard_play_permission`] on a view built for the one
@@ -640,7 +646,10 @@ fn addressed_as_printed(abilities: &[Ability]) -> Vec<(AbilityAddress, Ability)>
         .collect()
 }
 
-/// **The one place an [`AbilityAddress`] becomes an [`Ability`].**
+/// **The one place an [`AbilityAddress`] becomes an ability.**
+///
+/// Always an [`InitiatedAbility`]: only one that initiates is ever offered or
+/// fired, so an address naming any other kind resolves to `None`.
 ///
 /// Re-derives rather than remembers: a granted ability whose granter has left
 /// play, or whose condition has flipped, is simply not in the list any more and
@@ -655,11 +664,11 @@ pub(crate) fn resolve(
     source: CandidateSource,
     code: &CardCode,
     address: &AbilityAddress,
-) -> Option<Ability> {
+) -> Option<InitiatedAbility> {
     for_candidate_source(state, reg, source, code)?
         .into_iter()
         .find(|(candidate, _)| candidate == address)
-        .map(|(_, ability)| ability)
+        .and_then(|(_, ability)| ability.into_initiated())
 }
 
 /// The investigator controlling the card behind `source`, or `None` when

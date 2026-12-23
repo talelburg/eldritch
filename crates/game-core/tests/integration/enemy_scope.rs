@@ -114,7 +114,7 @@ fn symbols() -> Vec<Ability> {
     ]
     .map(|(symbol, at)| {
         let minus_x = dsl::minus(dsl::enemy_count(probes(at)));
-        dsl::scenario_symbol(symbol, TokenOutcome::modifier(minus_x))
+        dsl::scenario_symbol(symbol, TokenOutcome::modifier(minus_x)).into()
     })
     .into()
 }
