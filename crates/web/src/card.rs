@@ -13,6 +13,7 @@ use std::mem;
 
 use card_dsl::card_data::{CardCode, CardKind, Class, SkillIcons, SkillKind, Slot};
 use card_dsl::dsl::HarmKind;
+use cards::taboo;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{HarmAmount, OptionTarget};
 use game_core::state::{CardInPlay, CommittedIndex, InvestigatorId};
@@ -515,7 +516,8 @@ pub(crate) fn card_tile(code: &CardCode, in_play: Option<&CardInPlay>) -> AnyVie
 /// `code`'s front as a card image in `frame` with `badges` on its corners,
 /// falling back to `fallback`; and, while `hover` is open, the same image at
 /// native size in a popover, falling back to the whole [`Card`] (`in_play`'s
-/// live state on it, for a card in play), over `note`. One failure breaks both.
+/// live state on it, for a card in play), over its [`taboo_words`] and `note`.
+/// One failure breaks both.
 pub(crate) fn image_with_popover(
     code: CardCode,
     frame: Frame,
@@ -599,7 +601,8 @@ pub(crate) fn dealt_image_with_popover(
 }
 
 /// `image`, the front of `code`, at native size in `hover`'s popover with
-/// `badges` on it, falling back to the whole [`Card`], and `note` beneath it.
+/// `badges` on it, falling back to the whole [`Card`], and its [`taboo_words`]
+/// and `note` beneath it.
 fn large_image(
     image: CardImage,
     code: CardCode,
@@ -617,6 +620,7 @@ fn large_image(
                 };
                 image.view_with_badges(Frame::Hover, badges(), None, card)
             }
+            {taboo_words(&code)}
             {note.clone().map(|note| view! { <div class="popover-note">{note}</div> })}
         </Popover>
     }
@@ -772,10 +776,29 @@ pub fn CommittedCardView(
     }
 }
 
-/// A card outside play laid out whole, as the card modal and a choice row show
-/// it: its front as a card image, falling back to the whole [`Card`].
+/// A card outside play laid out whole, as the card modal, a choice row and the
+/// drawn card show it.
+///
+/// It is the card's front as a card image, falling back to the whole [`Card`].
+/// A taboo version is a `.card-over-words`: that image over what the taboo
+/// lists say of it.
 pub fn whole_card_image(code: CardCode) -> impl IntoView {
-    CardImage::front(&code).view(Frame::Whole, view! { <Card code=code/> })
+    let words = taboo_words(&code);
+    let image = CardImage::front(&code).view(Frame::Whole, view! { <Card code=code/> });
+    match words {
+        Some(words) => view! { <div class="card-over-words">{image}{words}</div> }.into_any(),
+        None => image.into_any(),
+    }
+}
+
+/// What the taboo lists say of `code`, for a taboo version (`GLOSSARY.md`), and
+/// `None` for any other card.
+///
+/// It goes beneath the card wherever the card is shown whole, because both its
+/// image and the [`Card`] that stands in for a failed one have the printed text.
+pub(crate) fn taboo_words(code: &CardCode) -> Option<impl IntoView> {
+    let words = taboo::words_of(code)?;
+    Some(view! { <div class="taboo-words card-text">{render_markup(words)}</div> })
 }
 
 /// Render parsed card text to views: a mapped symbol becomes its
