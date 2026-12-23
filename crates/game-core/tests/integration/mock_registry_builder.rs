@@ -8,7 +8,7 @@ use std::ptr;
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
-use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::dsl::{self, Ability, Stat};
 use game_core::card_registry::{CardRegistry, NativeEffectFn, Playability};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
@@ -52,19 +52,11 @@ fn probe_metadata(code: &str) -> CardMetadata {
 }
 
 fn front_ability() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::modify(
-        Stat::Willpower,
-        1,
-        ModifierScope::WhileInPlay,
-    ))]
+    dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
 }
 
 fn back_ability() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::modify(
-        Stat::Intellect,
-        2,
-        ModifierScope::WhileInPlay,
-    ))]
+    dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Intellect, 2))]
 }
 
 fn probe_effect(_cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {

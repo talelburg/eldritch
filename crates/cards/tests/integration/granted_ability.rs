@@ -76,28 +76,19 @@ fn granted_activation() -> InitiatedAbility {
 
 /// "While RECIPIENT is not controlled by a player, it gains: <activation>."
 fn granter_abilities() -> Vec<Ability> {
-    dsl::abilities![
-        dsl::constant(dsl::grant(
-            GrantTarget::Card(RECIPIENT.into()),
-            dsl::abilities![
-                granted_activation(),
-                // A **granted grant**. The sweep reads printed abilities only,
-                // so this one never reaches SECOND_HAND.
-                dsl::constant(dsl::grant(
-                    GrantTarget::Card(SECOND_HAND.into()),
-                    dsl::abilities![granted_activation()],
-                )),
-            ],
-        ))
-        .with_condition(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
-        // Ability 1: a `Grant` sitting under an *activated* trigger, so the
-        // "inspected, never executed" contract can be driven from the menu.
-        dsl::activated(
-            1,
-            vec![],
-            dsl::grant(GrantTarget::SelfCard, dsl::abilities![granted_activation()]),
-        ),
-    ]
+    dsl::abilities![dsl::constant(dsl::grant(
+        GrantTarget::Card(RECIPIENT.into()),
+        dsl::abilities![
+            granted_activation(),
+            // A **granted grant**. The sweep reads printed abilities only,
+            // so this one never reaches SECOND_HAND.
+            dsl::constant(dsl::grant(
+                GrantTarget::Card(SECOND_HAND.into()),
+                dsl::abilities![granted_activation()],
+            )),
+        ],
+    ))
+    .with_condition(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer))]
 }
 
 /// "While you have a clue at your location, RECIPIENT gains: …" — a condition
@@ -216,7 +207,7 @@ fn a_grant_vanishes_when_its_condition_stops_holding() {
 }
 
 /// **A grant cannot be granted.** The sweep calls the *printed* lookup, not the
-/// merged one, so the `Effect::Grant` sitting inside the granter's own granted
+/// merged one, so the grant sitting inside the granter's own granted
 /// list never reaches the board. That is what leaves the addressing with a
 /// vector that is a pure function of `(code, side)` — and the whole reason
 /// there is no fixed point to iterate to.
@@ -342,22 +333,6 @@ fn a_grant_is_not_offered_to_an_investigator_elsewhere() {
         "an investigator elsewhere cannot reach the recipient, got {:?}",
         enumerate::legal_actions(&state, registries().cards),
     );
-}
-
-/// The engine's own `Effect` contract: a `Grant` is **inspected, never
-/// executed**. Resolving one as an effect is a misuse and rejects loudly,
-/// exactly as `Effect::Restrict` does — so a card that puts one under a
-/// triggered trigger fails at resolution rather than silently doing nothing.
-#[test]
-fn resolving_a_grant_as_an_effect_rejects() {
-    let session =
-        TestSession::new(board(GRANTER), registries()).take(&TurnAction::ActivateAbility {
-            investigator: MINE,
-            source: AbilitySource::Location(HERE),
-            address: AbilityAddress::Printed(1),
-        });
-    // A Grant is a constant marker; running it is a misuse.
-    let _ = session.expect_rejected();
 }
 
 // ---- a grant printed on a back side ------------------------------------

@@ -17,7 +17,7 @@
 //! metadata; soak is engine-modeled from it, so there is nothing to declare in
 //! `abilities()` (see `crates/cards/tests/integration/non_attack_soak.rs`).
 
-use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, ModifierScope, Stat};
+use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, Stat};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -32,7 +32,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
         // You get +1 [combat] (while in play).
-        dsl::constant(dsl::modify(Stat::Combat, 1, ModifierScope::WhileInPlay)),
+        dsl::constant(dsl::controller_gets(Stat::Combat, 1)),
         // [fast] Discard Beat Cop: Deal 1 damage to an enemy at your location.
         dsl::activated(
             0,

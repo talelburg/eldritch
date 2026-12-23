@@ -6,8 +6,8 @@
 //! You may take an additional action during your turn.
 //! ```
 //!
-//! One constant: an unrestricted [`Effect::AdditionalActionWhileInPlay`]
-//! marker. The engine reads it off the card
+//! One constant: an unrestricted
+//! [`InvestigatorConstant::AdditionalAction`]. The engine reads it off the card
 //! each time it works out the investigator's actions, so the grant is gone the
 //! moment Leo leaves play, and a second copy is a fresh instance that grants
 //! again. His ruling (<https://arkhamdb.com/card/01048>): *"the first action you
@@ -18,10 +18,8 @@
 //!
 //! The Ally slot and the `health: 2, sanity: 2` soak are corpus metadata, which
 //! the engine models without anything declared here.
-//!
-//! [`Effect::AdditionalActionWhileInPlay`]: card_dsl::dsl::Effect::AdditionalActionWhileInPlay
 
-use card_dsl::dsl::{self, Ability};
+use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -35,5 +33,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// turn."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::additional_action_while_in_play())]
+    dsl::abilities![dsl::constant(dsl::controller(
+        InvestigatorConstant::AdditionalAction { restriction: None },
+    ))]
 }

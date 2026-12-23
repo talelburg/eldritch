@@ -26,12 +26,13 @@ fn at_least_one(quantity: Quantity) -> Condition {
 }
 
 /// "+1 fight" on each enemy.
-fn each_enemy_plus_1_fight() -> Effect {
-    dsl::modify_for(
-        ModifierAudience::EachEnemy,
-        Stat::Fight,
-        1,
-        ModifierScope::WhileInPlay,
+fn each_enemy_plus_1_fight() -> ConstantEffect {
+    dsl::enemies(
+        EnemyAudience::Each,
+        EnemyConstant::Modify {
+            stat: Stat::Fight,
+            delta: 1,
+        },
     )
 }
 
@@ -55,30 +56,23 @@ pub(super) fn with_condition_probes(registry: MockRegistry) -> MockRegistry {
         })
         // "While there is a clue at your location, you get +1 [willpower]."
         .with_abilities("willpower-plus-1-while-clue-here", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                1,
-                ModifierScope::WhileInPlay
-            ))
-            .with_condition(at_least_one(Quantity::CluesAtControllerLocation))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))
+                .with_condition(at_least_one(Quantity::CluesAtControllerLocation))]
         })
         // "While your [intellect] is 5 or higher, you get +1 [willpower]."
         .with_abilities("willpower-plus-1-while-intellect-5", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                1,
-                ModifierScope::WhileInPlay
-            ))
-            .with_condition(dsl::native_condition(INTELLECT_5))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))
+                .with_condition(dsl::native_condition(INTELLECT_5))]
         })
         // "Each investigator at your location gets +1 [combat]", for each who
         // has a clue.
         .with_abilities("combat-plus-1-here-while-you-have-a-clue", || {
-            dsl::abilities![dsl::constant(dsl::modify_for(
-                ModifierAudience::EachInvestigatorAtSourceLocation,
-                Stat::Combat,
-                1,
-                ModifierScope::WhileInPlay,
+            dsl::abilities![dsl::constant(dsl::investigators(
+                InvestigatorAudience::AtSourceLocation,
+                InvestigatorConstant::Modify {
+                    stat: Stat::Combat,
+                    delta: 1
+                }
             ))
             .with_condition(dsl::native_condition(YOU_HAVE_A_CLUE))]
         })
@@ -122,16 +116,17 @@ fn with_conditional_grant_probes(registry: MockRegistry) -> MockRegistry {
         })
         // Blanks each investigator here who has a clue.
         .with_abilities("blanks-here-while-you-have-a-clue", || {
-            dsl::abilities![dsl::constant(Effect::BlankText {
-                target: BlankTarget::InvestigatorsAtThisLocation,
-            })
+            dsl::abilities![dsl::constant(dsl::investigators(
+                InvestigatorAudience::AtSourceLocation,
+                InvestigatorConstant::BlankText
+            ))
             .with_condition(dsl::native_condition(YOU_HAVE_A_CLUE))]
         })
 }
 
 /// *"You get +1 \[combat\]."*
 fn plus_1_combat_constant() -> ConstantAbility {
-    dsl::constant(dsl::modify(Stat::Combat, 1, ModifierScope::WhileInPlay))
+    dsl::constant(dsl::controller_gets(Stat::Combat, 1))
 }
 
 fn fight(state: &GameState, context: ReadContext) -> i32 {

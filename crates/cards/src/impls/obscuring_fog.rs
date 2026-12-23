@@ -13,9 +13,9 @@
 //! own disposition. The Revelation native enforces the printed "Limit 1
 //! per location": a second copy is discarded to the encounter discard
 //! instead of attaching (a treachery that cannot enter play is
-//! discarded). The `+2` shroud reaches the attached location through the
-//! `ModifierAudience::AttachedCard` audience, and `investigate` reads it
-//! via `modified_value`; the forced discard runs `Effect::DiscardSelf`,
+//! discarded). The `+2` shroud is a `LocationConstant`, which affects
+//! the location the card is attached to, and `investigate` reads it via
+//! `modified_value`; the forced discard runs `Effect::DiscardSelf`,
 //! which finds this attachment by the firing instance.
 //!
 //! **Cell: the `after` cell of the `SkillTestResolved` condition.** The printed
@@ -30,7 +30,7 @@
 //! just drew."* (<https://arkhamdb.com/card/01168>).
 
 use card_dsl::dsl::{
-    self, Ability, EventPattern, EventTiming, ModifierAudience, ModifierScope, SkillTestKind, Stat,
+    self, Ability, ConstantEffect, EventPattern, EventTiming, LocationConstant, SkillTestKind, Stat,
     TestOutcome, TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
@@ -52,12 +52,10 @@ const LIMIT1_ATTACH: &str = "01168:limit1-attach";
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
         dsl::revelation(dsl::native(LIMIT1_ATTACH)),
-        dsl::constant(dsl::modify_for(
-            ModifierAudience::AttachedCard,
-            Stat::Shroud,
-            2,
-            ModifierScope::WhileInPlay,
-        )),
+        dsl::constant(ConstantEffect::Location(LocationConstant::Modify {
+            stat: Stat::Shroud,
+            delta: 2,
+        })),
         dsl::forced_on_event(
             EventPattern::SkillTestResolved {
                 outcome: TestOutcome::Success,

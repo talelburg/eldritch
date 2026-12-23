@@ -9,7 +9,7 @@
 //! A persistent treachery: it has abilities besides its Revelation, so it stays
 //! in the threat area the Revelation puts it in.
 //!
-//! *"-1 to each of your skills"* is four constant [`Effect::Modify`]s, one per
+//! *"-1 to each of your skills"* is four constant modifiers, one per
 //! skill, since there is no all-skills [`Stat`]. They are aimed at the
 //! controller, which for a threat-area card is the investigator whose threat
 //! area it is in (`glossary/You_Your.md`: *"the investigator who has the card in
@@ -22,10 +22,8 @@
 //! FAQ [V1.0, section 2.1]."* The engine's ability-source reach already admits a
 //! co-located investigator's threat-area encounter-cardtype card, and the
 //! discard goes to the owner's pile.
-//!
-//! [`Effect::Modify`]: card_dsl::dsl::Effect::Modify
 
-use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::dsl::{self, Ability, Stat};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -47,7 +45,7 @@ pub fn abilities() -> Vec<Ability> {
             Stat::Combat,
             Stat::Agility,
         ]
-        .map(|stat| dsl::constant(dsl::modify(stat, -1, ModifierScope::WhileInPlay)).into()),
+        .map(|stat| dsl::constant(dsl::controller_gets(stat, -1)).into()),
     );
     abilities.push(dsl::activated(2, vec![], dsl::discard_self()).into());
     abilities

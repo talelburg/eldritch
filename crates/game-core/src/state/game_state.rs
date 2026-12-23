@@ -151,8 +151,8 @@ pub struct GameState {
     /// lifetime is decoupled from any card's zone, and which therefore
     /// cannot be found by the modified-value sweep over the board.
     ///
-    /// Written by the evaluator's `Modify` arm when a card declares a
-    /// non-constant [`ModifierScope`], and by skill-test initiation for
+    /// Written by the evaluator's `Modify` arm, for as long as its
+    /// [`ModifierScope`] says, and by skill-test initiation for
     /// the one-shot modifier an initiating effect grants the test it
     /// starts (a weapon's *"+N \[combat\] for this attack"*, Flashlight
     /// 01087's *"-2 shroud for this investigation"*). Read by
@@ -748,8 +748,7 @@ pub enum EffectOrigin {
 /// why the two populations exist.
 ///
 /// Pushed by the evaluator's `Modify` arm when an activated or triggered
-/// ability resolves a `Modify` with a non-constant
-/// [`ModifierScope`] — today only
+/// ability resolves a `Modify`, whose [`ModifierScope`] today is only
 /// [`ThisSkillTest`](card_dsl::dsl::ModifierScope::ThisSkillTest), which
 /// stamps [`Lifetime::SkillTest`] with the id of the test in flight (and is
 /// refused outright when there is none); by the evaluator's `AutoResolve`
@@ -764,9 +763,9 @@ pub enum EffectOrigin {
 #[non_exhaustive]
 pub struct RecordedModifier {
     /// What the row modifies. An
-    /// [`Investigator`](ModifierTarget::Investigator) for a `Modify` with
-    /// audience [`Controller`](card_dsl::dsl::ModifierAudience::Controller);
-    /// a [`Location`](ModifierTarget::Location) for the shroud reduction an
+    /// [`Investigator`](ModifierTarget::Investigator), the ability's
+    /// controller, for a `Modify`; a [`Location`](ModifierTarget::Location) for
+    /// the shroud reduction an
     /// [`Investigate`](card_dsl::dsl::ActionDesignator::Investigate) designator
     /// grants the investigation it performs (Flashlight 01087's *"Your location
     /// gets -2 shroud for this investigation."*).

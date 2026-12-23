@@ -1,4 +1,4 @@
-//! `Effect::PlaceEventsOnBottomOfDeck` against a mock registry: an
+//! `InvestigatorConstant::PlaceEventsOnBottomOfDeck` against a mock registry: an
 //! event leaving play goes to the bottom of its owner's deck, instead of their
 //! discard pile, while the owner controls a card carrying the constant.
 //!
@@ -12,7 +12,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
-use card_dsl::dsl::{self, Effect};
+use card_dsl::dsl::{self, InvestigatorConstant};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, Registries};
 use game_core::event::Event;
@@ -77,7 +77,9 @@ fn registries() -> Registries {
             .with_card(asset(PLAIN_ASSET))
             .with_abilities(STAYING_EVENT, Vec::new)
             .with_abilities(REDIRECTOR, || {
-                dsl::abilities![dsl::constant(Effect::PlaceEventsOnBottomOfDeck)]
+                dsl::abilities![dsl::constant(dsl::controller(
+                    InvestigatorConstant::PlaceEventsOnBottomOfDeck
+                ))]
             })
             .with_abilities(PLAIN_ASSET, Vec::new)
             .build(),

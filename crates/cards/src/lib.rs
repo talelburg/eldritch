@@ -136,8 +136,8 @@ mod tests {
     use std::path::Path;
 
     use card_dsl::dsl::{
-        self, Ability, ActionDesignator, ChaosSymbolAbility, Effect, InitiatedAbility, NativeKind,
-        Trigger,
+        self, Ability, ActionDesignator, ChaosSymbolAbility, ConstantEffect, GrantTarget,
+        InitiatedAbility, InvestigatorConstant, NativeKind, Trigger,
     };
     use game_core::card_registry::CardRecord;
     use game_core::state::Act;
@@ -344,6 +344,67 @@ mod tests {
         }
     }
 
+    /// Every constant `code` has: `abilities`' own, and those they grant, each
+    /// with the code of the card that has it.
+    fn constants_by_holder(
+        code: &CardCode,
+        abilities: &[Ability],
+    ) -> Vec<(CardCode, ConstantEffect)> {
+        let mut out = Vec::new();
+        for constant in abilities.iter().filter_map(Ability::as_constant) {
+            if let ConstantEffect::Grant { to, abilities } = &constant.effect {
+                let recipient = match to {
+                    GrantTarget::SelfCard => code,
+                    GrantTarget::Card(recipient) => recipient,
+                };
+                out.extend(constants_by_holder(recipient, abilities));
+            }
+            out.push((code.clone(), constant.effect.clone()));
+        }
+        out
+    }
+
+    /// The engine marks an additional action and a first-each-round surcharge
+    /// used by the card instance that has it, and names the instance that
+    /// permits a play from the discard pile. A location, an enemy, an act and an
+    /// agenda are no instance, so none may have one of the three: the engine's
+    /// `Reaching::marked_instance` panics on it.
+    #[test]
+    fn every_constant_used_by_instance_is_on_a_card_with_one() {
+        for record in impls::ALL {
+            for (holder, effect) in constants_by_holder(&record.code, &record_abilities(record)) {
+                let ConstantEffect::Investigators { effect, .. } = &effect else {
+                    continue;
+                };
+                if !matches!(
+                    effect,
+                    InvestigatorConstant::AdditionalAction { .. }
+                        | InvestigatorConstant::ExtraActionCost {
+                            first_each_round: true,
+                            ..
+                        }
+                        | InvestigatorConstant::PlayTopmostEventInDiscardPile
+                ) {
+                    continue;
+                }
+                let card_type = REGISTRY.metadata_for(&holder).map(CardMetadata::card_type);
+                assert!(
+                    matches!(
+                        card_type,
+                        Some(
+                            CardType::Investigator
+                                | CardType::Asset
+                                | CardType::Event
+                                | CardType::Skill
+                                | CardType::Treachery
+                        )
+                    ),
+                    "{holder}: {effect:?} is used by card instance, and a {card_type:?} is none",
+                );
+            }
+        }
+    }
+
     /// A bold action designator is the ability's, but only an `Activated`
     /// ability (an asset's *"\[action\]: **Fight.**"*) or an event's `OnPlay`
     /// ability (*"**Evade.** …"*) prints one. Anywhere else the engine would
@@ -531,7 +592,7 @@ mod tests {
         let mut lists = Vec::new();
         for (side, abilities, printed) in sides {
             for (index, ability) in abilities.iter().enumerate() {
-                if let Some(Effect::Grant { abilities, .. }) =
+                if let Some(ConstantEffect::Grant { abilities, .. }) =
                     ability.as_constant().map(|constant| &constant.effect)
                 {
                     lists.push(AbilityList {

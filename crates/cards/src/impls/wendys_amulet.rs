@@ -14,8 +14,8 @@
 //! the card's FAQ file (<https://arkhamdb.com/card/01014>).
 //!
 //! **The Forced is a routing rule, not an ability with a window**: an
-//! [`Effect::PlaceEventsOnBottomOfDeck`] constant the engine reads where it
-//! places the owner's event. The Official FAQ puts a played event's placement
+//! [`InvestigatorConstant::PlaceEventsOnBottomOfDeck`] the engine reads where
+//! it places the owner's event. The Official FAQ puts a played event's placement
 //! inside play step 4: *"An event card is placed on top of its owner’s discard
 //! pile during step 4 of the play/initiation sequence, so any effect that
 //! modifies where the event goes (such as Parallel Agnes Baker or Crystallizer
@@ -35,7 +35,7 @@
 //! the deck's bottom, which an empty deck makes the whole deck.
 //!
 //! **The first ability is a play permission**: an
-//! [`Effect::PlayTopmostEventInDiscardPile`] constant the play paths read
+//! [`InvestigatorConstant::PlayTopmostEventInDiscardPile`] the play paths read
 //! where they list what may be played from where — the turn menu, a Fast
 //! window, and the reaction scan for a Fast event such as "Look what I
 //! found!" 01079. `glossary/As_If.md` makes it a normal play throughout: *"The
@@ -57,11 +57,8 @@
 //!
 //! "Wendy Adams deck only." is a deckbuilding restriction the engine does not
 //! police.
-//!
-//! [`Effect::PlaceEventsOnBottomOfDeck`]: card_dsl::dsl::Effect::PlaceEventsOnBottomOfDeck
-//! [`Effect::PlayTopmostEventInDiscardPile`]: card_dsl::dsl::Effect::PlayTopmostEventInDiscardPile
 
-use card_dsl::dsl::{self, Ability};
+use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -80,7 +77,11 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
-        dsl::constant(dsl::play_topmost_event_in_discard_pile()),
-        dsl::constant(dsl::place_events_on_bottom_of_deck()),
+        dsl::constant(dsl::controller(
+            InvestigatorConstant::PlayTopmostEventInDiscardPile,
+        )),
+        dsl::constant(dsl::controller(
+            InvestigatorConstant::PlaceEventsOnBottomOfDeck,
+        )),
     ]
 }

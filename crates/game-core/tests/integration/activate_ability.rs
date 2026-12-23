@@ -95,11 +95,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(CONSTANT_ONLY, || {
-                dsl::abilities![dsl::constant(dsl::modify(
-                    Stat::Willpower,
-                    1,
-                    ModifierScope::WhileInPlay,
-                ))]
+                dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
             })
             .with_abilities(DISCARD_COST_ABILITY, || {
                 dsl::abilities![dsl::activated(

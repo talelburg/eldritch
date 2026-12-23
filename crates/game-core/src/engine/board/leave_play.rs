@@ -62,7 +62,7 @@
 //!
 //! A card can forbid its own exit: The Necronomicon 01009's *"It cannot leave
 //! play while it has 1 or more horror on it."*, declared as a constant
-//! `Restriction::CannotLeavePlay`. `glossary/Cannot.md` admits no exception:
+//! `ConstantEffect::CannotLeavePlay`. `glossary/Cannot.md` admits no exception:
 //! *"The word "cannot" is absolute, and cannot be countermanded by other
 //! abilities."* So every exit checks it before taking the card, and a card it
 //! forbids stays where it is, untouched, with no event, and the exit answers
@@ -301,12 +301,12 @@ pub enum NotLeft {
     /// play.
     NotInPlay,
     /// The card is in play but cannot leave it right now: a constant
-    /// `Restriction::CannotLeavePlay` on it holds (see the `leave_play` module
+    /// `ConstantEffect::CannotLeavePlay` on it holds (see the `leave_play` module
     /// docs).
     Refused,
 }
 
-/// Whether an exit honours a card's `Restriction::CannotLeavePlay`. Private:
+/// Whether an exit honours a card's `ConstantEffect::CannotLeavePlay`. Private:
 /// only elimination's verbs override it.
 #[derive(Debug, Clone, Copy)]
 enum Prohibition {

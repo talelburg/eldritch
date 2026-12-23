@@ -24,7 +24,7 @@
 //! is read in, so a value read outside a test leaves the bonus out even
 //! while an investigation is running.
 
-use card_dsl::dsl::{self, Ability, Condition, ModifierScope, SkillTestKind, Stat};
+use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, Stat};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -38,7 +38,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
-        dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay))
+        dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
             .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate)),
     ]
 }

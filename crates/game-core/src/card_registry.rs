@@ -671,7 +671,7 @@ pub fn card_matches(cards: &CardRegistry, code: &CardCode, filter: &CardFilter) 
 #[cfg(test)]
 mod tests {
     use card_dsl::card_data::{CardType, Class, SkillIcons};
-    use card_dsl::dsl::{self, ModifierScope, Stat};
+    use card_dsl::dsl::{self, Stat};
 
     use super::*;
 
@@ -704,11 +704,7 @@ mod tests {
     }
 
     fn fake_abilities() -> Vec<Ability> {
-        dsl::abilities![dsl::constant(dsl::modify(
-            Stat::Willpower,
-            1,
-            ModifierScope::WhileInPlay,
-        ))]
+        dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
     }
 
     /// A layer serving one card's metadata and record.

@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use card_dsl::card_data::{CardCode, Slot};
-use card_dsl::dsl::{CardFilter, Effect};
+use card_dsl::dsl::{CardFilter, InvestigatorConstant};
 
 use crate::action::InputResponse;
 use crate::card_registry::{self, CardRegistry};
@@ -50,21 +50,21 @@ pub(super) fn count_slots(slots: &[Slot]) -> SlotCounts {
     counts
 }
 
-/// One [`Effect::AdditionalSlots`] grant in effect: `count` more slots of type
-/// `slot`, holding only what `only` admits ([`SlotPools`]).
+/// One [`InvestigatorConstant::AdditionalSlots`] in effect: `count` more slots of
+/// type `slot`, holding only what `only` admits ([`SlotPools`]).
 #[derive(Debug, Clone)]
 struct SlotGrant {
-    /// The card the grant is printed on, so a make-room discard of that card
-    /// is counted as losing the grant too.
-    source: CardInstanceId,
+    /// The card instance that has the grant, so a make-room discard of that
+    /// card is counted as losing the grant too. `None` for a card that is no
+    /// instance, such as a location, which no make-room can discard.
+    source: Option<CardInstanceId>,
     slot: Slot,
     count: u8,
     only: Option<CardFilter>,
 }
 
-/// The [`Effect::AdditionalSlots`] grants on the cards `investigator`
-/// controls — their investigator card, play area and threat area, through
-/// [`abilities_in_effect::constants_of`]. Daisy's Tote Bag 01008: *"You have 2
+/// The [`InvestigatorConstant::AdditionalSlots`] that reach `investigator`.
+/// Daisy's Tote Bag 01008: *"You have 2
 /// additional hand slots, which can only be used to hold \[\[Tome\]\] assets."*
 ///
 /// An investigator's slot capacity is [`default_slot_capacity`] for each type
@@ -84,16 +84,21 @@ fn slot_grants(
     reg: &CardRegistry,
     investigator: InvestigatorId,
 ) -> Vec<SlotGrant> {
-    abilities_in_effect::constants_of(state, reg, investigator, |effect| match effect {
-        Effect::AdditionalSlots { slot, count, only } => Some((slot, count, only)),
+    abilities_in_effect::reaching_investigator(state, reg, investigator, |effect| match effect {
+        InvestigatorConstant::AdditionalSlots { slot, count, only } => {
+            Some((*slot, *count, only.clone()))
+        }
         _ => None,
     })
     .into_iter()
-    .map(|(source, (slot, count, only))| SlotGrant {
-        source,
-        slot,
-        count,
-        only,
+    .map(|grant| {
+        let (slot, count, only) = grant.found;
+        SlotGrant {
+            source: grant.card.source.instance(),
+            slot,
+            count,
+            only,
+        }
     })
     .collect()
 }
@@ -255,7 +260,7 @@ fn shortfall_without(
     }
     let grants: Vec<SlotGrant> = slot_grants(state, cards, investigator)
         .into_iter()
-        .filter(|grant| Some(grant.source) != removed)
+        .filter(|grant| removed.is_none() || grant.source != removed)
         .collect();
     let mut assets: Vec<CardCode> = occupants(state, investigator)
         .into_iter()
@@ -545,7 +550,7 @@ mod tests {
     /// `count` extra hand slots, holding only what `only` admits.
     fn hand_grant(count: u8, only: Option<CardFilter>) -> SlotGrant {
         SlotGrant {
-            source: CardInstanceId(1),
+            source: Some(CardInstanceId(1)),
             slot: Slot::Hand,
             count,
             only,

@@ -45,15 +45,15 @@ Before this, the reaction scans reached only the investigators' controlled cards
 
 ## The sweeps, reachability and the instance lookup share the walk
 
-The modifier sweep, the grant sweep, the instance lookup and reachability ask the scan's question too: *"which cards are on the board"*. A zone list of their own is a guess that drifts, the way the forced tables did — one that never skips an eliminated investigator, or that reaches a player card in a co-located threat area where the co-location bullet reaches only *"encounter cards in the threat area of any investigator at that location"* (#975). **All of them read `board::walk`**, and none keeps a zone list of its own, so a new kind of source is added once and every reader sees it.
+The constant sweep, the grant sweep, the instance lookup and reachability ask the scan's question too: *"which cards are on the board"*. A zone list of their own is a guess that drifts, the way the forced tables did — one that never skips an eliminated investigator, or that reaches a player card in a co-located threat area where the co-location bullet reaches only *"encounter cards in the threat area of any investigator at that location"* (#975). **All of them read `board::walk`**, and none keeps a zone list of its own, so a new kind of source is added once and every reader sees it.
 
 Each caller filters the walk to what it needs:
 
-- **The modifier sweep and the grant sweep** skip an eliminated investigator's cards, as the trigger scan does. In elimination's step-0 window those cards are still on the board, and they no longer project modifiers or grant abilities.
+- **The constant sweep and the grant sweep** skip an eliminated investigator's cards, as the trigger scan does. In elimination's step-0 window those cards are still on the board, and they no longer project modifiers, restrict anyone or grant abilities.
 - **The instance lookup** (`find_instance` and its mutable twin) is unfiltered. Cover Up 01007's game-end trauma resolves at step 0, after its holder has left `Active`, and must still find its card.
 - **Reachability** filters by ADR 0010's bullets, and reads another investigator's threat area through the registry's cardtype. A card with no metadata counts as an encounter card, matching the other metadata fallbacks.
 
-**Every reader takes the walk's order.** No modifier-sweep consumer reads its order, since a breakdown's total is a commutative fold. Reachability's order is observable as the order of turn-menu and player-window options: another investigator's threat-area card is listed in that investigator's block, and a reacher who is not first in the walk sees an earlier investigator's cards before their own. The client routes options per board card, so the order across cards is presentation only, and the order of one card's abilities is unchanged.
+**Every reader takes the walk's order.** No modifier read depends on it, since a breakdown's total is a commutative fold. Reachability's order is observable as the order of turn-menu and player-window options: another investigator's threat-area card is listed in that investigator's block, and a reacher who is not first in the walk sees an earlier investigator's cards before their own. The client routes options per board card, so the order across cards is presentation only, and the order of one card's abilities is unchanged.
 
 ## Considered options
 
@@ -65,4 +65,4 @@ Each caller filters the walk to what it needs:
 
 ---
 
-*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709, #1711, #1785.*
+*Folded: #975, #983, #1046, #1112, #1151, #1186, #1708, #1709, #1711, #1785, #1788.*

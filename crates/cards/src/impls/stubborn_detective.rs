@@ -10,14 +10,15 @@
 //! `Prey` and `Hunter` are printed keywords the pipeline ingests into metadata
 //! (`Prey::BearerOnly`), not abilities; only the blank is declared here.
 //!
-//! **The blank is a constant the engine reads**, [`Effect::BlankText`]: the
-//! ability lookup that answers what is printed on an investigator card sweeps
-//! the board for it and answers nothing for a blanked one. Gained text
-//! survives (`glossary/Blank.md`: *"Text and/or icons gained from another
-//! source are not blanked."*), and skills, health, sanity and traits are not
-//! abilities, so they read unchanged.
+//! **The blank is a constant the engine reads**,
+//! [`InvestigatorConstant::BlankText`]: the ability lookup that answers what is
+//! printed on an investigator card sweeps the board for it and answers nothing
+//! for a blanked one. Gained text survives (`glossary/Blank.md`: *"Text and/or
+//! icons gained from another source are not blanked."*), and skills, health,
+//! sanity and traits are not abilities, so they read unchanged.
 //!
-//! **"Your" is each investigator at his location**, not just his bearer.
+//! **"Your" is each investigator at his location**, not just his bearer, so the
+//! audience is [`InvestigatorAudience::AtSourceLocation`].
 //! `glossary/You_Your.md`: *"This clause identifies "you" as any investigator
 //! at his location."* Ruling (`data/arkhamdb-faq/core/01103.md`,
 //! <https://arkhamdb.com/card/01103>): *"His static ability affects each
@@ -31,10 +32,8 @@
 //! **The elder sign is blanked with the rest**, by the user's decision rather
 //! than the sources'. `modified_value::elder_sign_outcome` in `game-core` has
 //! the reasoning.
-//!
-//! [`Effect::BlankText`]: card_dsl::dsl::Effect::BlankText
 
-use card_dsl::dsl::{self, Ability, BlankTarget};
+use card_dsl::dsl::{self, Ability, InvestigatorAudience, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -46,7 +45,8 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::blank_text(
-        BlankTarget::InvestigatorsAtThisLocation,
+    dsl::abilities![dsl::constant(dsl::investigators(
+        InvestigatorAudience::AtSourceLocation,
+        InvestigatorConstant::BlankText,
     ))]
 }

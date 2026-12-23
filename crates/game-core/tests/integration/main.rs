@@ -16,6 +16,7 @@ mod choose_one_dead_modes;
 mod clue_allocation;
 mod commit_attack_buff;
 mod conditional_constants;
+mod constant_audience;
 mod controlled_cards;
 mod discard_after_test;
 mod discard_self;

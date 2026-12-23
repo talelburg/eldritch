@@ -21,7 +21,7 @@
 //! corpus metadata.
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{self, Ability};
+use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
@@ -33,5 +33,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// *"You may take an additional action during your turn."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::additional_action_while_in_play())]
+    dsl::abilities![dsl::constant(dsl::controller(
+        InvestigatorConstant::AdditionalAction { restriction: None },
+    ))]
 }

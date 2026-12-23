@@ -169,12 +169,11 @@ fn chaos_symbol_builders_carry_the_outcome() {
     );
 }
 
-/// Every kind of ability round-trips through serde: a grant's list rides the
-/// effect frames the clients are sent.
+/// Every kind of ability round-trips through serde.
 #[test]
 fn every_kind_of_ability_round_trips_through_serde_json() {
     for original in abilities![
-        constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
+        constant(controller_gets(Stat::Willpower, 1)),
         elder_sign(IntExpr::Count(Quantity::CluesAtControllerLocation)),
         scenario_symbol(ScenarioSymbol::Tablet, TokenOutcome::default()),
         revelation(gain_resources(InvestigatorTarget::You, 1)),

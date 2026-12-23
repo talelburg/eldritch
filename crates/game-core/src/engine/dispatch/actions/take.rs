@@ -45,7 +45,9 @@ use std::borrow::Cow;
 use std::fmt;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{ActionClass, ActionDesignator, AdditionalActionRestriction, Effect};
+use card_dsl::dsl::{
+    ActionClass, ActionDesignator, AdditionalActionRestriction, InvestigatorConstant,
+};
 
 use crate::action::InputResponse;
 use crate::card_registry::{self, CardRegistry};
@@ -284,9 +286,8 @@ impl AdditionalAction {
 /// changes. Ordered as [`additional_actions`] sorts the entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum AdditionalActionOrigin {
-    /// An [`AdditionalActionWhileInPlay`](card_dsl::dsl::Effect::AdditionalActionWhileInPlay)
-    /// grant on this card in play (Leo De Luca 01048). Using it marks the
-    /// instance in
+    /// An [`InvestigatorConstant::AdditionalAction`] on this card in play (Leo
+    /// De Luca 01048). Using it marks the instance in
     /// [`Investigator::grants_spent_this_turn`](crate::state::Investigator::grants_spent_this_turn).
     /// Declared ahead of `Effect`, so it sorts first.
     InPlay(CardInstanceId),
@@ -329,17 +330,21 @@ fn additional_actions(
     if !cursor::turn_open(state, investigator) {
         return Vec::new();
     }
-    // The constant sweep: each card whose while-in-play grant has not been
-    // used this turn. Read off the card every time, so the grant is gone the
-    // moment the card leaves play. Through the ADR 0014 funnel, so a grant the
-    // board gives one of the investigator's cards counts too (no corpus card
-    // grants one).
-    let mut pool: Vec<AdditionalAction> =
-        abilities_in_effect::constants_of(state, cards, investigator, |effect| match effect {
-            Effect::AdditionalActionWhileInPlay { restriction } => Some(restriction),
+    // Each card whose constant additional action has not been used this turn.
+    // Read off the card every time, so the grant is gone the moment the card
+    // leaves play.
+    let constants = abilities_in_effect::reaching_investigator(
+        state,
+        cards,
+        investigator,
+        |effect| match effect {
+            InvestigatorConstant::AdditionalAction { restriction } => Some(restriction.clone()),
             _ => None,
-        })
+        },
+    );
+    let mut pool: Vec<AdditionalAction> = constants
         .into_iter()
+        .map(|constant| (constant.marked_instance(), constant.found))
         .filter(|(instance, _)| !inv.grants_spent_this_turn.contains(instance))
         .map(|(instance, restriction)| AdditionalAction {
             restriction,

@@ -1,4 +1,4 @@
-use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::dsl::{self, Ability, Stat};
 
 use super::*;
 
@@ -9,7 +9,7 @@ fn persistence_is_derived_from_non_revelation_abilities() {
 
     let persistent: Vec<Ability> = dsl::abilities![
         dsl::revelation(dsl::native("y:rev")),
-        dsl::constant(dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
+        dsl::constant(dsl::controller_gets(Stat::Willpower, 1)),
     ];
     assert!(treachery_is_persistent(&persistent));
 }

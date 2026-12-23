@@ -1,20 +1,6 @@
 use super::*;
 use crate::engine::InputKind;
 
-#[test]
-fn modify_with_while_in_play_scope_under_non_constant_trigger_rejects() {
-    // WhileInPlay belongs in a constant ability; reaching the
-    // evaluator with this combination means the card author
-    // wired the ability wrong. Reject loudly.
-    let session = at_turn_menu(seat(1)).session().resolve(
-        INV,
-        &dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay),
-    );
-
-    session.expect_rejected();
-    session.assert_at_turn_menu(INV);
-}
-
 /// Investigator 1 in an Intellect test they started from their turn menu,
 /// with a bag of one `0` to draw from, resting at its commit window — what a
 /// `ThisSkillTest` modifier needs in order to have an identity to be stamped

@@ -12,7 +12,7 @@
 //! action surcharge and a forced end-of-turn test), so
 //! `resolve_encounter_card` does not auto-discard it. The Revelation uses
 //! the shared `Effect::PutIntoThreatArea`. The surcharge is
-//! `Restriction::ExtraActionCost { first_each_round: true }` over
+//! `InvestigatorConstant::ExtraActionCost { first_each_round: true }` over
 //! move/fight/evade, read via `pending_action_surcharge` by **both** ways of
 //! taking one of those actions: the engine's take-an-action step, which every
 //! basic move, fight and evade is taken through, and an
@@ -59,7 +59,9 @@
 //! TODO(#759): tax `[fast]` abilities with a bold Move/Fight/Evade designator.
 
 use card_dsl::card_data::{SkillKind, CardCode};
-use card_dsl::dsl::{self, Ability, ActionClass, EventPattern, EventTiming, Restriction};
+use card_dsl::dsl::{
+    self, Ability, ActionClass, EventPattern, EventTiming, InvestigatorConstant,
+};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Frozen in Fear.
@@ -72,7 +74,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
-        dsl::constant(dsl::restrict(Restriction::ExtraActionCost {
+        dsl::constant(dsl::controller(InvestigatorConstant::ExtraActionCost {
             actions: vec![ActionClass::Move, ActionClass::Fight, ActionClass::Evade],
             first_each_round: true,
         })),

@@ -11,8 +11,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, CmpOp, Condition, Cost, Effect, EventPattern, EventTiming, InvestigatorTarget,
-    LocationTarget, Quantity, Restriction, UsagePeriod,
+    self, CmpOp, Condition, Cost, Effect, EventPattern, EventTiming, InvestigatorConstant,
+    InvestigatorTarget, LocationTarget, Quantity, UsagePeriod,
 };
 
 use super::*;
@@ -153,9 +153,9 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         })
         .with_abilities(SAME_TITLE_ASSET, || dsl::abilities![reaction(live())])
         .with_abilities(EVENT_BAN, || {
-            dsl::abilities![dsl::constant(dsl::restrict(Restriction::CannotPlay(
-                CardType::Event,
-            )))]
+            dsl::abilities![dsl::constant(dsl::controller(
+                InvestigatorConstant::CannotPlay(CardType::Event,)
+            ))]
         })
 }
 

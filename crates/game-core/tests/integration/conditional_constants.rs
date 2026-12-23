@@ -1,7 +1,7 @@
 //! A constant's condition, asked by each reader that isn't a modifier: a play
 //! ban, both movement blocks. The modified-value query's own tests cover
 //! modifiers, grants and the text-box blank, and `cannot_leave_play.rs` the
-//! restriction The Necronomicon 01009 prints.
+//! one The Necronomicon 01009 prints.
 //!
 //! Every probe but one is on *"while a player controls [`SWITCH`]"*, so a test
 //! flips it by putting that card in play and changes nothing else. Synthetic
@@ -10,7 +10,10 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::CardType;
-use card_dsl::dsl::{self, Ability, CmpOp, Condition, ControlStatus, Quantity, Restriction};
+use card_dsl::dsl::{
+    self, Ability, CmpOp, Condition, ConstantEffect, ControlStatus, InvestigatorConstant,
+    LocationConstant, Quantity,
+};
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioRegistry;
@@ -40,24 +43,29 @@ const HUNTER: EnemyId = EnemyId(7);
 const HERE: LocationId = LocationId(10);
 const THERE: LocationId = LocationId(11);
 
-/// `restriction`, while a player controls [`SWITCH`].
-fn while_switched_on(restriction: Restriction) -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::restrict(restriction))
-        .with_condition(dsl::control_status(SWITCH, ControlStatus::ByAPlayer))]
+/// `effect`, while a player controls [`SWITCH`].
+fn while_switched_on(effect: ConstantEffect) -> Vec<Ability> {
+    dsl::abilities![
+        dsl::constant(effect).with_condition(dsl::control_status(SWITCH, ControlStatus::ByAPlayer))
+    ]
 }
 
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(PLAY_BAN, || {
-                while_switched_on(Restriction::CannotPlay(CardType::Asset))
+                while_switched_on(dsl::controller(InvestigatorConstant::CannotPlay(
+                    CardType::Asset,
+                )))
             })
             .with_abilities(INVESTIGATOR_BLOCK, || {
-                while_switched_on(Restriction::InvestigatorMovementBlocked)
+                while_switched_on(ConstantEffect::Location(
+                    LocationConstant::InvestigatorMovementBlocked,
+                ))
             })
             .with_abilities(NEEDS_YOU_BLOCK, || {
-                dsl::abilities![dsl::constant(dsl::restrict(
-                    Restriction::InvestigatorMovementBlocked
+                dsl::abilities![dsl::constant(ConstantEffect::Location(
+                    LocationConstant::InvestigatorMovementBlocked
                 ))
                 .with_condition(Condition::Compare {
                     quantity: Quantity::CluesAtControllerLocation,
@@ -66,7 +74,9 @@ fn registries() -> Registries {
                 })]
             })
             .with_abilities(ENEMY_BLOCK, || {
-                while_switched_on(Restriction::EnemyMovementBlocked { exempt: None })
+                while_switched_on(ConstantEffect::Location(
+                    LocationConstant::EnemyMovementBlocked { exempt: None },
+                ))
             })
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,

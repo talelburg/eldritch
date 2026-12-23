@@ -77,8 +77,7 @@ fn a_granted_abilitys_native_eligibility_is_reported_as_a_condition() {
 #[test]
 fn a_constants_native_condition_is_reported_as_a_condition() {
     let ability = Ability::from(
-        constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay))
-            .with_condition(native_condition("x:while")),
+        constant(controller_gets(Stat::Willpower, 1)).with_condition(native_condition("x:while")),
     );
     assert_eq!(ability.native_refs(), [condition_ref("x:while")]);
 }

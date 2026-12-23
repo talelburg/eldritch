@@ -31,7 +31,7 @@
 //!
 //! (<https://arkhamdb.com/card/01115>)
 //!
-//! That is why `Restriction::InvestigatorMovementBlocked` is a second
+//! That is why `LocationConstant::InvestigatorMovementBlocked` is a second
 //! restriction beside Barricade 01038's `EnemyMovementBlocked` rather than one
 //! shared block, and both halves are asserted below: an enemy walks into the
 //! unrevealed Parlor, and a non-Elite enemy still cannot walk into a

@@ -1,14 +1,16 @@
 //! The card-effect DSL: the vocabulary a card declares its abilities in.
 //!
-//! An [`Ability`] is a constant, a chaos symbol ability, or an initiated
-//! ability, which pairs a [`Trigger`] with an [`Effect`] tree.
+//! An [`Ability`] is a constant, which holds a [`ConstantEffect`]; a chaos
+//! symbol ability; or an initiated ability, which pairs a [`Trigger`] with an
+//! [`Effect`] tree.
 //!
 //! The DSL describes and the engine resolves. `game-core`'s evaluator steps an
-//! [`Effect`] tree, and its timing machinery resolves a [`Trigger::OnEvent`]
-//! ability when an emitted event matches the ability's [`EventPattern`]. The
+//! [`Effect`] tree, its timing machinery resolves a [`Trigger::OnEvent`]
+//! ability when an emitted event matches the ability's [`EventPattern`], and
+//! its queries read a [`ConstantEffect`] where the answer depends on it. The
 //! enums are the vocabulary's only list: what a card can say today is what
-//! [`Trigger`], [`Effect`], [`EventPattern`] and [`Condition`] have variants
-//! for.
+//! [`Trigger`], [`Effect`], [`ConstantEffect`], [`EventPattern`] and
+//! [`Condition`] have variants for.
 //!
 //! # What the DSL can't express
 //!
@@ -25,10 +27,10 @@
 //! to build effect trees readably:
 //!
 //! ```
-//! use card_dsl::dsl::{self, ModifierScope, Stat};
+//! use card_dsl::dsl::{self, Stat};
 //!
-//! // Holy Rosary: while in play, +1 willpower.
-//! let ability = dsl::constant(dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay));
+//! // Holy Rosary: "You get +1 [willpower]."
+//! let ability = dsl::constant(dsl::controller_gets(Stat::Willpower, 1));
 //! ```
 //!
 //! A card's list of abilities is built with [`abilities!`].
@@ -308,7 +310,7 @@ impl ActionDesignator {
     /// The clause is broader than the attack-of-opportunity exemption it
     /// answers there: a designated ability *is* an action of that type for
     /// every rule that keys on one. The consumer today is
-    /// [`Restriction::ExtraActionCost`], whose `actions` list is
+    /// [`InvestigatorConstant::ExtraActionCost`], whose `actions` list is
     /// `ActionClass` — Frozen in Fear 01164 surcharges a designated Fight
     /// exactly as it surcharges a basic one.
     ///
@@ -1635,10 +1637,27 @@ pub enum UsagePeriod {
 /// doesn't compile:
 ///
 /// ```compile_fail,E0599
-/// use card_dsl::dsl::{self, Cost, ModifierScope, Stat};
+/// use card_dsl::dsl::{self, Cost, Stat};
 ///
-/// let bonus = dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay);
+/// let bonus = dsl::controller_gets(Stat::Willpower, 1);
 /// dsl::constant(bonus).with_costs(vec![Cost::Exhaust]);
+/// ```
+///
+/// A constant's effect is a [`ConstantEffect`] and every other ability's an
+/// [`Effect`], so a constant's effect in an activated ability doesn't compile:
+///
+/// ```compile_fail,E0308
+/// use card_dsl::dsl::{self, Stat};
+///
+/// dsl::activated(1, vec![], dsl::controller_gets(Stat::Willpower, 1));
+/// ```
+///
+/// Nor does an executed effect in a constant:
+///
+/// ```compile_fail,E0308
+/// use card_dsl::dsl::{self, InvestigatorTarget};
+///
+/// dsl::constant(dsl::gain_resources(InvestigatorTarget::You, 1));
 /// ```
 ///
 /// Nor does an eligibility on an elder sign:
@@ -1701,12 +1720,12 @@ impl Ability {
     /// one is registered.
     ///
     /// Walks the whole ability: a constant's condition and its effect; a chaos
-    /// symbol ability's outcome; an initiated ability's eligibility, its action designator and
-    /// its effect. It descends into every [`Effect`], [`Condition`] and
-    /// [`IntExpr`] those hold, granted abilities included. The matches carry no
-    /// wildcard arms, so a new variant does not compile until someone decides
-    /// whether it can carry a tag. Order follows the walk; a tag referenced
-    /// twice is reported twice.
+    /// symbol ability's outcome; an initiated ability's eligibility, its action
+    /// designator and its effect. It descends into every [`Effect`],
+    /// [`ConstantEffect`], [`Condition`] and [`IntExpr`] those hold, granted
+    /// abilities included. The matches carry no wildcard arms, so a new variant
+    /// does not compile until someone decides whether it can carry a tag. Order
+    /// follows the walk; a tag referenced twice is reported twice.
     #[must_use]
     pub fn native_refs(&self) -> Vec<NativeRef<'_>> {
         let mut refs = Vec::new();
@@ -1776,21 +1795,17 @@ pub struct ConstantAbility {
     ///   board-global one ([`Condition::ControlStatus`]) is answered anyway.
     /// - **"This card"** ([`Quantity::HorrorOnSource`]) is the card that has
     ///   the ability: the one it is printed on, or for a constant inside an
-    ///   [`Effect::Grant`], the card that gained it.
+    ///   [`ConstantEffect::Grant`], the card that gained it.
     /// - **[`Condition::SkillTestKind`]** is answered from the read's context,
     ///   not the live game: a value read *outside a test* doesn't count a
     ///   *"while investigating"* bonus even during an investigation.
     ///
-    /// It is a field here, never an [`Effect::If`] around the effect: a
-    /// constant's effect is inspected rather than executed, so a wrapped one is
-    /// silently invisible to its reader.
-    ///
     /// *"While you are at …"* and *"while you are engaged with …"* are not
-    /// conditions. They say who the constant reaches (`glossary/You_Your.md`).
+    /// conditions. They say who the constant reaches, which is an
+    /// [`InvestigatorAudience`] (`glossary/You_Your.md`).
     pub condition: Option<Condition>,
-    /// What the card contributes while in play, most commonly an
-    /// [`Effect::Modify`] in [`ModifierScope::WhileInPlay`].
-    pub effect: Effect,
+    /// What the constant does, and to whom.
+    pub effect: ConstantEffect,
 }
 
 impl ConstantAbility {
@@ -2168,11 +2183,6 @@ impl Effect {
                     effect.collect_native_refs(refs);
                 }
             }
-            Effect::Grant { abilities, .. } => {
-                for ability in abilities {
-                    ability.collect_native_refs(refs);
-                }
-            }
             Effect::GainResources { .. }
             | Effect::DiscoverClue { .. }
             | Effect::DealDamageToEnemy { .. }
@@ -2189,24 +2199,46 @@ impl Effect {
             | Effect::PutIntoThreatArea { .. }
             | Effect::BoostAttackDamage(_)
             | Effect::DiscoverAdditionalClues(_)
-            | Effect::Restrict(
-                Restriction::CannotPlay(_)
-                | Restriction::ExtraActionCost { .. }
-                | Restriction::EnemyMovementBlocked { .. }
-                | Restriction::InvestigatorMovementBlocked
-                | Restriction::CannotLeavePlay,
-            )
             | Effect::SearchDeck { .. }
             | Effect::AttachSelfToLocation
             | Effect::TakeControl { .. }
             | Effect::GainAdditionalAction { .. }
-            | Effect::LoseActions(_)
-            | Effect::AdditionalActionWhileInPlay { .. }
-            | Effect::AdditionalSlots { .. }
-            | Effect::TreatRevealedToken { .. }
-            | Effect::PlaceEventsOnBottomOfDeck
-            | Effect::PlayTopmostEventInDiscardPile
-            | Effect::BlankText { .. } => {}
+            | Effect::LoseActions(_) => {}
+        }
+    }
+}
+
+impl ConstantEffect {
+    fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
+        match self {
+            ConstantEffect::Grant { abilities, .. } => {
+                for ability in abilities {
+                    ability.collect_native_refs(refs);
+                }
+            }
+            ConstantEffect::Investigators {
+                effect:
+                    InvestigatorConstant::Modify { .. }
+                    | InvestigatorConstant::CannotPlay(_)
+                    | InvestigatorConstant::ExtraActionCost { .. }
+                    | InvestigatorConstant::AdditionalAction { .. }
+                    | InvestigatorConstant::AdditionalSlots { .. }
+                    | InvestigatorConstant::TreatRevealedToken { .. }
+                    | InvestigatorConstant::PlaceEventsOnBottomOfDeck
+                    | InvestigatorConstant::PlayTopmostEventInDiscardPile
+                    | InvestigatorConstant::BlankText,
+                ..
+            }
+            | ConstantEffect::Enemies {
+                effect: EnemyConstant::Modify { .. },
+                ..
+            }
+            | ConstantEffect::Location(
+                LocationConstant::Modify { .. }
+                | LocationConstant::EnemyMovementBlocked { .. }
+                | LocationConstant::InvestigatorMovementBlocked,
+            )
+            | ConstantEffect::CannotLeavePlay => {}
         }
     }
 }
@@ -2261,6 +2293,9 @@ pub struct ChoiceBranch {
 }
 
 /// What an ability does when it resolves.
+///
+/// Every variant is one the evaluator executes. What a constant ability does is
+/// a [`ConstantEffect`].
 ///
 /// Effects compose: [`Effect::Seq`] runs a list in order,
 /// [`Effect::If`] branches, [`Effect::ForEach`] applies a body once
@@ -2346,18 +2381,16 @@ pub enum Effect {
         target: InvestigatorTarget,
         count: u8,
     },
-    /// Adjust a stat by `delta`, for the audience described by
-    /// `audience` and the duration described by `scope`. Most scopes are
-    /// passive contributions to engine queries rather than mutations of
-    /// the target's stored fields.
+    /// Adjust a stat of the controller's by `delta`, for as long as `scope`
+    /// says. The evaluator records the modifier when the ability resolves; a
+    /// modifier that lasts as long as its card is in play is a constant's
+    /// ([`InvestigatorConstant::Modify`] and its enemy and location
+    /// counterparts), and only a constant's can reach anyone but the
+    /// controller.
     Modify {
         stat: Stat,
         delta: i8,
         scope: ModifierScope,
-        /// Who receives the adjustment. [`ModifierAudience::Controller`]
-        /// for the "You get …" majority; the other variants let a card
-        /// reach past its own controller.
-        audience: ModifierAudience,
     },
     /// Latch the in-flight skill test's [`Determination`]: the test
     /// automatically fails, or automatically succeeds, whatever the
@@ -2669,96 +2702,6 @@ pub enum Effect {
     /// the **Discovery** entry in `GLOSSARY.md` and Deduction's module doc for
     /// the FAQ that settles it.
     DiscoverAdditionalClues(u8),
-    /// A constant restriction its card imposes while in play
-    /// (in a [`ConstantAbility`]). **Inspected, not executed** — the
-    /// engine reads it at the relevant decision point (`play_is_prohibited`
-    /// for `CannotPlay`, `pending_action_surcharge` for `ExtraActionCost`);
-    /// resolving it as an effect is a misuse and rejects.
-    Restrict(Restriction),
-    /// **An additional action for as long as its card is in play**,
-    /// once during each of its controller's turns (see **Standard action /
-    /// additional action** in `GLOSSARY.md`): Leo De Luca 01048's *"You may
-    /// take an additional action during your turn."* A constant marker like
-    /// [`Restrict`](Self::Restrict), in a [`ConstantAbility`]:
-    /// **inspected, not executed** — the engine reads it off the card in play
-    /// each time it works out the investigator's actions, so the grant is gone
-    /// the moment the card leaves play. Resolving it rejects.
-    ///
-    /// The executed form, a grant an ability resolves, is
-    /// [`GainAdditionalAction`](Self::GainAdditionalAction). TODO(#1085): a
-    /// constant-only marker should not be an `Effect` at all, which the
-    /// evaluator must refuse if executed.
-    AdditionalActionWhileInPlay {
-        /// What the additional action may be used for. `None` is any action.
-        restriction: Option<AdditionalActionRestriction>,
-    },
-    /// **Additional slots for as long as its card is in play**:
-    /// Daisy's Tote Bag 01008's *"You have 2 additional hand slots, which can
-    /// only be used to hold \[\[Tome\]\] assets."* A constant marker like
-    /// [`AdditionalActionWhileInPlay`](Self::AdditionalActionWhileInPlay),
-    /// in a [`ConstantAbility`]: **inspected, not executed** — the engine
-    /// reads it off the investigator's cards each time it works out their slot
-    /// capacity, so the slots are gone the moment the card leaves play.
-    /// Resolving it rejects.
-    ///
-    /// Each grant is its own pool of `count` slots of type `slot`; `only`
-    /// limits which assets the pool may hold.
-    AdditionalSlots {
-        /// The slot type granted.
-        slot: Slot,
-        /// How many slots of that type.
-        count: u8,
-        /// The assets these slots can hold. `None` is any asset of the type.
-        only: Option<CardFilter>,
-    },
-    /// **Treat one revealed chaos symbol as another**, for each token the
-    /// controller of its card reveals: The Necronomicon 01009's *"Treat each
-    /// \[elder_sign\] you reveal on a chaos token as a \[auto_fail\]."* A
-    /// constant marker like [`Restrict`](Self::Restrict), in a
-    /// [`ConstantAbility`]: **inspected, not executed** — the skill test
-    /// reads it off the performer's cards as the token comes out of the bag,
-    /// and everything downstream of the reveal reads the symbol it counts as.
-    /// Resolving it rejects.
-    TreatRevealedToken {
-        /// The symbol revealed.
-        from: ChaosSymbol,
-        /// The symbol it counts as.
-        to: ChaosSymbol,
-    },
-    /// **An event goes to the bottom of its owner's deck instead of their
-    /// discard pile**, after they play it or when it is discarded from play:
-    /// Wendy's Amulet 01014's *"**Forced** - After you play an event or discard
-    /// an event from play: Place it on the bottom of your deck instead of in
-    /// your discard pile."* A constant marker like
-    /// [`AdditionalSlots`](Self::AdditionalSlots), in a
-    /// [`ConstantAbility`]: **inspected, not executed** — the engine reads it
-    /// off the owner's cards where it places the event, so it is a routing rule
-    /// rather than an ability with a window of its own. Resolving it rejects.
-    PlaceEventsOnBottomOfDeck,
-    /// **Its controller may play the topmost card of their discard pile, if it
-    /// is an event, as if it were in their hand**: Wendy's Amulet 01014's *"You
-    /// may play the topmost event in your discard pile as if it were in your
-    /// hand."* A play permission, in a [`ConstantAbility`]: **inspected,
-    /// not executed** — the play paths read it off the controller's cards when
-    /// they list where a card may be played from. It reaches plays only, never
-    /// a commit (<https://arkhamdb.com/card/01014>: *"'Play' and 'Commit' are
-    /// two different game terms."*). Resolving it rejects.
-    PlayTopmostEventInDiscardPile,
-    /// **Treat each investigator `target` names as if their printed text box
-    /// were blank, except for traits**: Stubborn Detective 01103's *"While
-    /// Stubborn Detective is at your location, treat your investigator as if
-    /// his or her printed text box were blank (except for \[\[Traits\]\])."* A
-    /// constant marker like [`Grant`](Self::Grant), in a
-    /// [`ConstantAbility`]: **inspected, not executed** — the engine's
-    /// ability lookup reads it off the board each time it is asked what is
-    /// printed on an investigator card, and answers *nothing* for a blanked
-    /// one. Gained text survives (`glossary/Blank.md`: *"Text and/or icons
-    /// gained from another source are not blanked."*), and skills, health,
-    /// sanity and traits are not text-box content. Resolving it rejects.
-    BlankText {
-        /// Whose investigator card is blanked.
-        target: BlankTarget,
-    },
     /// Search a region of an investigator's deck for one card matching
     /// `filter`, move it to that investigator's hand, then shuffle the deck.
     /// Old Book of Lore 01031 (top 3, any card, chosen investigator) and
@@ -2797,44 +2740,6 @@ pub enum Effect {
     /// by-code form + an optional per-location limit) so Obscuring Fog 01168's
     /// bespoke `limit1-attach` native collapses onto it.
     AttachSelfToLocation,
-    /// **Grant abilities to a card.** A constant effect, *inspected* by the
-    /// grant sweep (`game_core::engine::abilities_in_effect`) rather than
-    /// executed by the evaluator — resolving one rejects, as
-    /// [`Restrict`](Self::Restrict) does.
-    ///
-    /// `glossary/Gains.md`: *"If a card gains a characteristic (such as an
-    /// icon, a trait, a keyword, or ability text), the card functions as if it
-    /// possesses the gained characteristic."* — and *"'Gained' characteristics
-    /// are not considered to be 'printed' on the card."* So the recipient
-    /// **has** the granted ability: it is the source an activation names, and
-    /// it is the recipient's ability that resolves. It is simply not printed
-    /// there, which is why the sweep merges it in one layer above the registry
-    /// and why the engine's `AbilityAddress` names the *granter*.
-    ///
-    /// The two Core consumers, verbatim
-    /// (`data/arkhamdb-snapshot/pack/core/core_encounter.json`):
-    ///
-    /// > \[Parlor 01115\] While Lita Chantler is not controlled by a player,
-    /// > she gains: "\[action\]: **Parley.** Test \[intellect\] (4). If you
-    /// > succeed, take control of Lita Chantler."
-    ///
-    /// > \[Lita Chantler 01117\] While you control Lita Chantler, she gains:
-    /// > "Each investigator at your location gets +1 \[combat\]. …"
-    ///
-    /// The *"while …"* is the [`ConstantAbility::condition`] of the constant
-    /// that grants, never an [`If`](Self::If) around this effect. The "you" in
-    /// it is the **recipient's** controller, and "this card" is the granter. A
-    /// wrapped grant fails the granting card's card tests, because the ability
-    /// is never there to use: `lita_parley.rs` and `lita_chantler.rs` in
-    /// `crates/cards/tests/integration/`.
-    Grant {
-        /// Which card receives the abilities.
-        to: GrantTarget,
-        /// The granted abilities, in printed order. The engine's
-        /// `AbilityAddress::Granted { sub }` indexes this vector, so its order
-        /// is part of the addressing.
-        abilities: Vec<Ability>,
-    },
     /// **Take control of the in-play card printed with `code`**, moving that
     /// card's *same* instance into the resolving controller's play area.
     ///
@@ -2882,10 +2787,8 @@ pub enum Effect {
     /// *"spend 2 resources: You may take an additional action this turn."* The
     /// grant is pushed onto the controller and lasts until it is used or the
     /// turn ends (FAQ 1.31: *"Any unused actions are forfeited at the end of an
-    /// investigator's turn"*). A card in play that grants one each turn is the
-    /// constant marker
-    /// [`AdditionalActionWhileInPlay`](Self::AdditionalActionWhileInPlay)
-    /// instead.
+    /// investigator's turn"*). A card in play that grants one each turn declares an
+    /// [`InvestigatorConstant::AdditionalAction`] instead.
     ///
     /// The engine never stores a count of additional actions. It works the list
     /// out each time it's needed, so a grant from a card in play is gone the
@@ -2905,10 +2808,278 @@ pub enum Effect {
     LoseActions(u8),
 }
 
+// ---- constant effects ------------------------------------------
+
+/// What a constant ability does while its card is in play, grouped by what it
+/// affects.
+///
+/// **Read, never executed.** The engine reads a constant where an answer
+/// depends on it, so its effect is gone the moment its card leaves play. One
+/// sweep over the board (`game_core::engine::abilities_in_effect`) decides
+/// which constants reach an investigator, an enemy or a location, for every
+/// reader. ADR 0029 says why a constant has a type of its own, grouped this
+/// way.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConstantEffect {
+    /// Affects each investigator `who` names.
+    Investigators {
+        /// Which investigators it reaches.
+        who: InvestigatorAudience,
+        /// What it does to each of them.
+        effect: InvestigatorConstant,
+    },
+    /// Affects each enemy `who` names.
+    Enemies {
+        /// Which enemies it reaches.
+        who: EnemyAudience,
+        /// What it does to each of them.
+        effect: EnemyConstant,
+    },
+    /// Affects the location the card is, or is attached to.
+    Location(LocationConstant),
+    /// The card itself cannot leave play (The Necronomicon 01009: *"It cannot
+    /// leave play while it has 1 or more horror on it."*, whose *"while"* is
+    /// the [`ConstantAbility::condition`]).
+    ///
+    /// The leave-play router in `game-core` refuses every exit while it is on,
+    /// since `glossary/Cannot.md` makes no exception: *"The word "cannot" is
+    /// absolute, and cannot be countermanded by other abilities."* A slot
+    /// make-room never offers the card. Elimination is the one override. The
+    /// rule is its step 0, which ends the game for the eliminated investigator
+    /// and removes their weaknesses from the game. The code bypasses the check
+    /// in steps 1 and 4, whose drains remove what the investigator controls and
+    /// discard what is left in their threat area.
+    CannotLeavePlay,
+    /// **Grant abilities to a card.**
+    ///
+    /// `glossary/Gains.md`: *"If a card gains a characteristic (such as an
+    /// icon, a trait, a keyword, or ability text), the card functions as if it
+    /// possesses the gained characteristic."* — and *"'Gained' characteristics
+    /// are not considered to be 'printed' on the card."* So the recipient
+    /// **has** the granted ability: it is the source an activation names, and
+    /// it is the recipient's ability that resolves. It is simply not printed
+    /// there, which is why the sweep merges it in one layer above the registry
+    /// and why the engine's `AbilityAddress` names the *granter*.
+    ///
+    /// The two Core consumers, verbatim
+    /// (`data/arkhamdb-snapshot/pack/core/core_encounter.json`):
+    ///
+    /// > \[Parlor 01115\] While Lita Chantler is not controlled by a player,
+    /// > she gains: "\[action\]: **Parley.** Test \[intellect\] (4). If you
+    /// > succeed, take control of Lita Chantler."
+    ///
+    /// > \[Lita Chantler 01117\] While you control Lita Chantler, she gains:
+    /// > "Each investigator at your location gets +1 \[combat\]. …"
+    ///
+    /// The *"while …"* is the [`ConstantAbility::condition`] of the constant
+    /// that grants. The "you" in it is the **recipient's** controller, and
+    /// "this card" is the granter.
+    Grant {
+        /// Which card receives the abilities.
+        to: GrantTarget,
+        /// The granted abilities, in printed order. The engine's
+        /// `AbilityAddress::Granted { sub }` indexes this vector, so its order
+        /// is part of the addressing.
+        abilities: Vec<Ability>,
+    },
+}
+
+/// Which investigators a constant reaches, read off the printed text's subject
+/// rather than off where the card happens to sit.
+///
+/// *"While you are at …"* is an audience and not a condition, because it says
+/// who "you" is. `glossary/You_Your.md`: *"Stubborn Detective reads: "While
+/// Stubborn Detective is at your location..." This clause identifies "you" as
+/// any investigator at his location."*
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InvestigatorAudience {
+    /// "You": the investigator who controls the card, or has it in their threat
+    /// area. The overwhelmingly common case (Beat Cop 01018: *"You get +1
+    /// \[combat\]."*). Reaches nobody from a card no investigator has.
+    Controller,
+    /// Every investigator at the source's own location. Lita Chantler 01117
+    /// (*"Each investigator at your location gets +1 \[combat\]."*),
+    /// Whippoorwill 02090 (*"Each investigator at Whippoorwill's location gets
+    /// -1 \[willpower\], -1 \[intellect\], -1 \[combat\], and -1
+    /// \[agility\]."*) and Whateley Ruins 02250 (*"Each investigator in
+    /// Whateley Ruins gets -1 \[willpower\]."*) are all this one, from a
+    /// controlled asset, an enemy and a location respectively.
+    AtSourceLocation,
+}
+
+/// What a constant does to each investigator it reaches.
+///
+/// `game-core` marks an [`AdditionalAction`](Self::AdditionalAction) and a
+/// first-each-round [`ExtraActionCost`](Self::ExtraActionCost) used by the card
+/// instance that has it, and names the instance behind a
+/// [`PlayTopmostEventInDiscardPile`](Self::PlayTopmostEventInDiscardPile). So
+/// none of those three can be on a location, an enemy, an act or an agenda,
+/// which are no card instance.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InvestigatorConstant {
+    /// Adjust one of their stats by `delta`: Beat Cop 01018's *"You get +1
+    /// \[combat\]."*
+    Modify { stat: Stat, delta: i8 },
+    /// They cannot play cards of this type (Dissonant Voices 01165 declares one
+    /// per forbidden type, assets and events).
+    CannotPlay(CardType),
+    /// Performing one of `actions` costs them 1 additional action (Frozen in
+    /// Fear 01164).
+    ExtraActionCost {
+        /// Which action kinds are surcharged (Frozen in Fear 01164: move,
+        /// fight, evade).
+        actions: Vec<ActionClass>,
+        /// Only the first matching action each round is surcharged.
+        first_each_round: bool,
+    },
+    /// **An additional action**, once during each of their turns (see
+    /// **Standard action / additional action** in `GLOSSARY.md`): Leo De Luca
+    /// 01048's *"You may take an additional action during your turn."*
+    ///
+    /// The executed form, a grant an ability resolves, is
+    /// [`Effect::GainAdditionalAction`].
+    AdditionalAction {
+        /// What the additional action may be used for. `None` is any action.
+        restriction: Option<AdditionalActionRestriction>,
+    },
+    /// **Additional slots**: Daisy's Tote Bag 01008's *"You have 2 additional
+    /// hand slots, which can only be used to hold \[\[Tome\]\] assets."*
+    ///
+    /// Each constant is its own pool of `count` slots of type `slot`; `only`
+    /// limits which assets the pool may hold.
+    AdditionalSlots {
+        /// The slot type granted.
+        slot: Slot,
+        /// How many slots of that type.
+        count: u8,
+        /// The assets these slots can hold. `None` is any asset of the type.
+        only: Option<CardFilter>,
+    },
+    /// **Treat one revealed chaos symbol as another**, for each token they
+    /// reveal: The Necronomicon 01009's *"Treat each \[elder_sign\] you
+    /// reveal on a chaos token as a \[auto_fail\]."* The skill test reads it
+    /// as the token comes out of the bag, and everything downstream of the
+    /// reveal reads the symbol it counts as.
+    TreatRevealedToken {
+        /// The symbol revealed.
+        from: ChaosSymbol,
+        /// The symbol it counts as.
+        to: ChaosSymbol,
+    },
+    /// **An event they own goes to the bottom of their deck instead of their
+    /// discard pile**, after it is played or when it is discarded from play:
+    /// Wendy's Amulet 01014's *"**Forced** - After you play an event or discard
+    /// an event from play: Place it on the bottom of your deck instead of in
+    /// your discard pile."* The engine reads it where it places the event, so
+    /// it is a routing rule rather than an ability with a window of its own.
+    PlaceEventsOnBottomOfDeck,
+    /// **They may play the topmost card of their discard pile, if it is an
+    /// event, as if it were in their hand**: Wendy's Amulet 01014's *"You may
+    /// play the topmost event in your discard pile as if it were in your
+    /// hand."* A play permission. It reaches plays only, never a commit
+    /// (<https://arkhamdb.com/card/01014>: *"'Play' and 'Commit' are two
+    /// different game terms."*).
+    PlayTopmostEventInDiscardPile,
+    /// **Treat their investigator card as if its printed text box were blank,
+    /// except for traits**: Stubborn Detective 01103's *"While Stubborn
+    /// Detective is at your location, treat your investigator as if his or her
+    /// printed text box were blank (except for \[\[Traits\]\])."* The
+    /// engine's ability lookup answers *nothing* for what is printed on a
+    /// blanked investigator card. Gained text survives (`glossary/Blank.md`:
+    /// *"Text and/or icons gained from another source are not blanked."*), and
+    /// skills, health, sanity and traits are not text-box content.
+    BlankText,
+}
+
+/// Which enemies a constant reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EnemyAudience {
+    /// Every enemy in play, wherever the source sits. No card declares it: The
+    /// Ritual Begins 01144 needs it (*"Each enemy gets +1 fight and +1
+    /// evade."*).
+    Each,
+    /// Every enemy at the source's own location. No card declares it: Cold
+    /// Spring Glen 02244 needs it (*"Each enemy in Cold Spring Glen gets -1
+    /// evade."*, ADR 0006).
+    AtSourceLocation,
+    /// The enemy the source is attached to. No card declares it: Towering
+    /// Beasts 02256 needs it (*"Attached enemy gets +1 fight and +1
+    /// health."*). Reaches nothing from a source that isn't attached to one.
+    Attached,
+}
+
+/// What a constant does to each enemy it reaches.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EnemyConstant {
+    /// Adjust one of its stats by `delta`.
+    Modify { stat: Stat, delta: i8 },
+}
+
+/// What a constant does to the location its card is, or is attached to.
+///
+/// A location has no "you", so a [`ConstantAbility::condition`] that needs one
+/// never holds here, one about the investigator moving in included.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LocationConstant {
+    /// Adjust one of its stats by `delta`: Obscuring Fog 01168's *"Attached
+    /// location gets +2 shroud."*
+    Modify { stat: Stat, delta: i8 },
+    /// Enemies cannot move into the location, unless their printed card passes
+    /// `exempt`. The movers (`engine::dispatch::hunters`, the engaged
+    /// drag-along, forced enemy moves) read it to decide whether an enemy may
+    /// enter. It applies to the **compelled step alone**, leaving distances and
+    /// shortest paths on the full connection graph — Hunter movement and agenda
+    /// 01107's forced Ghoul move both read it that way, so a blocked step is a
+    /// non-move rather than a detour.
+    ///
+    /// The exemption is the declaring card's own, not a rule: Barricade 01038
+    /// prints *"Non-\[\[Elite\]\] enemies cannot move into attached
+    /// location."*, so it supplies a "has the Elite trait" filter. The read site
+    /// asks the card registry whether the moving enemy's code passes it.
+    EnemyMovementBlocked {
+        /// Enemies whose printed card passes this filter are not blocked.
+        /// `None` blocks every enemy — there is no filter value that means
+        /// "block nothing".
+        exempt: Option<CardFilter>,
+    },
+    /// Investigators cannot move into the location (the Parlor 01115's
+    /// unrevealed back: *"The entrance to the Parlor is blocked by a darkly
+    /// glowing unfathomable barrier. You cannot move into the Parlor."*). The
+    /// Move action reads it, both when enumerating destinations and in its own
+    /// validate-first, and it shares
+    /// [`EnemyMovementBlocked`](Self::EnemyMovementBlocked)'s posture: the
+    /// block applies to the **compelled step alone**, never to the connection
+    /// graph.
+    ///
+    /// **The two sides are deliberately separate constants, not one**, and
+    /// 01115's only `ArkhamDB` ruling is why: *"**Q:** Can enemies move into
+    /// Parlor even when investigators are blocked by the barrier? **A:** Yes;
+    /// in The Gathering scenario, enemies can move into The Parlor even when
+    /// the investigators are blocked by the barrier."*
+    /// (<https://arkhamdb.com/card/01115>). The Parlor blocks investigators
+    /// and not enemies; Barricade 01038 blocks enemies and not investigators.
+    /// The exemption filter belongs to the enemy side alone — the printed
+    /// text names no investigator characteristic, so this variant carries
+    /// none.
+    InvestigatorMovementBlocked,
+}
+
+/// Which card a [`ConstantEffect::Grant`] gives its abilities to.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GrantTarget {
+    /// The granting card itself — Lita Chantler 01117's *"While you control
+    /// Lita Chantler, **she** gains …"*, printed on Lita.
+    SelfCard,
+    /// The in-play card printed with this code — the Parlor 01115's *"While
+    /// Lita Chantler is not controlled by a player, **she** gains …"*, printed
+    /// on the Parlor and naming a different card.
+    Card(CardCode),
+}
+
 /// What an additional action may be spent on.
 ///
 /// Carried by [`Effect::GainAdditionalAction`] and
-/// [`Effect::AdditionalActionWhileInPlay`], as on Daisy Walker 01002's *"You
+/// [`InvestigatorConstant::AdditionalAction`], as on Daisy Walker 01002's *"You
 /// may take an additional action during your turn, which can only be used on
 /// \[\[Tome\]\] \[action\] abilities."*
 ///
@@ -2923,27 +3094,7 @@ pub enum AdditionalActionRestriction {
     ActivatedAbilityOn(CardFilter),
 }
 
-/// Whose investigator card an [`Effect::BlankText`] blanks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum BlankTarget {
-    /// Each investigator at the blanking card's location. Stubborn Detective
-    /// 01103's *"While Stubborn Detective is at your location"*, where
-    /// `glossary/You_Your.md` reads the "you": *"This clause identifies "you"
-    /// as any investigator at his location."*
-    InvestigatorsAtThisLocation,
-}
-
-/// Which card an [`Effect::Grant`] gives its abilities to.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum GrantTarget {
-    /// The granting card itself — Lita Chantler 01117's *"While you control
-    /// Lita Chantler, **she** gains …"*, printed on Lita.
-    SelfCard,
-    /// The in-play card printed with this code — the Parlor 01115's *"While
-    /// Lita Chantler is not controlled by a player, **she** gains …"*, printed
-    /// on the Parlor and naming a different card.
-    Card(CardCode),
-}
+// ---- effect parameters -----------------------------------------
 
 /// Which region of a deck an [`Effect::SearchDeck`] looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3054,15 +3205,17 @@ impl HarmKind {
     pub const ALL: [Self; 2] = [Self::Damage, Self::Horror];
 }
 
-/// A statistic that an [`Effect::Modify`] can adjust.
+/// A statistic a modifier can adjust: an executed [`Effect::Modify`]'s, or a
+/// constant's on an investigator, an enemy or a location.
 ///
-/// Whose statistic it is falls out of the [`ModifierAudience`] the same
-/// `Modify` carries: `MaxHealth` on an investigator audience is that
-/// investigator's sanity-and-health capacity, while `MaxHealth` on an
-/// enemy audience is the enemy's printed health (Towering Beasts 02256:
-/// *"Attached enemy gets +1 fight and +1 health."*). Action points and
-/// other "current" counters get added when cards in later cycles touch
-/// them.
+/// Whose statistic it is falls out of what the modifier affects: `MaxHealth` on
+/// an [`InvestigatorConstant::Modify`] is that investigator's health capacity,
+/// while on an [`EnemyConstant::Modify`] it is the enemy's printed health
+/// (Towering Beasts 02256: *"Attached enemy gets +1 fight and +1 health."*).
+/// The enum is shared, so a stat its target doesn't have (*"+2 shroud"* on an
+/// investigator) compiles and never matches.
+/// Action points and other "current" counters get added when cards in later
+/// cycles touch them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Stat {
     Willpower,
@@ -3089,64 +3242,20 @@ pub enum Stat {
     /// that test."*; Ritual Candles 02029: *"You get +1 skill value for
     /// this test."*
     ///
-    /// Meaningful only under [`ModifierScope::ThisSkillTest`], where the
-    /// evaluator resolves it to the test's own skill as it records the
-    /// row. A constant modifier has no test to name, so the sweep never
-    /// matches it. Lucky! is its only corpus consumer, so it is a
-    /// spec-approved exception to `standards-engine.md`'s DSL-primitive threshold.
+    /// Meaningful only on an executed [`Effect::Modify`] in
+    /// [`ModifierScope::ThisSkillTest`], where the evaluator resolves it to the
+    /// test's own skill as it records the row. A constant modifier has no test
+    /// to name, so the sweep never matches it. Lucky! is its only corpus
+    /// consumer, so it is a spec-approved exception to `standards-engine.md`'s
+    /// DSL-primitive threshold.
     TestedSkill,
 }
 
-/// Who an [`Effect::Modify`] applies to, read off the printed text's
-/// subject rather than off where the card carrying it happens to sit.
+/// How long an executed [`Effect::Modify`] lasts.
 ///
-/// A modifier is *found* by a sweep over every place a card can sit —
-/// investigators' in-play cards, locations, enemies, their attachments,
-/// and the current act and agenda — so the audience is what decides
-/// whether the modifier a sweep found reaches the entity being asked
-/// about. Without it a card on one investigator's board could not reach
-/// another's, which most of the corpus's non-asset modifiers require.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ModifierAudience {
-    /// "You get …" — the investigator who controls the modifier's card.
-    /// The overwhelmingly common case (Beat Cop 01018: *"You get +1
-    /// \[combat\]."*) and the [`modify`] builder's default.
-    Controller,
-    /// "Each investigator at \<the source\>'s location gets …" — every
-    /// investigator at the source's own location. Lita Chantler 01117
-    /// (*"Each investigator at your location gets +1 \[combat\]."*),
-    /// Whippoorwill 02090 (*"Each investigator at Whippoorwill's
-    /// location gets -1 \[willpower\], -1 \[intellect\], -1 \[combat\], and
-    /// -1 \[agility\]."*) and Whateley Ruins 02250 (*"Each investigator
-    /// in Whateley Ruins gets -1 \[willpower\]."*) are all this one,
-    /// from a controlled asset, an enemy and a location respectively.
-    EachInvestigatorAtSourceLocation,
-    /// "Each enemy at \<the source\>'s location gets …". No card declares it:
-    /// Cold Spring Glen 02244 needs it (*"Each enemy in Cold Spring Glen gets
-    /// -1 evade."*, ADR 0006).
-    EachEnemyAtSourceLocation,
-    /// "Each enemy gets …" — every enemy in play, wherever the source
-    /// sits. No card declares it: The Ritual Begins 01144 needs it (*"Each
-    /// enemy gets +1 fight and +1 evade."*).
-    EachEnemy,
-    /// "Attached \<location/enemy\> gets …" — the entity the modifier's card
-    /// is attached to. Obscuring Fog 01168 (*"Attached location gets +2
-    /// shroud."*) and Towering Beasts 02256 (*"Attached enemy gets +1
-    /// fight and +1 health."*). Contributes nothing from a source that
-    /// is not an attachment.
-    AttachedCard,
-}
-
-/// How long an [`Effect::Modify`] applies.
-///
-/// A constant's is `WhileInPlay` (Holy Rosary's +1 willpower); a *"while
-/// investigating"* on it is the [`ConstantAbility::condition`], not a scope.
-/// Commit-time buffs use `ThisSkillTest`.
+/// A constant's modifier has no duration: it lasts while its card is in play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierScope {
-    /// Active for as long as the modifier's card is in play. Used by
-    /// constant abilities (Holy Rosary).
-    WhileInPlay,
     /// Active until the current skill test resolves. Used by
     /// commit-time bonuses and action abilities like Hyperawareness.
     ThisSkillTest,
@@ -3186,82 +3295,7 @@ pub enum Determination {
     AutomaticSuccess,
 }
 
-/// A restriction a card imposes while it is in play, which the engine inspects
-/// at decision points rather than executing.
-///
-/// Carried by a [`ConstantAbility`]'s [`Effect::Restrict`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Restriction {
-    /// The controller cannot play cards of this type (Dissonant Voices
-    /// 01165 declares one per forbidden type — assets and events).
-    CannotPlay(CardType),
-    /// Performing one of `actions` costs 1 additional action. When
-    /// `first_each_round` is set, only the first matching action each
-    /// round is surcharged (Frozen in Fear 01164).
-    ExtraActionCost {
-        /// Which action kinds are surcharged (Frozen in Fear 01164: move,
-        /// fight, evade).
-        actions: Vec<ActionClass>,
-        /// Gate the surcharge to the first matching action each round.
-        first_each_round: bool,
-    },
-    /// Enemies cannot move into the location this restriction's source is
-    /// attached to, unless their printed card passes `exempt`.
-    /// **Inspected, not executed** — the movers (`engine::dispatch::hunters`,
-    /// the engaged drag-along, forced enemy moves) read it to decide whether
-    /// an enemy may enter. It applies to the **compelled step alone**, leaving
-    /// distances and shortest paths on the full connection graph — Hunter
-    /// movement and agenda 01107's forced Ghoul move both read
-    /// it that way, so a blocked step is a non-move rather than a detour.
-    ///
-    /// The exemption is the declaring card's own, not a rule: Barricade 01038
-    /// prints *"Non-\[\[Elite\]\] enemies cannot move into attached location."*,
-    /// so it supplies a "has the Elite trait" filter. The read site asks the
-    /// card registry whether the moving enemy's code passes it.
-    EnemyMovementBlocked {
-        /// Enemies whose printed card passes this filter are not blocked.
-        /// `None` blocks every enemy — there is no filter value that means
-        /// "block nothing".
-        exempt: Option<CardFilter>,
-    },
-    /// Investigators cannot move into the location this restriction's source
-    /// is printed on or attached to (the Parlor 01115's unrevealed back:
-    /// *"The entrance to the Parlor is blocked by a darkly glowing
-    /// unfathomable barrier. You cannot move into the Parlor."*).
-    /// **Inspected, not executed** — the Move action reads it, both when
-    /// enumerating destinations and in its own validate-first, and it shares
-    /// [`EnemyMovementBlocked`](Restriction::EnemyMovementBlocked)'s posture:
-    /// the block applies to the **compelled step alone**, never to the
-    /// connection graph.
-    ///
-    /// **The two sides are deliberately separate restrictions, not one**, and
-    /// 01115's only `ArkhamDB` ruling is why: *"**Q:** Can enemies move into
-    /// Parlor even when investigators are blocked by the barrier? **A:** Yes;
-    /// in The Gathering scenario, enemies can move into The Parlor even when
-    /// the investigators are blocked by the barrier."*
-    /// (<https://arkhamdb.com/card/01115>). The Parlor blocks investigators
-    /// and not enemies; Barricade 01038 blocks enemies and not investigators.
-    /// The exemption filter belongs to the enemy side alone — the printed
-    /// text names no investigator characteristic, so this variant carries
-    /// none.
-    InvestigatorMovementBlocked,
-    /// The card this restriction is printed on cannot leave play (The
-    /// Necronomicon 01009: *"It cannot leave play while it has 1 or more horror
-    /// on it."*, whose *"while"* is the [`ConstantAbility::condition`]).
-    ///
-    /// **Inspected, not executed** — the leave-play router in `game-core`
-    /// reads it and refuses every exit while it is on, since
-    /// `glossary/Cannot.md` makes no exception: *"The word "cannot" is
-    /// absolute, and cannot be countermanded by other abilities."* A slot
-    /// make-room never offers the card. Elimination is the one override. The
-    /// rule is its step 0, which ends the game for the eliminated investigator
-    /// and removes their weaknesses from the game. The code bypasses the check
-    /// in steps 1 and 4, whose drains remove what the investigator controls and
-    /// discard what is left in their threat area.
-    CannotLeavePlay,
-}
-
-/// One action kind an [`Restriction::ExtraActionCost`] can surcharge.
+/// One action kind an [`InvestigatorConstant::ExtraActionCost`] can surcharge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ActionClass {
     /// The Move action.
@@ -3364,7 +3398,7 @@ pub struct EnemyScope {
     /// Enemies whose printed card passes this filter are **not** candidates
     /// (Stray Cat 01076's *"a non-\[\[Elite\]\] enemy"*); `None` excludes
     /// none. The same shape as
-    /// [`EnemyMovementBlocked`](Restriction::EnemyMovementBlocked)'s `exempt`,
+    /// [`EnemyMovementBlocked`](LocationConstant::EnemyMovementBlocked)'s `exempt`,
     /// matched against the enemy's card metadata, so reading it needs the card
     /// registry.
     pub exempt: Option<Box<CardFilter>>,
@@ -3887,12 +3921,12 @@ pub enum ResultController {
 /// it through this module, as `dsl::abilities![..]`.
 ///
 /// ```
-/// use card_dsl::dsl::{self, Ability, InvestigatorTarget, ModifierScope, Stat};
+/// use card_dsl::dsl::{self, Ability, InvestigatorTarget, Stat};
 ///
 /// // An illustrative card: "+1 [willpower]", then "[action]: Gain 1 resource."
 /// fn abilities() -> Vec<Ability> {
 ///     dsl::abilities![
-///         dsl::constant(dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
+///         dsl::constant(dsl::controller_gets(Stat::Willpower, 1)),
 ///         dsl::activated(1, vec![], dsl::gain_resources(InvestigatorTarget::You, 1)),
 ///     ]
 /// }
@@ -3914,7 +3948,7 @@ pub use crate::abilities;
 /// Construct a [`ConstantAbility`] with the given effect, always on. Chain
 /// [`ConstantAbility::with_condition`] for a printed *"while …"*.
 #[must_use]
-pub fn constant(effect: Effect) -> ConstantAbility {
+pub fn constant(effect: ConstantEffect) -> ConstantAbility {
     ConstantAbility {
         condition: None,
         effect,
@@ -4176,31 +4210,6 @@ pub fn lose_actions(count: u8) -> Effect {
     Effect::LoseActions(count)
 }
 
-/// Build an unrestricted [`Effect::AdditionalActionWhileInPlay`], the constant
-/// marker; wrap it in [`constant`].
-#[must_use]
-pub fn additional_action_while_in_play() -> Effect {
-    Effect::AdditionalActionWhileInPlay { restriction: None }
-}
-
-/// Build an [`Effect::AdditionalActionWhileInPlay`] that only the actions
-/// `restriction` admits can use; wrap it in [`constant`].
-#[must_use]
-pub fn restricted_additional_action_while_in_play(
-    restriction: AdditionalActionRestriction,
-) -> Effect {
-    Effect::AdditionalActionWhileInPlay {
-        restriction: Some(restriction),
-    }
-}
-
-/// Build an [`Effect::TreatRevealedToken`]: each `from` its controller reveals
-/// counts as `to`. The constant marker; wrap it in [`constant`].
-#[must_use]
-pub fn treat_revealed_token(from: ChaosSymbol, to: ChaosSymbol) -> Effect {
-    Effect::TreatRevealedToken { from, to }
-}
-
 /// Build an [`Effect::DiscoverClue`].
 #[must_use]
 pub fn discover_clue(from: LocationTarget, count: u8) -> Effect {
@@ -4348,27 +4357,12 @@ pub fn attach_self_to_location() -> Effect {
     Effect::AttachSelfToLocation
 }
 
-/// Build an [`Effect::Modify`] aimed at the source's controller — the
-/// "You get …" case. Use [`modify_for`] for every other audience.
+/// Build an executed [`Effect::Modify`]: the controller's `stat` changes by
+/// `delta` for as long as `scope` says. A constant's modifier is
+/// [`controller_gets`].
 #[must_use]
 pub fn modify(stat: Stat, delta: i8, scope: ModifierScope) -> Effect {
-    modify_for(ModifierAudience::Controller, stat, delta, scope)
-}
-
-/// Build an [`Effect::Modify`] aimed at `audience`.
-#[must_use]
-pub fn modify_for(
-    audience: ModifierAudience,
-    stat: Stat,
-    delta: i8,
-    scope: ModifierScope,
-) -> Effect {
-    Effect::Modify {
-        stat,
-        delta,
-        scope,
-        audience,
-    }
+    Effect::Modify { stat, delta, scope }
 }
 
 /// Build an [`Effect::AutoResolve`] latching `determination` onto the
@@ -4577,40 +4571,6 @@ pub fn reveal_chaos_token() -> Effect {
     Effect::RevealChaosToken
 }
 
-/// Build an [`Effect::AdditionalSlots`]: `count` more slots of type `slot`.
-///
-/// The slots hold only assets `only` matches (`None` is any asset of the
-/// type), for as long as the card is in play. The constant marker; wrap it in
-/// [`constant`].
-#[must_use]
-pub fn additional_slots(slot: Slot, count: u8, only: Option<CardFilter>) -> Effect {
-    Effect::AdditionalSlots { slot, count, only }
-}
-
-/// Build an [`Effect::PlaceEventsOnBottomOfDeck`]: the controller's events go
-/// to the bottom of their deck instead of their discard pile. The constant
-/// marker; wrap it in [`constant`].
-#[must_use]
-pub fn place_events_on_bottom_of_deck() -> Effect {
-    Effect::PlaceEventsOnBottomOfDeck
-}
-
-/// Build an [`Effect::PlayTopmostEventInDiscardPile`]: the controller may play
-/// the topmost event in their discard pile as if it were in their hand. The
-/// constant marker; wrap it in [`constant`].
-#[must_use]
-pub fn play_topmost_event_in_discard_pile() -> Effect {
-    Effect::PlayTopmostEventInDiscardPile
-}
-
-/// Build an [`Effect::BlankText`]: treat each investigator `target` names as
-/// if their printed text box were blank, except for traits. The constant
-/// marker; wrap it in [`constant`].
-#[must_use]
-pub fn blank_text(target: BlankTarget) -> Effect {
-    Effect::BlankText { target }
-}
-
 /// Build an [`Effect::PutIntoThreatArea`] that enters clue-less.
 #[must_use]
 pub fn put_into_threat_area(code: impl Into<CardCode>) -> Effect {
@@ -4698,21 +4658,41 @@ pub fn investigate(shroud_modifier: impl Into<IntExpr>) -> ActionDesignator {
     }
 }
 
-/// Build an [`Effect::Restrict`] carrying a constant [`Restriction`].
+/// Build a [`ConstantEffect::Investigators`]: `effect` applies to each
+/// investigator `who` names.
 #[must_use]
-pub fn restrict(restriction: Restriction) -> Effect {
-    Effect::Restrict(restriction)
+pub fn investigators(who: InvestigatorAudience, effect: InvestigatorConstant) -> ConstantEffect {
+    ConstantEffect::Investigators { who, effect }
 }
 
-/// Build an [`Effect::Grant`] — the constant *"X gains: '…'"* clause.
-///
-/// A **bare** `Grant` under [`constant`] is the only shape the grant
-/// sweep sees; wrapping one in an [`Effect::If`] makes it silently inert. A
-/// printed *"while …"* goes on the constant, with
+/// Build a constant whose `effect` applies to the card's controller: a printed
+/// *"you"* that no clause widens.
+#[must_use]
+pub fn controller(effect: InvestigatorConstant) -> ConstantEffect {
+    investigators(InvestigatorAudience::Controller, effect)
+}
+
+/// Build the constant *"You get +N \[skill\]"*: the controller's `stat`
+/// changes by `delta` while the card is in play. A modifier an ability
+/// executes is [`modify`].
+#[must_use]
+pub fn controller_gets(stat: Stat, delta: i8) -> ConstantEffect {
+    controller(InvestigatorConstant::Modify { stat, delta })
+}
+
+/// Build a [`ConstantEffect::Enemies`]: `effect` applies to each enemy `who`
+/// names.
+#[must_use]
+pub fn enemies(who: EnemyAudience, effect: EnemyConstant) -> ConstantEffect {
+    ConstantEffect::Enemies { who, effect }
+}
+
+/// Build a [`ConstantEffect::Grant`] — the constant *"X gains: '…'"* clause.
+/// A printed *"while …"* goes on the constant, with
 /// [`ConstantAbility::with_condition`].
 #[must_use]
-pub fn grant(to: GrantTarget, abilities: Vec<Ability>) -> Effect {
-    Effect::Grant { to, abilities }
+pub fn grant(to: GrantTarget, abilities: Vec<Ability>) -> ConstantEffect {
+    ConstantEffect::Grant { to, abilities }
 }
 
 /// Build an [`Effect::TakeControl`] of the in-play card printed with `code`.

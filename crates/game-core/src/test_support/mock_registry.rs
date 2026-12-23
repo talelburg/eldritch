@@ -13,16 +13,12 @@ use crate::test_support::TEST_REGISTRY;
 /// and names, over game-core's [`TEST_REGISTRY`] or a base of its choosing.
 ///
 /// ```
-/// use card_dsl::dsl::{self, ModifierScope, Stat};
+/// use card_dsl::dsl::{self, Stat};
 /// use game_core::test_support::MockRegistry;
 ///
 /// let cards = MockRegistry::new()
 ///     .with_abilities("_doc_probe", || {
-///         dsl::abilities![dsl::constant(dsl::modify(
-///             Stat::Willpower,
-///             1,
-///             ModifierScope::WhileInPlay,
-///         ))]
+///         dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
 ///     })
 ///     .build();
 /// # assert!(cards.abilities_for(&"_doc_probe".into()).is_some());

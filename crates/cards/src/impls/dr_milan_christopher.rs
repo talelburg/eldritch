@@ -35,7 +35,7 @@
 
 use card_dsl::dsl::{
     self, Ability, ConstantAbility, EventPattern, EventTiming, InitiatedAbility,
-    InvestigatorTarget, ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
+    InvestigatorTarget, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
@@ -55,7 +55,7 @@ pub fn abilities() -> Vec<Ability> {
 
 /// *"You get +1 \[intellect\]."*
 pub(super) fn plus_one_intellect() -> ConstantAbility {
-    dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay))
+    dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
 }
 
 /// *"\[reaction\] After you successfully investigate: Gain 1 resource."*

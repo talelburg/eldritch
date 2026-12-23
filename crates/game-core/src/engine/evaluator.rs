@@ -7,9 +7,9 @@
 //! [`EffectFrame::Seq`] cursor, and a `ForEach` becomes an
 //! [`EffectFrame::ForEach`] walk once its targets are read off the board. Every
 //! other node is an [`EffectFrame::Leaf`], which `step_leaf` evaluates in one
-//! match with an arm for every [`Effect`] variant. A constant marker such as
-//! [`Effect::Restrict`] has an arm there too, and it rejects: a query reads it,
-//! and nothing executes it.
+//! match with an arm for every [`Effect`] variant. A constant ability's effect is
+//! a [`ConstantEffect`](card_dsl::dsl::ConstantEffect), which queries read and
+//! nothing here executes.
 //!
 //! # Choices
 //!
@@ -33,8 +33,8 @@ use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
     Determination, Effect, EnemyScope, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
-    InvestigatorTarget, InvestigatorTargetSet, LocationSet, LocationTarget, ModifierAudience,
-    ModifierScope, Quantity, Restriction, RevealClause, SearchScope, Stat,
+    InvestigatorConstant, InvestigatorTarget, InvestigatorTargetSet, LocationSet, LocationTarget,
+    ModifierScope, Quantity, RevealClause, SearchScope, Stat,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1048,12 +1048,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                 .push(Continuation::Effect(frame_of(effect, eval_ctx)));
             EngineOutcome::Done
         }
-        Effect::Modify {
-            stat,
-            delta,
-            scope,
-            audience,
-        } => modify(cx, &eval_ctx, *stat, *delta, *scope, *audience),
+        Effect::Modify { stat, delta, scope } => modify(cx, &eval_ctx, *stat, *delta, *scope),
         Effect::AutoResolve { determination } => auto_resolve(cx, &eval_ctx, *determination),
         Effect::If {
             condition,
@@ -1137,16 +1132,6 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
                 *horror,
             )
         }
-        Effect::Restrict(_) => EngineOutcome::Rejected {
-            reason: "Effect::Restrict is a constant marker — inspected at decision points, \
-                     never executed"
-                .into(),
-        },
-        Effect::Grant { .. } => EngineOutcome::Rejected {
-            reason: "Effect::Grant is a constant marker — swept off the board by \
-                     engine::abilities_in_effect, never executed"
-                .into(),
-        },
         Effect::TakeControl { code } => dispatch::take_control(cx, eval_ctx.controller, code),
         Effect::GainAdditionalAction { restriction } => {
             take::gain_additional_action(cx, eval_ctx.controller, restriction.clone());
@@ -1156,38 +1141,6 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             take::lose_actions(cx, eval_ctx.controller, *count);
             EngineOutcome::Done
         }
-        Effect::AdditionalActionWhileInPlay { .. } => EngineOutcome::Rejected {
-            reason: "Effect::AdditionalActionWhileInPlay is a constant marker — read off the \
-                     card in play when actions are counted, never executed"
-                .into(),
-        },
-        Effect::AdditionalSlots { .. } => EngineOutcome::Rejected {
-            reason: "Effect::AdditionalSlots is a constant marker — read off the \
-                     investigator's cards when slot capacity is counted, never executed"
-                .into(),
-        },
-        Effect::TreatRevealedToken { .. } => EngineOutcome::Rejected {
-            reason: "Effect::TreatRevealedToken is a constant marker — read off the \
-                     performer's cards when a chaos token is revealed, never executed"
-                .into(),
-        },
-        Effect::PlaceEventsOnBottomOfDeck => EngineOutcome::Rejected {
-            reason: "Effect::PlaceEventsOnBottomOfDeck is a constant marker — read off the \
-                     owner's cards when an event is placed, never executed"
-                .into(),
-        },
-        Effect::PlayTopmostEventInDiscardPile => EngineOutcome::Rejected {
-            reason: "Effect::PlayTopmostEventInDiscardPile is a constant marker — read off \
-                     the controller's cards when the play paths list where a card may be \
-                     played from, never executed"
-                .into(),
-        },
-        Effect::BlankText { .. } => EngineOutcome::Rejected {
-            reason: "Effect::BlankText is a constant marker — swept off the board by \
-                     engine::abilities_in_effect when an investigator card's printed \
-                     abilities are read, never executed"
-                .into(),
-        },
         Effect::BoostAttackDamage(amount) => boost_attack_damage_effect(cx, *amount),
         Effect::DiscoverAdditionalClues(amount) => discover_additional_clues_effect(cx, *amount),
         Effect::DrawCards { target, count } => draw_cards_effect(cx, &eval_ctx, *target, count),
@@ -1889,24 +1842,16 @@ pub(crate) fn eval_int_expr(
     }
 }
 
-/// Apply an [`Effect::Modify`].
+/// Apply an [`Effect::Modify`]: record it onto
+/// [`GameState::recorded_modifiers`] as a [`RecordedModifier`] on the
+/// controller.
 ///
-/// The scope decides:
-///
-/// - [`ModifierScope::WhileInPlay`]: the constant-modifier query walks the
-///   board and reads abilities directly. Reaching `modify` with it
-///   means a card author put a constant-flavored modifier under a
-///   non-constant trigger (an `OnPlay`/`Activated` ability whose
-///   effect *is* a `Modify` with constant scope), which doesn't fit
-///   either path cleanly. Reject loudly so the card author notices.
-/// - [`ModifierScope::ThisSkillTest`]: recorded onto
-///   [`GameState::recorded_modifiers`] as a
-///   [`RecordedModifier`] stamped with the
-///   in-flight test's [`SkillTestId`](crate::state::SkillTestId), and
-///   expired by that test's teardown. This arm is where the card author's
-///   [`ModifierScope`] becomes the engine's
-///   [`Lifetime`](crate::state::Lifetime) — and therefore where a scope with
-///   nothing to stamp is refused (see below).
+/// This is where the card author's [`ModifierScope`] becomes the engine's
+/// [`Lifetime`](crate::state::Lifetime), and therefore where a scope with
+/// nothing to stamp is refused (see below). A [`ModifierScope::ThisSkillTest`]
+/// row is stamped with the in-flight test's
+/// [`SkillTestId`](crate::state::SkillTestId) and expired by that test's
+/// teardown.
 ///
 /// # A test-scoped modifier with no test
 ///
@@ -1928,23 +1873,7 @@ fn modify(
     stat: Stat,
     delta: i8,
     scope: ModifierScope,
-    audience: ModifierAudience,
 ) -> EngineOutcome {
-    // A recorded row carries only the controller today (see
-    // `RecordedModifier`), so a wider audience under a non-constant
-    // scope has nowhere to be written down. Reject loudly rather than
-    // silently narrowing it to the controller.
-    if audience != ModifierAudience::Controller {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "Modify with audience {audience:?} under scope {scope:?}: only \
-                 ModifierAudience::Controller can be recorded as a pending row today. Declare \
-                 the wider audience in a constant ability, where the modified-value sweep \
-                 finds it. Stat = {stat:?}, delta = {delta}."
-            )
-            .into(),
-        };
-    }
     match scope {
         ModifierScope::ThisSkillTest => {
             let Some(test) = cx.state.current_skill_test() else {
@@ -1982,14 +1911,6 @@ fn modify(
             );
             EngineOutcome::Done
         }
-        ModifierScope::WhileInPlay => EngineOutcome::Rejected {
-            reason: format!(
-                "Modify with constant scope ({scope:?}) in an ability that isn't constant is \
-                 not applied via the evaluator; declare it with dsl::constant so the \
-                 constant-modifier query picks it up. Stat = {stat:?}, delta = {delta}."
-            )
-            .into(),
-        },
     }
 }
 
@@ -3036,12 +2957,9 @@ fn resolve_enemy_target(
 /// Whether `investigator` is currently forbidden from playing a card of
 /// `card_type`.
 ///
-/// The prohibition is an active `Restriction::CannotPlay` constant ability on
-/// any of their controlled instances (Dissonant Voices 01165: assets and
-/// events). Checked in `play_card` validation.
-///
-/// Read through `abilities_in_effect::constants_of`, so a `CannotPlay` the
-/// board grants one of those cards prohibits too. No corpus card grants one.
+/// The prohibition is a [`InvestigatorConstant::CannotPlay`] that reaches them,
+/// from whatever card on the board has it (Dissonant Voices 01165 in their
+/// threat area: assets and events). Checked in `play_card` validation.
 #[must_use]
 pub fn play_is_prohibited(
     state: &GameState,
@@ -3049,18 +2967,18 @@ pub fn play_is_prohibited(
     investigator: InvestigatorId,
     card_type: CardType,
 ) -> bool {
-    let bans = abilities_in_effect::constants_of(state, registry, investigator, |effect| {
-        (effect == Effect::Restrict(Restriction::CannotPlay(card_type))).then_some(())
-    });
+    let bans =
+        abilities_in_effect::reaching_investigator(state, registry, investigator, |effect| {
+            (*effect == InvestigatorConstant::CannotPlay(card_type)).then_some(())
+        });
     !bans.is_empty()
 }
 
 /// The extra action cost `investigator` pays to perform `action_class`,
 /// plus the `first_each_round` source instances to mark spent on commit.
 ///
-/// Sums `Restriction::ExtraActionCost` deltas (1 each) from active
-/// constant abilities on the investigator's controlled
-/// instances whose `actions` include `action_class` (Frozen in Fear
+/// Sums the [`InvestigatorConstant::ExtraActionCost`]s (1 each) that reach the
+/// investigator and whose `actions` include `action_class` (Frozen in Fear
 /// 01164: move / fight / evade). A `first_each_round` source already in
 /// `action_surcharge_spent_this_round` contributes 0; the returned
 /// instance list is the set the caller marks spent **after** the action
@@ -3080,9 +2998,6 @@ pub fn play_is_prohibited(
 /// Core or Dunwich prints such an ability, so the count is not modelled —
 /// whoever adds one must give the surcharge a *performed* count to read rather
 /// than inferring it from the action cost paid.
-///
-/// Read through `abilities_in_effect::constants_of`, so a surcharge the
-/// board grants one of those cards counts too. No corpus card grants one.
 #[must_use]
 pub fn pending_action_surcharge(
     state: &GameState,
@@ -3096,15 +3011,18 @@ pub fn pending_action_surcharge(
     let mut extra: u8 = 0;
     let mut to_mark = Vec::new();
     let surcharges =
-        abilities_in_effect::constants_of(state, registry, investigator, |effect| match effect {
-            Effect::Restrict(Restriction::ExtraActionCost {
-                actions,
-                first_each_round,
-            }) if actions.contains(&action_class) => Some(first_each_round),
-            _ => None,
+        abilities_in_effect::reaching_investigator(state, registry, investigator, |effect| {
+            match effect {
+                InvestigatorConstant::ExtraActionCost {
+                    actions,
+                    first_each_round,
+                } if actions.contains(&action_class) => Some(*first_each_round),
+                _ => None,
+            }
         });
-    for (instance, first_each_round) in surcharges {
-        if first_each_round {
+    for surcharge in surcharges {
+        if surcharge.found {
+            let instance = surcharge.marked_instance();
             if inv.action_surcharge_spent_this_round.contains(&instance) {
                 continue;
             }

@@ -138,11 +138,11 @@ pub struct Investigator {
     /// [`NativeCx::remove_discard_pile_from_game`](crate::engine::NativeCx::remove_discard_pile_from_game)
     /// (Abandoned and Alone 01015). Required on the wire.
     pub removed_from_game: Vec<CardCode>,
-    /// Source instances whose [`ExtraActionCost`](card_dsl::dsl::Restriction::ExtraActionCost)
+    /// Source instances whose
+    /// [`ExtraActionCost`](card_dsl::dsl::InvestigatorConstant::ExtraActionCost)
     /// with `first_each_round` has already surcharged an action this round
-    /// (Frozen in Fear 01164). Cleared at the round boundary. Keyed by
-    /// instance so multiple surcharge sources track independently. Required
-    /// on the wire.
+    /// (Frozen in Fear 01164). Cleared at the round boundary. Keyed by instance
+    /// so multiple surcharge sources track independently. Required on the wire.
     pub action_surcharge_spent_this_round: BTreeSet<CardInstanceId>,
     /// The investigator's own card as a real in-play permanent: it holds the
     /// investigator's health/sanity capacity (from `CardKind::Investigator`
@@ -168,10 +168,9 @@ impl Investigator {
 
     /// Every in-play card instance this investigator controls that can
     /// carry a triggerable ability: the **investigator card** first, then
-    /// cards in play, then threat-area cards. The single definition both
-    /// the reaction-window scan and the forced instance-scan walk, so the
-    /// investigator card and threat area are covered by both dispatch paths
-    /// without a duplicate walk.
+    /// cards in play, then threat-area cards. A scan for abilities or constants
+    /// walks the board (`engine::board`) instead, since a card elsewhere on it
+    /// can affect this investigator too.
     ///
     /// **This is "cards at your seat with live abilities", not "cards you
     /// control", and the two are not the same set.** The threat area holds

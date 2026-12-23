@@ -17,7 +17,7 @@
 //! while in play" modifier; the soak half rides on metadata. See
 //! `crates/cards/tests/integration/non_attack_soak.rs` / `soak_distribution.rs`.
 
-use card_dsl::dsl::{self, Ability, ModifierScope, Stat};
+use card_dsl::dsl::{self, Ability, Stat};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -31,9 +31,5 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// capacity rides on corpus metadata, not on an ability (see module doc).
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    dsl::abilities![dsl::constant(dsl::modify(
-        Stat::Willpower,
-        1,
-        ModifierScope::WhileInPlay,
-    ))]
+    dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
 }

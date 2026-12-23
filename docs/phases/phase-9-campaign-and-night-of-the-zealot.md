@@ -63,7 +63,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 |---|---|
 | [#1647](https://github.com/talelburg/eldritch/issues/1647) — a reference card is a card module; symbols can run natives | ✅ PR #1782 |
 | [#1138](https://github.com/talelburg/eldritch/issues/1138) — one `EnemyScope` for choosing, counting and for-each | ✅ PR #1783 |
-| [#1085](https://github.com/talelburg/eldritch/issues/1085) — constants get their own type; **`/grill-with-docs` first**, where its ADR is settled | ⏳ |
+| [#1085](https://github.com/talelburg/eldritch/issues/1085) — constants get their own type ([ADR 0029](../adr/0029-a-constants-effect-is-its-own-type-grouped-by-what-it-affects.md)) | ✅ PR #1789 |
 | [#679](https://github.com/talelburg/eldritch/issues/679) — a constant with a condition | ✅ PR #1789 |
 | [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ⏳ |
 | [#670](https://github.com/talelburg/eldritch/issues/670) — spawn lines | ⏳ |
@@ -151,9 +151,9 @@ None waits on a step above, and each is needed by the step named.
 
 ## Open questions
 
-None is open for the phase as a whole. One issue has its own grill before it is built: [#1085](https://github.com/talelburg/eldritch/issues/1085), where each constant's audience and the ADR are settled.
+None is open.
 
-Two ADRs and the amendments to others land with their code, and each issue names its own: the stored result (#1663) and constants (#1085) are new.
+ADRs and the amendments to them land with their code, and each issue names its own. The phase's new ones include the stored result ([ADR 0027](../adr/0027-a-finished-scenario-stores-its-result-and-the-record-its-players-left.md)) and constants ([ADR 0029](../adr/0029-a-constants-effect-is-its-own-type-grouped-by-what-it-affects.md)).
 
 ## Dependencies
 

@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::SkillKind;
-use card_dsl::dsl::{self, ModifierScope, Stat};
+use card_dsl::dsl::{self, Stat};
 
 use super::*;
 use crate::card_registry::CardRegistry;
@@ -11,25 +11,13 @@ use crate::test_support::{self, MockRegistry, TEST_REGISTRIES};
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities("combat+1", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::Combat,
-                1,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Combat, 1))]
         })
         .with_abilities("combat-5", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::Combat,
-                -5,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Combat, -5))]
         })
         .with_abilities("maxhealth+2", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::MaxHealth,
-                2,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::MaxHealth, 2))]
         })
 }
 

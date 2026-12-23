@@ -75,14 +75,15 @@ fn with_eligibility_sets_the_condition_and_default_is_none() {
 /// Holy Rosary's "while in play, +1 willpower" ability.
 #[test]
 fn holy_rosary_willpower_modifier_compiles() {
-    let ability = constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay));
+    let ability = constant(controller_gets(Stat::Willpower, 1));
     assert!(matches!(
         ability.effect,
-        Effect::Modify {
-            stat: Stat::Willpower,
-            delta: 1,
-            scope: ModifierScope::WhileInPlay,
-            audience: ModifierAudience::Controller,
+        ConstantEffect::Investigators {
+            who: InvestigatorAudience::Controller,
+            effect: InvestigatorConstant::Modify {
+                stat: Stat::Willpower,
+                delta: 1
+            }
         }
     ));
 }
@@ -95,26 +96,28 @@ fn holy_rosary_willpower_modifier_compiles() {
 #[test]
 fn vec_of_abilities_supports_multiple_constant_modifiers() {
     let abilities = [
-        constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
-        constant(modify(Stat::MaxHealth, 1, ModifierScope::WhileInPlay)),
+        constant(controller_gets(Stat::Willpower, 1)),
+        constant(controller_gets(Stat::MaxHealth, 1)),
     ];
     assert_eq!(abilities.len(), 2);
     assert!(matches!(
         abilities[0].effect,
-        Effect::Modify {
-            stat: Stat::Willpower,
-            delta: 1,
-            scope: ModifierScope::WhileInPlay,
-            audience: ModifierAudience::Controller,
+        ConstantEffect::Investigators {
+            who: InvestigatorAudience::Controller,
+            effect: InvestigatorConstant::Modify {
+                stat: Stat::Willpower,
+                delta: 1
+            }
         }
     ));
     assert!(matches!(
         abilities[1].effect,
-        Effect::Modify {
-            stat: Stat::MaxHealth,
-            delta: 1,
-            scope: ModifierScope::WhileInPlay,
-            audience: ModifierAudience::Controller,
+        ConstantEffect::Investigators {
+            who: InvestigatorAudience::Controller,
+            effect: InvestigatorConstant::Modify {
+                stat: Stat::MaxHealth,
+                delta: 1
+            }
         }
     ));
 }
@@ -181,7 +184,7 @@ fn omitting_any_required_ability_field_is_rejected() {
 
 #[test]
 fn an_ability_list_keeps_its_entries_in_the_order_written() {
-    let grip = constant(modify(Stat::Combat, 1, ModifierScope::WhileInPlay));
+    let grip = constant(controller_gets(Stat::Combat, 1));
     let rest = activated(1, vec![], gain_resources(InvestigatorTarget::You, 1));
     let sign = elder_sign(IntExpr::Lit(1));
     assert_eq!(
