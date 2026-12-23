@@ -17,7 +17,8 @@
 //! portrait, holder, trauma and fate, whether they sit out, and for those
 //! playing their ready mark and the lead's ★. A living investigator's row says
 //! which taboo list their deck is on and lists its warnings, in the lobby's
-//! words. Until their first Start,
+//! words, and a line above the rows says when the decks of those playing are on
+//! different lists. Until their first Start,
 //! an investigator's row also shows the basic weakness they were dealt, as a
 //! small card that hovers larger. Their holder gets the button that marks them
 //! ready and, while they are alive, the one that updates their deck
@@ -59,6 +60,7 @@ use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::resolution_overlay::ReadTheResolution;
 use crate::store::{self, ClientState, Screen, Store};
+use crate::taboo_lists::DifferingLists;
 use crate::unresumable_summary::UnresumableDetail;
 use crate::update_dialog::{UpdateDeck, UpdateDeckDialog};
 use crate::{abandon, delete_campaign, names, registry, sender, taboo_lists};
@@ -573,7 +575,9 @@ fn UnresumableNotice() -> impl IntoView {
     }
 }
 
-/// The investigators in seating order, one numbered position each.
+/// The investigators in seating order, one numbered position each, under the
+/// line saying that the taboo lists of the decks being played differ, while
+/// they do.
 #[component]
 fn Seating() -> impl IntoView {
     let store = store::use_store();
@@ -584,7 +588,16 @@ fn Seating() -> impl IntoView {
                 .map_or(0, |page| page.investigators.len())
         })
     });
+    let cards = registry::use_cards();
+    let differing = Memo::new(move |_| {
+        store.with(|s| {
+            let seated = s.campaign_page.iter().flat_map(|page| &page.investigators);
+            let playing = seated.filter(|seated| seated.is_playing());
+            taboo_lists::differing(cards, playing.map(|seated| &seated.decklist))
+        })
+    });
     view! {
+        <DifferingLists text=differing/>
         <ol class="seating">
             {move || {
                 (0..count.get())

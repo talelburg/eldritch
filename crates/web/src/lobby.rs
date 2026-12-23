@@ -3,8 +3,8 @@
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
 //! below it the banner, on the opening that made this account a member, and
 //! the campaign's difficulty; then the box a deck is imported into to pick a
-//! new investigator, the picks with their decks, and Begin campaign after
-//! them.
+//! new investigator, the picks with their decks, under a line saying when the
+//! decks' taboo lists differ, and Begin campaign after them.
 //!
 //! The header and the banner are the campaign page's too
 //! ([`campaign_page`](crate::campaign_page)).
@@ -27,6 +27,7 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, DeckRefused, Screen, Store};
+use crate::taboo_lists::DifferingLists;
 use crate::{delete_campaign, registry, sender, taboo_lists, url};
 
 /// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
@@ -411,7 +412,8 @@ pub(crate) fn lines(class: &'static str, lines: Vec<String>) -> Option<impl Into
     })
 }
 
-/// The picks, side by side, in the order they were made.
+/// The picks, side by side, in the order they were made, under the line saying
+/// that their decks' taboo lists differ, while they do.
 #[component]
 fn Picks() -> impl IntoView {
     let store = store::use_store();
@@ -424,7 +426,15 @@ fn Picks() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     });
+    let cards = registry::use_cards();
+    let differing = Memo::new(move |_| {
+        store.with(|s| {
+            let picks = s.lobby.iter().flat_map(|lobby| &lobby.picks);
+            taboo_lists::differing(cards, picks.map(|pick| &pick.deck.decklist))
+        })
+    });
     view! {
+        <DifferingLists text=differing/>
         <div class="lobby-pool">
             {move || {
                 investigators

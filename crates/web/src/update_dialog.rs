@@ -305,10 +305,11 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
     }
 }
 
-/// What a check read: the deck's name, its warnings, in the lobby's words, and
-/// its notes, read against the page as it stands ([`note_lines`]). Then come the
-/// cards it adds and those it removes, or, with the same cards, that it has
-/// them, and that its link won't find an upgrade when it won't.
+/// What a check read: the deck's name, its taboo list if it is on one, its
+/// warnings, in the lobby's words, and its notes, read against the page as it
+/// stands ([`note_lines`]). Then come the change of its taboo list, the cards it
+/// adds and those it removes, or, when none of that changes, that it has the
+/// same cards, and that its link won't find an upgrade when it won't.
 #[component]
 fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
     let store = store::use_store();
@@ -357,6 +358,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
         {lobby::lines("deck-warnings", warnings)}
         {move || lobby::lines("deck-notes", notes.get())}
         {same_cards}
+        {difference.taboo.map(taboo_lists::change_line)}
         <div class="deck-difference">
             {changed("Added", "cards-added", &difference.added)}
             {changed("Removed", "cards-removed", &difference.removed)}

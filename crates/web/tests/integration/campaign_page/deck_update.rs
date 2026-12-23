@@ -18,7 +18,9 @@ use game_core::test_support::seat;
 use leptos::prelude::*;
 use leptos::task;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
-use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
+use protocol::deck_update::{
+    CheckNumber, CheckedDeck, DeckDifference, TabooListChange, UpdateAnswer,
+};
 use protocol::lobby::DeckRefusal;
 use protocol::offer::OfferAnswer;
 use protocol::{ClientMessage, HowItEnded, ServerMessage};
@@ -239,6 +241,7 @@ async fn a_deck_with_the_same_cards_says_so_and_can_be_used() {
         texts(&handle, &dialog(".same-cards")),
         ["Same cards as the deck Daisy Walker has."]
     );
+    assert!(texts(&handle, &dialog(".list-change")).is_empty());
     assert!(texts(&handle, &dialog(".fixed-link")).is_empty());
     assert_eq!(difference(&handle), [Vec::<String>::new(), Vec::new()]);
     click(&handle, &dialog("button.use-deck"));
@@ -299,6 +302,38 @@ async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
         ["Use it anyway"]
     );
     assert!(!disabled(&handle, "use-deck"));
+}
+
+/// Sam moved the deck to another list on arkham.build and touched no card. Its
+/// cards may play differently, so it isn't the deck Daisy has.
+#[wasm_bindgen_test]
+async fn a_deck_whose_taboo_list_alone_changed_says_so_and_not_that_it_is_the_same() {
+    for (from, to, expected) in [
+        (None, Some(10), "Taboo list: none → 10"),
+        (Some(10), None, "Taboo list: 10 → none"),
+        (Some(9), Some(10), "Taboo list: 9 → 10"),
+    ] {
+        let (handle, check) = opened_on_daisy().await;
+
+        answers(
+            &handle,
+            check,
+            upgrade_with(|checked| {
+                checked.deck.decklist.taboo = to;
+                checked.fixed_link = true;
+                checked.difference = DeckDifference {
+                    taboo: Some(TabooListChange { from, to }),
+                    ..DeckDifference::default()
+                };
+            }),
+        )
+        .await;
+
+        assert_eq!(texts(&handle, &dialog(".list-change")), [expected]);
+        assert_eq!(difference(&handle), [Vec::<String>::new(), Vec::new()]);
+        assert!(texts(&handle, &dialog(".same-cards")).is_empty());
+        assert!(texts(&handle, &dialog(".fixed-link")).is_empty());
+    }
 }
 
 /// The warning is worked out from the list's number, so the stored warnings

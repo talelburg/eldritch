@@ -928,6 +928,7 @@ a { color: var(--accent); }
 .update-checking { font-style: italic; opacity: 0.7; }
 .deck-difference { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.8rem; }
 .changed-cards { margin: 0.2rem 0 0; padding-left: 1.1rem; }
+.list-change { margin: 0; }
 .update-choices { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
 /* What the campaign guide prints, over the board. The resolution of a finished
@@ -964,6 +965,10 @@ a { color: var(--accent); }
     width: 100%; max-width: 60rem; background: var(--accent-soft); border: 1px solid var(--accent);
     border-radius: 4px; padding: 0.5rem 1rem;
 }
+
+/* Above the decks of the lobby and the campaign page, while the decks' taboo
+   lists differ. */
+.differing-lists { width: 100%; max-width: 60rem; margin: 0; font-size: 0.9rem; }
 
 /* Lobby picks: each investigator picked, side by side, with its deck. */
 .lobby-pool { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }

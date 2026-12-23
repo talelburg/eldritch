@@ -22,7 +22,9 @@ use cards::impls::{
 };
 use game_core::state::InvestigatorFate;
 use protocol::campaign_page::{CampaignInvestigator, CampaignPageRefusal, CampaignPageView};
-use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
+use protocol::deck_update::{
+    CheckNumber, CheckedDeck, DeckDifference, TabooListChange, UpdateAnswer,
+};
 use protocol::lobby::DeckRefusal;
 use protocol::{ClientMessage, ServerMessage};
 use serde_json::{json, Value};
@@ -291,6 +293,32 @@ async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
         warnings,
         "every member is sent them"
     );
+}
+
+/// Sam moves Daisy's deck to a taboo list on arkham.build and touches no card.
+/// The confirm keeps the list, which every member is sent.
+#[tokio::test]
+async fn a_deck_that_changes_only_its_taboo_list_says_so_and_can_be_confirmed() {
+    let mut members = begun().await;
+    let on_list_10 = edited(DAISY_STARTER, |deck| deck["taboo_id"] = json!(10));
+    members
+        .arkham_build
+        .history(DAISYS_DECK, vec![on_list_10, starter(DAISY_STARTER)]);
+
+    let checked = sam_checks_daisy(&mut members, None).await;
+    assert_eq!(
+        checked.difference,
+        DeckDifference {
+            taboo: Some(TabooListChange {
+                from: None,
+                to: Some(10),
+            }),
+            ..DeckDifference::default()
+        }
+    );
+
+    let view = sam_confirms_daisy(&mut members, FIRST).await;
+    assert_eq!(row(&view, &daisy_walker::CODE).decklist.taboo, Some(10));
 }
 
 /// Roland 01501 and .45 Automatic 01516 are Roland 01001 and .45 Automatic

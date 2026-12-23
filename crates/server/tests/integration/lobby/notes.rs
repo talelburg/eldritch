@@ -7,6 +7,7 @@
 use cards::codes::{OVERZEALOUS, RANDOM_BASIC_WEAKNESS};
 use cards::decklist::{DeckNote, DeckWarning};
 use cards::impls::{lita_chantler, paranoia};
+use cards::taboo;
 use protocol::lobby::{ImportedDeck, LobbyView};
 use serde_json::{json, Value};
 
@@ -74,19 +75,23 @@ async fn arkham_builds_own_problem_is_a_warning_both_members_see() {
     }
 }
 
+/// A list newer than Eldritch has is stored the same: the client warns of it
+/// for as long as it is newer.
 #[tokio::test]
-async fn a_taboo_list_is_kept_with_the_deck_and_is_no_warning() {
-    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+async fn a_taboo_list_is_kept_with_the_deck_and_is_no_stored_warning() {
+    for list in [9, taboo::newest_list() + 1] {
+        let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
 
-    let seen = import_edited(&mut members, "rolandTaboo1", ROLAND_STARTER, |deck| {
-        deck["taboo_id"] = json!(9);
-    })
-    .await;
+        let seen = import_edited(&mut members, "rolandTaboo1", ROLAND_STARTER, |deck| {
+            deck["taboo_id"] = json!(list);
+        })
+        .await;
 
-    for deck in seen {
-        assert!(deck.decklist.warnings.is_empty());
-        assert_eq!(deck.decklist.taboo, Some(9));
-        assert!(deck.decklist.notes.is_empty());
+        for deck in seen {
+            assert!(deck.decklist.warnings.is_empty());
+            assert_eq!(deck.decklist.taboo, Some(list));
+            assert!(deck.decklist.notes.is_empty());
+        }
     }
 }
 
