@@ -334,7 +334,11 @@ _Avoid_: "Left" or "removed" for the investigator: those are a member's. An inve
 
 **Ended campaign**:
 A campaign that takes no more commands. Either its **creator** pressed **End campaign** after its first Start, which stores only when, or nobody at all can play it: no investigator is alive, and every investigator a deck can be imported for has been **used**. The second is worked out whenever the campaign is read. Nothing is stored about whether it was won or lost. Its page says it has ended, with no controls, until #1671 replaces that page. A campaign whose sequence has run out is not ended: it stays unresumable until #1671.
-_Avoid_: "Finished" for it, which is a game's word (**Finished game**). And "won" or "lost", which are worked out when shown and stored nowhere.
+_Avoid_: "Finished" for it, which is a game's word (**Finished game**). And "won" or "lost", which are worked out when shown and stored nowhere: "Your campaigns" says "Lost" for one nobody can play, and "Ended by the players" for the other.
+
+**Needs you** (a campaign):
+A campaign needs an account when the next step is that account's to take: a prompt waiting on an investigator it holds, an investigator of its not ready, an offer it answers, or, for the creator, Begin campaign or Start with nothing else left. An offer naming nobody needs the creator only once the campaign has an investigator who can be given it. A campaign can need several accounts at once, or nobody.
+_Avoid_: "Your turn", which is a game concept. A board tab has a "needs you" mark of its own (**Signpost**).
 
 **Abandon** (a game):
 The **creator** deletes the campaign's unfinished game, whether it is being played or is an **unresumable game**, and the campaign returns to its **campaign page**. The record is as it was before that game started, ready marks and holders are kept, and an investigator the game seated stays a **used investigator**. A **finished game** can't be abandoned.

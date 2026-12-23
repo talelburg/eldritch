@@ -11,7 +11,7 @@ use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
 use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
-use game_core::state::ResolvedTest;
+use game_core::state::{Difficulty, ResolvedTest};
 
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
 /// no metadata for it (an unimplemented-stub card).
@@ -147,6 +147,24 @@ pub fn ending_in_a_sentence(ending: ScenarioEnding) -> String {
 #[must_use]
 pub fn scenario_name(id: &ScenarioId) -> &str {
     scenarios::name_for(id).unwrap_or(id.as_str())
+}
+
+/// The printed name of the campaign `id`, or the raw id for a campaign
+/// `scenarios` doesn't know.
+#[must_use]
+pub fn campaign_name(id: &str) -> &str {
+    scenarios::campaign_for(id).map_or(id, |campaign| campaign.name)
+}
+
+/// The difficulty's name.
+#[must_use]
+pub fn difficulty_name(difficulty: Difficulty) -> &'static str {
+    match difficulty {
+        Difficulty::Easy => "Easy",
+        Difficulty::Standard => "Standard",
+        Difficulty::Hard => "Hard",
+        Difficulty::Expert => "Expert",
+    }
 }
 
 #[cfg(test)]
