@@ -14,7 +14,7 @@
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::{DeckNote, DeckWarning, Decklist};
-use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
+use cards::impls::lita_chantler;
 use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
@@ -602,7 +602,7 @@ pub(crate) fn Checklist(
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     let cards = registry::use_cards();
-    let warnings = warning_lines(cards, &deck.decklist);
+    let warnings = warning_lines(&deck.decklist);
     let notes: Vec<String> = deck
         .decklist
         .notes
@@ -636,17 +636,12 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
 }
 
 /// Each warning about the imported `decklist`, as [`warning_text`] words it.
-pub(crate) fn warning_lines(cards: &CardRegistry, decklist: &Decklist) -> Vec<String> {
-    decklist
-        .warnings
-        .iter()
-        .map(|warning| warning_text(cards, decklist, warning))
-        .collect()
+pub(crate) fn warning_lines(decklist: &Decklist) -> Vec<String> {
+    decklist.warnings.iter().map(warning_text).collect()
 }
 
-/// `warning` about the imported `decklist`, as every member is shown it,
-/// naming cards from `cards`.
-fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
+/// `warning` about an imported deck, as every member is shown it.
+fn warning_text(warning: &DeckWarning) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(
@@ -654,12 +649,6 @@ fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning
                 problem.replace('_', " ")
             )
         }
-        DeckWarning::TabooNotApplied => format!(
-            "Built on taboo list {}, which isn't applied yet: {} and {} play as printed.",
-            decklist.taboo.unwrap_or_default(),
-            card_names::card_name(cards, &elusive::CODE),
-            card_names::card_name(cards, &dr_milan_christopher::CODE),
-        ),
     }
 }
 

@@ -15,7 +15,7 @@ use cards::codes::{
     PARALLEL_ROLAND, REVISED_CORE_45_AUTOMATIC, REVISED_CORE_ROLAND,
     UNIMPLEMENTED_MAGNIFYING_GLASS_1,
 };
-use cards::decklist::{DeckWarning, ImportRefusal, UnplayableCard};
+use cards::decklist::{ImportRefusal, UnplayableCard};
 use cards::impls::{
     automatic_45, cover_up, cryptic_research, daisy_walker, lita_chantler, magnifying_glass,
     paranoia, roland_banks, wendy_adams, working_a_hunch,
@@ -270,8 +270,8 @@ async fn a_check_tells_only_its_sender_what_the_newest_version_changes_and_store
     assert!(row(&after, &daisy_walker::CODE).ready);
 }
 
-/// arkham.build's complaint and the taboo list are the checked deck's
-/// warnings, and don't stop the update.
+/// arkham.build's complaint is the checked deck's warning, and doesn't stop
+/// the update. Its taboo list is no warning.
 #[tokio::test]
 async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
     let mut members = begun().await;
@@ -281,7 +281,7 @@ async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
     let link = serve_deck(&members, "daisyFlagged12", flagged);
 
     let checked = sam_checks_daisy(&mut members, Some(&link)).await;
-    let warnings = [half_done_warning(), DeckWarning::TabooNotApplied];
+    let warnings = [half_done_warning()];
     assert_eq!(checked.deck.decklist.warnings, warnings);
 
     let view = sam_confirms_daisy(&mut members, FIRST).await;

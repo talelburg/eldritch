@@ -5,7 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
+use cards::impls::{
+    agnes_baker, amnesia, daisy_walker, dr_milan_christopher, dr_milan_christopher_t1, elusive,
+    elusive_t4, paranoia, roland_banks, wendy_adams,
+};
+use cards::taboo;
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::scenario::ScenarioEnding;
 use game_core::state::investigator::InvestigatorId;
@@ -198,6 +202,47 @@ fn start_seats_the_investigators_in_seating_order_each_with_the_weakness_begin_d
         fixtures::DECKLIST_CARDS + 1,
         "Daisy's decklist and her basic weakness"
     );
+}
+
+/// The deck Start seats Daisy with when hers, of one Dr. Milan Christopher
+/// 01033 and one Elusive 01050, is on the taboo list `taboo`.
+fn seated_on_list(taboo: Option<u32>) -> Vec<CardCode> {
+    let mut page = begun();
+    let decklist = &mut page.investigators[0].decklist;
+    decklist.cards = BTreeMap::from([(dr_milan_christopher::CODE, 1), (elusive::CODE, 1)]);
+    decklist.taboo = taboo;
+    let start = page.start(TAL).expect("Tal may start");
+    assert_eq!(
+        page.investigators[0]
+            .decklist
+            .cards
+            .keys()
+            .collect::<Vec<_>>(),
+        [&dr_milan_christopher::CODE, &elusive::CODE],
+        "the decklist keeps the printed codes"
+    );
+    let mut deck = start.roster[0].deck.clone();
+    assert_eq!(deck.pop(), Some(amnesia::CODE), "the basic weakness");
+    deck
+}
+
+/// The lists changed Dr. Milan from the first, and Elusive's text from the
+/// fourth: before it they changed only its experience cost.
+#[test]
+fn start_seats_each_card_as_the_version_on_the_decks_own_taboo_list() {
+    const DR_MILAN: CardCode = dr_milan_christopher::CODE;
+    const DR_MILAN_T1: CardCode = dr_milan_christopher_t1::CODE;
+    const ELUSIVE: CardCode = elusive::CODE;
+    const ELUSIVE_T4: CardCode = elusive_t4::CODE;
+    for (list, seated) in [
+        (None, [DR_MILAN, ELUSIVE]),
+        (Some(3), [DR_MILAN_T1, ELUSIVE]),
+        (Some(4), [DR_MILAN_T1, ELUSIVE_T4]),
+        (Some(10), [DR_MILAN_T1, ELUSIVE_T4]),
+        (Some(taboo::newest_list() + 1), [DR_MILAN_T1, ELUSIVE_T4]),
+    ] {
+        assert_eq!(seated_on_list(list), seated, "list {list:?}");
+    }
 }
 
 #[test]

@@ -11,15 +11,12 @@ use super::{
 };
 use crate::common::YOU;
 
-/// Give `decklist` arkham.build's `too_few_cards` and taboo list 9, which
-/// [`WARNINGS`] words.
+/// Give `decklist` arkham.build's `too_few_cards`, which [`WARNINGS`] words,
+/// and taboo list 9, which is no warning.
 pub(crate) fn warn(decklist: &mut Decklist) {
-    decklist.warnings = vec![
-        DeckWarning::Problem {
-            problem: "too_few_cards".to_string(),
-        },
-        DeckWarning::TabooNotApplied,
-    ];
+    decklist.warnings = vec![DeckWarning::Problem {
+        problem: "too_few_cards".to_string(),
+    }];
     decklist.taboo = Some(9);
 }
 
@@ -40,10 +37,7 @@ fn with_notes_and_warnings(view: LobbyView, investigator: &str) -> LobbyView {
 }
 
 /// The warnings [`warn`] gives, as the lobby words them.
-pub(crate) const WARNINGS: [&str; 2] = [
-    "arkham.build flags this deck: too few cards.",
-    "Built on taboo list 9, which isn't applied yet: Elusive and Dr. Milan Christopher play as printed.",
-];
+pub(crate) const WARNINGS: [&str; 1] = ["arkham.build flags this deck: too few cards."];
 
 /// The notes every test expects, as the lobby words them.
 const NOTES: [&str; 2] = [

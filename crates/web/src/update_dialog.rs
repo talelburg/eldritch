@@ -329,7 +329,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
             })}
         }
     });
-    let warnings = lobby::warning_lines(cards, &deck.decklist);
+    let warnings = lobby::warning_lines(&deck.decklist);
     let changed = |label: &'static str, class: &'static str, copies| {
         let lines = copies_lines(cards, copies);
         (!lines.is_empty()).then(|| {

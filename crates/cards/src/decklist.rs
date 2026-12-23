@@ -23,7 +23,7 @@ use game_core::state::InvestigatorRecord;
 use serde::{Deserialize, Serialize};
 
 use crate::impls::lita_chantler;
-use crate::{codes, reprints};
+use crate::{codes, reprints, taboo};
 
 /// What the importer reads of a deck arkham.build serves, or exports as JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,10 +50,12 @@ pub struct Decklist {
     /// The investigator's card code.
     pub investigator: CardCode,
     /// Each card the deck holds with how many copies, signature cards
-    /// included. Never the `01000` placeholder, a basic weakness or Lita
-    /// Chantler 01117: the campaign record supplies those.
+    /// included, by its printed code whatever its text on the deck's
+    /// [`taboo`](Self::taboo) list. Never the `01000` placeholder, a basic
+    /// weakness or Lita Chantler 01117: the campaign record supplies those.
     pub cards: BTreeMap<CardCode, u32>,
-    /// The taboo list the deck was built on, if any. TODO(#1063): apply it.
+    /// The number of the taboo list the deck was built on, if any.
+    /// [`seated`](Self::seated) plays each card's version on it.
     pub taboo: Option<u32>,
     /// What the import left out of the list, and why.
     #[serde(default)]
@@ -98,10 +100,6 @@ pub enum DeckWarning {
         /// The complaint, as arkham.build words it.
         problem: String,
     },
-    /// The deck is built on a taboo list, its [`Decklist::taboo`], which
-    /// isn't applied: Elusive 01050 and Dr. Milan Christopher 01033 play as
-    /// printed. TODO(#1063): apply the taboo list, and drop this warning.
-    TabooNotApplied,
 }
 
 impl Decklist {
@@ -113,18 +111,28 @@ impl Decklist {
     }
 
     /// The deck as Start seats it in a campaign: its [`cards`](Self::cards),
-    /// then the basic weaknesses its investigator's `record` keeps, then the
-    /// cards the record says they have earned.
+    /// each as its version on the deck's own taboo list
+    /// ([`taboo::version_on`]), then the basic weaknesses its investigator's
+    /// `record` keeps, then the cards the record says they have earned. The
+    /// record's cards are as printed: none has a taboo version.
     #[must_use]
     pub fn seated(&self, record: &InvestigatorRecord) -> RosterEntry {
         RosterEntry {
             investigator: self.investigator.clone(),
             deck: self
                 .cards()
+                .map(|code| self.version_played(code))
                 .chain(record.basic_weaknesses.iter().cloned())
                 .chain(record.earned_cards.iter().cloned())
                 .collect(),
         }
+    }
+
+    /// The card this deck plays for its printed card `code`.
+    fn version_played(&self, code: CardCode) -> CardCode {
+        self.taboo
+            .and_then(|list| taboo::version_on(&code, list))
+            .unwrap_or(code)
     }
 }
 
@@ -153,7 +161,8 @@ pub enum ImportRefusal {
 pub struct UnplayableCard {
     /// Its card code, a reprint's mapped to the card it reprints.
     pub code: CardCode,
-    /// Its name, or `None` when the corpus doesn't hold it.
+    /// Its name, or `None` when the corpus doesn't hold it, or holds it only
+    /// as a taboo version, which no deck lists.
     pub name: Option<String>,
     /// How many copies the deck holds.
     pub count: u32,
@@ -170,9 +179,12 @@ pub struct UnplayableCard {
 /// to the investigator itself is not a parallel: Roland with the Revised Core
 /// Roland 01501 on both sides is Roland. `taboo` is kept as it is.
 ///
+/// A taboo version's own code, such as `01050-t4`, is refused as a card the
+/// corpus doesn't hold, implemented or not: a deck lists printed cards and
+/// says which list it is on, and [`Decklist::seated`] picks the versions.
+///
 /// A basic weakness or Lita left out is noted ([`DeckNote`]), and arkham.build's
-/// `problem` and a set `taboo` are each a warning ([`DeckWarning`]). Neither
-/// refuses the deck.
+/// `problem` is a warning ([`DeckWarning`]). Neither refuses the deck.
 ///
 /// # Errors
 ///
@@ -205,12 +217,16 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
         }
         *listed.entry(code).or_default() += count;
     }
+    let is_version = |code: &CardCode| taboo::printed_card_of(code).is_some();
     let unplayable: Vec<UnplayableCard> = std::iter::once((&investigator, 1))
         .chain(listed.iter().map(|(code, count)| (code, *count)))
-        .filter(|(code, _)| !cards.is_playable(code))
+        .filter(|(code, _)| is_version(code) || !cards.is_playable(code))
         .map(|(code, count)| UnplayableCard {
             code: code.clone(),
-            name: cards.metadata_for(code).map(|meta| meta.name.clone()),
+            name: cards
+                .metadata_for(code)
+                .filter(|_| !is_version(code))
+                .map(|meta| meta.name.clone()),
             count,
         })
         .collect();
@@ -223,7 +239,6 @@ pub fn import(deck: &ArkhamBuildDeck, cards: &CardRegistry) -> Result<Decklist, 
         .map(|problem| DeckWarning::Problem {
             problem: problem.clone(),
         })
-        .chain(deck.taboo.map(|_| DeckWarning::TabooNotApplied))
         .collect();
     Ok(Decklist {
         investigator,

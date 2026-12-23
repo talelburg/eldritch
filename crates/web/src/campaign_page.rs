@@ -682,7 +682,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .map(|r| r.basic_weaknesses.clone())
                     .unwrap_or_default(),
                 warnings: if seated.fate == InvestigatorFate::Alive {
-                    lobby::warning_lines(cards, &seated.decklist)
+                    lobby::warning_lines(&seated.decklist)
                 } else {
                     Vec::new()
                 },

@@ -1,4 +1,5 @@
-//! Elusive 01050 end-to-end against the real corpus.
+//! Elusive 01050 and its taboo version 01050-t4 end-to-end against the real
+//! corpus.
 //!
 //! Card text (`data/arkhamdb-snapshot/pack/core/core.json`, 01050):
 //!
@@ -15,8 +16,14 @@
 //! >   connecting one.
 //! > - You must move when you play Elusive, as it is not a 'may' effect, unless
 //! >   there is no legal place to move to or a rule effect forbids movement.
+//!
+//! Taboo text (`data/arkhamdb-snapshot/taboos.json`, list 010):
+//!
+//! > This card now reads: "Disengage from each enemy engaged with you and move to
+//! > a connecting location with no enemies."
 
-use cards::impls::{barricade, beat_cop, elusive, magnifying_glass};
+use card_dsl::card_data::CardCode;
+use cards::impls::{barricade, beat_cop, elusive, elusive_t4, magnifying_glass, parlor};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -58,16 +65,21 @@ fn board(
     locations: impl IntoIterator<Item = StagedLocation>,
     engaged: impl IntoIterator<Item = StagedEnemy>,
 ) -> GameStateBuilder {
+    board_holding(elusive::CODE, location(HERE), locations, engaged)
+}
+
+/// [`board`], with `card`, one of Elusive's versions, in hand, and `here` for
+/// `HERE`.
+fn board_holding(
+    card: CardCode,
+    here: StagedLocation,
+    locations: impl IntoIterator<Item = StagedLocation>,
+    engaged: impl IntoIterator<Item = StagedEnemy>,
+) -> GameStateBuilder {
     let mut builder = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .hand([elusive::CODE])
-                .resources(2)
-                .actions(3),
-        )
-        .with_location(location(HERE));
+        .with_seat(seat(1).at(HERE).hand([card]).resources(2).actions(3))
+        .with_location(here);
     for location in locations {
         builder = builder.with_location(location);
     }
@@ -412,4 +424,146 @@ fn two_disengaged_enemies_are_asked_about_in_enemy_id_order() {
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().engaged_investigator(a), Some(INV2));
     assert_eq!(session.state().engaged_investigator(b), Some(INV));
+}
+
+// ---------------------------------------------------------------------------
+// The taboo version
+// ---------------------------------------------------------------------------
+
+/// The taboo version in hand, and `HERE` connecting to `connections`.
+fn taboo_board(
+    connections: impl IntoIterator<Item = LocationId>,
+    locations: impl IntoIterator<Item = StagedLocation>,
+    engaged: impl IntoIterator<Item = StagedEnemy>,
+) -> GameStateBuilder {
+    let here = location(HERE).connections(connections);
+    board_holding(elusive_t4::CODE, here, locations, engaged)
+}
+
+/// *"a connecting location with no enemies"*, revealed or not. The prompt says
+/// what the version does.
+#[test]
+fn the_taboo_version_offers_only_connecting_enemy_free_locations_revealed_or_not() {
+    let session = session(with_non_destinations(taboo_board(
+        [NEXT_DOOR, UNREVEALED, OCCUPIED],
+        [location(THERE), location(NEXT_DOOR)],
+        [enemy(100)],
+    )))
+    .take(&PLAY);
+
+    assert_eq!(
+        session.offered_targets(),
+        [NEXT_DOOR, UNREVEALED].map(|id| Some(OptionTarget::Location(id))),
+        "not THERE, which doesn't connect, nor OCCUPIED, which has an enemy"
+    );
+    assert_eq!(
+        session.prompt().prompt,
+        "Choose a connecting location with no enemies to move to"
+    );
+
+    let session = session.pick(OptionTarget::Location(UNREVEALED));
+    session.assert_at_turn_menu(INV);
+    assert_eq!(location_of(&session), Some(UNREVEALED));
+    assert!(
+        session.state().locations[&UNREVEALED].revealed,
+        "moving there revealed it"
+    );
+}
+
+/// The Parlor 01115's *"You cannot move into the Parlor."* bars it while it is
+/// unrevealed, so it is no destination, and `NEXT_DOOR` is the only one.
+#[test]
+fn the_taboo_version_doesnt_offer_a_connecting_location_a_rule_bars() {
+    const PARLOR: LocationId = LocationId(15);
+    let builder = taboo_board([PARLOR, NEXT_DOOR], [location(NEXT_DOOR)], [enemy(100)])
+        .with_location(location(PARLOR).as_card(parlor::CODE).unrevealed());
+    let session = session(builder).take(&PLAY);
+
+    session.assert_at_turn_menu(INV);
+    assert_eq!(location_of(&session), Some(NEXT_DOOR));
+}
+
+/// The list rewrites the effect sentence only, so it is still *"Fast."*
+#[test]
+fn the_taboo_version_is_still_fast() {
+    let session = session(taboo_board(
+        [NEXT_DOOR],
+        [location(NEXT_DOOR)],
+        [enemy(100)],
+    ))
+    .take(&PLAY);
+
+    session.assert_at_turn_menu(INV);
+    let inv = &session.state().investigators[&INV];
+    assert_eq!(inv.actions_remaining, 3, "a Fast play spends no action");
+    assert_eq!(inv.damage(), 0, "no attack of opportunity");
+    assert_eq!(inv.resources, 0, "cost 2 paid");
+    assert_eq!(inv.discard, [elusive_t4::CODE]);
+}
+
+#[test]
+fn the_taboo_version_still_disengages_with_nowhere_to_move() {
+    // `THERE` is revealed and has no enemies, but doesn't connect.
+    let ghoul = EnemyId(100);
+    let session =
+        session(taboo_board([], [location(THERE)], [enemy(ghoul.0)]).with_seat(seat(2).at(HERE)))
+            .take(&PLAY);
+
+    assert_eq!(location_of(&session), Some(HERE));
+    assert_event!(
+        session.events(),
+        Event::EnemyDisengaged { enemy, investigator } if *enemy == ghoul && *investigator == INV
+    );
+    // Ready and unengaged beside both, it may engage either.
+    session.assert_lead_asked_between(INV, &[INV, INV2]);
+}
+
+#[test]
+fn the_taboo_version_is_not_playable_when_it_can_neither_disengage_nor_move() {
+    let nowhere = session(taboo_board([], [location(THERE)], []));
+    assert!(!is_playable(&nowhere), "THERE doesn't connect");
+
+    let next_door = location(NEXT_DOOR).unrevealed();
+    let somewhere = session(taboo_board([NEXT_DOOR], [next_door], []));
+    assert!(is_playable(&somewhere), "an unrevealed one is enough");
+}
+
+/// Two decks on different lists in one game: investigator 1's printed Elusive
+/// reaches any revealed location, and investigator 2's taboo one only those
+/// connecting.
+#[test]
+fn a_printed_elusive_and_a_taboo_one_each_follow_their_own_rule_in_one_game() {
+    let here = location(HERE).connections([NEXT_DOOR, UNREVEALED]);
+    let builder = with_non_destinations(board_holding(
+        elusive::CODE,
+        here,
+        [location(THERE), location(NEXT_DOOR)],
+        [enemy(100)],
+    ))
+    .with_seat(
+        seat(2)
+            .at(HERE)
+            .hand([elusive_t4::CODE])
+            .resources(2)
+            .actions(3),
+    );
+    let printed = session(builder).play(INV, elusive::CODE);
+    assert_eq!(
+        printed.offered_targets(),
+        [THERE, NEXT_DOOR].map(|id| Some(OptionTarget::Location(id)))
+    );
+
+    // Investigator 1 goes `THERE`, the ghoul engages investigator 2, and the
+    // window their turn opens with offers them theirs.
+    let taboo = printed
+        .pick(OptionTarget::Location(THERE))
+        .take(&TurnAction::EndTurn)
+        .pick(OptionTarget::HandCard {
+            investigator: INV2,
+            hand_index: 0,
+        });
+    assert_eq!(
+        taboo.offered_targets(),
+        [NEXT_DOOR, UNREVEALED].map(|id| Some(OptionTarget::Location(id)))
+    );
 }

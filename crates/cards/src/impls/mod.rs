@@ -16,7 +16,7 @@
 //!    list declares the module and adds its `CARD` to [`ALL`].
 //!
 //! Spell a native tag `<code>:<kebab-case>`, prefixed with the card's own
-//! code. The crate's corpus tests then check the registration: every tag an
+//! code, a taboo version's included (`01050-t4:move`). The crate's corpus tests then check the registration: every tag an
 //! ability names resolves in its own namespace, every registered native is
 //! referenced, no code or tag is listed twice, and the `cards!` list names
 //! exactly the module files here, alphabetically.
@@ -35,6 +35,12 @@
 //! An upgrade whose lower-level version has a module takes its level as the
 //! suffix: `lucky` for the level-0 card, `lucky_2` for the 2-experience one.
 //! An upgrade with no such module takes the plain name, as `hot_streak` does.
+//!
+//! A taboo version takes the end of its code, the first list with its text:
+//! `elusive_t4` is `01050-t4`. It is a card of its own, with its own `CODE`,
+//! `CARD` and native tags, and calls the printed card's module for what the two
+//! share. Every taboo version of an implemented card's text has a module, which
+//! a corpus test checks.
 
 use game_core::card_registry::CardRecord;
 
@@ -86,10 +92,12 @@ cards! {
     dissonant_voices,
     dodge,
     dr_milan_christopher,
+    dr_milan_christopher_t1,
     drawn_to_the_flame,
     dynamite_blast,
     elder_sign_amulet,
     elusive,
+    elusive_t4,
     emergency_cache,
     evidence,
     fearless,

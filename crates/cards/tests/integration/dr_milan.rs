@@ -1,10 +1,17 @@
-//! Integration: Dr. Milan Christopher 01033 end-to-end against the
-//! real `cards::REGISTRY` — the +1 intellect constant ability and the
-//! after-successful-investigate reaction — and that he is unique.
+//! Integration: Dr. Milan Christopher 01033 and his taboo version 01033-t1
+//! end-to-end against the real `cards::REGISTRY` — the +1 intellect constant
+//! ability and the after-successful-investigate reaction — and that he is
+//! unique across the two.
+//!
+//! Taboo text (`data/arkhamdb-snapshot/taboos.json`, list 010):
+//!
+//! > This card's \[reaction\] ability now reads: "After you successfully
+//! > investigate, exhaust Dr. Milan Christopher..."
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
-use cards::impls::{dr_milan_christopher, obscuring_fog};
+use card_dsl::card_data::CardCode;
+use cards::impls::{dr_milan_christopher, dr_milan_christopher_t1, obscuring_fog};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
@@ -29,6 +36,15 @@ const FOG_ID: CardInstanceId = CardInstanceId(2);
 /// it), with base intellect `intellect`, Dr. Milan in play, and a
 /// `Numeric(0)` bag.
 fn board(intellect: i8, study: impl FnOnce(StagedLocation) -> StagedLocation) -> TestSession {
+    board_with(dr_milan_christopher::CODE, intellect, study)
+}
+
+/// [`board`], with `dr_milan`, one of his versions, in play.
+fn board_with(
+    dr_milan: CardCode,
+    intellect: i8,
+    study: impl FnOnce(StagedLocation) -> StagedLocation,
+) -> TestSession {
     // shroud 2 by default
     let loc = study(test_support::location(HERE).clues(1));
     GameStateBuilder::new()
@@ -37,7 +53,7 @@ fn board(intellect: i8, study: impl FnOnce(StagedLocation) -> StagedLocation) ->
             seat(1)
                 .at(HERE)
                 .skill(SkillKind::Intellect, intellect)
-                .in_play([dr_milan_christopher::CODE]),
+                .in_play([dr_milan]),
         )
         .with_location(loc)
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
@@ -48,7 +64,15 @@ fn board(intellect: i8, study: impl FnOnce(StagedLocation) -> StagedLocation) ->
 /// Investigate and commit nothing; the session rests at the after-investigate
 /// reaction window, which offers Dr. Milan.
 fn investigate_to_dr_milans_window(session: TestSession) -> (TestSession, OptionTarget) {
-    let dr_milan = session.state().card(INV, dr_milan_christopher::CODE);
+    investigate_to_the_window_of(dr_milan_christopher::CODE, session)
+}
+
+/// [`investigate_to_dr_milans_window`], of the version `dr_milan`.
+fn investigate_to_the_window_of(
+    dr_milan: CardCode,
+    session: TestSession,
+) -> (TestSession, OptionTarget) {
+    let dr_milan = session.state().card(INV, dr_milan);
     let window = session
         .take(&TurnAction::Investigate { investigator: INV })
         .commit(&[]);
@@ -196,24 +220,26 @@ fn other_is_offered_dr_milan(session: &TestSession) -> bool {
     )
 }
 
+/// `INV` with `in_play` in play, and `OTHER`, on their turn, with `in_hand` in
+/// hand and the resources to play him.
+fn one_in_play_and_one_in_hand(in_play: CardCode, in_hand: CardCode) -> TestSession {
+    GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).in_play([in_play]))
+        .with_seat(seat(2).at(HERE).hand([in_hand]).resources(4))
+        .with_location(test_support::location(HERE))
+        .open_turn(OTHER)
+        .session()
+}
+
 /// Dr. Milan is unique, and `glossary/Unique.md` counts the whole table:
 /// *"There can be no more than one instance of each unique card, by title, in
 /// play at any given time."* Another investigator isn't offered theirs while
 /// `INV` has him in play, and is once he has been defeated.
 #[test]
 fn another_investigators_dr_milan_is_offered_only_once_the_first_has_left_play() {
-    let session = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1).at(HERE).in_play([dr_milan_christopher::CODE]))
-        .with_seat(
-            seat(2)
-                .at(HERE)
-                .hand([dr_milan_christopher::CODE])
-                .resources(4),
-        )
-        .with_location(test_support::location(HERE))
-        .open_turn(OTHER)
-        .session();
+    let session =
+        one_in_play_and_one_in_hand(dr_milan_christopher::CODE, dr_milan_christopher::CODE);
     assert!(!other_is_offered_dr_milan(&session));
 
     let first = session.state().card(INV, dr_milan_christopher::CODE);
@@ -221,4 +247,75 @@ fn another_investigators_dr_milan_is_offered_only_once_the_first_has_left_play()
         .take_damage(INV, 1)
         .assign([(first, Share::damage(1))]);
     assert!(other_is_offered_dr_milan(&session));
+}
+
+/// *"by title"*: a printed Dr. Milan and the taboo version are one title, so
+/// either in play stops the other.
+#[test]
+fn a_printed_dr_milan_and_a_taboo_one_are_not_in_play_together() {
+    const PRINTED: CardCode = dr_milan_christopher::CODE;
+    const TABOO: CardCode = dr_milan_christopher_t1::CODE;
+    for (in_play, in_hand) in [(PRINTED, TABOO), (TABOO, PRINTED)] {
+        let session = one_in_play_and_one_in_hand(in_play.clone(), in_hand.clone());
+        assert!(
+            !other_is_offered_dr_milan(&session),
+            "{in_hand} is offered with {in_play} in play"
+        );
+
+        let first = session.state().card(INV, in_play);
+        let session = session
+            .take_damage(INV, 1)
+            .assign([(first, Share::damage(1))]);
+        assert!(other_is_offered_dr_milan(&session), "{in_hand} alone");
+    }
+}
+
+/// Whether the version `dr_milan`, in play under `INV`, is exhausted.
+fn exhausted(session: &TestSession, dr_milan: CardCode) -> bool {
+    session.state().card_in_play(INV, dr_milan).exhausted
+}
+
+/// *"After you successfully investigate, exhaust Dr. Milan Christopher..."*:
+/// exhausting him is the reaction's cost, so he pays once and isn't offered
+/// again while exhausted. The second investigation succeeds, intellect 1 and
+/// his +1 against shroud 2, so he gives the +1 while exhausted.
+#[test]
+fn the_taboo_version_exhausts_to_react_once_and_keeps_his_intellect() {
+    const TABOO: CardCode = dr_milan_christopher_t1::CODE;
+    let session = board_with(TABOO, 1, |loc| loc.clues(2));
+    let resources_before = session.state().investigators[&INV].resources;
+    assert!(!exhausted(&session, TABOO));
+
+    let (window, dr_milan) = investigate_to_the_window_of(TABOO, session);
+    let session = window.pick(dr_milan);
+    session.assert_at_turn_menu(INV);
+    assert!(exhausted(&session, TABOO), "the cost exhausted him");
+    let resources = session.state().investigators[&INV].resources;
+    assert_eq!(resources, resources_before + 1);
+
+    let session = session
+        .take(&TurnAction::Investigate { investigator: INV })
+        .commit(&[]);
+    session.assert_at_turn_menu(INV);
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded { margin: 0, .. }
+    );
+    assert_eq!(session.state().investigators[&INV].resources, resources);
+}
+
+/// The printed reaction has no cost, so it answers every investigation.
+#[test]
+fn the_printed_dr_milan_doesnt_exhaust_and_reacts_again() {
+    let mut session = board(1, |loc| loc.clues(2));
+    let resources_before = session.state().investigators[&INV].resources;
+    for _ in 0..2 {
+        let (window, dr_milan) = investigate_to_dr_milans_window(session);
+        session = window.pick(dr_milan);
+        assert!(!exhausted(&session, dr_milan_christopher::CODE));
+    }
+    assert_eq!(
+        session.state().investigators[&INV].resources,
+        resources_before + 2
+    );
 }

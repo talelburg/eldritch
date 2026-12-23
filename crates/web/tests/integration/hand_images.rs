@@ -19,12 +19,20 @@ use crate::common::{self, BoardElement};
 /// Machete: a Guardian asset.
 const MACHETE: &str = "01020";
 
+/// Elusive's taboo version: a card of its own, named as Elusive 01050 is.
+const TABOO_ELUSIVE: &str = "01050-t4";
+
 /// Roland Banks holding only Machete; Machete's hand slot.
 async fn machetes_slot() -> BoardElement {
+    slot_of(MACHETE).await
+}
+
+/// Roland Banks holding only the card `code`; its hand slot.
+async fn slot_of(code: &str) -> BoardElement {
     common::inject_style();
     let state = GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001").hand([MACHETE]))
+        .with_seat(seat(1).as_card("01001").hand([code]))
         .build();
     common::mount_board(
         common::hello(state, EngineOutcome::Done),
@@ -40,6 +48,15 @@ async fn a_hand_card_shows_its_card_image_named_for_the_card() {
     let img = common::one(&slot, "img");
 
     common::assert_card_image(&img, "01020.png", "Machete");
+}
+
+/// `ArkhamDB` has a scan of the printed card only.
+#[wasm_bindgen_test]
+async fn a_taboo_version_in_hand_shows_the_printed_cards_image() {
+    let slot = slot_of(TABOO_ELUSIVE).await;
+    let img = common::one(&slot, "img");
+
+    common::assert_card_image(&img, "01050.png", "Elusive");
 }
 
 /// The stub base serves an image that loads, so a card image stands until a

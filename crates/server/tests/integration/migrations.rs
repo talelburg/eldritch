@@ -446,3 +446,72 @@ async fn every_investigator_stored_before_deck_updates_is_kept_as_not_updated() 
         ]
     );
 }
+
+/// A database from before a deck on a taboo list played by it, holding decks
+/// warned that their list wasn't applied: that warning goes, and every other
+/// one stays, in order. The campaign's members can still list it, which they
+/// couldn't with a warning that doesn't read.
+#[tokio::test]
+async fn the_warning_that_a_taboo_list_isnt_applied_is_dropped_and_every_other_kept() {
+    const TABOO: &str = r#"{"warning":"taboo_not_applied"}"#;
+    const TOO_FEW: &str = r#"{"warning":"problem","problem":"too_few_cards"}"#;
+    const TOO_MANY: &str = r#"{"warning":"problem","problem":"too_many_cards"}"#;
+    let pool = migrated_to(22).await;
+    let tester = common::test_account(&pool).await;
+    let investigator = |code: &str, position: i64, taboo: &str, warnings: &str| {
+        format!(
+            "('open', '{code}', {tester}, {position}, '{{\"01086\":2}}', {taboo}, 'a deck', \
+             '[{warnings}]')",
+            tester = tester.0
+        )
+    };
+    let rows = format!(
+        "INSERT INTO campaigns (campaign_id, campaign, creator, created_at) \
+         VALUES ('open', '{campaign}', {tester}, 0); \
+         INSERT INTO campaign_members (campaign_id, account_id) VALUES ('open', {tester}); \
+         INSERT INTO campaign_investigators (campaign_id, investigator, holder, position, \
+         decklist, taboo, deck_name, warnings) VALUES {roland}, {daisy}, {agnes};",
+        tester = tester.0,
+        campaign = common::TEST_CAMPAIGN.id,
+        roland = investigator(roland_banks::CODE.as_str(), 0, "9", TABOO),
+        daisy = investigator(
+            daisy_walker::CODE.as_str(),
+            1,
+            "9",
+            &format!("{TOO_FEW},{TABOO},{TOO_MANY}")
+        ),
+        agnes = investigator(agnes_baker::CODE.as_str(), 2, "NULL", TOO_FEW),
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(rows))
+        .execute(&pool)
+        .await
+        .expect("store a lobby of three decks");
+
+    MIGRATOR
+        .run(&pool)
+        .await
+        .expect("migrate to the current schema");
+
+    let kept: Vec<(String, Option<i64>, String)> = sqlx::query_as(
+        "SELECT investigator, taboo, warnings FROM campaign_investigators ORDER BY position",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read the investigators");
+    assert_eq!(
+        kept,
+        [
+            (roland_banks::CODE.to_string(), Some(9), "[]".to_string()),
+            (
+                daisy_walker::CODE.to_string(),
+                Some(9),
+                format!("[{TOO_FEW},{TOO_MANY}]")
+            ),
+            (agnes_baker::CODE.to_string(), None, format!("[{TOO_FEW}]")),
+        ]
+    );
+
+    let addr = common::spawn_server(pool).await;
+    let listing = your_games::listing_for(addr, TEST_ACCOUNT).await;
+    assert!(!listing.is_empty(), "the campaign is listed: {listing:?}");
+}
