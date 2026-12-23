@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::cell::Cell;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{Effect, Restriction};
+use card_dsl::dsl::{CardFilter, Effect};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, LeavingCard, MoveResourcesError, NotLeft};
@@ -847,17 +847,17 @@ impl<'a, K> ExitCx<'a, K> {
         self.run_op(NativeOp::SubstituteSkillUntilEndOfRound { substitution });
     }
 
-    /// Register `restriction` protecting `investigator` for the rest of the
-    /// round (On the Lam 01010's [`Restriction::CannotAttack`]). No event
-    /// announces it.
-    pub fn restrict_until_end_of_round(
+    /// Stop enemies attacking `investigator` for the rest of the round, except
+    /// those whose printed card passes `exempt` (On the Lam 01010). `None`
+    /// stops every enemy. No event announces it.
+    pub fn prevent_attacks_until_end_of_round(
         &mut self,
         investigator: InvestigatorId,
-        restriction: Restriction,
+        exempt: Option<CardFilter>,
     ) {
-        self.run_op(NativeOp::RestrictUntilEndOfRound {
+        self.run_op(NativeOp::PreventAttacksUntilEndOfRound {
             investigator,
-            restriction,
+            exempt,
         });
     }
 

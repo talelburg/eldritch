@@ -2028,8 +2028,7 @@ impl Effect {
                 Restriction::CannotPlay(_)
                 | Restriction::ExtraActionCost { .. }
                 | Restriction::EnemyMovementBlocked { .. }
-                | Restriction::InvestigatorMovementBlocked
-                | Restriction::CannotAttack { .. },
+                | Restriction::InvestigatorMovementBlocked,
             )
             | Effect::SearchDeck { .. }
             | Effect::AttachSelfToLocation
@@ -3045,12 +3044,10 @@ pub enum Determination {
     AutomaticSuccess,
 }
 
-/// A restriction a card imposes, which the engine inspects at decision points
-/// rather than executing.
+/// A restriction a card imposes while it is in play, which the engine inspects
+/// at decision points rather than executing.
 ///
-/// It is either a constant one while the card is in play, carried by a
-/// [`Trigger::Constant`] [`Effect::Restrict`], or a lasting one a card-local
-/// native registers for a duration ([`CannotAttack`](Restriction::CannotAttack)).
+/// Carried by a [`Trigger::Constant`] [`Effect::Restrict`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Restriction {
     /// The controller cannot play cards of this type (Dissonant Voices
@@ -3106,27 +3103,6 @@ pub enum Restriction {
     /// text names no investigator characteristic, so this variant carries
     /// none.
     InvestigatorMovementBlocked,
-    /// Enemies cannot attack the investigator this restriction protects,
-    /// unless their printed card passes `exempt` (On the Lam 01010: *"Until
-    /// the end of the round, non-\[\[Elite\]\] enemies cannot attack you."*).
-    /// **Inspected, not executed** — the three places an enemy attacks (an
-    /// attack of opportunity, the Enemy phase's step 3.3, a Retaliate) leave
-    /// a covered enemy out of the attack, so it neither attacks nor exhausts.
-    ///
-    /// **Lasting only.** The engine reads it from the lasting effects a
-    /// card-local native registers through
-    /// `NativeCx::restrict_until_end_of_round` (over in `game-core`), which names
-    /// the protected investigator. A constant `CannotAttack` on a card in
-    /// play has no reader, so declaring one is a silent no-op.
-    ///
-    /// The exemption is the declaring card's own, as with
-    /// [`EnemyMovementBlocked`](Restriction::EnemyMovementBlocked): On the
-    /// Lam supplies a "has the Elite trait" filter.
-    CannotAttack {
-        /// Enemies whose printed card passes this filter may still attack.
-        /// `None` stops every enemy.
-        exempt: Option<CardFilter>,
-    },
     /// The card this restriction is printed on cannot leave play while
     /// `while_` holds (The Necronomicon 01009: *"It cannot leave play while it
     /// has 1 or more horror on it."*). `while_` is evaluated with the card as
@@ -3250,8 +3226,8 @@ pub struct EnemyScope {
     /// Enemies whose printed card passes this filter are **not** candidates
     /// (Stray Cat 01076's *"a non-\[\[Elite\]\] enemy"*); `None` excludes
     /// none. The same shape as
-    /// [`CannotAttack`](Restriction::CannotAttack)'s `exempt`, matched
-    /// against the enemy's card metadata, so reading it needs the card
+    /// [`EnemyMovementBlocked`](Restriction::EnemyMovementBlocked)'s `exempt`,
+    /// matched against the enemy's card metadata, so reading it needs the card
     /// registry.
     pub exempt: Option<Box<CardFilter>>,
 }
