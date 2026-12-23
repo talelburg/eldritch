@@ -10,8 +10,6 @@
 #![cfg(target_arch = "wasm32")]
 
 use game_core::engine::EngineOutcome;
-use game_core::state::GameStateBuilder;
-use game_core::test_support::seat;
 use wasm_bindgen_test::*;
 
 use crate::common::{self, BoardElement};
@@ -30,12 +28,8 @@ async fn machetes_slot() -> BoardElement {
 /// Roland Banks holding only the card `code`; its hand slot.
 async fn slot_of(code: &str) -> BoardElement {
     common::inject_style();
-    let state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001").hand([code]))
-        .build();
     common::mount_board(
-        common::hello(state, EngineOutcome::Done),
+        common::hello(common::roland_holding(&[code]), EngineOutcome::Done),
         cards::TEST_REGISTRIES,
     )
     .await

@@ -5,16 +5,10 @@
 //! corpus, and the Resolve click goes back through the in-process server.
 #![cfg(target_arch = "wasm32")]
 
-use game_core::state::{
-    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
-};
-use game_core::test_support::{self, location, seat, TestSession};
+use game_core::test_support;
 use wasm_bindgen_test::*;
 
 use crate::common::{self, Harness};
-
-const INV: InvestigatorId = InvestigatorId(1);
-const HERE: LocationId = LocationId(10);
 
 /// Ancient Evils 01166: *"**Revelation** - Place 1 doom on the current agenda.
 /// This effect can cause the current agenda to advance."* The player draws it
@@ -22,20 +16,7 @@ const HERE: LocationId = LocationId(10);
 #[wasm_bindgen_test]
 async fn the_drawer_sees_ancient_evils_and_resolves_it() {
     common::inject_style();
-    let state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_location(location(HERE))
-        .with_seat(seat(1).as_card("01001").at(HERE))
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV])
-        .with_agenda_deck(["01105"])
-        .with_encounter_deck(["01166"])
-        .with_interactive_acknowledge(true)
-        .build();
-    let session = TestSession::new(state, cards::TEST_REGISTRIES);
+    let session = common::roland_about_to_draw();
     let outcome = test_support::awaiting_request(session.prompt().clone());
     let mut h = Harness::mount(session.state().clone(), outcome).await;
     assert!(h.absent(".drawn-card"));

@@ -12,11 +12,8 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::engine::EngineOutcome;
-use game_core::state::{
-    Continuation, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
-    Phase,
-};
-use game_core::test_support::{self, location, seat, TestSession};
+use game_core::state::{Continuation, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::test_support::{self, location, seat};
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
@@ -49,11 +46,7 @@ const DR_MILANS_WORDS: [&str; 2] = [
 /// Roland Banks holding `hand`, with `style.css` in force.
 async fn holding(hand: &[&str]) -> BoardHandle {
     common::inject_style();
-    let state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(seat(1).as_card("01001").hand(hand.iter().copied()))
-        .build();
-    common::mount_game(state, EngineOutcome::Done).await
+    common::mount_game(common::roland_holding(hand), EngineOutcome::Done).await
 }
 
 /// `picture`'s image stands, and the list's `words` are beneath it, no wider
@@ -268,20 +261,7 @@ async fn only_the_taboo_elusive_in_a_choice_row_stands_over_the_lists_words() {
 #[wasm_bindgen_test]
 async fn a_drawn_taboo_version_stands_over_the_lists_words() {
     common::inject_style();
-    let state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
-        .with_location(location(HERE))
-        .with_seat(seat(1).as_card("01001").at(HERE))
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV])
-        .with_agenda_deck(["01105"])
-        .with_encounter_deck(["01166"])
-        .with_interactive_acknowledge(true)
-        .build();
-    let session = TestSession::new(state, cards::TEST_REGISTRIES).confirm();
+    let session = common::roland_about_to_draw().confirm();
     let mut game = session.state().clone();
     game.continuations =
         test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|mut frame| {
