@@ -4,6 +4,7 @@
 //! What it can record in its log is in [`cards::night_of_the_zealot_log`],
 //! where the cards can name it too.
 
+use cards::night_of_the_zealot_log;
 use game_core::scenario::{GuideLine, Passage, ScenarioId};
 use game_core::state::{CampaignLog, ChaosToken};
 
@@ -16,6 +17,8 @@ pub const CAMPAIGN: Campaign = Campaign {
     name: "Night of the Zealot",
     standard_chaos_bag: STANDARD_CHAOS_BAG,
     introduction: Some(INTRODUCTION),
+    notes: night_of_the_zealot_log::NOTES,
+    lists: night_of_the_zealot_log::LISTS,
     next_scenario,
 };
 

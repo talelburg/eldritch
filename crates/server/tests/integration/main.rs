@@ -12,6 +12,7 @@ mod campaign;
 mod closing_demo;
 mod config;
 mod connect_pool;
+mod dev_campaign;
 mod game_session;
 mod github;
 mod health;

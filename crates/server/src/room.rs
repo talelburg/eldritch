@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use card_dsl::card_data::CardCode;
-use cards::decklist;
 use game_core::action::PlayerAction;
 use game_core::engine::Registries;
 use game_core::scenario::ScenarioId;
@@ -31,7 +30,7 @@ use sqlx::SqlitePool;
 use tokio::sync::broadcast::{self, Receiver, Sender};
 use tokio::sync::Mutex;
 
-use crate::arkham_build::{ArkhamBuild, FetchedDeck};
+use crate::arkham_build::ArkhamBuild;
 use crate::session::{
     ApplyError, GameSession, NewGame, ReassignError, SessionError, UnresumableReason,
 };
@@ -605,8 +604,8 @@ impl CampaignRoom {
 
     /// Import the deck `pasted` names as `sender` asks, in place of the deck
     /// of their pick of `replaces`, or picking its investigator: read it
-    /// through `arkham_build` ([`ArkhamBuild::read`]), map and check it
-    /// against the room's card registry ([`decklist::import`]), then apply
+    /// through `arkham_build` and check it against the room's card registry
+    /// ([`ArkhamBuild::import`]), then apply
     /// [`Lobby::import`] as [`change_lobby`](Self::change_lobby) applies a
     /// command.
     ///
@@ -634,40 +633,14 @@ impl CampaignRoom {
             replaces: replaces.clone(),
             reason,
         };
-        let deck = self
-            .read_deck(arkham_build, pasted)
+        let deck = arkham_build
+            .import(pasted, self.registries.cards)
             .await
             .map_err(refused)?;
         self.change_lobby(sender, |lobby| {
             lobby.import(sender, replaces.as_ref(), deck)
         })
         .await
-    }
-
-    /// The deck `pasted` names, read through `arkham_build`
-    /// ([`ArkhamBuild::read`]), then imported
-    /// ([`import_fetched`](Self::import_fetched)).
-    async fn read_deck(
-        &self,
-        arkham_build: &ArkhamBuild,
-        pasted: &str,
-    ) -> Result<ImportedDeck, DeckRefusal> {
-        self.import_fetched(arkham_build.read(pasted).await?)
-    }
-
-    /// `fetched` mapped and checked against the room's card registry
-    /// ([`decklist::import`]).
-    fn import_fetched(&self, fetched: FetchedDeck) -> Result<ImportedDeck, DeckRefusal> {
-        let FetchedDeck {
-            deck, name, link, ..
-        } = fetched;
-        let decklist =
-            decklist::import(&deck, self.registries.cards).map_err(DeckRefusal::Import)?;
-        Ok(ImportedDeck {
-            name,
-            link,
-            decklist,
-        })
     }
 
     /// Whether `sender` may give a lobby command now, as
@@ -912,8 +885,8 @@ impl CampaignRoom {
         pasted: &str,
     ) -> Result<(), CampaignPageRefusal> {
         self.page_gate(sender).await?;
-        let added = self
-            .read_deck(arkham_build, pasted)
+        let added = arkham_build
+            .import(pasted, self.registries.cards)
             .await
             .map_err(CampaignPageRefusal::DeckRefused)?;
         self.apply_to_page(sender, Some(DeckWrite::Added(&added)), None, |page| {
@@ -958,8 +931,8 @@ impl CampaignRoom {
             .await
             .map_err(CampaignPageRefusal::DeckRefused)?;
         let fixed_link = fetched.fixed_link;
-        let deck = self
-            .import_fetched(fetched)
+        let deck = fetched
+            .import(self.registries.cards)
             .map_err(CampaignPageRefusal::DeckRefused)?;
         self.read_page(sender, |page| {
             page.check_update(sender, investigator, deck, fixed_link)

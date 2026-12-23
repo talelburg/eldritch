@@ -260,9 +260,7 @@ pub(crate) async fn save_offer_answers(
     Ok(())
 }
 
-/// Store a new campaign of `campaign` under `campaign_id`, created by
-/// `creator` at `created_at` (unix millis), with the creator as its first
-/// member.
+/// Store a new campaign as [`insert`] does, in a transaction of its own.
 ///
 /// # Errors
 ///
@@ -275,6 +273,24 @@ pub(crate) async fn create(
     created_at: i64,
 ) -> Result<(), sqlx::Error> {
     let mut tx = db.begin().await?;
+    insert(&mut tx, campaign_id, campaign, creator, created_at).await?;
+    tx.commit().await
+}
+
+/// Store a new campaign of `campaign` under `campaign_id`, created by
+/// `creator` at `created_at` (unix millis), with the creator as its first
+/// member and in its lobby, on `db`.
+///
+/// # Errors
+///
+/// The database failed, or `campaign_id` is taken.
+pub(crate) async fn insert(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    campaign: &Campaign,
+    creator: AccountId,
+    created_at: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO campaigns (campaign_id, campaign, creator, created_at) VALUES (?, ?, ?, ?)",
     )
@@ -282,10 +298,10 @@ pub(crate) async fn create(
     .bind(campaign.id)
     .bind(creator.0)
     .bind(created_at)
-    .execute(&mut *tx)
+    .execute(&mut *db)
     .await?;
-    add_member(&mut *tx, campaign_id, creator).await?;
-    tx.commit().await
+    add_member(&mut *db, campaign_id, creator).await?;
+    Ok(())
 }
 
 /// The `campaigns` row stored under `campaign_id`, or `None` if none is.
@@ -755,6 +771,25 @@ pub(crate) async fn save_record(
     }
 }
 
+/// Store `lead` as the campaign `campaign_id`'s lead, or that nobody leads it,
+/// on `db`.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn set_lead(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    lead: Option<&CardCode>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE campaigns SET lead = ? WHERE campaign_id = ?")
+        .bind(lead.map(CardCode::as_str))
+        .bind(campaign_id.as_str())
+        .execute(&mut *db)
+        .await?;
+    Ok(())
+}
+
 /// Store `view`'s investigators, seating, holders, ready marks, who sits out,
 /// the lead and the creator as the campaign `campaign_id`'s, on `db`. An
 /// investigator the view no longer has is deleted, and each one it has keeps
@@ -863,7 +898,7 @@ pub(crate) async fn add_investigator(
 /// # Errors
 ///
 /// As [`add_investigator`].
-async fn insert_investigator(
+pub(crate) async fn insert_investigator(
     db: &mut SqliteConnection,
     campaign_id: &CampaignId,
     position: i64,

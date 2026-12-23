@@ -161,6 +161,8 @@ pub(crate) const FINISHING_CAMPAIGN: Campaign = Campaign {
     name: "Finishing Campaign",
     standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
     introduction: None,
+    notes: &[EVERYONE_RESIGNED],
+    lists: &[],
     next_scenario,
 };
 

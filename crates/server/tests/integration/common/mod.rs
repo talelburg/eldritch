@@ -116,6 +116,8 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
     name: "Test Campaign",
     standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
     introduction: None,
+    notes: &[],
+    lists: &[],
     next_scenario: |_, _| NextScenario::Play(ScenarioId::new(TEST_SCENARIO_ID)),
 };
 
