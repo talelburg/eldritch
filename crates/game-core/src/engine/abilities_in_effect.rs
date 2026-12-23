@@ -109,8 +109,9 @@
 //! blank, and then answers any card from what it kept. A reader that asks
 //! about many cards builds one view, with [`AbilityView::new`] or
 //! [`AbilityView::in_context`], and asks it per card, so the read is linear in
-//! the board rather than quadratic. A reader that asks about one card calls a free function such as [`for_source`], which
-//! builds a view for the one question.
+//! the board rather than quadratic. A reader that asks about one card calls a
+//! free function such as [`for_source`], which builds a view for the one
+//! question.
 //!
 //! The view borrows the state, so the borrow checker will not let it outlive a
 //! mutation, and nothing it holds is stored on `GameState` (ADR 0005).
