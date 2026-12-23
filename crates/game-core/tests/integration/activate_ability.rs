@@ -51,7 +51,7 @@ const DISCARD_COST_ABILITY: &str = "MOCK4";
 const SKILL_BOOST: &str = "MOCK5";
 
 /// Mock card code: `[fast] Gain 1 resource. (Limit once per round.)` — a
-/// usage-limited activated ability, a primitive no corpus card prints yet.
+/// usage-limited activated ability.
 const ONCE_PER_ROUND_GAIN: &str = "MOCK6";
 
 /// Mock card code: `[fast] Gain 1 resource.`, gated by a native eligibility

@@ -86,9 +86,10 @@ impl AbilitySource {
     /// [`CardInstanceId`]. Mirrors
     /// [`CandidateSource::instance`](crate::state::CandidateSource::instance).
     ///
-    /// Callers that need per-instance state (an exhaust or uses cost, a usage
-    /// counter) read this and reject when it is `None`, rather than assuming
-    /// every source has a card instance behind it.
+    /// Callers that need per-instance state (an exhaust or uses cost) read this
+    /// and reject when it is `None`, rather than assuming every source has a card
+    /// instance behind it. Used limits are not such state: every kind of source
+    /// has an [`InPlayState`](crate::state::InPlayState).
     #[must_use]
     pub fn instance(self) -> Option<CardInstanceId> {
         match self {
@@ -297,7 +298,8 @@ mod tests {
         }
     }
 
-    /// Only a printed address has an index the usage counter can be keyed by; a granted one is refused a *"Limit X per \[period\]"* cap
+    /// Only a printed address has an index the usage counter can be keyed by; a
+    /// granted one is refused a *"Limit X per \[period\]"* cap
     /// rather than silently uncapped (`reject_usage_limit_on_a_grant`).
     #[test]
     fn only_a_printed_address_has_an_index_to_key_a_usage_limit_by() {

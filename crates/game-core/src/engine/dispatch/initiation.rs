@@ -683,8 +683,8 @@ fn payable_play_cost(play_cost: Option<i8>, code: &CardCode) -> Result<u8, Cow<'
 /// granted ability has no printed index, so nothing is recorded for one
 /// (TODO(#829): a counter key for it).
 ///
-/// A played card is no ability source and prints no such limit, so one reaching
-/// here is an invariant violation.
+/// Only an activation and [`initiate`] call this, and neither plays a card, so a
+/// candidate that is no ability source is an invariant violation.
 pub(super) fn record_initiation(
     state: &mut GameState,
     candidate: &ResolutionCandidate,

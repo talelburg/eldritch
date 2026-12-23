@@ -182,8 +182,8 @@ impl Placement {
 /// instance (if it has one) — and only the first two are available uniformly. A
 /// location is a [`Location`] keyed by `LocationId`, an enemy is an [`Enemy`]
 /// keyed by `EnemyId`, and neither has the identity, exhaustion for a cost or
-/// uses a [`CardInPlay`] does. Answering all five here is what keeps every caller from re-deriving "does this kind of card
-/// have an instance behind it".
+/// uses a [`CardInPlay`] does. Answering all five here is what keeps every
+/// caller from re-deriving "does this kind of card have an instance behind it".
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SourceCard<'a> {
     /// A card instance in play — an investigator card, a card in play, a

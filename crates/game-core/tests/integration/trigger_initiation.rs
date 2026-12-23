@@ -5,9 +5,9 @@
 //!
 //! Synthetic probes only (ADR 0016). Each `_ti_*` code models one primitive —
 //! a usage-limited forced ability that names the attacking enemy or the
-//! discovered count, a second forced ability at the same timing point, a Fast
-//! event that names the attacking enemy — and none stands in for a printed
-//! card.
+//! discovered count, a second forced ability at the same timing point, a
+//! location with a usage-limited forced and reaction ability, a Fast event that
+//! names the attacking enemy — and none stands in for a printed card.
 
 use std::sync::LazyLock;
 
@@ -21,8 +21,8 @@ use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Timin
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    Assignment, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId,
+    Assignment, CardInstanceId, ChaosBag, ChaosToken, DamageSource, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 
@@ -324,24 +324,25 @@ fn a_forced_ability_at_its_usage_limit_does_not_initiate() {
 /// (`glossary/Limits_and_Maximums.md`)
 #[test]
 fn a_locations_forced_and_reaction_abilities_stop_at_their_usage_limits() {
-    let discovery = || TimingEvent::DiscoverClues {
-        investigator: INV,
-        location: HERE,
-        count: 1,
+    let investigate = |session: TestSession| {
+        session
+            .take(&TurnAction::Investigate { investigator: INV })
+            .commit(&[])
     };
     let session = GameStateBuilder::new()
         .with_registries(registries())
         .with_seat(seat(INV.0).at(HERE))
         .with_location(test_support::location(HERE).code(LIMITED_PLACE).clues(5))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
         .open_turn(INV)
-        .session()
-        .fire_at(discovery())
-        .pick(OptionTarget::Location(HERE));
+        .session();
+    let session = investigate(session).pick(OptionTarget::Location(HERE));
     session.assert_at_turn_menu(INV);
     assert_eq!(marks(&session), vec![(INV, 3), (INV, 5)]);
 
-    let session = session.fire_at(discovery());
+    let session = investigate(session);
     session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().investigators[&INV].clues, 2);
     assert_eq!(
         marks(&session),
         vec![(INV, 3), (INV, 5)],

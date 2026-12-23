@@ -314,13 +314,12 @@ fn offered(session: &TestSession, source: AbilitySource, ability_index: u8) -> b
 #[test]
 fn a_limited_board_ability_leaves_the_menu_until_its_period_ends() {
     for source in [AbilitySource::Act, AbilitySource::Agenda] {
-        let mut state = table(seat(1).at(HERE).actions(3))
+        let session = table(seat(1).at(HERE).actions(3))
+            .with_round(1)
             .with_act_deck([act(ACT_ONE, 99)])
             .with_agenda_deck([agenda(AGENDA, 99)])
             .with_encounter_deck([test_support::TEST_TREACHERY; 2])
-            .build();
-        state.round = 1;
-        let session = TestSession::new(state, registries());
+            .session();
         for limited in [LIMITED, GAME_LIMITED] {
             assert!(offered(&session, source, limited), "{source:?} is unused");
         }

@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(study.code(), &state.locations[&STUDY].code);
         assert!(
             study.instance().is_none() && !study.exhausted() && study.uses().is_empty(),
-            "a location carries no per-instance state",
+            "a location has no card instance",
         );
 
         let ghoul = resolve(
@@ -969,7 +969,7 @@ mod tests {
         }
     }
 
-    /// Neither board card carries per-instance state, so neither can be the
+    /// Neither board card has a card instance, so neither can be the
     /// target of an exhaust, uses or discard-self cost.
     #[test]
     fn neither_board_card_carries_per_instance_state() {
@@ -979,7 +979,7 @@ mod tests {
                 resolve(&state, &TEST_REGISTRY, InvestigatorId(1), source).expect("reachable");
             assert!(
                 card.instance().is_none() && !card.exhausted() && card.uses().is_empty(),
-                "{source:?} should carry no per-instance state",
+                "{source:?} should have no card instance",
             );
             assert!(resolve_mut(&mut state, &TEST_REGISTRY, InvestigatorId(1), source).is_none());
         }
