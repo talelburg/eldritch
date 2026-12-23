@@ -905,12 +905,12 @@ a { color: var(--accent); }
     box-sizing: border-box; line-height: 1.5;
 }
 :is(.resolution-overlay, .introduction-overlay) h2 { margin: 0.2rem 0 0.6rem; color: var(--accent); font-size: 1.4rem; }
-.resolution-story p { margin: 0 0 0.8rem; font-style: italic; }
+.resolution-story p { margin: 0 0 0.8rem; }
 .resolution-instructions, .resolution-happened ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 .resolution-instructions li { margin-bottom: 0.4rem; }
 .resolution-happened { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.8rem; }
 :is(.resolution-choices, .introduction-choices) { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem; }
-.introduction-overlay p { margin: 0 0 0.8rem; font-style: italic; }
+.introduction-overlay p { margin: 0 0 0.8rem; }
 .introduction-overlay ul { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 .introduction-overlay li { margin-bottom: 0.4rem; }
 /* A step prints its own number, in the margin a bullet's marker takes. */

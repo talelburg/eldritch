@@ -21,7 +21,7 @@ use protocol::scenario_result::WhatHappened;
 use crate::store::{self, ClientState, Screen, Store};
 #[cfg(target_arch = "wasm32")]
 use crate::transport;
-use crate::{campaign_page, names, registry};
+use crate::{campaign_page, guide_text, names, registry};
 
 /// The finished scenario the overlay tells of.
 #[derive(Debug, Clone, PartialEq)]
@@ -100,11 +100,14 @@ pub fn ResolutionOverlay() -> impl IntoView {
                 |text| text.heading.to_owned(),
             );
             let text = text.map(|text| {
-                let paragraphs = text.story.iter().map(|&line| view! { <p>{line}</p> });
+                let paragraphs = text
+                    .story
+                    .iter()
+                    .map(|line| view! { <p>{guide_text::text_view(line)}</p> });
                 let instructions = text
                     .instructions
                     .iter()
-                    .map(|&line| view! { <li>{line}</li> });
+                    .map(|line| view! { <li>{guide_text::text_view(line)}</li> });
                 view! {
                     <div class="resolution-story">{paragraphs.collect_view()}</div>
                     <ul class="resolution-instructions">{instructions.collect_view()}</ul>

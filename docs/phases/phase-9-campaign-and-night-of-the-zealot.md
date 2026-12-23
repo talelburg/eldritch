@@ -47,7 +47,7 @@ Then in any order, as their blockers allow:
 | [#1668](https://github.com/talelburg/eldritch/issues/1668) — the introduction overlay | ✅ PR #1765 |
 | [#1760](https://github.com/talelburg/eldritch/issues/1760) — the campaign introduction on the campaign page | ✅ PR #1766 |
 | [#1761](https://github.com/talelburg/eldritch/issues/1761) — the guide's text leaves out the encounter-set icons and the words that point to them | ✅ PR #1768 |
-| [#1767](https://github.com/talelburg/eldritch/issues/1767) — the guide's bold and italics, as printed; before #1684 | ⏳ |
+| [#1767](https://github.com/talelburg/eldritch/issues/1767) — the guide's bold and italics, as printed; before #1684 | ✅ PR #1769 |
 | [#1669](https://github.com/talelburg/eldritch/issues/1669) — the campaign log drawer | ⏳ |
 | [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ⏳ |
 | [#1671](https://github.com/talelburg/eldritch/issues/1671) — a finished campaign's page | ⏳ |
