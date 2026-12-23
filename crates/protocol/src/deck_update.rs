@@ -72,8 +72,10 @@ pub struct CheckedDeck {
 }
 
 /// How one decklist differs from another: each card with the copies added, each
-/// with the copies removed, and the taboo list if it changes, since the same
-/// cards then play differently. Its default is no difference.
+/// with the copies removed, and the taboo list if it changes.
+///
+/// The list counts because the same cards may play differently on another one.
+/// The default is no difference.
 ///
 /// It compares what a [`Decklist`] holds. So a reprint is the card it
 /// reprints, and the cards the campaign supplies are never in it: the import
