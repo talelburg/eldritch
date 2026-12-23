@@ -10,11 +10,12 @@
 //!
 //! Two of the three code→name paths the board can take are pinned here: the
 //! tiles' (hand / in play / threat area, `card::card_tile`) and
-//! `card::name_and_text_src`'s. The third — `names::card_name`, reached
-//! only from the map's card-at-location token (`crates/web/src/map.rs`) — is
-//! *not*, because this file seeds no `cards_at_location` and no location
-//! attachments. `crates/web/tests/integration/card_at_location.rs` and the unit tests in
-//! `crates/web/src/names.rs` own that one.
+//! `card::name_and_text_src`'s. The third — `protocol::card_names::card_name`,
+//! reached only from the map's card-at-location token
+//! (`crates/web/src/map.rs`) — is *not*, because this file seeds no
+//! `cards_at_location` and no location attachments.
+//! `crates/web/tests/integration/card_at_location.rs` and the unit tests in
+//! `crates/protocol/src/card_names.rs` own that one.
 //!
 //! Locations and enemies are stock stagers (`location(..)`, `enemy(..)`) — per
 //! ADR 0016 those are primitive builders, not card impersonations, and both

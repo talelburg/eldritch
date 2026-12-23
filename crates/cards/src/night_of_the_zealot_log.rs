@@ -11,17 +11,22 @@
 use game_core::state::{CampaignListName, CampaignNote};
 
 /// Declare each phrase as a constant of `$kind`, and `$all` as the list of
-/// them the tests walk, so that no constant can be left out of the check.
+/// them all, so that no constant can be left out of it.
 macro_rules! phrases {
-    ($all:ident: $kind:ident { $($(#[$doc:meta])+ $name:ident = $phrase:literal;)+ }) => {
+    (
+        $(#[$all_doc:meta])+
+        $all:ident: $kind:ident { $($(#[$doc:meta])+ $name:ident = $phrase:literal;)+ }
+    ) => {
         $($(#[$doc])+ pub const $name: $kind = $kind::from_static($phrase);)+
 
-        #[cfg(test)]
-        const $all: &[$kind] = &[$($name),+];
+        $(#[$all_doc])+
+        pub const $all: &[$kind] = &[$($name),+];
     };
 }
 
-phrases! { NOTES: CampaignNote {
+phrases! {
+    /// Every note the campaign can record.
+    NOTES: CampaignNote {
     /// The Gathering, Resolutions 2 and 3 and no resolution.
     HOUSE_STANDING = "your house is still standing";
     /// The Gathering, Resolution 1.
@@ -43,7 +48,9 @@ phrases! { NOTES: CampaignNote {
     LITA_SACRIFICED = "the investigators sacrificed Lita Chantler to Umôrdhoth";
 } }
 
-phrases! { LISTS: CampaignListName {
+phrases! {
+    /// Every named list its campaign log has.
+    LISTS: CampaignListName {
     /// The cultists The Midnight Masks left in the victory display.
     CULTISTS_INTERROGATED = "Cultists We Interrogated";
     /// The cultists it left in the Cultist deck or in play.

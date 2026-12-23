@@ -35,6 +35,10 @@ trunk serve
 #   don't pass --proxy-backend: a root proxy panics on trunk 0.21.x)
 ```
 
+To try a campaign without playing up to it, open http://localhost:3000/auth/dev/campaign. It
+creates one from JSON, with the finished scenarios, trauma, notes, earned cards and basic
+weaknesses you give it, and is there only with `--dev-auth`.
+
 Run the test suite:
 
 ```sh

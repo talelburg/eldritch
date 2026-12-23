@@ -11,8 +11,10 @@
 //! A session starts through one of two sign-ins. Each configured identity
 //! provider has its routes in `oauth`, behind the [`provider`] seam. The
 //! dev picker is routed when the server runs with `--dev-auth`, and answered
-//! only for a loopback `Host`.
+//! only for a loopback `Host`. So is the page beside it,
+//! `/auth/dev/campaign`, which creates a campaign from JSON.
 
+mod dev_campaign;
 pub mod github;
 pub mod google;
 pub(crate) mod oauth;
@@ -124,7 +126,12 @@ pub(crate) fn router(state: &AppState) -> Router<AppState> {
         .route("/sign-out", routing::post(sign_out));
     let router = oauth::routes(router, &state.identity_providers);
     let router = if state.dev_auth {
-        router.route("/dev", routing::get(dev_picker).post(dev_sign_in))
+        router
+            .route("/dev", routing::get(dev_picker).post(dev_sign_in))
+            .route(
+                "/dev/campaign",
+                routing::get(dev_campaign::show).post(dev_campaign::create),
+            )
     } else {
         router
     };
@@ -149,7 +156,7 @@ async fn me(State(state): State<AppState>, headers: HeaderMap, jar: CookieJar) -
                 .iter()
                 .map(ConfiguredProvider::sign_in_method)
                 .collect();
-            if dev_picker_answers(&state, &headers) {
+            if dev_pages_answer(&state, &headers) {
                 methods.push(SignInMethod {
                     label: "Dev sign-in".to_string(),
                     url: DEV_PICKER.to_string(),
@@ -295,7 +302,7 @@ impl SessionId {
     }
 }
 
-/// Proof that the dev picker answers this request (see [`dev_picker_answers`]).
+/// Proof that the dev pages answer this request (see [`dev_pages_answer`]).
 /// As an extractor it answers `404` otherwise, and placed before a body
 /// extractor it answers before the body is read, so a public request is `404`
 /// whatever it carries.
@@ -308,7 +315,7 @@ impl FromRequestParts<AppState> for LoopbackDevAuth {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        if dev_picker_answers(state, &parts.headers) {
+        if dev_pages_answer(state, &parts.headers) {
             Ok(Self)
         } else {
             Err(StatusCode::NOT_FOUND)
@@ -316,11 +323,11 @@ impl FromRequestParts<AppState> for LoopbackDevAuth {
     }
 }
 
-/// Whether the dev picker answers this request: the server runs with
+/// Whether the dev pages answer this request: the server runs with
 /// `--dev-auth`, and the request's `Host` names this machine. A `Host` from
 /// anywhere else is refused even with the flag on, so a flag left on behind
 /// the public proxy, which forwards the public `Host`, hands out nothing.
-fn dev_picker_answers(state: &AppState, headers: &HeaderMap) -> bool {
+fn dev_pages_answer(state: &AppState, headers: &HeaderMap) -> bool {
     state.dev_auth
         && headers
             .get(header::HOST)

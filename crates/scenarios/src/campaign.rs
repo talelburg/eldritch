@@ -5,7 +5,9 @@
 //! [`CampaignRecord`]'s.
 
 use game_core::scenario::{Passage, ScenarioEnding, ScenarioId};
-use game_core::state::{CampaignLog, CampaignRecord, ChaosBag, ChaosToken, Difficulty};
+use game_core::state::{
+    CampaignListName, CampaignLog, CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty,
+};
 
 /// One campaign, as a constant of its own module.
 #[derive(Debug, Clone, Copy)]
@@ -20,6 +22,10 @@ pub struct Campaign {
     /// The **campaign introduction**: what its guide prints before its first
     /// scenario, verbatim, or `None` for a campaign that has none.
     pub introduction: Option<Passage>,
+    /// Every note its scenarios can record in the campaign log.
+    pub notes: &'static [CampaignNote],
+    /// Every named list of cards its campaign log has.
+    pub lists: &'static [CampaignListName],
     /// The campaign's sequence: what comes next, given the scenarios played so
     /// far, in order, and the campaign log.
     pub next_scenario: fn(&[PlayedScenario], &CampaignLog) -> NextScenario,

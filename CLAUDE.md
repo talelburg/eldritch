@@ -71,6 +71,9 @@ cargo run -p card-data-pipeline    # regenerate the corpus (only after bumping d
 cargo run -p server -- --dev-auth                    # API + WS on :8000, with the dev sign-in
 cd crates/web && trunk serve                         # WASM + hot-reload on :3000
 # then open http://localhost:3000 — proxy config is in crates/web/Trunk.toml
+# To test a campaign with a finished scenario, trauma, notes, earned cards or a dead investigator,
+# don't play up to it: create it from JSON at http://localhost:3000/auth/dev/campaign, which opens
+# with a working example
 # Single-port alternative (no hot-reload; what production serves):
 #   cd crates/web && trunk build  &&  cargo run -p server -- --dev-auth   # open :8000
 ```

@@ -46,7 +46,7 @@ use protocol::campaign_page::{CampaignInvestigator, CampaignPageRefusal, Campaig
 use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::scenario_result::WhatHappened;
-use protocol::ClientMessage;
+use protocol::{card_names, ClientMessage};
 
 use crate::campaign_introduction::CampaignIntroductionBox;
 use crate::card_image::{CardImage, Frame};
@@ -346,12 +346,12 @@ pub(crate) fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened)
         let added: Vec<String> = list
             .cards
             .iter()
-            .map(|card| names::card_name(cards, card))
+            .map(|card| card_names::card_name(cards, card))
             .collect();
         format!("{}: {}.", list.name.as_str(), added.join(", "))
     });
     let investigators = happened.investigators.iter().flat_map(|to| {
-        let name = names::card_name(cards, &to.investigator);
+        let name = card_names::card_name(cards, &to.investigator);
         let trauma = trauma_words(to.physical_trauma, to.mental_trauma)
             .map(|trauma| format!("{name}: {trauma}."));
         let experience = to.experience.as_ref().map(|earned| {
@@ -385,7 +385,7 @@ pub(crate) fn what_happened_lines(cards: &CardRegistry, happened: &WhatHappened)
 fn experience_line_words(cards: &CardRegistry, line: &ExperienceLine) -> String {
     match line {
         ExperienceLine::VictoryCard { code, victory } => {
-            format!("{} {victory}", names::card_name(cards, code))
+            format!("{} {victory}", card_names::card_name(cards, code))
         }
         ExperienceLine::Adjustment {
             source: AdjustmentSource::Resolution,
@@ -398,7 +398,7 @@ fn experience_line_words(cards: &CardRegistry, line: &ExperienceLine) -> String 
         ExperienceLine::Adjustment {
             source: AdjustmentSource::Card(code),
             amount,
-        } => format!("{} {amount}", names::card_name(cards, code)),
+        } => format!("{} {amount}", card_names::card_name(cards, code)),
     }
 }
 
@@ -663,7 +663,7 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             let seated = page.investigators.get(position)?;
             let text = format!(
                 "{} ({})",
-                names::card_name(cards, &seated.investigator),
+                card_names::card_name(cards, &seated.investigator),
                 holder_name(page, seated)
             );
             let record = page.so_far.record_of(&seated.investigator);
@@ -761,7 +761,7 @@ pub(crate) fn weakness_card(code: &CardCode) -> impl IntoView {
     let hover = Hover::new();
     let image = CardImage::front(code);
     let cards = registry::use_cards();
-    let name = names::card_name(cards, code);
+    let name = card_names::card_name(cards, code);
     let label = name.clone();
     view! {
         <span class="position-weakness" {..hover.handlers()} title=label>
@@ -979,7 +979,7 @@ fn AddInvestigator() -> impl IntoView {
                         .iter()
                         .any(|seated| seated.investigator == *code)
                 })
-                .map(|code| names::card_name(cards, &code))
+                .map(|code| card_names::card_name(cards, &code))
                 .collect();
             Some(Adding::Open { not_yet_used })
         })

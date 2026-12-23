@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 pub mod campaign_page;
 pub mod campaign_so_far;
 pub mod card_area;
+pub mod card_names;
 pub mod deck_json;
 pub mod deck_update;
 pub mod event_log;

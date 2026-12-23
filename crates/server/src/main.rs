@@ -32,7 +32,8 @@ struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
     /// Serve the dev sign-in picker at /auth/dev, which signs in as any
-    /// account on the allowlist. It answers only a loopback Host.
+    /// account on the allowlist, and /auth/dev/campaign, which creates a
+    /// campaign from JSON. They answer only a loopback Host.
     #[arg(long)]
     dev_auth: bool,
 }

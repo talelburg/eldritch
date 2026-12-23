@@ -456,6 +456,7 @@ const RESOLUTION_TEXTS: &[ResolutionText] = &[
 pub const SCENARIO: Scenario = Scenario {
     id: ID,
     name: "The Gathering",
+    resolutions: 3,
     module: Some(&MODULE),
 };
 

@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 
 use card_dsl::card_data::CardCode;
-use cards::decklist::ImportRefusal;
 use cards::weakness_pool::PoolShortfall;
 use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
@@ -17,13 +16,12 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::campaign_so_far::HelloCampaign;
 use protocol::deck_update::CheckNumber;
 use protocol::event_log::{Answered, BatchHeader, LogBatch, MultiPick};
-use protocol::live;
-use protocol::lobby::{DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
+use protocol::lobby::{self, DeckRefusal, LobbyRefusal, LobbyView, Member, MAX_PICKS};
 use protocol::membership::Membership;
 use protocol::permission::{self, Command, RefusalKind, Stage, Standing};
 use protocol::{
-    AbandonRefusal, AccountId, Applied, Assignment, CampaignEntry, CampaignId, LogPosition,
-    Refusal, ServerMessage, SignInMethod, SignedIn,
+    card_names, live, AbandonRefusal, AccountId, Applied, Assignment, CampaignEntry, CampaignId,
+    LogPosition, Refusal, ServerMessage, SignInMethod, SignedIn,
 };
 
 use crate::names;
@@ -1058,7 +1056,7 @@ fn reduce_refusal(state: &mut ClientState, refusal: Refusal) {
 /// nothing of the lobby.
 #[must_use]
 pub fn not_now_reason(lobby: Option<&LobbyView>, refusal: &LobbyRefusal) -> Option<String> {
-    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    let name = |investigator: &CardCode| card_names::card_name(&cards::REGISTRY, investigator);
     Some(match refusal {
         LobbyRefusal::Taken { investigator, by } => {
             let holder = lobby
@@ -1105,7 +1103,7 @@ fn not_ready_lines<'a>(
     investigators
         .iter()
         .map(|investigator| {
-            let name = names::card_name(&cards::REGISTRY, investigator);
+            let name = card_names::card_name(&cards::REGISTRY, investigator);
             match holder(investigator) {
                 Some(holder) => format!("{name} isn't ready ({holder})."),
                 None => format!("{name} isn't ready."),
@@ -1180,7 +1178,7 @@ pub fn offer_unanswered_line(
     };
     format!(
         "{}'s offer is unanswered ({answerer}).",
-        names::card_name(&cards::REGISTRY, card)
+        card_names::card_name(&cards::REGISTRY, card)
     )
 }
 
@@ -1198,59 +1196,6 @@ pub struct DeckRefused {
     pub replaces: Option<CardCode>,
     /// Why.
     pub reason: DeckRefusal,
-}
-
-/// What an import box says under itself of a deck refused for `reason`.
-///
-/// A sentence, then, for a deck holding cards that can't be played, each of
-/// them with its count, by name and any level above 0, or by code for a card
-/// the corpus doesn't hold.
-#[must_use]
-pub fn deck_refusal_text(reason: &DeckRefusal) -> (String, Vec<String>) {
-    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
-    let sentence = match reason {
-        DeckRefusal::NotALink => {
-            "That isn't a link to an arkham.build deck. Paste the address of the deck's page, \
-             or the JSON its Export JSON saves."
-                .to_string()
-        }
-        DeckRefusal::NotADeck => "That isn't an arkham.build deck.".to_string(),
-        DeckRefusal::NotFound => "arkham.build has no deck at that link: either it doesn't \
-             exist, or it isn't saved to an arkham.build account. If the deck's page says it is \
-             stored on this device, press Upload there, then try again."
-            .to_string(),
-        DeckRefusal::Unreachable {
-            status: Some(status),
-        } => {
-            format!("arkham.build couldn't be reached (status {status}), try again.")
-        }
-        DeckRefusal::Unreachable { status: None } => {
-            "arkham.build couldn't be reached (it timed out), try again.".to_string()
-        }
-        DeckRefusal::Import(ImportRefusal::Parallel { investigator }) => format!(
-            "This deck plays a parallel investigator ({}), which Eldritch can't play yet.",
-            name(investigator)
-        ),
-        DeckRefusal::OtherInvestigator { investigator } => format!(
-            "This deck is for {}. To play them, import it as a new investigator.",
-            name(investigator)
-        ),
-        DeckRefusal::Import(ImportRefusal::Unplayable { .. }) => {
-            "Eldritch can't play every card in this deck yet. Swap these out:".to_string()
-        }
-    };
-    let cards = match reason {
-        DeckRefusal::Import(ImportRefusal::Unplayable { cards }) => cards
-            .iter()
-            .map(|card| {
-                let name = card.name.clone().unwrap_or_else(|| card.code.to_string());
-                let name = names::with_level(&cards::REGISTRY, &card.code, name);
-                format!("{}× {name}", card.count)
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    (sentence, cards)
 }
 
 /// What the toast says of a `LobbyRefused` for `reason`, naming members from
@@ -1290,7 +1235,7 @@ pub fn page_not_now_reason(
     page: Option<&CampaignPageView>,
     refusal: &CampaignPageRefusal,
 ) -> Option<String> {
-    let name = |investigator: &CardCode| names::card_name(&cards::REGISTRY, investigator);
+    let name = |investigator: &CardCode| card_names::card_name(&cards::REGISTRY, investigator);
     Some(match refusal {
         CampaignPageRefusal::NotReady { investigators } => {
             not_ready_lines(investigators, |investigator| {
@@ -1386,14 +1331,16 @@ fn page_refused(state: &mut ClientState, reason: CampaignPageRefusal) {
 }
 
 /// What the update dialog says of a check or a confirm refused for `reason`: as
-/// [`deck_refusal_text`] for a deck, and otherwise as the toast says it, naming
-/// members from `page`.
+/// [`lobby::deck_refusal_text`] for a deck, and otherwise as the toast says it,
+/// naming members from `page`.
 pub(crate) fn update_refusal_text(
     page: Option<&CampaignPageView>,
     reason: CampaignPageRefusal,
 ) -> (String, Vec<String>) {
     match reason {
-        CampaignPageRefusal::DeckRefused(reason) => deck_refusal_text(&reason),
+        CampaignPageRefusal::DeckRefused(reason) => {
+            lobby::deck_refusal_text(&cards::REGISTRY, &reason)
+        }
         reason => (page_refusal_text(page, reason), Vec::new()),
     }
 }

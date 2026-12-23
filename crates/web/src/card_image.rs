@@ -19,9 +19,10 @@
 use card_dsl::card_data::{CardCode, CardMetadata, CardType};
 use game_core::card_registry::CardRegistry;
 use leptos::prelude::*;
+use protocol::card_names;
 
 use crate::badge::{corner_badges, Badge, SlotHovers};
-use crate::{names, registry};
+use crate::registry;
 
 /// `ArkhamDB`'s base: card images are hotlinked from
 /// `https://arkhamdb.com/bundles/cards/<code>.png`.
@@ -266,7 +267,7 @@ impl CardImage {
             .and_then(|meta| meta.back_name.clone());
         Self {
             src: image_url(use_image_base(), code, side),
-            alt: back_name.unwrap_or_else(|| names::card_name(cards, code)),
+            alt: back_name.unwrap_or_else(|| card_names::card_name(cards, code)),
             orientation,
             crop: card_type.map_or(Crop::MIDDLE, crop),
             broken: RwSignal::new(false),

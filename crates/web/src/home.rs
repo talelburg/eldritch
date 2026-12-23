@@ -13,9 +13,10 @@ use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use game_core::state::Phase;
 use leptos::prelude::*;
-use protocol::permission;
 use protocol::waiting::{Need, WaitsOn};
-use protocol::{CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded};
+use protocol::{
+    card_names, permission, CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded,
+};
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, ConnStatus, Screen};
@@ -179,7 +180,7 @@ fn investigator(
     entry: &CampaignEntry,
     seated: &EntryInvestigator,
 ) -> impl IntoView {
-    let name = names::card_name(cards, &seated.investigator);
+    let name = card_names::card_name(cards, &seated.investigator);
     let fate = seated.fate.and_then(campaign_page::fate_words);
     let sitting_out = seated.sitting_out && fate.is_none();
     let name = if fate.is_some() {
@@ -245,7 +246,7 @@ fn place(entry: &CampaignEntry) -> Option<String> {
 
 /// What a pill says of `need`: one thing the account can do.
 fn need_words(cards: &'static CardRegistry, need: &Need) -> String {
-    let name = |code| names::card_name(cards, code);
+    let name = |code| card_names::card_name(cards, code);
     match need {
         Need::Prompt(investigator) => format!("{} needs you", name(investigator)),
         Need::NotReady(investigator) => format!("{} isn't ready", name(investigator)),

@@ -9,7 +9,7 @@
 use card_dsl::card_data::CardCode;
 use leptos::prelude::*;
 use protocol::campaign_page::{CampaignInvestigator, CampaignPageView};
-use protocol::{CampaignReading, HowItEnded};
+use protocol::{card_names, CampaignReading, HowItEnded};
 
 use crate::card_image::{CardImage, Frame};
 use crate::history::{History, Story, Telling};
@@ -134,7 +134,7 @@ impl EndedUp {
                 story_cards: record
                     .iter()
                     .flat_map(|record| &record.earned_cards)
-                    .map(|card| names::card_name(cards, card))
+                    .map(|card| card_names::card_name(cards, card))
                     .collect(),
             },
             Fared::Lost,
@@ -201,7 +201,7 @@ fn Investigators() -> impl IntoView {
                     {CardImage::front(&one.investigator).view(Frame::Marker, ())}
                 </span>
                 <div>
-                    <b class="ended-up-name">{names::card_name(cards, &one.investigator)}</b>
+                    <b class="ended-up-name">{card_names::card_name(cards, &one.investigator)}</b>
                     <div class="ended-up-holder">{one.holder}</div>
                     {how}
                 </div>

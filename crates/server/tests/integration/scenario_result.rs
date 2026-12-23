@@ -99,7 +99,7 @@ pub(crate) async fn start(members: &mut TwoMembers) -> Board {
 }
 
 /// The next frame on `ws`, which must be a `Hello`, as a [`Board`].
-async fn recv_board(ws: &mut Client) -> Board {
+pub(crate) async fn recv_board(ws: &mut Client) -> Board {
     match common::recv_within(ws).await {
         ServerMessage::Hello {
             assigned,

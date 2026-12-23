@@ -20,11 +20,11 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
 use protocol::lobby::DeckRefusal;
 use protocol::permission::CampaignPageCommand;
-use protocol::ClientMessage;
+use protocol::{card_names, ClientMessage};
 
 use crate::lobby::{self, Offer};
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{campaign_page, names, registry, sender};
+use crate::{campaign_page, registry, sender};
 
 /// The open dialog that updates an investigator's deck.
 #[derive(Debug, Clone, PartialEq)]
@@ -213,7 +213,10 @@ pub(crate) fn UpdateDeckDialog() -> impl IntoView {
 fn OpenDialog(investigator: CardCode) -> impl IntoView {
     let store = store::use_store();
     let cards = registry::use_cards();
-    let title = format!("Update {}'s deck", names::card_name(cards, &investigator));
+    let title = format!(
+        "Update {}'s deck",
+        card_names::card_name(cards, &investigator)
+    );
     let heading = title.clone();
     let link = store
         .with_untracked(|s| kept_link(s.campaign_page.as_ref(), &investigator))
@@ -316,7 +319,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
         difference,
     } = checked;
     let same_cards = (difference == DeckDifference::default()).then(|| {
-        let name = names::card_name(cards, &deck.decklist.investigator);
+        let name = card_names::card_name(cards, &deck.decklist.investigator);
         view! {
             <p class="same-cards">{format!("Same cards as the deck {name} has.")}</p>
             {fixed_link.then(|| view! {
@@ -366,7 +369,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
 /// reaches the record only at Start.
 fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist) -> Vec<String> {
     let investigator = &decklist.investigator;
-    let name = names::card_name(cards, investigator);
+    let name = card_names::card_name(cards, investigator);
     let record = page.so_far.record_of(investigator);
     let weaknesses = record.map_or(&[][..], |record| &record.basic_weaknesses);
     let has_lita = record.is_some_and(|record| record.earned_cards.contains(&lita_chantler::CODE))
@@ -379,7 +382,7 @@ fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist
         .iter()
         .filter_map(|note| match note {
             DeckNote::LitaLeftOut => (!has_lita).then(|| {
-                let lita = names::card_name(cards, &lita_chantler::CODE);
+                let lita = card_names::card_name(cards, &lita_chantler::CODE);
                 format!("{lita} is left out: {name} hasn't earned her.")
             }),
             DeckNote::BasicWeaknessLeftOut { card, .. } if weaknesses.contains(card) => None,
@@ -390,7 +393,7 @@ fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist
                 drawn => {
                     let drawn: Vec<String> = drawn
                         .iter()
-                        .map(|card| names::card_name(cards, card))
+                        .map(|card| card_names::card_name(cards, card))
                         .collect();
                     format!(
                         "{listed} is left out: {name}'s weakness is {}.",
@@ -407,6 +410,6 @@ fn note_lines(cards: &CardRegistry, page: &CampaignPageView, decklist: &Decklist
 fn copies_lines(cards: &CardRegistry, copies: &BTreeMap<CardCode, u32>) -> Vec<String> {
     copies
         .iter()
-        .map(|(code, count)| format!("{count}× {}", names::card_name_with_level(cards, code)))
+        .map(|(code, count)| format!("{count}× {}", card_names::card_name_with_level(cards, code)))
         .collect()
 }

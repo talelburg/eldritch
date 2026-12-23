@@ -11,6 +11,7 @@ pub mod auth;
 pub mod campaign;
 pub mod config;
 pub mod db;
+mod dev_campaign;
 pub mod fingerprint;
 mod id;
 pub mod lifecycle;
@@ -61,7 +62,8 @@ pub struct AppState {
     /// Directory holding the built client bundle (`index.html`, JS, wasm),
     /// served as the router fallback.
     dist_dir: PathBuf,
-    /// Whether the dev sign-in picker is routed (`--dev-auth`).
+    /// Whether the dev pages, the sign-in picker and the dev campaign, are
+    /// routed (`--dev-auth`).
     dev_auth: bool,
     /// The identity providers offered at sign-in, in the order the sign-in
     /// screen lists them.
@@ -79,7 +81,7 @@ pub struct AppState {
     /// a page from any other origin is refused; with none, no origin is
     /// checked.
     public_origin: Option<Origin>,
-    /// Where a deck pasted into a lobby as a link is fetched from.
+    /// Where a deck given as a link is fetched from.
     arkham_build: ArkhamBuild,
 }
 
@@ -156,7 +158,7 @@ impl AppState {
         }
     }
 
-    /// Fetch the decks pasted into a lobby as links through `arkham_build`.
+    /// Fetch the decks given as links through `arkham_build`.
     /// arkham.build's own API by default; tests point it at a fake.
     #[must_use]
     pub fn with_arkham_build(self, arkham_build: ArkhamBuild) -> Self {
@@ -166,8 +168,9 @@ impl AppState {
         }
     }
 
-    /// Route the dev sign-in picker, `/auth/dev`, or not. Off by default. On,
-    /// it answers only requests whose `Host` is loopback.
+    /// Route the dev pages, the sign-in picker at `/auth/dev` and the dev
+    /// campaign at `/auth/dev/campaign`, or not. Off by default. On, they
+    /// answer only requests whose `Host` is loopback.
     #[must_use]
     pub fn with_dev_auth(self, dev_auth: bool) -> Self {
         Self { dev_auth, ..self }

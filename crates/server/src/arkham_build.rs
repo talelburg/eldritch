@@ -12,9 +12,10 @@
 
 use std::time::Duration;
 
-use cards::decklist::ArkhamBuildDeck;
+use cards::decklist::{self, ArkhamBuildDeck};
+use game_core::card_registry::CardRegistry;
 use protocol::deck_json::DeckJson;
-use protocol::lobby::DeckRefusal;
+use protocol::lobby::{DeckRefusal, ImportedDeck};
 use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode};
 use serde_json::Value;
@@ -97,6 +98,20 @@ impl ArkhamBuild {
         Ok(fetched(json, Some(&link)))
     }
 
+    /// The deck `pasted` names, [read](Self::read) and then
+    /// [imported](FetchedDeck::import) into `cards`.
+    ///
+    /// # Errors
+    ///
+    /// As those two.
+    pub(crate) async fn import(
+        &self,
+        pasted: &str,
+        cards: &CardRegistry,
+    ) -> Result<ImportedDeck, DeckRefusal> {
+        self.read(pasted).await?.import(cards)
+    }
+
     /// The body of the API's answer for `link`.
     async fn fetch(&self, link: &DeckLink) -> Result<Vec<u8>, DeckRefusal> {
         let mut url = self.api.clone();
@@ -142,6 +157,23 @@ pub(crate) struct FetchedDeck {
     /// Whether that link always finds this version, so an upgrade needs
     /// another link. Never for pasted JSON.
     pub(crate) fixed_link: bool,
+}
+
+impl FetchedDeck {
+    /// This deck mapped and checked against `cards` ([`decklist::import`]),
+    /// with its name and link.
+    ///
+    /// # Errors
+    ///
+    /// [`DeckRefusal::Import`] for a deck the importer refuses.
+    pub(crate) fn import(self, cards: &CardRegistry) -> Result<ImportedDeck, DeckRefusal> {
+        let decklist = decklist::import(&self.deck, cards).map_err(DeckRefusal::Import)?;
+        Ok(ImportedDeck {
+            name: self.name,
+            link: self.link,
+            decklist,
+        })
+    }
 }
 
 /// Which API path, and which kind of `share`, fetches a link's deck.
