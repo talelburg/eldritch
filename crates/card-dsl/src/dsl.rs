@@ -1,5 +1,6 @@
-//! The card-effect DSL: the vocabulary a card declares its abilities in, as
-//! [`Ability`] values: a constant, a chaos symbol ability, or an initiated
+//! The card-effect DSL: the vocabulary a card declares its abilities in.
+//!
+//! An [`Ability`] is a constant, a chaos symbol ability, or an initiated
 //! ability, which pairs a [`Trigger`] with an [`Effect`] tree.
 //!
 //! The DSL describes and the engine resolves. `game-core`'s evaluator steps an
@@ -4027,8 +4028,9 @@ fn on_skill_test_resolution(
     )
 }
 
-/// Construct a [`Trigger::OnEvent`] ability for the given pattern
-/// and timing. Costs are empty; a reaction that prints one (Pickpocketing
+/// Construct a [`Trigger::OnEvent`] ability for the given pattern and timing.
+///
+/// Costs are empty; a reaction that prints one (Pickpocketing
 /// 01046's *"exhaust Pickpocketing"*) chains [`InitiatedAbility::with_costs`].
 #[must_use]
 pub fn on_event(
