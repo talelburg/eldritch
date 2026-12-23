@@ -14,7 +14,7 @@
 //! # Scope
 //!
 //! `abilities()` ships both halves: the `[reaction]` and the
-//! `[elder_sign]`. The elder-sign is a [`Trigger::ElderSign`] carrying a
+//! `[elder_sign]`. The elder sign is a [`ChaosSymbolAbility::ElderSign`] with a
 //! modifier-only token outcome, `IntExpr::Count(Quantity::CluesAtControllerLocation)`
 //! — "+1 for each clue on your location" — which the skill-test resolution
 //! records unevaluated when Roland's elder-sign token is drawn and reads at
@@ -40,7 +40,7 @@
 //! enemy (e.g. Guard Dog)."* (<https://arkhamdb.com/card/01001>).
 //!
 //! [`Trigger::OnEvent`]: card_dsl::dsl::Trigger::OnEvent
-//! [`Trigger::ElderSign`]: card_dsl::dsl::Trigger::ElderSign
+//! [`ChaosSymbolAbility::ElderSign`]: card_dsl::dsl::ChaosSymbolAbility::ElderSign
 //! [`EventPattern::EnemyDefeated`]: card_dsl::dsl::EventPattern::EnemyDefeated
 //! [`EventTiming::After`]: card_dsl::dsl::EventTiming::After
 //! [`LocationTarget::YourLocation`]: card_dsl::dsl::LocationTarget::YourLocation
@@ -66,7 +66,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// - `[elder_sign]` effect: "+1 for each clue on your location."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::reaction_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: true,

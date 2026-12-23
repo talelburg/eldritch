@@ -678,22 +678,23 @@ pub(super) fn acknowledge_outcome(cx: &mut Cx) -> EngineOutcome {
 /// The token is drawn once per pass; the cursor is pre-advanced to
 /// `DetermineOutcome` before the emit, so a soak window suspending inside the
 /// ST.4 effects resumes there and re-draws nothing. As it comes out it is
-/// substituted, once, by any [`Effect::TreatRevealedToken`] on the performer's
-/// cards ([`counted_token`]): The Necronomicon 01009 counts an `[elder_sign]`
-/// as an `[auto_fail]`. Every later read — the resolution, the chaos symbol
-/// effect at ST.4 and ST.7, and the reveal clause — takes the counted token, so
-/// a substituted elder sign never initiates the investigator's elder-sign
-/// ability. [`ChaosTokenRevealed`](Event::ChaosTokenRevealed) names the token
-/// drawn with the counted token's resolution; the drawn token, the counted one
-/// and that resolution ride the timing event to the resolve step, which keeps
-/// them on [`token`](InFlightSkillTest::token), pending until it reveals them.
-/// The skip above leaves no token, and a cancelled one stays pending until the
-/// redraw replaces it, so [`revealed`](InFlightSkillTest::revealed) is `None`
-/// for both. The outcome's result-conditional parts
-/// (Cultist 01104's `on_fail` horror) are not kept: the ST.7
-/// [`ApplyResults`](SkillTestStep::ApplyResults) step looks the outcome up
-/// again from the counted token and picks one part by the (by then known)
-/// result.
+/// substituted, once, by any
+/// [`InvestigatorConstant::TreatRevealedToken`](card_dsl::dsl::InvestigatorConstant::TreatRevealedToken)
+/// that reaches the performer ([`counted_token`]): The Necronomicon 01009
+/// counts an `[elder_sign]` as an `[auto_fail]`. Every later read — the
+/// resolution, the chaos symbol effect at ST.4 and ST.7, and the reveal clause
+/// — takes the counted token, so a substituted elder sign never initiates the
+/// investigator's elder-sign ability.
+/// [`ChaosTokenRevealed`](Event::ChaosTokenRevealed) names the token drawn with
+/// the counted token's resolution; the drawn token, the counted one and that
+/// resolution ride the timing event to the resolve step, which keeps them on
+/// [`token`](InFlightSkillTest::token), pending until it reveals them. The skip
+/// above leaves no token, and a cancelled one stays pending until the redraw
+/// replaces it, so [`revealed`](InFlightSkillTest::revealed) is `None` for
+/// both. The outcome's result-conditional parts (Cultist 01104's `on_fail`
+/// horror) are not kept: the ST.7 [`ApplyResults`](SkillTestStep::ApplyResults)
+/// step looks the outcome up again from the counted token and picks one part by
+/// the (by then known) result.
 ///
 /// A scenario symbol's modifier is an [`IntExpr`]. The recorded row keeps it
 /// unevaluated, so ST.5 reads it live; the `i8` that

@@ -32,20 +32,22 @@
 //! *location* doing the same, and The Ritual Begins 01144 an *agenda*
 //! modifying every enemy — none of them reachable from a scan keyed on
 //! the acting investigator's own cards. Which entity a swept modifier
-//! reaches is decided by its [`ModifierAudience`], not by where its
-//! source happens to sit.
+//! reaches is decided by its audience
+//! ([`InvestigatorAudience`](card_dsl::dsl::InvestigatorAudience),
+//! [`EnemyAudience`](card_dsl::dsl::EnemyAudience)), not by where its source
+//! happens to sit.
 //!
-//! Modifiers whose lifetime is decoupled from any card's zone are
-//! *recorded* instead of derived — [`GameState::recorded_modifiers`].
-//! Today those are the [`ModifierScope::ThisSkillTest`] row an activated
-//! ability pushes and the one-shot modifier an initiating effect grants
-//! the test it starts (a weapon's *"+N \[combat\] for this attack"*,
-//! Flashlight 01087's *"-2 shroud for this investigation"*). Each carries
-//! the [`SkillTestId`](crate::state::SkillTestId) of the test it was bought
-//! for and is inert under any other, and each names its own target — so a
-//! row can modify a location as readily as an investigator. A recorded row
-//! stores its delta as an **expression**, evaluated at read time exactly as
-//! a swept modifier's condition is. A row can carry the test's
+//! Modifiers whose lifetime is decoupled from any card's zone are *recorded*
+//! instead of derived — [`GameState::recorded_modifiers`]. Today those are the
+//! [`ModifierScope::ThisSkillTest`](card_dsl::dsl::ModifierScope::ThisSkillTest)
+//! row an activated ability pushes and the one-shot modifier an initiating
+//! effect grants the test it starts (a weapon's *"+N \[combat\] for this
+//! attack"*, Flashlight 01087's *"-2 shroud for this investigation"*). Each
+//! carries the [`SkillTestId`](crate::state::SkillTestId) of the test it was
+//! bought for and is inert under any other, and each names its own target — so
+//! a row can modify a location as readily as an investigator. A recorded row
+//! stores its delta as an **expression**, evaluated at read time exactly as a
+//! swept modifier's condition is. A row can carry the test's
 //! [determination](card_dsl::dsl::Determination) in place of a delta — the
 //! `[auto_fail]` chaos token writes one — which is read through
 //! [`test_determination`] rather than folded additively.
@@ -88,18 +90,17 @@
 
 use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{
-    Determination, Effect, ModifierAudience, ModifierScope, SkillTestKind, Stat, TokenOutcome,
-    Trigger,
+    Ability, ChaosSymbolAbility, Determination, EnemyConstant, InvestigatorConstant,
+    LocationConstant, SkillTestKind, Stat, TokenOutcome,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::abilities_in_effect::{self, AbilityView};
-use crate::engine::board::{self, Placement};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::state::{
-    AbilitySource, CardInPlay, CardInstanceId, DifficultyBasis, EffectOrigin, GameState,
-    InvestigatorId, RecordedModifierKind,
+    AbilitySource, CardInstanceId, DifficultyBasis, EffectOrigin, GameState, InvestigatorId,
+    RecordedModifierKind,
 };
 
 /// Which entity's quantity is being asked about.
@@ -137,19 +138,19 @@ pub enum ModifiedQuantity {
 /// The evaluation context a read needs: whether it happens inside a
 /// skill test, and of what kind.
 ///
-/// This is the whole of the context [`ModifierScope`] can ask about, and
-/// it is derivable from the state — see [`ReadContext::from_state`]. A
+/// This is what a constant's
+/// [`Condition::SkillTestKind`](card_dsl::dsl::Condition::SkillTestKind) is
+/// answered from, and it is derivable from the state — see [`ReadContext::from_state`]. A
 /// caller passes [`OutsideTest`](Self::OutsideTest) explicitly when it
-/// wants only always-on modifiers regardless of what is in flight (prey
+/// wants a *"while investigating"* left out whatever is in flight (prey
 /// ranking, which resolves outside any test of its own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReadContext {
-    /// No skill test bears on the read: only
-    /// [`ModifierScope::WhileInPlay`] modifiers apply.
+    /// No skill test bears on the read: a constant conditioned on one is off,
+    /// and a row recorded for one doesn't count.
     OutsideTest,
-    /// The read happens during a skill test of this kind, so
-    /// [`ModifierScope::WhileInPlayDuring`] modifiers matching it apply
-    /// too.
+    /// The read happens during a skill test of this kind, so constants
+    /// conditioned on that kind are on.
     DuringTest(SkillTestKind),
 }
 
@@ -537,45 +538,39 @@ fn base_value(
     }
 }
 
-/// Sweep the board, pushing every active modifier that reaches `target`.
+/// Push every constant modifier that reaches `target`.
 ///
-/// The cards swept are [`board::walk_active`]: the board walk less those in an
-/// eliminated investigator's area (Rules Reference p.10 removes them from play;
-/// in elimination's step-0 window they are still on the board, and must not
-/// keep projecting modifiers). The contributions come in the walk's order;
-/// nothing reads that order, since [`ModifierBreakdown::total`] is a
-/// commutative fold.
+/// The cards swept, the audience and the condition are the
+/// [`AbilityView`]'s constant sweep, which every reader of a constant shares;
+/// this one takes the modifiers of `quantity`. An eliminated investigator's
+/// cards are left out: `glossary/Elimination.md` removes them from play, and in
+/// its step-0 window they are still on the board but must not keep projecting
+/// modifiers. The contributions come in the walk's order; nothing
+/// reads that order, since [`ModifierBreakdown::total`] is a commutative fold.
 ///
-/// Matches a **bare** `Effect::Modify` under `Trigger::Constant`. A
-/// modifier gated on a predicate — `Effect::If { condition, then:
-/// Modify }` — is skipped. That is a card-expressiveness gap
-/// rather than a read-time one: everything matched here is re-derived
-/// at every read. Wiring it needs `Condition` variants no card can
-/// express yet *and* a decision about who "you" is for a source with no
-/// controller. TODO(#679): read a conditional constant modifier.
+/// # The condition is checked last
+///
+/// The stat and the audience are matched first, so a modifier's condition may
+/// read a modified value other than the one it modifies: that read never comes
+/// back to it. One that reads its own quantity would loop, as would two
+/// modifiers whose conditions read each other's. No card has either (ADR 0014
+/// lists the rest).
+///
+/// "You" in it is the investigator whose value is read; a modifier on an enemy
+/// or a location has none, and a condition that needs one does not hold (ADR
+/// 0019).
 ///
 /// # A granted modifier is a modifier
 ///
-/// The abilities a card sits behind here come from an
-/// [`AbilityView`], the same funnel every
-/// *ability* path uses — so they are the printed ones on the side in effect
-/// **plus** whatever the board grants (ADR 0014). Lita Chantler 01117's
-/// *"Each investigator at your location gets +1 \[combat\]"* is granted to her
-/// by her own card while a player controls her, and a sweep reading
-/// `abilities_for` directly would have found her printing nothing and
-/// contributed nothing.
-///
-/// The sweep builds one view per read and asks it per card, so finding every
-/// card's grants is one walk, not one walk per card. Routing through the view
-/// has one consequence, deliberate:
-///
-/// - **A grant's condition is evaluated during a modifier read.** The view
-///   answers a non-board-global condition through `eval_condition`, which could
-///   in principle ask for a modified value and re-enter this sweep. It does not
-///   today: both corpus grants — Lita's and the Parlor 01115's — condition on
-///   `Condition::ControlStatus`, which is board-global and reads no modified
-///   quantity. A future grant conditioned on a *stat* is the case that would
-///   need a depth guard.
+/// The sweep reads each card's abilities in effect, the printed ones **plus**
+/// whatever the board grants (ADR 0014): Lita Chantler 01117's *"Each
+/// investigator at your location gets +1 \[combat\]"* is granted to her by her
+/// own card while a player controls her. So **a grant's condition is evaluated
+/// during a modifier read**, before anything is matched against the abilities
+/// it grants. One that reads any modified value would re-enter this sweep and
+/// loop. Both corpus grants — Lita's and the Parlor 01115's — condition on
+/// `Condition::ControlStatus`, which reads no modified quantity. A future grant
+/// conditioned on a *stat* is the case that would need a depth guard.
 fn sweep(
     state: &GameState,
     registry: &CardRegistry,
@@ -584,58 +579,33 @@ fn sweep(
     context: ReadContext,
     out: &mut Vec<Contribution>,
 ) {
-    let view = AbilityView::new(state, registry);
-    let mut visit = |code: &CardCode,
-                     instance: Option<&CardInPlay>,
-                     placement: Placement,
-                     source: AbilitySource| {
-        // The funnel: the side in effect — a location's back's constants while
-        // unrevealed, its front's while revealed — plus whatever the
-        // board grants this card. The address each ability comes paired
-        // with names it across a suspension; a modifier is read fresh at every
-        // read and never suspended, so it is dropped here.
-        let Some(abilities) = view.for_source(source, code) else {
-            return;
-        };
-        for (_, ability) in &abilities {
-            if ability.trigger != Trigger::Constant {
-                continue;
-            }
-            let Effect::Modify {
-                stat,
-                delta,
-                scope,
-                audience,
-            } = &ability.effect
-            else {
-                continue;
-            };
-            if !scope_applies(*scope, context)
-                || !stat_matches(*stat, quantity)
-                || !audience_reaches(state, placement, *audience, target)
-            {
-                continue;
-            }
-            out.push(Contribution {
-                source: ContributionSource::Card {
-                    code: code.clone(),
-                    instance: instance.map(|c| c.instance_id),
-                },
-                delta: *delta,
-            });
+    let view = AbilityView::in_context(state, registry, context);
+    let of_quantity = |stat: Stat, delta: i8| stat_matches(stat, quantity).then_some(delta);
+    let modifiers = match target {
+        ModifierTarget::Investigator(id) => {
+            view.reaching_investigator(id, |effect| match *effect {
+                InvestigatorConstant::Modify { stat, delta } => of_quantity(stat, delta),
+                _ => None,
+            })
         }
+        ModifierTarget::Enemy(id) => view.reaching_enemy(id, |effect| match *effect {
+            EnemyConstant::Modify { stat, delta } => of_quantity(stat, delta),
+        }),
+        ModifierTarget::Location(id) => view.reaching_location(id, |effect| match *effect {
+            LocationConstant::Modify { stat, delta } => of_quantity(stat, delta),
+            _ => None,
+        }),
+        // Only its difficulty is ever modified, which is read off the location
+        // or the enemy the test is against.
+        ModifierTarget::Test => return,
     };
-
-    // Every card on the board — not just the target's, so Lita Chantler 01117
-    // can reach a teammate.
-    for card in board::walk_active(state) {
-        visit(
-            card.code(),
-            card.card.instance(),
-            card.placement,
-            card.source,
-        );
-    }
+    out.extend(modifiers.into_iter().map(|modifier| Contribution {
+        source: ContributionSource::Card {
+            code: modifier.card.code().clone(),
+            instance: modifier.card.source.instance(),
+        },
+        delta: modifier.value,
+    }));
 }
 
 /// The recorded half of the population: rows whose lifetime is
@@ -704,22 +674,6 @@ fn collect_recorded(
     }
 }
 
-/// Whether a constant-trigger [`ModifierScope`] contributes under
-/// `context`.
-///
-/// [`WhileInPlay`](ModifierScope::WhileInPlay) is unqualified — it
-/// applies to every read. [`WhileInPlayDuring`](ModifierScope::WhileInPlayDuring)
-/// needs a test of the matching kind (Magnifying Glass 01030's *"+1
-/// \[intellect\] while investigating"*). The non-constant scopes are
-/// recorded rows, never swept.
-fn scope_applies(scope: ModifierScope, context: ReadContext) -> bool {
-    match scope {
-        ModifierScope::WhileInPlay => true,
-        ModifierScope::WhileInPlayDuring(kind) => context == ReadContext::DuringTest(kind),
-        ModifierScope::ThisSkillTest => false,
-    }
-}
-
 /// Whether a DSL [`Stat`] names the quantity being asked about.
 fn stat_matches(stat: Stat, quantity: ModifiedQuantity) -> bool {
     match quantity {
@@ -735,49 +689,8 @@ fn stat_matches(stat: Stat, quantity: ModifiedQuantity) -> bool {
     }
 }
 
-/// Whether a modifier declared with `audience`, on a source sitting at
-/// `placement`, reaches `target`.
-fn audience_reaches(
-    state: &GameState,
-    placement: Placement,
-    audience: ModifierAudience,
-    target: ModifierTarget,
-) -> bool {
-    match (audience, target) {
-        (ModifierAudience::Controller, ModifierTarget::Investigator(id)) => {
-            placement.investigator() == Some(id)
-        }
-        (ModifierAudience::EachInvestigatorAtSourceLocation, ModifierTarget::Investigator(id)) => {
-            let Some(here) = placement.location(state) else {
-                return false;
-            };
-            state
-                .investigators
-                .get(&id)
-                .is_some_and(|inv| inv.current_location == Some(here))
-        }
-        (ModifierAudience::EachEnemyAtSourceLocation, ModifierTarget::Enemy(id)) => {
-            let Some(here) = placement.location(state) else {
-                return false;
-            };
-            state
-                .enemies
-                .get(&id)
-                .is_some_and(|enemy| enemy.current_location == Some(here))
-        }
-        (ModifierAudience::EachEnemy, ModifierTarget::Enemy(_)) => true,
-        (ModifierAudience::AttachedCard, ModifierTarget::Location(id)) => {
-            placement == Placement::LocationAttachment(id)
-        }
-        (ModifierAudience::AttachedCard, ModifierTarget::Enemy(id)) => {
-            placement == Placement::EnemyAttachment(id)
-        }
-        _ => false,
-    }
-}
-
 /// The controller's **elder-sign** [`TokenOutcome`]: the whole outcome on
-/// their investigator card's [`Trigger::ElderSign`] ability — the modifier
+/// their investigator card's [`ChaosSymbolAbility::ElderSign`] — the modifier
 /// and the `immediate` / `on_success` / `on_fail` effects — cloned as
 /// declared, nothing evaluated.
 ///
@@ -835,12 +748,10 @@ pub(crate) fn elder_sign_outcome(
         AbilitySource::InPlay(card.instance_id),
         &card.code,
     )?;
-    abilities
-        .iter()
-        .find_map(|(_, ability)| match &ability.trigger {
-            Trigger::ElderSign { outcome } => Some(outcome.clone()),
-            _ => None,
-        })
+    abilities.iter().find_map(|(_, ability)| match ability {
+        Ability::ChaosSymbol(ChaosSymbolAbility::ElderSign { outcome }) => Some(outcome.clone()),
+        _ => None,
+    })
 }
 
 /// The [`Stat`] a tested [`SkillKind`] names.

@@ -20,8 +20,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, HarmKind, HarmPlacedScope, HarmTakenScope,
-    IntExpr, InvestigatorTarget,
+    self, Effect, EventPattern, EventTiming, HarmKind, HarmPlacedScope, HarmTakenScope,
+    InitiatedAbility, IntExpr, InvestigatorTarget,
 };
 use cards::impls::psychosis;
 use game_core::assert_no_event;
@@ -92,7 +92,7 @@ fn soaker() -> CardMetadata {
 }
 
 /// Horror the controller takes, in `timing`'s cell.
-fn on_horror_taken(timing: EventTiming, effect: Effect) -> Ability {
+fn on_horror_taken(timing: EventTiming, effect: Effect) -> InitiatedAbility {
     dsl::reaction_on_event(
         EventPattern::HarmTaken {
             kind: HarmKind::Horror,
@@ -110,11 +110,11 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(treachery(&PREVENT))
             .with_abilities(PREVENT, || {
-                vec![on_horror_taken(EventTiming::When, Effect::Cancel)]
+                dsl::abilities![on_horror_taken(EventTiming::When, Effect::Cancel)]
             })
             .with_card(treachery(&DIRECT))
             .with_abilities(DIRECT, || {
-                vec![
+                dsl::abilities![
                     dsl::reaction_on_event(
                         EventPattern::HarmPlaced {
                             kind: HarmKind::Horror,

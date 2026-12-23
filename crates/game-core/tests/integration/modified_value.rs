@@ -12,7 +12,10 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{self, ModifierAudience, ModifierScope, Stat};
+use card_dsl::dsl::{
+    self, ConstantEffect, EnemyAudience, EnemyConstant, InvestigatorAudience, InvestigatorConstant,
+    LocationConstant, Stat,
+};
 use game_core::assert_event;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::modified_value::{
@@ -65,58 +68,64 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(LITA, || {
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::EachInvestigatorAtSourceLocation,
-                    Stat::Combat,
-                    1,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(dsl::investigators(
+                    InvestigatorAudience::AtSourceLocation,
+                    InvestigatorConstant::Modify {
+                        stat: Stat::Combat,
+                        delta: 1
+                    }
                 ))]
             })
             .with_abilities(WHATELEY, || {
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::EachInvestigatorAtSourceLocation,
-                    Stat::Willpower,
-                    -1,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(dsl::investigators(
+                    InvestigatorAudience::AtSourceLocation,
+                    InvestigatorConstant::Modify {
+                        stat: Stat::Willpower,
+                        delta: -1
+                    }
                 ))]
             })
             .with_abilities(FOG, || {
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::AttachedCard,
-                    Stat::Shroud,
-                    2,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(ConstantEffect::Location(
+                    LocationConstant::Modify {
+                        stat: Stat::Shroud,
+                        delta: 2
+                    }
                 ))]
             })
             .with_abilities(WHIPPOORWILL, || {
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::EachInvestigatorAtSourceLocation,
-                    Stat::Intellect,
-                    -1,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(dsl::investigators(
+                    InvestigatorAudience::AtSourceLocation,
+                    InvestigatorConstant::Modify {
+                        stat: Stat::Intellect,
+                        delta: -1
+                    }
                 ))]
             })
             .with_abilities(TOWERING_BEASTS, || {
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::AttachedCard,
-                    Stat::Fight,
-                    1,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(dsl::enemies(
+                    EnemyAudience::Attached,
+                    EnemyConstant::Modify {
+                        stat: Stat::Fight,
+                        delta: 1
+                    }
                 ))]
             })
             .with_abilities(RITUAL_BEGINS, || {
-                vec![
-                    dsl::constant(dsl::modify_for(
-                        ModifierAudience::EachEnemy,
-                        Stat::Fight,
-                        1,
-                        ModifierScope::WhileInPlay,
+                dsl::abilities![
+                    dsl::constant(dsl::enemies(
+                        EnemyAudience::Each,
+                        EnemyConstant::Modify {
+                            stat: Stat::Fight,
+                            delta: 1
+                        }
                     )),
-                    dsl::constant(dsl::modify_for(
-                        ModifierAudience::EachEnemy,
-                        Stat::Evade,
-                        1,
-                        ModifierScope::WhileInPlay,
+                    dsl::constant(dsl::enemies(
+                        EnemyAudience::Each,
+                        EnemyConstant::Modify {
+                            stat: Stat::Evade,
+                            delta: 1
+                        }
                     )),
                 ]
             })
@@ -278,7 +287,7 @@ fn a_card_put_into_play_at_another_location_does_not_reach_me() {
 }
 
 /// The zone is not the attachment zone. A card *at* a location is not
-/// attached to it, so an `AttachedCard` audience — Obscuring Fog's
+/// attached to it, so a `LocationConstant` on it — Obscuring Fog's
 /// *"Attached location gets +2 shroud"* — does not reach the location it
 /// is standing in. `glossary/Attach_To.md` gives attachment its own
 /// lifetime and its own audience; being put into play in a place buys

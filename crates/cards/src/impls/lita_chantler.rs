@@ -11,18 +11,17 @@
 //! # The card prints a grant, not two abilities
 //!
 //! *"While you control Lita Chantler, **she gains**"* — so what 01117 prints is
-//! a `Trigger::Constant` [`Effect::Grant`](card_dsl::dsl::Effect::Grant) addressed at itself, conditioned on
-//! being controlled by a player, and the two abilities inside it are what she
-//! *has* while that holds. `glossary/Gains.md`: *"If a card gains a
-//! characteristic (such as an icon, a trait, a keyword, or ability text), the
-//! card functions as if it possesses the gained characteristic."*
+//! a constant [`ConstantEffect::Grant`](card_dsl::dsl::ConstantEffect::Grant)
+//! addressed at itself, conditioned on being controlled by a player, and the
+//! two abilities inside it are what she *has* while that holds.
+//! `glossary/Gains.md`: *"If a card gains a characteristic (such as an icon, a
+//! trait, a keyword, or ability text), the card functions as if it possesses the
+//! gained characteristic."*
 //!
-//! The condition is a **field on the grant**, never an `Effect::If` around it:
-//! the grant sweep matches a bare `Effect::Grant` and skips a wrapped one
-//! silently (ADR 0014). [`Condition::ControlStatus`](card_dsl::dsl::Condition::ControlStatus) is board-global, which is
-//! what lets it be asked at all — the sweep evaluates a grant's condition
-//! against the *recipient's* controller, and the whole question here is whether
-//! she has one.
+//! [`Condition::ControlStatus`](card_dsl::dsl::Condition::ControlStatus) is
+//! board-global, which is what lets it be asked at all — the sweep evaluates a
+//! grant's condition against the *recipient's* controller, and the whole
+//! question here is whether she has one.
 //!
 //! This is the exact complement of the Parlor 01115's grant, which gives her a
 //! **Parley** while `ByNoPlayer`. Exactly one of the two applies at a
@@ -31,16 +30,15 @@
 //! # The `+1 [combat]` half
 //!
 //! *"Each investigator at your location"* is
-//! [`ModifierAudience::EachInvestigatorAtSourceLocation`], resolved by the
-//! modifier sweep against the source's own location. While controlled she sits
-//! in her controller's `cards_in_play`, so that location is her controller's —
-//! and the audience reaches **every** investigator standing there, not just the
+//! [`InvestigatorAudience::AtSourceLocation`], resolved by the constant sweep
+//! against the source's own location. While controlled she sits in her
+//! controller's `cards_in_play`, so that location is her controller's — and the
+//! audience reaches **every** investigator standing there, not just the
 //! controller. The 1p case is the degenerate one, not the rule.
 //!
 //! She is the audience's first corpus consumer. The modifier is *granted*, and
-//! it still contributes to the stat because `modified_value::sweep` sources
-//! abilities through `abilities_in_effect::for_source`, which includes granted
-//! ones.
+//! it still contributes to the stat because the constant sweep reads each
+//! card's abilities in effect, which include granted ones.
 //!
 //! # The reaction half
 //!
@@ -135,8 +133,8 @@
 //! play — belong to the take-control transition, not to this card's abilities.
 
 use card_dsl::dsl::{
-    self, Ability, ControlStatus, EventPattern, EventTiming, GrantTarget, ModifierAudience,
-    ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
+    self, Ability, ControlStatus, EventPattern, EventTiming, GrantTarget, InvestigatorAudience,
+    InvestigatorConstant, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::{CardRecord, CardRegistry};
@@ -158,20 +156,21 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
 /// answered off the same in-flight Fight frame.
 const MONSTER_ATTACKED_HERE_TAG: &str = "01117:monster-attacked-here";
 
-/// What 01117 prints: one `Trigger::Constant` [`Effect::Grant`](card_dsl::dsl::Effect::Grant)
-/// to herself, holding the two abilities she gains while a player controls her.
+/// What 01117 prints: one constant
+/// [`ConstantEffect::Grant`](card_dsl::dsl::ConstantEffect::Grant) to herself,
+/// holding the two abilities she gains while a player controls her.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::grant(
+    dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::SelfCard,
-        Some(dsl::control_status(CODE, ControlStatus::ByAPlayer)),
-        vec![
+        dsl::abilities![
             // "Each investigator at your location gets +1 [combat]."
-            dsl::constant(dsl::modify_for(
-                ModifierAudience::EachInvestigatorAtSourceLocation,
-                Stat::Combat,
-                1,
-                ModifierScope::WhileInPlay,
+            dsl::constant(dsl::investigators(
+                InvestigatorAudience::AtSourceLocation,
+                InvestigatorConstant::Modify {
+                    stat: Stat::Combat,
+                    delta: 1,
+                },
             )),
             // "[reaction] When an investigator at your location successfully
             // attacks a [[Monster]] enemy: That investigator deals +1 damage."
@@ -188,7 +187,8 @@ pub fn abilities() -> Vec<Ability> {
             )
             .with_eligibility(dsl::native_condition(MONSTER_ATTACKED_HERE_TAG)),
         ],
-    ))]
+    ))
+    .with_condition(dsl::control_status(CODE, ControlStatus::ByAPlayer))]
 }
 
 /// *"an investigator at your location successfully attacks a `[[Monster]]`

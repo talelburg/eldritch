@@ -372,13 +372,16 @@ fn search_deck_builder_and_serde_round_trip() {
 fn barricade_dsl_variants_round_trip() {
     let attach = attach_self_to_location();
     assert_eq!(attach, Effect::AttachSelfToLocation);
-    let block_all = restrict(Restriction::EnemyMovementBlocked { exempt: None });
-    let block_non_elite = restrict(Restriction::EnemyMovementBlocked {
-        exempt: Some(CardFilter::with_trait("Elite")),
-    });
-    for e in [attach, block_all, block_non_elite] {
-        let json = serde_json::to_string(&e).expect("ser");
-        assert_eq!(e, serde_json::from_str::<Effect>(&json).expect("de"));
+    let json = serde_json::to_string(&attach).expect("ser");
+    assert_eq!(attach, serde_json::from_str::<Effect>(&json).expect("de"));
+    let block =
+        |exempt| ConstantEffect::Location(LocationConstant::EnemyMovementBlocked { exempt });
+    for block in [block(None), block(Some(CardFilter::with_trait("Elite")))] {
+        let json = serde_json::to_string(&block).expect("ser");
+        assert_eq!(
+            block,
+            serde_json::from_str::<ConstantEffect>(&json).expect("de")
+        );
     }
     let pat = EventPattern::LeftLocation;
     let json = serde_json::to_string(&pat).expect("ser");

@@ -225,7 +225,7 @@ pub(super) fn board_walk<'a>(
 /// A hit with no one to bind (no lead investigator and no subject) is not collected.
 ///
 /// A card's forced abilities are read where they are live
-/// ([`Ability::active_in`](dsl::Ability::active_in)) — `glossary/Ability.md`:
+/// ([`InitiatedAbility::active_in`](dsl::InitiatedAbility::active_in)) — `glossary/Ability.md`:
 /// *"Card abilities only interact with the game if the card bearing the ability
 /// is in play, unless the ability (or rules for the cardtype) specifically
 /// references its use from an out-of-play area."* A card in hand contributes
@@ -527,7 +527,7 @@ fn occurrences(event: &TimingEvent, pattern: &EventPattern) -> Vec<Occurrence> {
 /// (nothing grants to a card out of play).
 ///
 /// Only the abilities live where the card is
-/// ([`Ability::active_in`](dsl::Ability::active_in)): in play for a board
+/// ([`InitiatedAbility::active_in`](dsl::InitiatedAbility::active_in)): in play for a board
 /// source, in hand for a forced ability on a hand card. A Fast event's
 /// reaction in hand, or on top of a discard pile, is not gated this way — the
 /// event is played from there, a rule of its cardtype, and [`board_walk`] has
@@ -542,6 +542,7 @@ fn triggers_at(
     view.for_candidate_source(source, code)
         .unwrap_or_default()
         .into_iter()
+        .filter_map(|(address, ability)| Some((address, ability.into_initiated()?)))
         .filter(|(_, ability)| match (source, kind) {
             (
                 CandidateSource::Hand | CandidateSource::TopOfDiscardPile { .. },

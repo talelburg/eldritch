@@ -449,8 +449,8 @@ fn cost_label(cost: &Cost) -> &'static str {
     }
 }
 
-/// The parts of an [`Ability`](card_dsl::dsl::Ability) the activation path needs,
-/// lifted out of the registry entry.
+/// The parts of an [`InitiatedAbility`](card_dsl::dsl::InitiatedAbility) the
+/// activation path needs, lifted out of the registry entry.
 ///
 /// `usage_limit` rides along because the validator has to answer *"can this
 /// source record a use at all"* before any cost is paid — a location cannot,
@@ -498,8 +498,9 @@ pub(super) fn resolve_activated_ability(
     ) else {
         return Err(EngineOutcome::Rejected {
             reason: format!(
-                "ActivateAbility: {address:?} names no ability in effect on {code} \
-                 (unimplemented card, or a grant that no longer applies)"
+                "ActivateAbility: {address:?} names no ability in effect on {code} that \
+                 can be activated (unimplemented card, a constant ability, or a grant that no \
+                 longer applies)"
             )
             .into(),
         });

@@ -82,7 +82,7 @@ pub enum Event {
         token: ChaosToken,
         /// How the token resolves against the scenario's modifier table:
         /// a numeric modifier, [`AutoFail`], or [`ElderSign`]. When a
-        /// [`TreatRevealedToken`](card_dsl::dsl::Effect::TreatRevealedToken)
+        /// [`TreatRevealedToken`](card_dsl::dsl::InvestigatorConstant::TreatRevealedToken)
         /// substitutes it, this is the resolution of the token it counts as
         /// (The Necronomicon 01009: a drawn `ElderSign` resolving as
         /// [`AutoFail`]).

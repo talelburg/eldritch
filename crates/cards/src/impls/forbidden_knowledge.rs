@@ -37,7 +37,7 @@ const MOVE_SECRET: &str = "01058:move-secret";
 /// `[fast]` Exhaust + 1 horror: move 1 secret to your resource pool.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         0,
         vec![
             Cost::Exhaust,

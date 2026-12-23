@@ -18,17 +18,15 @@
 //! offered at the turn menu or in another player window.
 //!
 //! Its effect is a native: register a round-scoped
-//! [`Restriction::CannotAttack`] protecting the controller, whose exemption is
-//! the printed *"non-\[\[Elite\]\]"* (Barricade 01038's pattern — the engine
-//! names no trait). The engine reads it where enemies are chosen to attack: an
-//! attack of opportunity, the Enemy phase's attacks and a Retaliate each leave
-//! a non-Elite enemy out, so it neither attacks nor exhausts. It expires at
-//! the round end, before any "when the round ends" ability.
+//! [`LastingEffectKind::CannotBeAttacked`] protecting the controller, whose
+//! exemption is the printed *"non-\[\[Elite\]\]"* (Barricade 01038's pattern —
+//! the engine names no trait). The engine reads it where enemies are chosen to
+//! attack: an attack of opportunity, the Enemy phase's attacks and a Retaliate
+//! each leave a non-Elite enemy out, so it neither attacks nor exhausts. It
+//! expires at the round end, before any "when the round ends" ability.
 //!
-//! A card-local native rather than a DSL effect: `Effect::Restrict` is a
-//! constant marker the evaluator refuses at resolution, and On the Lam is the
-//! one card registering a lasting restriction (`docs/agents/standards-engine.md`'s
-//! two-consumer threshold), so it calls the engine's exit directly, as Mind
+//! A card-local native rather than a DSL effect: On the Lam is the one card
+//! registering this protection, so it calls the engine's exit directly, as Mind
 //! over Matter 01036 does for its substitution.
 //!
 //! "Fast" comes from the corpus metadata (`is_fast`); the pipeline leaves
@@ -36,8 +34,9 @@
 //! than a period.
 //!
 //! [`EventPattern::TurnBegan`]: card_dsl::dsl::EventPattern::TurnBegan
+//! [`LastingEffectKind::CannotBeAttacked`]: game_core::state::LastingEffectKind::CannotBeAttacked
 
-use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, Restriction};
+use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
@@ -60,20 +59,15 @@ const PROTECT: &str = "01010:cannot-attack";
 /// enemies cannot attack you."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::TurnBegan,
         EventTiming::After,
         dsl::native(PROTECT),
     )]
 }
 
-/// Register the round-scoped non-Elite attack restriction for the controller.
+/// Protect the controller from non-Elite attacks for the round.
 fn protect(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.restrict_until_end_of_round(
-        ctx.controller,
-        Restriction::CannotAttack {
-            exempt: Some(CardFilter::with_trait(ELITE)),
-        },
-    );
+    cx.prevent_attacks_until_end_of_round(ctx.controller, Some(CardFilter::with_trait(ELITE)));
     EngineOutcome::Done
 }

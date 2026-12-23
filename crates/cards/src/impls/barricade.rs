@@ -9,7 +9,7 @@
 //!
 //! Three abilities on one card: `OnPlay` attaches the played event to the
 //! controller's location (`Effect::AttachSelfToLocation` — one card, no
-//! duplicate); a `Constant` `Restriction::EnemyMovementBlocked` whose
+//! duplicate); a constant `LocationConstant::EnemyMovementBlocked` whose
 //! exemption filter is the printed *"Non-Elite"* (inspected by enemy movement —
 //! an enemy whose card lacks the Elite trait cannot move into the attached
 //! location); and a `Forced` self-discard when an investigator leaves the
@@ -26,7 +26,9 @@
 //! standing on the attached location. `LeftLocation` is a coordinator-owned
 //! condition, so its `when` cell runs before the departure lands.
 
-use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, Restriction};
+use card_dsl::dsl::{
+    self, Ability, CardFilter, ConstantEffect, EventPattern, EventTiming, LocationConstant,
+};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -42,11 +44,13 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// leave-location forced self-discard.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::on_play(dsl::attach_self_to_location()),
-        dsl::constant(dsl::restrict(Restriction::EnemyMovementBlocked {
-            exempt: Some(CardFilter::with_trait(ELITE)),
-        })),
+        dsl::constant(ConstantEffect::Location(
+            LocationConstant::EnemyMovementBlocked {
+                exempt: Some(CardFilter::with_trait(ELITE)),
+            },
+        )),
         dsl::forced_on_event(
             EventPattern::LeftLocation,
             EventTiming::When,

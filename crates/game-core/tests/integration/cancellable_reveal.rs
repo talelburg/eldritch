@@ -67,13 +67,13 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(TEST_INV, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     immediate: Some(dsl::gain_resources(InvestigatorTarget::You, 1)),
                     ..TokenOutcome::modifier(IntExpr::Lit(ELDER_SIGN_MODIFIER))
                 })]
             })
             .with_abilities(CANCEL_AND_REDRAW, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::ChaosTokenRevealed,
                     EventTiming::When,
                     dsl::seq([Effect::Cancel, Effect::RevealChaosToken]),
@@ -84,14 +84,14 @@ fn registries() -> Registries {
                 })]
             })
             .with_abilities(CANCEL_ONLY, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::ChaosTokenRevealed,
                     EventTiming::When,
                     Effect::Cancel,
                 )]
             })
             .with_abilities(SKULL_CLAUSE_FIGHT, || {
-                vec![dsl::activated_as(
+                dsl::abilities![dsl::activated_as(
                     dsl::fight(0i8, 0u8).with_reveal_clause(RevealClause {
                         symbols: vec![ChaosSymbol::Skull],
                         effect: Box::new(dsl::gain_resources(InvestigatorTarget::You, 3)),

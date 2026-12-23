@@ -1,4 +1,4 @@
-//! [`Effect::TreatRevealedToken`]: a constant that makes a chaos token its
+//! [`InvestigatorConstant::TreatRevealedToken`]: a constant that makes a chaos token its
 //! controller reveals count as another symbol.
 //!
 //! The Necronomicon 01009 is the corpus consumer (*"Treat each \[elder_sign\]
@@ -12,11 +12,13 @@
 //!
 //! Synthetic cards only (ADR 0016).
 //!
-//! [`Effect::TreatRevealedToken`]: card_dsl::dsl::Effect::TreatRevealedToken
+//! [`InvestigatorConstant::TreatRevealedToken`]: card_dsl::dsl::InvestigatorConstant::TreatRevealedToken
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, ChaosSymbol, IntExpr, InvestigatorTarget, TokenOutcome};
+use card_dsl::dsl::{
+    self, ChaosSymbol, IntExpr, InvestigatorConstant, InvestigatorTarget, TokenOutcome,
+};
 use game_core::engine::Registries;
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
@@ -43,21 +45,25 @@ fn registries() -> Registries {
             // The fixture investigator's elder sign: `+2`, and on success gain
             // 2 resources, so both its ST.4 modifier and its ST.7 part show.
             .with_abilities(TEST_INV, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     on_success: Some(dsl::gain_resources(InvestigatorTarget::You, 2)),
                     ..TokenOutcome::modifier(IntExpr::Lit(2))
                 })]
             })
             .with_abilities(SKULL_AS_ELDER_SIGN, || {
-                vec![dsl::constant(dsl::treat_revealed_token(
-                    ChaosSymbol::Skull,
-                    ChaosSymbol::ElderSign,
+                dsl::abilities![dsl::constant(dsl::controller(
+                    InvestigatorConstant::TreatRevealedToken {
+                        from: ChaosSymbol::Skull,
+                        to: ChaosSymbol::ElderSign
+                    }
                 ))]
             })
             .with_abilities(CULTIST_AS_AUTO_FAIL, || {
-                vec![dsl::constant(dsl::treat_revealed_token(
-                    ChaosSymbol::Cultist,
-                    ChaosSymbol::AutoFail,
+                dsl::abilities![dsl::constant(dsl::controller(
+                    InvestigatorConstant::TreatRevealedToken {
+                        from: ChaosSymbol::Cultist,
+                        to: ChaosSymbol::AutoFail
+                    }
                 ))]
             })
             .build(),

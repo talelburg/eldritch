@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{EventPattern, EventTiming, Trigger, TriggerKind};
+use card_dsl::dsl::{Ability, EventPattern, EventTiming, Trigger, TriggerKind};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::{clue_allocation, cursor};
@@ -27,7 +27,7 @@ fn act_advances_at_round_end(state: &GameState, reg: &CardRegistry) -> bool {
     let Some(abilities) = reg.abilities_for(&act.code) else {
         return false;
     };
-    abilities.iter().any(|a| {
+    abilities.iter().filter_map(Ability::as_initiated).any(|a| {
         matches!(
             &a.trigger,
             Trigger::OnEvent {

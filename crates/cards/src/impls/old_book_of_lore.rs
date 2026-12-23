@@ -28,7 +28,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// their deck for a card, takes it, and shuffles.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![Cost::Exhaust],
         dsl::search_deck(

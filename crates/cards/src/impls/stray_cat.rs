@@ -43,7 +43,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Stray Cat's `[fast]` discard-to-evade ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         0,
         vec![Cost::DiscardSelf],
         dsl::auto_evade(EnemyTarget::Chosen(Choose {

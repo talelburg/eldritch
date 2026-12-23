@@ -31,7 +31,7 @@ fn registries() -> Registries {
         // reads work under this registry.
         cards: MockRegistry::new()
             .with_abilities(ANY_SUCCESS_FORCED, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::SkillTestResolved {
                         outcome: TestOutcome::Success,
                         kind: None,

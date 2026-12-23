@@ -1,17 +1,22 @@
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, BlankTarget, ControlStatus, GrantTarget, IntExpr, Quantity};
+use card_dsl::dsl::{
+    self, Condition, ConstantEffect, ControlStatus, EnemyAudience, GrantTarget, IntExpr,
+    InvestigatorAudience, ModifierScope, Quantity,
+};
 
 use super::*;
 use crate::state::{
-    ChaosToken, Continuation, EnemyId, GameStateBuilder, InFlightSkillTest, Lifetime, LocationId,
-    Owner, RecordedModifier, SkillTestId,
+    CardInPlay, ChaosToken, Continuation, EnemyId, GameStateBuilder, InFlightSkillTest, Lifetime,
+    LocationId, Owner, RecordedModifier, SkillTestId,
 };
 use crate::test_support::{
-    self, enemy, location, seat, BoardLookup as _, MockRegistry, StagedLocation, TEST_REGISTRIES,
+    self, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, StagedLocation,
+    TEST_REGISTRIES,
 };
 
 mod blank;
+mod condition;
 mod determination;
 mod difficulty;
 mod fold;
@@ -28,79 +33,50 @@ mod sweep;
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities("willpower-plus-1", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                1,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
         })
         .with_abilities("willpower-minus-1", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                -1,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, -1))]
         })
         .with_abilities("intellect-plus-2", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Intellect,
-                2,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Intellect, 2))]
         })
         .with_abilities("inv-willpower-plus-2", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                2,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 2))]
         })
         .with_abilities("intellect-plus-1-while-investigating", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Intellect,
-                1,
-                ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
-            ))]
-        })
-        .with_abilities("willpower-plus-1-this-test-only", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::Willpower,
-                1,
-                ModifierScope::ThisSkillTest,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
+                .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate))]
         })
         .with_abilities("non-constant-willpower", || {
-            vec![dsl::on_play(dsl::modify(
+            dsl::abilities![dsl::on_play(dsl::modify(
                 Stat::Willpower,
                 5,
-                ModifierScope::WhileInPlay,
+                ModifierScope::ThisSkillTest
             ))]
         })
         .with_abilities("max-health-plus-1", || {
-            vec![dsl::constant(dsl::modify(
-                Stat::MaxHealth,
-                1,
-                ModifierScope::WhileInPlay,
-            ))]
+            dsl::abilities![dsl::constant(dsl::controller_gets(Stat::MaxHealth, 1))]
         })
         // Obscuring Fog 01168's shape: "Attached location gets +2
         // shroud."
         .with_abilities("shroud-plus-2", || {
-            vec![dsl::constant(dsl::modify_for(
-                ModifierAudience::AttachedCard,
-                Stat::Shroud,
-                2,
-                ModifierScope::WhileInPlay,
+            dsl::abilities![dsl::constant(ConstantEffect::Location(
+                LocationConstant::Modify {
+                    stat: Stat::Shroud,
+                    delta: 2
+                }
             ))]
         })
         // Lita Chantler 01117's buff, printed: "Each investigator at your
         // location gets +1 [combat]."
         .with_abilities("combat-plus-1-here", || {
-            vec![dsl::constant(dsl::modify_for(
-                ModifierAudience::EachInvestigatorAtSourceLocation,
-                Stat::Combat,
-                1,
-                ModifierScope::WhileInPlay,
+            dsl::abilities![dsl::constant(dsl::investigators(
+                InvestigatorAudience::AtSourceLocation,
+                InvestigatorConstant::Modify {
+                    stat: Stat::Combat,
+                    delta: 1
+                }
             ))]
         })
 }
@@ -111,18 +87,13 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // Grants a card it does not sit on — `grant-recipient` — a modifier
         // for that card's controller.
         .with_abilities("grants-combat-to-recipient", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("grant-recipient".into()),
-                None,
-                vec![dsl::constant(dsl::modify(
-                    Stat::Combat,
-                    1,
-                    ModifierScope::WhileInPlay,
-                ))],
+                dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Combat, 1))],
             ))]
         })
         .with_abilities("elder-sign-clues-here", || {
-            vec![dsl::elder_sign(IntExpr::Count(
+            dsl::abilities![dsl::elder_sign(IntExpr::Count(
                 Quantity::CluesAtControllerLocation,
             ))]
         })
@@ -130,17 +101,23 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // your location, treat your investigator as if his or her printed
         // text box were blank (except for [[Traits]])."
         .with_abilities("blanks-investigators-here", || {
-            vec![dsl::constant(Effect::BlankText {
-                target: BlankTarget::InvestigatorsAtThisLocation,
-            })]
+            dsl::abilities![dsl::constant(dsl::investigators(
+                InvestigatorAudience::AtSourceLocation,
+                InvestigatorConstant::BlankText
+            ))]
+        })
+        // "Treat your investigator as if their printed text box were blank."
+        .with_abilities("blanks-controller", || {
+            dsl::abilities![dsl::constant(dsl::controller(
+                InvestigatorConstant::BlankText
+            ))]
         })
         // Grants `elder-sign-clues-here` a second elder sign, `+5`, so a
         // granted elder sign can be told from the printed one.
         .with_abilities("grants-elder-sign", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("elder-sign-clues-here".into()),
-                None,
-                vec![dsl::elder_sign(IntExpr::Lit(5))],
+                dsl::abilities![dsl::elder_sign(IntExpr::Lit(5))],
             ))]
         })
         // Lita Chantler 01117's exact shape: the card prints no
@@ -149,25 +126,30 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // same card can be asked from both placements — controlled, and
         // sitting at a location under nobody's control.
         .with_abilities("self-granting-combat", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::SelfCard,
-                Some(dsl::control_status(
-                    "self-granting-combat",
-                    ControlStatus::ByAPlayer,
-                )),
-                vec![dsl::constant(dsl::modify_for(
-                    ModifierAudience::EachInvestigatorAtSourceLocation,
-                    Stat::Combat,
-                    1,
-                    ModifierScope::WhileInPlay,
+                dsl::abilities![dsl::constant(dsl::investigators(
+                    InvestigatorAudience::AtSourceLocation,
+                    InvestigatorConstant::Modify {
+                        stat: Stat::Combat,
+                        delta: 1
+                    }
                 ))],
+            ))
+            .with_condition(dsl::control_status(
+                "self-granting-combat",
+                ControlStatus::ByAPlayer,
             ))]
         })
 }
 
 fn mock_registry() -> &'static CardRegistry {
-    static CARDS: LazyLock<&'static CardRegistry> =
-        LazyLock::new(|| with_grant_probes(with_probe_abilities(MockRegistry::new())).build());
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        condition::with_condition_probes(with_grant_probes(with_probe_abilities(
+            MockRegistry::new(),
+        )))
+        .build()
+    });
     *CARDS
 }
 
@@ -179,6 +161,18 @@ fn state_with_cards_in_play(codes: &[&str]) -> (GameState, InvestigatorId) {
         .with_seat(seat(id.0).in_play(codes.iter().copied()))
         .build();
     (state, id)
+}
+
+/// Make `investigator`'s card one that prints an elder sign. Set after the
+/// build: the seat builder reads a card's metadata from the registry, and the
+/// mock code prints only abilities.
+fn print_elder_sign(state: &mut GameState, investigator: InvestigatorId) {
+    state
+        .investigators
+        .get_mut(&investigator)
+        .expect("seated")
+        .investigator_card
+        .code = CardCode::new("elder-sign-clues-here");
 }
 
 /// `modified_value` for an investigator's skill, in a plain test.
@@ -220,14 +214,15 @@ fn recorded_for(
 /// A board carrying `test` in flight, one investigator, one location
 /// (printed shroud 2) and one enemy (printed fight 2, evade 2).
 fn state_with_test(basis: DifficultyBasis) -> GameState {
-    state_with_test_at(basis, location(3))
+    state_with_test_at(basis, seat(1), location(3))
 }
 
-/// [`state_with_test`], with its one location staged as `at`.
-fn state_with_test_at(basis: DifficultyBasis, at: StagedLocation) -> GameState {
+/// [`state_with_test`], with investigator 1 staged as `tester` and its one
+/// location as `at`.
+fn state_with_test_at(basis: DifficultyBasis, tester: Seat, at: StagedLocation) -> GameState {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
+        .with_seat(tester)
         .with_location(at)
         .with_enemy(enemy(7))
         .build();

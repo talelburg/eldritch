@@ -35,7 +35,7 @@ const FAST_RESOURCE_LOOP: &str = "MOCK1";
 /// exhaust check that blocks re-activation.
 const ACTION_EXHAUST_GAIN: &str = "MOCK2";
 
-/// Mock card code: holds only a `Trigger::Constant` modifier, no
+/// Mock card code: holds only a constant modifier, no
 /// activated abilities. Used to test "`ability_index` points at non-
 /// Activated trigger" rejection.
 const CONSTANT_ONLY: &str = "MOCK3";
@@ -81,58 +81,58 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(FAST_RESOURCE_LOOP, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::Resources(1)],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(ACTION_EXHAUST_GAIN, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     1,
                     vec![Cost::Exhaust],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(CONSTANT_ONLY, || {
-                vec![dsl::constant(dsl::modify(
-                    Stat::Willpower,
-                    1,
-                    ModifierScope::WhileInPlay,
-                ))]
+                dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
             })
             .with_abilities(DISCARD_COST_ABILITY, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::DiscardCardFromHand],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(SKILL_BOOST, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::Resources(1)],
                     dsl::modify(Stat::Intellect, 1, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(ONCE_PER_ROUND_GAIN, || {
-                vec![
-                    dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 1))
-                        .with_usage_limit(UsageLimit {
-                            count: 1,
-                            period: UsagePeriod::Round,
-                        }),
-                ]
+                dsl::abilities![dsl::activated(
+                    0,
+                    vec![],
+                    dsl::gain_resources(InvestigatorTarget::You, 1)
+                )
+                .with_usage_limit(UsageLimit {
+                    count: 1,
+                    period: UsagePeriod::Round,
+                })]
             })
             .with_abilities(CLUE_GATED_GAIN, || {
-                vec![
-                    dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 1))
-                        .with_eligibility(dsl::native_condition(HAS_A_CLUE_TAG)),
-                ]
+                dsl::abilities![dsl::activated(
+                    0,
+                    vec![],
+                    dsl::gain_resources(InvestigatorTarget::You, 1)
+                )
+                .with_eligibility(dsl::native_condition(HAS_A_CLUE_TAG))]
             })
             .with_native_condition(HAS_A_CLUE_TAG, has_a_clue)
             .with_abilities(ONCE_PER_ROUND_DISCOVERY, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![],
                     dsl::discover_clue(LocationTarget::YourLocation, 1),
@@ -143,7 +143,7 @@ fn registries() -> Registries {
                 })]
             })
             .with_abilities(CANCEL_DISCOVERY, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::When,
                     Effect::Cancel,

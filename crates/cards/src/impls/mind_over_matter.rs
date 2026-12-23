@@ -34,7 +34,7 @@ const SUBSTITUTE: &str = "01036:intellect-substitution";
 /// substitution.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::native(SUBSTITUTE))]
+    dsl::abilities![dsl::on_play(dsl::native(SUBSTITUTE))]
 }
 
 /// Register the round-scoped substitution for the controller.

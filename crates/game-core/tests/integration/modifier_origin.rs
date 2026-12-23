@@ -45,10 +45,10 @@ fn registries() -> Registries {
                 },
             ))
             .with_abilities(ATTACK, || {
-                vec![dsl::on_play_as(dsl::fight(1i8, 0u8), dsl::seq([]))]
+                dsl::abilities![dsl::on_play_as(dsl::fight(1i8, 0u8), dsl::seq([]))]
             })
             .with_abilities(BOOST, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::SkillTestResolved {
                         outcome: TestOutcome::Failure,
                         kind: None,

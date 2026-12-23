@@ -49,7 +49,7 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 /// - `[skull]`: -X, X the doom on the agenda. Place 2 doom on it.
 /// - `[cultist]`: a number no registry serves.
 fn symbols() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::scenario_symbol(
             ScenarioSymbol::Skull,
             TokenOutcome {

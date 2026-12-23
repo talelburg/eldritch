@@ -63,7 +63,7 @@ fn boundary_markers() -> Vec<Ability> {
     let at = |pattern, tag| dsl::forced_on_event(pattern, EventTiming::At, dsl::native(tag));
     let started = |phase, tag| at(EventPattern::PhaseStarted { phase }, tag);
     let ended = |phase, tag| at(EventPattern::PhaseEnded { phase }, tag);
-    vec![
+    dsl::abilities![
         started(dsl::Phase::Mythos, "rp:start-mythos"),
         started(dsl::Phase::Investigation, "rp:start-investigation"),
         started(dsl::Phase::Enemy, "rp:start-enemy"),
@@ -99,7 +99,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(treachery())
             .with_abilities(FREE, || -> Vec<Ability> {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![],
                     dsl::gain_resources(InvestigatorTarget::You, 1),

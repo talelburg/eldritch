@@ -47,7 +47,7 @@
 //! (`PhaseEnded { Upkeep }`, in `game-core/tests/integration/timing_resolve_step.rs`).
 
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, TestOutcome,
+    self, Effect, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, TestOutcome,
     TestedLocationScope,
 };
 use game_core::engine::Registries;
@@ -84,7 +84,7 @@ fn succeeded() -> EventPattern {
 
 /// A forced ability in `timing`'s cell that gains `amount` resources — the
 /// marker these tests read cell order off.
-fn on_success(timing: EventTiming, amount: u8) -> Ability {
+fn on_success(timing: EventTiming, amount: u8) -> InitiatedAbility {
     dsl::forced_on_event(
         succeeded(),
         timing,
@@ -157,18 +157,18 @@ fn resolved_before_first_gain(events: &[Event]) -> bool {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_abilities(AT, || vec![on_success(EventTiming::At, 1)])
-            .with_abilities(AFTER, || vec![on_success(EventTiming::After, 2)])
-            .with_abilities(WHEN, || vec![on_success(EventTiming::When, 4)])
+            .with_abilities(AT, || dsl::abilities![on_success(EventTiming::At, 1)])
+            .with_abilities(AFTER, || dsl::abilities![on_success(EventTiming::After, 2)])
+            .with_abilities(WHEN, || dsl::abilities![on_success(EventTiming::When, 4)])
             .with_abilities(REACT, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     succeeded(),
                     EventTiming::At,
                     dsl::gain_resources(InvestigatorTarget::You, 7),
                 )]
             })
             .with_abilities(RESCAN, || {
-                vec![
+                dsl::abilities![
                     dsl::forced_on_event(
                         succeeded(),
                         EventTiming::At,

@@ -25,14 +25,7 @@ fn board(blanker_at: LocationId, in_play: &[&str]) -> GameState {
         .with_seat(seat(ID.0).at(HERE).in_play(in_play.iter().copied()))
         .with_enemy(blanker)
         .build();
-    // Set after the build: the seat builder reads a card's metadata from the
-    // registry, and the mock code prints only abilities.
-    state
-        .investigators
-        .get_mut(&ID)
-        .expect("seated")
-        .investigator_card
-        .code = CardCode::new("elder-sign-clues-here");
+    print_elder_sign(&mut state, ID);
     state
 }
 
@@ -51,6 +44,35 @@ fn a_blank_at_another_location_leaves_the_elder_sign() {
         elder_sign_modifier(&board(ELSEWHERE, &[])),
         Some(IntExpr::Count(Quantity::CluesAtControllerLocation))
     );
+}
+
+/// Whether investigator 1, printing an elder sign, has it with investigator 2
+/// beside them and `blanked` controlling a card that blanks its controller.
+fn has_elder_sign_with_blank_on(blanked: InvestigatorId) -> bool {
+    let holding = |id: InvestigatorId| {
+        let codes: &[&str] = if id == blanked {
+            &["blanks-controller"]
+        } else {
+            &[]
+        };
+        seat(id.0).at(HERE).in_play(codes.iter().copied())
+    };
+    let mut state = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(holding(ID))
+        .with_seat(holding(InvestigatorId(2)))
+        .build();
+    print_elder_sign(&mut state, ID);
+    elder_sign_modifier(&state).is_some()
+}
+
+/// A blank names who it reaches as any constant on an investigator does, so one
+/// aimed at its controller blanks them and not the investigator beside them.
+#[test]
+fn a_blank_on_its_controller_reaches_nobody_else() {
+    assert!(!has_elder_sign_with_blank_on(ID));
+    assert!(has_elder_sign_with_blank_on(InvestigatorId(2)));
 }
 
 /// `glossary/Blank.md`: *"Text and/or icons gained from another source are

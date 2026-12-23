@@ -13,7 +13,7 @@ use crate::state::{DefeatedEnemy, Defeats, EnemyId, GameState, InvestigatorId};
 mod attack;
 mod harm;
 
-pub(crate) use attack::restrict_until_end_of_round;
+pub(crate) use attack::prevent_attacks_until_end_of_round;
 pub(super) use attack::{
     deal_enemy_attack, drive_aoo, drive_parked_attack_loop, drive_retaliate, enemy_may_attack,
     order_pick_request, resolve_attacks_for_investigator, resume_attack_order_pick,

@@ -142,7 +142,7 @@ const CAN_ADVANCE: &str = "01109:can-advance";
 ///   the Priest) that fires when the act advances.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(
             EventPattern::ActAdvanced,
             EventTiming::After,

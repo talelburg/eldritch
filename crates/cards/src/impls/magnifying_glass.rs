@@ -15,16 +15,16 @@
 //! fast-play windows (`play_card` / `enumerate_fast_plays` in
 //! `game-core`).
 //!
-//! # Why `WhileInPlayDuring`, not `WhileInPlay`
+//! # "While investigating"
 //!
-//! The bonus is qualified ("while investigating"). A bare
-//! `Modify(Intellect, +1, WhileInPlay)` would add +1 to every
-//! intellect test — including treacheries that test intellect to
-//! resist (Frozen in Fear, Crypt Chill, …) — which is wrong per the
-//! rules. `WhileInPlayDuring(SkillTestKind::Investigate)` gates
-//! the contribution to the Investigate action's intellect test.
+//! The bonus is qualified, so the constant carries the condition
+//! `SkillTestKind(Investigate)`. Without it the +1 would reach every
+//! intellect test, the Parlor 01115's Parley (*"Test \[intellect\]
+//! (4)."*) among them. The engine answers it from the context the skill
+//! is read in, so a value read outside a test leaves the bonus out even
+//! while an investigation is running.
 
-use card_dsl::dsl::{self, Ability, ModifierScope, SkillTestKind, Stat};
+use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, Stat};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
@@ -37,9 +37,8 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Magnifying Glass's +1 intellect while investigating constant ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::modify(
-        Stat::Intellect,
-        1,
-        ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
-    ))]
+    dsl::abilities![
+        dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
+            .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate)),
+    ]
 }

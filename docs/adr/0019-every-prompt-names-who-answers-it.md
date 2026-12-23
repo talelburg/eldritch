@@ -62,7 +62,7 @@ The mechanism is an act or agenda reaction's eligibility, with no new DSL primit
 
 **"You" is the controller of the recipient**: the card being granted to, or the investigator whose value is being modified. An investigator controls themselves. A modifier on an enemy binds no "you", and a condition that needs one does not hold. `glossary/You_Your.md`: *"If an ability contains a clause identifying whom it is targeting, "you/your" in that ability refers to those investigators."*
 
-This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-board.md)'s answer for grants, extended to the modifier sweep so that the two sweeps answer *"does this constant effect apply"* the same way. #679 applies it, with the `condition` field on `Effect::Modify` that 0014 already settled.
+This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-board.md)'s answer for grants, extended to every constant, so that two readers answer *"does this constant apply"* the same way. The condition is on the constant (`ConstantAbility::condition`), not on each effect. A location binds no "you" either, so a movement block's condition can't be about the mover.
 
 ## Considered options
 
@@ -72,4 +72,4 @@ This is [ADR 0014](0014-a-granted-ability-is-a-constant-effect-swept-off-the-boa
 
 **Collapse the lead into a plain named investigator on the wire.** Equally cheap, but the host could no longer show that the lead is deciding, which is the one thing that tells a player why a prompt arrived at their seat.
 
-*Folded: #1185, #1451, #1244, #1700, #1706, #1709, #1711, #1141.*
+*Folded: #1185, #1451, #1244, #1700, #1706, #1709, #1711, #1141, #1786.*

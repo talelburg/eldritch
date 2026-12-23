@@ -1,7 +1,7 @@
 //! The enemy attack loop: attacks of opportunity, retaliate, attacker readiness,
 //! and the loop with its attack-order pick.
 
-use card_dsl::dsl::Restriction;
+use card_dsl::dsl::CardFilter;
 
 use crate::action::InputResponse;
 use crate::card_registry::{self, CardRegistry};
@@ -142,10 +142,10 @@ fn still_attacks(
     }
 }
 
-/// Whether `enemy` may attack `investigator`: false while a lasting
-/// [`Restriction::CannotAttack`] protects the investigator and the enemy's
-/// printed card does not pass its exemption. On the Lam 01010 supplies its
-/// own *"non-\[\[Elite\]\]"* as that exemption, checked by code through
+/// Whether `enemy` may attack `investigator`: false while a
+/// [`LastingEffectKind::CannotBeAttacked`] protects the investigator and the
+/// enemy's printed card does not pass its exemption. On the Lam 01010 supplies
+/// its own *"non-\[\[Elite\]\]"* as that exemption, checked by code through
 /// [`card_registry::card_matches`], so a code `cards` doesn't know fails
 /// closed and the enemy may not attack.
 ///
@@ -154,8 +154,6 @@ fn still_attacks(
 /// enemy out of the attack. Left out, it is never exhausted:
 /// `Appendix_II_Timing_and_Gameplay.md` 3.3 exhausts an enemy only *"Upon
 /// completion of dealing the attack"*.
-///
-/// Reads the lasting effects alone; a constant `CannotAttack` has no reader.
 pub(in crate::engine::dispatch) fn enemy_may_attack(
     state: &GameState,
     cards: &CardRegistry,
@@ -163,42 +161,36 @@ pub(in crate::engine::dispatch) fn enemy_may_attack(
     investigator: InvestigatorId,
 ) -> bool {
     !state.lasting_effects.iter().any(|e| match &e.kind {
-        LastingEffectKind::Restriction {
+        LastingEffectKind::CannotBeAttacked {
             investigator: protected,
-            restriction: Restriction::CannotAttack { exempt },
+            exempt,
         } => {
             *protected == investigator
                 && !exempt
                     .as_ref()
                     .is_some_and(|f| card_registry::card_matches(cards, &enemy.code, f))
         }
-        _ => false,
+        LastingEffectKind::SkillSubstitution(_) => false,
     })
 }
 
-/// Register `restriction` protecting `investigator` for the rest of the round,
-/// as a [`LastingEffect`] stamped [`Lifetime::Round`]. A card-local native
-/// (On the Lam 01010) reaches it as
-/// [`NativeCx::restrict_until_end_of_round`](crate::engine::NativeCx::restrict_until_end_of_round).
+/// Stop enemies attacking `investigator` for the rest of the round, except
+/// those whose printed card passes `exempt`, as a
+/// [`LastingEffectKind::CannotBeAttacked`] stamped [`Lifetime::Round`]. A
+/// card-local native (On the Lam 01010) reaches it as
+/// [`NativeCx::prevent_attacks_until_end_of_round`](crate::engine::NativeCx::prevent_attacks_until_end_of_round).
 /// Round is the only lifetime in scope: On the Lam's protection lasts *"Until
 /// the end of the round"*. No event announces it.
-///
-/// [`Restriction::CannotAttack`] is the one restriction with a lasting reader
-/// ([`enemy_may_attack`]); registering any other would be a silent no-op.
-pub(crate) fn restrict_until_end_of_round(
+pub(crate) fn prevent_attacks_until_end_of_round(
     cx: &mut Cx,
     investigator: InvestigatorId,
-    restriction: Restriction,
+    exempt: Option<CardFilter>,
 ) {
-    debug_assert!(
-        matches!(restriction, Restriction::CannotAttack { .. }),
-        "restrict_until_end_of_round: {restriction:?} has no lasting reader",
-    );
     cx.state.lasting_effects.push(LastingEffect {
         lifetime: Lifetime::Round,
-        kind: LastingEffectKind::Restriction {
+        kind: LastingEffectKind::CannotBeAttacked {
             investigator,
-            restriction,
+            exempt,
         },
     });
 }

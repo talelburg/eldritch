@@ -63,7 +63,9 @@ fn harmless() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(probe_metadata())
-            .with_abilities(PROBE, || vec![dsl::on_play(dsl::native(PROBE_TAG))])
+            .with_abilities(PROBE, || {
+                dsl::abilities![dsl::on_play(dsl::native(PROBE_TAG))]
+            })
             .with_native_effect(PROBE_TAG, |_, _| EngineOutcome::Done)
             .build(),
         ..common::REGISTRIES
@@ -77,7 +79,9 @@ fn panicking() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(probe_metadata())
-            .with_abilities(PROBE, || vec![dsl::on_play(dsl::native(PROBE_TAG))])
+            .with_abilities(PROBE, || {
+                dsl::abilities![dsl::on_play(dsl::native(PROBE_TAG))]
+            })
             .with_native_effect(PROBE_TAG, |_, _| panic!("{PANIC_MESSAGE}"))
             .build(),
         ..common::REGISTRIES

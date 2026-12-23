@@ -20,7 +20,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(IACT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::ActAdvanced,
                     EventTiming::After,
                     // Two always-legal branches ⇒ the choice suspends.

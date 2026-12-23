@@ -129,12 +129,13 @@ pub(crate) fn play_sources(
 ///
 /// A hand position holds its card. The top of the discard pile is playable
 /// while `permission` still carries an in-effect
-/// [`Effect::PlayTopmostEventInDiscardPile`] for `investigator`
-/// ([`abilities_in_effect::discard_play_permission`]) and the card is an
-/// event — Wendy's Amulet 01014: *"You may play the topmost event in your
-/// discard pile as if it were in your hand."* The pile's top is its **last**
-/// element ([`Investigator::discard`](crate::state::Investigator::discard)), so
-/// an event beneath another card is not reached.
+/// [`PlayTopmostEventInDiscardPile`](card_dsl::dsl::InvestigatorConstant::PlayTopmostEventInDiscardPile)
+/// for `investigator` ([`abilities_in_effect::discard_play_permission`]) and
+/// the card is an event — Wendy's Amulet 01014: *"You may play the topmost
+/// event in your discard pile as if it were in your hand."* The pile's top is
+/// its **last** element
+/// ([`Investigator::discard`](crate::state::Investigator::discard)), so an
+/// event beneath another card is not reached.
 ///
 /// Only plays ask this; no commit path does, which is the ruling
 /// (<https://arkhamdb.com/card/01014>): *"Wendy's Amulet allows you to 'play'
@@ -228,7 +229,7 @@ pub(crate) fn check_play_card(
     // attachment's Forced discards it on leave). Such an event is played as a
     // standard action.
     if card_type == CardType::Event
-        && abilities.iter().any(|a| {
+        && abilities.iter().filter_map(Ability::as_initiated).any(|a| {
             matches!(
                 a.trigger,
                 Trigger::OnEvent {

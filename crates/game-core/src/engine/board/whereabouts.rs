@@ -272,7 +272,7 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::ReshuffleEncounterDiscard
         | NativeOp::RoundEndAdvance { .. }
         | NativeOp::SubstituteSkillUntilEndOfRound { .. }
-        | NativeOp::RestrictUntilEndOfRound { .. }
+        | NativeOp::PreventAttacksUntilEndOfRound { .. }
         | NativeOp::ReturnCommittedCardToHand { .. }
         | NativeOp::DiscardAfterThisTest { .. }
         | NativeOp::Resolution(_)

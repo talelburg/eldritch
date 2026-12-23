@@ -29,7 +29,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Dig Deep's two `[fast]` abilities, in printed order.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         // Index 0: +1 willpower for this skill test.
         dsl::activated(
             0,

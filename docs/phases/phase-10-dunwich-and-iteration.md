@@ -18,7 +18,7 @@ Full Core + Dunwich coverage; ongoing polish.
 | — | [#609](https://github.com/talelburg/eldritch/issues/609) — promote `Condition::Native` to declarative vocab on the second consumer | ⏳ trigger fired (Lita 01117); waits on Dunwich consumers |
 | — | [#653](https://github.com/talelburg/eldritch/issues/653) — Aloof is unmodelled (Whippoorwill 02090) | ⏳ |
 | — | [#673](https://github.com/talelburg/eldritch/issues/673) — base-value replacement (Duke 02014, Strange Solution 02263/02264) | ⏳ unblocked by ADR 0005 |
-| — | [#821](https://github.com/talelburg/eldritch/issues/821) — a constant `Restrict` cannot carry a condition, so every conditional movement block is inexpressible (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
+| — | [#821](https://github.com/talelburg/eldritch/issues/821) — conditional movement blocks: a constant can carry a condition, but no `Condition` says the ones they print (the Train Car and Engine Car backs, 02167–02177) | ⏳ needs-design |
 | — | [#577](https://github.com/talelburg/eldritch/issues/577) — play-cost representation conflates X cost, no cost and negatives (02010) | ⏳ |
 | — | [#1087](https://github.com/talelburg/eldritch/issues/1087) — enemy engagement as a settle check, not a trigger list (Aloof) | ⏳ |
 | — | [#574](https://github.com/talelburg/eldritch/issues/574) — enemy fight/evade `—` ingested as 0 (Yog-Sothoth 02323) | ⏳ |

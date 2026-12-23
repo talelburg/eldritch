@@ -58,28 +58,28 @@ fn probes() -> &'static CardRegistry {
                 },
             })
             .with_abilities(AFTER_DEFEAT_REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     you_defeat_an_enemy(),
                     EventTiming::After,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(AFTER_DEFEAT_FORCED, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     you_defeat_an_enemy(),
                     EventTiming::After,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(AFTER_DISCOVERY_FORCED, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::After,
                     dsl::gain_resources(InvestigatorTarget::You, 3),
                 )]
             })
             .with_abilities(DEFEATING_WEAKNESS, || {
-                vec![dsl::revelation(defeat_the_enemy_here())]
+                dsl::abilities![dsl::revelation(defeat_the_enemy_here())]
             })
             .build()
     });

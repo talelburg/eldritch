@@ -43,7 +43,7 @@ const RETURN_TO_HAND: &str = "01053:return-to-hand";
 /// On a success by 3 or more, return this card to hand after the test.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::adds_result(
+    dsl::abilities![dsl::adds_result(
         TestOutcome::Success,
         dsl::if_(dsl::succeeded_by(3), dsl::native(RETURN_TO_HAND)),
     )]

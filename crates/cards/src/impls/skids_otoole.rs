@@ -23,7 +23,7 @@
 //! *"(Limit once per turn.)"* is a [`UsageLimit`] with [`UsagePeriod::Turn`].
 //!
 //! *"During your turn"* is the ability's
-//! [`eligibility`](card_dsl::dsl::Ability::eligibility), a
+//! [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility), a
 //! [`Condition::Native`](card_dsl::dsl::Condition::Native) predicate: it is
 //! the slot for a play restriction the engine cannot derive, and the only card
 //! that needs this one is Skids. ADR 0017 keeps *timing* out of the initiation
@@ -64,7 +64,7 @@ const DURING_YOUR_TURN_TAG: &str = "01003:during-your-turn";
 /// - `[elder_sign]` effect: "+2. If you succeed, gain 2 resources."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated(0, vec![Cost::Resources(2)], dsl::gain_additional_action())
             .with_usage_limit(UsageLimit {
                 count: 1,

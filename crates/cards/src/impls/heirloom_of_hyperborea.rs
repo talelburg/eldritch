@@ -31,7 +31,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// "`[reaction]` After you play a \[\[Spell\]\] card: Draw 1 card."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::CardPlayed {
             filter: CardFilter::with_trait(SPELL),
         },

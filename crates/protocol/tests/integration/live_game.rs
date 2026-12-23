@@ -336,7 +336,9 @@ fn panicking() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_card(probe_metadata())
-            .with_abilities(PROBE, || vec![dsl::on_play(dsl::native(PANIC_TAG))])
+            .with_abilities(PROBE, || {
+                dsl::abilities![dsl::on_play(dsl::native(PANIC_TAG))]
+            })
             .with_native_effect(PANIC_TAG, |_, _| panic!("the probe panics"))
             .build(),
         ..TEST_REGISTRIES

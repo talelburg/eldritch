@@ -43,7 +43,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// 2 horror.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::on_play(dsl::place_doom_that_can_advance_the_agenda(1u8)),
         dsl::forced_on_event(
             EventPattern::EndOfTurn,

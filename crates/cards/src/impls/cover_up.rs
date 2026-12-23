@@ -69,7 +69,7 @@ const HAS_CLUES_TAG: &str = "01007:has-clues";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area_with_clues(CODE, 3)),
         dsl::reaction_on_event(
             EventPattern::DiscoverClues,

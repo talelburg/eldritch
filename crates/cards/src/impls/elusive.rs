@@ -89,7 +89,7 @@ pub fn abilities() -> Vec<Ability> {
 
 /// A version of Elusive's one ability, naming the version's own native `tags`.
 pub(super) fn abilities_with(tags: Tags) -> Vec<Ability> {
-    vec![dsl::on_play(dsl::seq([
+    dsl::abilities![dsl::on_play(dsl::seq([
         dsl::for_each(EnemyScope::engaged_with_you(), dsl::disengage(EnemyTarget::Each)),
         dsl::native(tags.move_you),
         dsl::native(tags.engage),

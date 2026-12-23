@@ -3,7 +3,7 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    Effect, ResultContribution, ResultController, TestOutcome, TokenOutcome, Trigger,
+    Ability, Effect, ResultContribution, ResultController, TestOutcome, TokenOutcome, Trigger,
 };
 
 use crate::action::InputResponse;
@@ -466,7 +466,7 @@ pub(super) fn collect_result_contributions(
         let Some(abilities) = cards.abilities_for(code) else {
             continue;
         };
-        for ability in abilities {
+        for ability in abilities.iter().filter_map(Ability::as_initiated) {
             let Trigger::OnSkillTestResolution {
                 outcome,
                 contributes,

@@ -1,4 +1,11 @@
-//! Which side of a card is in effect right now.
+//! Which abilities each card has right now, and which constants reach an
+//! investigator, an enemy or a location.
+//!
+//! What a card has is the text printed on the side of it that is in effect, less
+//! a blanked text box, plus what other cards grant it. Each section below takes
+//! one part of that, then the constants.
+//!
+//! # The side in effect
 //!
 //! A double-sided card prints text on both faces, and only one of them is in
 //! effect at a time. For a location the switch is [`Location::revealed`], and
@@ -26,26 +33,27 @@
 //! - **Seven unconditional** — Parlor 01115, Dormitories 02052, Faculty Offices
 //!   02054/02055, Alchemy Labs 02057, Museum Halls 02127, Ascending Path 02283
 //!   — each a bare *"You cannot move into X."* that needs nothing beyond this
-//!   module and a `Trigger::Constant` `Restrict`.
+//!   module and a `LocationConstant::InvestigatorMovementBlocked`.
 //! - **Twelve conditional** — Train Car 02167-02174, Engine Car 02175-02177,
-//!   The Edge of the Universe 02321 — each gating on discovered clues, which a
-//!   constant `Restrict` cannot carry. TODO(#821): a conditional constant
-//!   `Restrict`. It does not block this.
+//!   The Edge of the Universe 02321 — each gating on discovered clues. A
+//!   constant carries a condition
+//!   ([`ConstantAbility::condition`](card_dsl::dsl::ConstantAbility::condition)),
+//!   but no [`Condition`] says these yet. TODO(#821): the conditions they
+//!   print. It does not block this.
 //!
 //! The twentieth, Sentinel Peak 02284, is the one that is not a restriction:
 //! *"As an additional cost to move to Sentinel Peak, the investigators must
 //! spend 2 \[`per_investigator`\] clues, as a group"* — a movement **cost**, which
-//! is `Restriction::ExtraActionCost`'s shape rather than a block.
+//! is `InvestigatorConstant::ExtraActionCost`'s shape rather than a block.
 //!
 //! One caveat on the seven, since it is the reason the survey is a survey and
 //! not a licence: **02127's back carries a second clause this module does not
 //! serve** — *"Museum Entrance gains: '\[action\]: Test \[combat\] (5) to
 //! attempt to break down the door to the Museum. If you are successful,
-//! immediately advance to Act 1b.'"* — a granted ability, which is the *other*
-//! thing this module now answers (below), and which works without a special
-//! case: its back grants to a different location, and the side choice is
-//! already inside [`AbilityView::printed_in_effect`]. Its *restriction* clause is
-//! unconditional; the card is not.
+//! immediately advance to Act 1b.'"* — a granted ability (below), which works
+//! without a special case: its back grants to a different location, and the
+//! side choice is already inside [`AbilityView::printed_in_effect`]. Its
+//! *restriction* clause is unconditional; the card is not.
 //!
 //! # Why not "unrevealed ⇒ unenterable"
 //!
@@ -69,24 +77,32 @@
 //!
 //! # Granted abilities
 //!
-//! This module answers a second question, and it is the same
-//! question: *what abilities does this card have right now?* A card can have
-//! abilities that are not printed on it — `glossary/Gains.md`: *"If a card
-//! gains a characteristic (such as an icon, a trait, a keyword, or ability
-//! text), the card functions as if it possesses the gained characteristic."*,
-//! and *"'Gained' characteristics are not considered to be 'printed' on the
-//! card."*
+//! A card can have abilities that are not printed on it — `glossary/Gains.md`:
+//! *"If a card gains a characteristic (such as an icon, a trait, a keyword, or
+//! ability text), the card functions as if it possesses the gained
+//! characteristic."*, and *""Gained" characteristics are not considered to be
+//! "printed" on the card."*
 //!
 //! So [`for_source`] returns the side-in-effect **printed** abilities plus
 //! whatever the board **grants**. The grants are collected by the
-//! [`AbilityView`], which reads the same [board walk](board::walk_active)
-//! `modified_value::sweep` does, matching `Effect::Grant` where that one
-//! matches `Effect::Modify`. It collects them from each granter's printed
-//! abilities ([`AbilityView::printed_in_effect`]), not from its merged ones —
-//! a grant cannot be granted, which is what leaves the addressing with a fixed
-//! vector to index.
+//! [`AbilityView`] from each granter's printed abilities
+//! ([`AbilityView::printed_in_effect`]), not from its merged ones — a grant
+//! cannot be granted, which is what leaves the addressing with a fixed vector to
+//! index.
 //! `docs/adr/0014-a-granted-ability-is-a-constant-effect-swept-off-the-board.md`
 //! has the argument.
+//!
+//! # Which constants reach something
+//!
+//! One sweep decides whom a constant affects, for every reader:
+//! [`AbilityView::reaching_investigator`], [`AbilityView::reaching_enemy`] and
+//! [`AbilityView::reaching_location`] ask every card on the [active
+//! walk](board::walk_active), so a constant on an enemy or a location reaches
+//! an investigator as one on their own card does. The sweep matches the effect
+//! first, then the audience, and the condition last. Three constants are read
+//! outside it: a grant, which the view collects as above because the sweep
+//! reads what a card has been granted; the text-box blank below; and *"cannot
+//! leave play"*, which [`cannot_leave_play`] asks one card about itself.
 //!
 //! # Blanked text
 //!
@@ -104,12 +120,12 @@
 //! A card's grants and its blank both come from *other* cards on the board,
 //! so answering one card means looking at all of them. The [`AbilityView`]
 //! does that look once: it walks the board, keeps every grant and every
-//! blanker's location, and then answers any card from what it kept. A reader
-//! that asks about many cards builds one view with [`AbilityView::new`] and
-//! asks it per card, so the read is linear in the board rather than
-//! quadratic; that constructor's callers are those readers. A reader that
-//! asks about one card calls a free function such as [`for_source`], which
-//! builds a view for the one question.
+//! blank, and then answers any card from what it kept. A reader that asks
+//! about many cards builds one view, with [`AbilityView::new`] or
+//! [`AbilityView::in_context`], and asks it per card, so the read is linear in
+//! the board rather than quadratic. A reader that asks about one card calls a
+//! free function such as [`for_source`], which builds a view for the one
+//! question.
 //!
 //! The view borrows the state, so the borrow checker will not let it outlive a
 //! mutation, and nothing it holds is stored on `GameState` (ADR 0005).
@@ -117,14 +133,18 @@
 //! [`Location::revealed`]: crate::state::Location::revealed
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{Ability, BlankTarget, Condition, Effect, GrantTarget, Restriction, Trigger};
+use card_dsl::dsl::{
+    Ability, Condition, ConstantEffect, EnemyAudience, EnemyConstant, GrantTarget,
+    InitiatedAbility, InvestigatorAudience, InvestigatorConstant, LocationConstant,
+};
 
 use crate::card_registry::CardRegistry;
-use crate::engine::board;
+use crate::engine::board::{self, BoardCard, Placement};
 use crate::engine::evaluator::{self, EvalContext};
+use crate::engine::modified_value::ReadContext;
 use crate::state::{
-    AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, GameState, InvestigatorId,
-    LocationId,
+    AbilityAddress, AbilitySource, CandidateSource, CardInstanceId, EnemyId, GameState,
+    InvestigatorId, LocationId,
 };
 
 /// The abilities in effect on the location `id`: its back's while it is
@@ -133,8 +153,6 @@ use crate::state::{
 /// `None` when `id` is not in play, or when the side in effect implements
 /// nothing — the same *"this card implements nothing"* signal `abilities_for`
 /// gives, kept so the callers that reject on it keep their reason.
-/// [`location_abilities_or_empty`] is the form for callers that only want to
-/// scan.
 #[must_use]
 pub(crate) fn location_abilities(
     state: &GameState,
@@ -147,17 +165,6 @@ pub(crate) fn location_abilities(
     } else {
         reg.back_abilities_for(&location.code)
     }
-}
-
-/// [`location_abilities`] with the "nothing to scan" cases folded into the
-/// empty slice, for callers that iterate rather than reject.
-#[must_use]
-pub(crate) fn location_abilities_or_empty(
-    state: &GameState,
-    reg: &CardRegistry,
-    id: LocationId,
-) -> &'static [Ability] {
-    location_abilities(state, reg, id).unwrap_or_default()
 }
 
 /// The abilities in effect on the card behind `source`, for a reader that asks
@@ -179,27 +186,34 @@ pub(crate) fn for_source(
 /// A card's printed abilities are its own, but its grants and its blank come
 /// from other cards on the board. Building the view walks the board once (the
 /// [active walk](board::walk_active), so an eliminated investigator's cards
-/// grant and blank nothing) and keeps two things: every `Constant`
-/// `Effect::Grant` printed on a card in play, in walk order, and the locations
-/// a text-box blanker stands at. Every question about a card is then answered
-/// from those without walking again.
+/// grant and blank nothing) and keeps three things: the cards walked, every
+/// grant printed on one, in walk order, and every text-box blank with its
+/// card's placement. Every question about a card is then answered from those
+/// without walking again.
 ///
 /// It answers any source, not only the cards on the walk: an eliminated
 /// investigator's card, which the trigger scan still reads, and an act or
 /// agenda named by an event's code rather than the deck's.
+///
+/// It answers in one [`ReadContext`], which a *"while investigating"* on any
+/// constant is asked in: a grant's and a blank's here, and through
+/// [`condition_holds`](Self::condition_holds) the reader's own.
 ///
 /// The view borrows the state, so it cannot outlive a mutation; nothing it
 /// holds is stored on `GameState`.
 pub(crate) struct AbilityView<'a> {
     state: &'a GameState,
     reg: &'a CardRegistry,
-    /// The locations an in-play `Effect::BlankText` card stands at.
-    blanked_at: Vec<LocationId>,
+    context: ReadContext,
+    /// Every card in play but an eliminated investigator's, in walk order.
+    active: Vec<BoardCard<'a>>,
+    /// Every constant `BlankText` printed on a card in play.
+    blanks: Vec<CollectedBlank>,
     /// Every grant printed on a card in play, in walk order.
     grants: Vec<CollectedGrant<'a>>,
 }
 
-/// One `Constant` `Effect::Grant` printed on a card in play, as the view
+/// One constant `ConstantEffect::Grant` printed on a card in play, as the view
 /// collected it.
 struct CollectedGrant<'a> {
     /// The card it is printed on.
@@ -213,10 +227,62 @@ struct CollectedGrant<'a> {
     abilities: &'static [Ability],
 }
 
+/// One constant `InvestigatorConstant::BlankText` printed on a card in play, as
+/// the view collected it.
+struct CollectedBlank {
+    /// The card it is printed on.
+    blanker: AbilitySource,
+    /// Where that card sits, which `who` is read against.
+    placement: Placement,
+    who: InvestigatorAudience,
+    condition: Option<&'static Condition>,
+}
+
+/// A constant that reaches what a reader asked about.
+pub(crate) struct Reaching<'a, T> {
+    /// The card that has the constant, printed on it or granted to it.
+    pub(crate) card: BoardCard<'a>,
+    /// What the reader's matcher made of the constant's effect.
+    pub(crate) value: T,
+}
+
+impl<T> Reaching<'_, T> {
+    /// The card instance that has the constant, for a reader that marks the
+    /// constant used, or names it, by instance.
+    ///
+    /// TODO(#699): a location, an enemy, an act or an agenda is no card
+    /// instance, so its additional action could not be marked used and would be
+    /// granted without end.
+    #[must_use]
+    pub(crate) fn marked_instance(&self) -> CardInstanceId {
+        self.card.source.instance().unwrap_or_else(|| {
+            unreachable!(
+                "marked_instance: a constant marked or named by card instance must be on a card \
+                 instance, as every_constant_used_by_instance_is_on_a_card_with_one proves for \
+                 the corpus; {:?} is none",
+                self.card.source
+            )
+        })
+    }
+}
+
 impl<'a> AbilityView<'a> {
-    /// Walk the board once, keeping every grant and every blanker's location.
+    /// The view the live game gives: its context is the test in flight, if
+    /// any. What every reader but a modified value asks through.
     #[must_use]
     pub(crate) fn new(state: &'a GameState, reg: &'a CardRegistry) -> Self {
+        Self::in_context(state, reg, ReadContext::from_state(state))
+    }
+
+    /// Walk the board once, keeping every grant and every blank, for a read
+    /// made in `context`: a modified value is asked in one its caller names,
+    /// which need not be the live game's.
+    #[must_use]
+    pub(crate) fn in_context(
+        state: &'a GameState,
+        reg: &'a CardRegistry,
+        context: ReadContext,
+    ) -> Self {
         let active = board::walk_active(state);
         // Each card's front, read once: a blanker is recognised by its raw
         // front whatever its side (so a blank cannot be blanked, and the read
@@ -225,16 +291,34 @@ impl<'a> AbilityView<'a> {
             .iter()
             .map(|card| reg.abilities_for(card.code()))
             .collect();
-        let blanked_at = active
+        let blanks = active
             .iter()
             .zip(&fronts)
-            .filter(|(_, front)| front.is_some_and(blanks_text))
-            .filter_map(|(card, _)| card.placement.location(state))
+            .flat_map(|(card, front)| {
+                front
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(Ability::as_constant)
+                    .filter_map(|constant| match constant.effect {
+                        ConstantEffect::Investigators {
+                            who,
+                            effect: InvestigatorConstant::BlankText,
+                        } => Some(CollectedBlank {
+                            blanker: card.source,
+                            placement: card.placement,
+                            who,
+                            condition: constant.condition.as_ref(),
+                        }),
+                        _ => None,
+                    })
+            })
             .collect();
         let mut view = Self {
             state,
             reg,
-            blanked_at,
+            context,
+            active: Vec::new(),
+            blanks,
             grants: Vec::new(),
         };
         for (card, front) in active.iter().zip(fronts) {
@@ -242,16 +326,14 @@ impl<'a> AbilityView<'a> {
             // read above. A blanked granter grants nothing, since its grant
             // is printed text.
             let printed = view.printed_side(card.source, || front);
+            // Numbered before the constants are picked out: an
+            // `AbilityAddress::Granted` names the grant by its index among all
+            // the granter's printed abilities.
             for (idx, ability) in printed.into_iter().flatten().enumerate() {
-                if ability.trigger != Trigger::Constant {
+                let Some(constant) = ability.as_constant() else {
                     continue;
-                }
-                let Effect::Grant {
-                    to,
-                    condition,
-                    abilities,
-                } = &ability.effect
-                else {
+                };
+                let ConstantEffect::Grant { to, abilities } = &constant.effect else {
                     continue;
                 };
                 view.grants.push(CollectedGrant {
@@ -259,11 +341,12 @@ impl<'a> AbilityView<'a> {
                     granter_code: card.code(),
                     ability: u8::try_from(idx).unwrap_or(u8::MAX),
                     to,
-                    condition: condition.as_ref(),
+                    condition: constant.condition.as_ref(),
                     abilities,
                 });
             }
         }
+        view.active = active;
         view
     }
 
@@ -327,61 +410,136 @@ impl<'a> AbilityView<'a> {
         }
     }
 
-    /// The card instance whose in-effect
-    /// [`Effect::PlayTopmostEventInDiscardPile`] lets `investigator` play the
-    /// topmost event of their discard pile, if they control one: Wendy's
-    /// Amulet 01014's *"You may play the topmost event in your discard pile as
-    /// if it were in your hand."* The first in sweep order when several would
-    /// (no corpus deck can hold two: the Amulet is a signature card). Whether
-    /// the top card is an event is the play paths' question
+    /// The card instance whose
+    /// [`InvestigatorConstant::PlayTopmostEventInDiscardPile`] lets
+    /// `investigator` play the topmost event of their discard pile, if one
+    /// does: Wendy's Amulet 01014's *"You may play the topmost event in your
+    /// discard pile as if it were in your hand."* The first in sweep order when
+    /// several would (no corpus deck can hold two: the Amulet is a signature
+    /// card). Whether the top card is an event is the play paths' question
     /// (`legality::play_source_available`), not this reader's.
     #[must_use]
     pub(crate) fn discard_play_permission(
         &self,
         investigator: InvestigatorId,
     ) -> Option<CardInstanceId> {
-        self.constants_of(investigator)
-            .into_iter()
-            .find(|(_, ability)| ability.effect == Effect::PlayTopmostEventInDiscardPile)
-            .map(|(instance, _)| instance)
+        self.reaching_investigator(investigator, |effect| {
+            (*effect == InvestigatorConstant::PlayTopmostEventInDiscardPile).then_some(())
+        })
+        .first()
+        .map(Reaching::marked_instance)
     }
 
-    /// Every in-effect [`Trigger::Constant`] ability on the cards
-    /// `investigator` controls (their investigator card, their play area,
-    /// their threat area), each paired with the instance it is on, so a
-    /// constant the board grants one of those cards counts as one printed on
-    /// it.
+    /// Whether a constant's
+    /// [`condition`](card_dsl::dsl::ConstantAbility::condition) holds, read in
+    /// this view's context: `true` for a constant with none.
     ///
-    /// The constant sweep over everything an investigator controls. The other
-    /// constant read, [`cannot_leave_play`], asks one card rather than an
-    /// investigator. This sweep's readers each match their own [`Effect`]
-    /// shape: the additional-action sweep
-    /// (`Effect::AdditionalActionWhileInPlay`), the skill test's token
-    /// substitution (`Effect::TreatRevealedToken`), `slots::slot_grants`
-    /// (`Effect::AdditionalSlots`), [`events_go_to_bottom_of_deck`]
-    /// (`Effect::PlaceEventsOnBottomOfDeck`),
-    /// [`discard_play_permission`](Self::discard_play_permission)
-    /// (`Effect::PlayTopmostEventInDiscardPile`),
-    /// `evaluator::pending_action_surcharge` (`Restriction::ExtraActionCost`)
-    /// and `evaluator::play_is_prohibited` (`Restriction::CannotPlay`). Empty
-    /// for an investigator not in state.
+    /// `you` is the investigator the constant reaches or the controller of the
+    /// card it reaches, and `source` is the card that has the constant ("this
+    /// card").
+    ///
+    /// **Ask it last**, once the constant's effect and audience both match. A
+    /// condition may read a modified value, and asking about a constant that
+    /// contributes nothing to the read would re-enter that read.
+    ///
+    /// Folds the *"a condition needing a 'you' against `None` does not hold"*
+    /// rule through [`try_condition`]: an unanswerable condition is a condition
+    /// that does not hold, never one that silently holds.
+    ///
+    /// A [`Condition::Native`] gets no [`ReadContext`], so a modified value it
+    /// reads is read against the live game, not in this view's context.
     #[must_use]
-    pub(crate) fn constants_of(
+    fn condition_holds(
+        &self,
+        condition: Option<&Condition>,
+        you: Option<InvestigatorId>,
+        source: AbilitySource,
+    ) -> bool {
+        condition.is_none_or(|condition| {
+            try_condition(self.state, self.reg, self.context, condition, you, source)
+                .unwrap_or(false)
+        })
+    }
+
+    /// The constants that reach `investigator` and that `wanted` takes, in walk
+    /// order. `wanted` answers `None` for an effect its reader doesn't want.
+    ///
+    /// `investigator` is the "you" of a constant's condition.
+    #[must_use]
+    pub(crate) fn reaching_investigator<T>(
         &self,
         investigator: InvestigatorId,
-    ) -> Vec<(CardInstanceId, Ability)> {
-        let Some(inv) = self.state.investigators.get(&investigator) else {
-            return Vec::new();
-        };
-        inv.controlled_card_instances()
-            .flat_map(|card| {
-                self.for_source(AbilitySource::InPlay(card.instance_id), &card.code)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|(_, ability)| ability.trigger == Trigger::Constant)
-                    .map(move |(_, ability)| (card.instance_id, ability))
-            })
-            .collect()
+        wanted: impl Fn(&InvestigatorConstant) -> Option<T>,
+    ) -> Vec<Reaching<'a, T>> {
+        self.sweep(Some(investigator), |effect, placement| match effect {
+            ConstantEffect::Investigators { who, effect } => wanted(effect)
+                .filter(|_| investigator_reached(self.state, placement, *who, investigator)),
+            _ => None,
+        })
+    }
+
+    /// The constants that reach `enemy` and that `wanted` takes, in walk order.
+    /// An enemy has no "you", so a condition that needs one does not hold.
+    #[must_use]
+    pub(crate) fn reaching_enemy<T>(
+        &self,
+        enemy: EnemyId,
+        wanted: impl Fn(&EnemyConstant) -> Option<T>,
+    ) -> Vec<Reaching<'a, T>> {
+        self.sweep(None, |effect, placement| match effect {
+            ConstantEffect::Enemies { who, effect } => {
+                wanted(effect).filter(|_| enemy_reached(self.state, placement, *who, enemy))
+            }
+            _ => None,
+        })
+    }
+
+    /// The constants that affect `location` and that `wanted` takes, in walk
+    /// order. A location has no "you", so a condition that needs one does not
+    /// hold.
+    #[must_use]
+    pub(crate) fn reaching_location<T>(
+        &self,
+        location: LocationId,
+        wanted: impl Fn(&LocationConstant) -> Option<T>,
+    ) -> Vec<Reaching<'a, T>> {
+        self.sweep(None, |effect, placement| match effect {
+            ConstantEffect::Location(effect) => {
+                wanted(effect).filter(|_| location_reached(placement, location))
+            }
+            _ => None,
+        })
+    }
+
+    /// The one sweep that decides whether a constant applies: every constant in
+    /// effect on a card on the active walk, printed there or granted, that
+    /// `matching` takes and whose condition then holds.
+    ///
+    /// `matching` checks the effect and the audience. **The condition is
+    /// checked last**, so it may read a value the sweep's own reader computes
+    /// from other constants without looping: that read never comes back to this
+    /// one. ADR 0014 lists the conditions that would loop.
+    fn sweep<T>(
+        &self,
+        you: Option<InvestigatorId>,
+        matching: impl Fn(&ConstantEffect, Placement) -> Option<T>,
+    ) -> Vec<Reaching<'a, T>> {
+        let mut out = Vec::new();
+        for card in &self.active {
+            let abilities = self.for_source(card.source, card.code());
+            for (_, ability) in abilities.iter().flatten() {
+                let Some(constant) = ability.as_constant() else {
+                    continue;
+                };
+                let Some(value) = matching(&constant.effect, card.placement) else {
+                    continue;
+                };
+                if self.condition_holds(constant.condition.as_ref(), you, card.source) {
+                    out.push(Reaching { card: *card, value });
+                }
+            }
+        }
+        out
     }
 
     /// The abilities **printed** on the side of `source` that is in effect,
@@ -438,7 +596,7 @@ impl<'a> AbilityView<'a> {
     }
 
     /// Whether `source` is an investigator card an in-effect
-    /// [`Effect::BlankText`] blanks. Stubborn Detective 01103: *"While
+    /// [`InvestigatorConstant::BlankText`] blanks. Stubborn Detective 01103: *"While
     /// Stubborn Detective is at your location, treat your investigator as if
     /// his or her printed text box were blank (except for \[\[Traits\]\])."*,
     /// where `glossary/You_Your.md` reads the "you": *"This clause identifies
@@ -452,6 +610,11 @@ impl<'a> AbilityView<'a> {
     /// the read cannot recurse. Blanking a blanker (Mind Wipe 01068 on the
     /// Detective) is not modelled.
     ///
+    /// A blank's condition is asked of each investigator it would reach, who
+    /// is its "you". It is asked while the view is still collecting the
+    /// grants, so one that reads a modified value would build another view and
+    /// loop (ADR 0014). No card's blank has a condition.
+    ///
     /// Only abilities are blanked. Skills, health and sanity are investigator
     /// stats rather than abilities, and traits are card metadata, so none of
     /// them passes through here and all read unchanged.
@@ -460,23 +623,28 @@ impl<'a> AbilityView<'a> {
         let AbilitySource::InPlay(id) = source else {
             return false;
         };
-        if self.blanked_at.is_empty() {
+        if self.blanks.is_empty() {
             return false;
         }
-        self.state
+        let Some(inv) = self
+            .state
             .investigators
             .values()
             .find(|inv| inv.investigator_card.instance_id == id)
-            .and_then(|inv| inv.current_location)
-            .is_some_and(|here| self.blanked_at.contains(&here))
+        else {
+            return false;
+        };
+        self.blanks.iter().any(|blank| {
+            investigator_reached(self.state, blank.placement, blank.who, inv.id)
+                && self.condition_holds(blank.condition, Some(inv.id), blank.blanker)
+        })
     }
 
     /// Every ability the board currently grants the card behind `recipient`.
     ///
-    /// The grants are the bare `Effect::Grant`s under [`Trigger::Constant`]
-    /// the view collected, as `modified_value::sweep` matches a bare
-    /// `Effect::Modify`. A grant wrapped in an `Effect::If` is invisible here,
-    /// deliberately and for the reason the variant's own doc-comment gives.
+    /// The grants are the [`ConstantEffect::Grant`]s the view collected. In a
+    /// grant's [`condition`](card_dsl::dsl::ConstantAbility::condition), "this
+    /// card" is the granter and "you" the recipient's controller.
     ///
     /// A `SelfCard` grant is addressed by the granter's source, a `Card` grant
     /// by `recipient_code`. The granted abilities land in the walk's order
@@ -505,9 +673,9 @@ impl<'a> AbilityView<'a> {
             if !addressed {
                 continue;
             }
-            if let Some(condition) = grant.condition {
+            if grant.condition.is_some() {
                 let you = *you.get_or_insert_with(|| controller_of(self.state, recipient));
-                if !condition_holds(self.state, self.reg, condition, you, recipient) {
+                if !self.condition_holds(grant.condition, you, grant.granter) {
                     continue;
                 }
             }
@@ -526,16 +694,59 @@ impl<'a> AbilityView<'a> {
     }
 }
 
-/// Whether `abilities` hold a constant [`Effect::BlankText`] — the mark of a
-/// text-box blanker.
-fn blanks_text(abilities: &[Ability]) -> bool {
-    abilities.iter().any(|ability| {
-        ability.trigger == Trigger::Constant
-            && ability.effect
-                == Effect::BlankText {
-                    target: BlankTarget::InvestigatorsAtThisLocation,
-                }
-    })
+/// Whether a constant whose audience is `who`, on a card sitting at `placement`,
+/// reaches `investigator`.
+fn investigator_reached(
+    state: &GameState,
+    placement: Placement,
+    who: InvestigatorAudience,
+    investigator: InvestigatorId,
+) -> bool {
+    match who {
+        InvestigatorAudience::Controller => placement.investigator() == Some(investigator),
+        InvestigatorAudience::AtSourceLocation => {
+            let here = placement.location(state);
+            here.is_some()
+                && state
+                    .investigators
+                    .get(&investigator)
+                    .is_some_and(|inv| inv.current_location == here)
+        }
+    }
+}
+
+/// Whether a constant whose audience is `who`, on a card sitting at `placement`,
+/// reaches `enemy`.
+fn enemy_reached(
+    state: &GameState,
+    placement: Placement,
+    who: EnemyAudience,
+    enemy: EnemyId,
+) -> bool {
+    match who {
+        EnemyAudience::Each => true,
+        EnemyAudience::AtSourceLocation => {
+            let here = placement.location(state);
+            here.is_some()
+                && state
+                    .enemies
+                    .get(&enemy)
+                    .is_some_and(|enemy| enemy.current_location == here)
+        }
+        EnemyAudience::Attached => placement == Placement::EnemyAttachment(enemy),
+    }
+}
+
+/// Whether a [`LocationConstant`] on a card sitting at `placement` affects
+/// `location`: the card is that location, or is attached to it.
+///
+/// TODO(#826): a card put into play *at* a location
+/// ([`Placement::AtLocation`]) is not attached to it, so its location constants
+/// don't reach that location. Lita Chantler 01117 is the only such card and has
+/// none.
+fn location_reached(placement: Placement, location: LocationId) -> bool {
+    placement == Placement::Location(location)
+        || placement == Placement::LocationAttachment(location)
 }
 
 /// [`AbilityView::for_candidate_source`] on a view built for the one question.
@@ -549,23 +760,53 @@ pub(crate) fn for_candidate_source(
     AbilityView::new(state, reg).for_candidate_source(source, code)
 }
 
-/// [`AbilityView::constants_of`] on a view built for the one question.
+/// [`AbilityView::reaching_investigator`] on a view built for the one question.
 #[must_use]
-pub(crate) fn constants_of(
+pub(crate) fn reaching_investigator<'a, T>(
+    state: &'a GameState,
+    reg: &'a CardRegistry,
+    investigator: InvestigatorId,
+    wanted: impl Fn(&InvestigatorConstant) -> Option<T>,
+) -> Vec<Reaching<'a, T>> {
+    AbilityView::new(state, reg).reaching_investigator(investigator, wanted)
+}
+
+/// Whether any constant that `wanted` takes reaches `investigator`, for a reader
+/// that asks yes or no.
+#[must_use]
+pub(crate) fn any_reaching_investigator(
     state: &GameState,
     reg: &CardRegistry,
     investigator: InvestigatorId,
-) -> Vec<(CardInstanceId, Ability)> {
-    AbilityView::new(state, reg).constants_of(investigator)
+    wanted: impl Fn(&InvestigatorConstant) -> bool,
+) -> bool {
+    !reaching_investigator(state, reg, investigator, |effect| {
+        wanted(effect).then_some(())
+    })
+    .is_empty()
+}
+
+/// Whether any constant that `wanted` takes affects `location`, for a reader
+/// that asks yes or no.
+#[must_use]
+pub(crate) fn any_reaching_location(
+    state: &GameState,
+    reg: &CardRegistry,
+    location: LocationId,
+    wanted: impl Fn(&LocationConstant) -> bool,
+) -> bool {
+    !AbilityView::new(state, reg)
+        .reaching_location(location, |effect| wanted(effect).then_some(()))
+        .is_empty()
 }
 
 /// Whether the card instance `id` is currently forbidden from leaving play: an
-/// in-effect constant [`Restriction::CannotLeavePlay`] on it whose `while_`
-/// holds. The Necronomicon 01009: *"It cannot leave play while it has 1 or
-/// more horror on it."* `false` for an instance not on the board.
+/// in-effect [`ConstantEffect::CannotLeavePlay`] on it whose condition holds.
+/// The Necronomicon 01009: *"It cannot leave play while it has 1 or more horror
+/// on it."* `false` for an instance not on the board.
 ///
 /// The condition is read with the card as its source and its controller as
-/// "you", through [`condition_holds`], so a condition needing a "you" does not
+/// "you", so a condition needing a "you" does not
 /// hold for a card nobody controls. The only corpus carrier sits in a threat
 /// area, which has a controller.
 #[must_use]
@@ -574,21 +815,24 @@ pub(crate) fn cannot_leave_play(state: &GameState, reg: &CardRegistry, id: CardI
         return false;
     };
     let source = AbilitySource::InPlay(id);
-    for_source(state, reg, source, &card.code)
+    let view = AbilityView::new(state, reg);
+    view.for_source(source, &card.code)
         .unwrap_or_default()
         .into_iter()
-        .filter(|(_, ability)| ability.trigger == Trigger::Constant)
-        .any(|(_, ability)| match &ability.effect {
-            Effect::Restrict(Restriction::CannotLeavePlay { while_ }) => {
-                condition_holds(state, reg, while_, placement.investigator(), source)
-            }
-            _ => false,
+        .filter_map(|(_, ability)| ability.into_constant())
+        .any(|constant| {
+            constant.effect == ConstantEffect::CannotLeavePlay
+                && view.condition_holds(
+                    constant.condition.as_ref(),
+                    placement.investigator(),
+                    source,
+                )
         })
 }
 
 /// Whether an event `owner` owns goes to the bottom of their deck rather than
-/// their discard pile: an in-effect [`Effect::PlaceEventsOnBottomOfDeck`] on a
-/// card `owner` controls. Wendy's Amulet 01014: *"**Forced** - After you play an
+/// their discard pile: an [`InvestigatorConstant::PlaceEventsOnBottomOfDeck`]
+/// reaches `owner`. Wendy's Amulet 01014: *"**Forced** - After you play an
 /// event or discard an event from play: Place it on the bottom of your deck
 /// instead of in your discard pile."*
 ///
@@ -609,9 +853,9 @@ pub(crate) fn events_go_to_bottom_of_deck(
     reg: &CardRegistry,
     owner: InvestigatorId,
 ) -> bool {
-    constants_of(state, reg, owner)
-        .iter()
-        .any(|(_, ability)| ability.effect == Effect::PlaceEventsOnBottomOfDeck)
+    any_reaching_investigator(state, reg, owner, |effect| {
+        *effect == InvestigatorConstant::PlaceEventsOnBottomOfDeck
+    })
 }
 
 /// [`AbilityView::discard_play_permission`] on a view built for the one
@@ -640,7 +884,10 @@ fn addressed_as_printed(abilities: &[Ability]) -> Vec<(AbilityAddress, Ability)>
         .collect()
 }
 
-/// **The one place an [`AbilityAddress`] becomes an [`Ability`].**
+/// **The one place an [`AbilityAddress`] becomes an ability.**
+///
+/// Always an [`InitiatedAbility`]: only one that initiates is ever offered or
+/// fired, so an address naming any other kind resolves to `None`.
 ///
 /// Re-derives rather than remembers: a granted ability whose granter has left
 /// play, or whose condition has flipped, is simply not in the list any more and
@@ -655,11 +902,11 @@ pub(crate) fn resolve(
     source: CandidateSource,
     code: &CardCode,
     address: &AbilityAddress,
-) -> Option<Ability> {
+) -> Option<InitiatedAbility> {
     for_candidate_source(state, reg, source, code)?
         .into_iter()
         .find(|(candidate, _)| candidate == address)
-        .map(|(_, ability)| ability)
+        .and_then(|(_, ability)| ability.into_initiated())
 }
 
 /// The investigator controlling the card behind `source`, or `None` when
@@ -675,24 +922,8 @@ fn controller_of(state: &GameState, source: AbilitySource) -> Option<Investigato
     placement.investigator()
 }
 
-/// Whether `condition` holds for a grant whose recipient's controller is `you`.
-///
-/// Folds the *"a condition needing a 'you' against `None` does not hold"* rule
-/// through [`try_condition`]: an unanswerable condition is a condition that
-/// does not hold, never one that silently holds.
-#[must_use]
-fn condition_holds(
-    state: &GameState,
-    cards: &CardRegistry,
-    condition: &Condition,
-    you: Option<InvestigatorId>,
-    source: AbilitySource,
-) -> bool {
-    try_condition(state, cards, condition, you, source).unwrap_or(false)
-}
-
-/// [`condition_holds`]'s three-valued core: `None` means *"this condition needs
-/// a 'you' and there is none"*.
+/// [`AbilityView::condition_holds`]'s three-valued core: `None` means *"this
+/// condition needs a 'you' and there is none"*.
 ///
 /// Three-valued rather than two because *"cannot be asked"* and *"asked and
 /// false"* are the same answer **only while no condition inverts another**. A
@@ -702,6 +933,7 @@ fn condition_holds(
 fn try_condition(
     state: &GameState,
     cards: &CardRegistry,
+    context: ReadContext,
     condition: &Condition,
     you: Option<InvestigatorId>,
     source: AbilitySource,
@@ -713,6 +945,11 @@ fn try_condition(
         Condition::ControlStatus { code, status } => {
             Some(evaluator::card_control_status(state, code) == *status)
         }
+        // A property of the read, not of anybody: no "you" to bind, and asked
+        // of the context rather than the test in flight, since a value read
+        // *outside a test* leaves the bonus out even during one. An executed
+        // effect asks `eval_condition`, which answers from the live game.
+        Condition::SkillTestKind(kind) => Some(context == ReadContext::DuringTest(*kind)),
         other => {
             let you = you?;
             let eval_ctx = EvalContext::for_controller_with_source(you, source);

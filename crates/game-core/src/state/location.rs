@@ -53,10 +53,9 @@ pub struct Location {
     /// it: `glossary/Attach_To.md` gives an attachment a lifetime bound to its
     /// host — *"an attachment remains attached until either the attachment or
     /// the game element to which it is attached leaves play (in which case the
-    /// attachment is discarded)"* — and an audience
-    /// ([`ModifierAudience::AttachedCard`](card_dsl::dsl::ModifierAudience::AttachedCard))
-    /// that reads the host's stats. A card put into play *in* a location has
-    /// neither. The rules name this zone directly:
+    /// attachment is discarded)"* — and constants that affect the host
+    /// ([`LocationConstant`](card_dsl::dsl::LocationConstant)). A card put into
+    /// play *in* a location has neither. The rules name this zone directly:
     /// `glossary/In_Play_and_Out_of_Play.md` — *"each encounter card in a
     /// investigator's threat area **or at a location**, are all considered in
     /// play."*

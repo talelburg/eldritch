@@ -36,7 +36,7 @@ fn a_locations_shroud_with_no_attachments_is_the_printed_value() {
     );
 }
 
-/// An `AttachedCard` modifier reaches only the entity its source is
+/// A location modifier on an attachment reaches only the location it is
 /// attached to — a second location in play is unaffected.
 #[test]
 fn an_attached_card_reaches_only_what_it_is_attached_to() {

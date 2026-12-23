@@ -13,16 +13,12 @@ use crate::test_support::TEST_REGISTRY;
 /// and names, over game-core's [`TEST_REGISTRY`] or a base of its choosing.
 ///
 /// ```
-/// use card_dsl::dsl::{self, ModifierScope, Stat};
+/// use card_dsl::dsl::{self, Stat};
 /// use game_core::test_support::MockRegistry;
 ///
 /// let cards = MockRegistry::new()
 ///     .with_abilities("_doc_probe", || {
-///         vec![dsl::constant(dsl::modify(
-///             Stat::Willpower,
-///             1,
-///             ModifierScope::WhileInPlay,
-///         ))]
+///         dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Willpower, 1))]
 ///     })
 ///     .build();
 /// # assert!(cards.abilities_for(&"_doc_probe".into()).is_some());
@@ -156,7 +152,7 @@ impl MockRegistry {
     /// Register the condition predicate served for the
     /// [`Condition::Native`](card_dsl::dsl::Condition::Native) `tag` — whether
     /// it guards an effect or an ability's
-    /// [`eligibility`](card_dsl::dsl::Ability::eligibility), since both resolve
+    /// [`eligibility`](card_dsl::dsl::InitiatedAbility::eligibility), since both resolve
     /// in [`CardRegistry::native_condition_for`]. Like
     /// [`with_native_effect`](Self::with_native_effect), it adds no code.
     #[must_use]

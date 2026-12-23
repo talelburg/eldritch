@@ -112,7 +112,7 @@ fn registries() -> Registries {
             .with_card(asset(FORCED_ROUND_END, "Forced Round End", vec![], None))
             .with_card(asset(TWIN_ROUND_END, "Twin Round End", vec![], None))
             .with_abilities(TWIN_ROUND_END, || {
-                vec![
+                dsl::abilities![
                     dsl::reaction_on_event(
                         EventPattern::RoundEnded,
                         EventTiming::When,
@@ -128,21 +128,21 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(FREE, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(ROUND_END, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::When,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(FORCED_ROUND_END, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::When,
                     dsl::gain_resources(InvestigatorTarget::You, 1),

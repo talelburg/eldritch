@@ -56,7 +56,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// follow-up deals it.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::modifies_result(
+    dsl::abilities![dsl::modifies_result(
         TestOutcome::Success,
         dsl::if_(
             Condition::SkillTestKind(SkillTestKind::Fight),

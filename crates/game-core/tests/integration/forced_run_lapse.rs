@@ -42,7 +42,7 @@ const LOCATION_CLUES: u8 = 2;
 
 /// A forced ability that resolves `effect` at the end of the round.
 fn at_round_end(effect: Effect) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::RoundEnded,
         EventTiming::At,
         effect,

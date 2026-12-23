@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, EventPattern, EventTiming, InvestigatorTarget, SkillTestKind, TestOutcome,
-    TestedLocationScope,
+    self, Ability, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, SkillTestKind,
+    TestOutcome, TestedLocationScope,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::TurnAction;
@@ -88,7 +88,7 @@ const AFTER_INVESTIGATE_CARD: &str = "test-after-investigate";
 
 /// Mock locations exercising the forced scan's **eligibility gate**: the
 /// `EnteredLocation` horror ability of [`HORROR_ATTIC`], carrying an
-/// `Ability::eligibility` native condition that respectively passes, fails,
+/// `InitiatedAbility::eligibility` native condition that respectively passes, fails,
 /// and has no registered predicate at all. `glossary/Ability.md` → "Forced
 /// Abilities": *"If a forced ability does not have the potential to change the
 /// game state, the ability does not initiate."* So the second fires nothing, and
@@ -105,7 +105,7 @@ const UNKNOWN_TAG: &str = "test:unregistered";
 
 /// One forced ability on `pattern` in `cell`, dealing `horror` to the
 /// investigator it fires for — the single shape every mock card here prints.
-fn forced_horror(pattern: EventPattern, cell: EventTiming, horror: u8) -> Ability {
+fn forced_horror(pattern: EventPattern, cell: EventTiming, horror: u8) -> InitiatedAbility {
     dsl::forced_on_event(
         pattern,
         cell,
@@ -115,7 +115,7 @@ fn forced_horror(pattern: EventPattern, cell: EventTiming, horror: u8) -> Abilit
 
 /// [`HORROR_ATTIC`]'s on-enter ability, gated on the native condition `tag`.
 fn gated_on_enter(tag: &'static str) -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         forced_horror(EventPattern::EnteredLocation, EventTiming::After, 1)
             .with_eligibility(dsl::native_condition(tag)),
     ]
@@ -123,13 +123,13 @@ fn gated_on_enter(tag: &'static str) -> Vec<Ability> {
 
 /// A `LeftLocation` forced ability in `cell` — a card printing two of these
 /// opens a lead-ordered run that suspends mid-move.
-fn left_location(cell: EventTiming) -> Ability {
+fn left_location(cell: EventTiming) -> InitiatedAbility {
     forced_horror(EventPattern::LeftLocation, cell, 1)
 }
 
 /// The end-of-enemy-phase horror both [`DOOM_AGENDA`] and [`DOOM_ACT`] print.
 fn enemy_phase_end_horror() -> Vec<Ability> {
-    vec![forced_horror(
+    dsl::abilities![forced_horror(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },
@@ -152,7 +152,7 @@ fn registries() -> Registries {
         // reads (`max_health()` / `max_sanity()`) work under this registry.
         cards: MockRegistry::new()
             .with_abilities(HORROR_ATTIC, || {
-                vec![forced_horror(
+                dsl::abilities![forced_horror(
                     EventPattern::EnteredLocation,
                     EventTiming::After,
                     1,
@@ -163,13 +163,13 @@ fn registries() -> Registries {
             // Two distinct forced `EnteredLocation` abilities at the same timing
             // point — exercises ordered multi-resolution (both fire in order).
             .with_abilities(DOUBLE_FORCED, || {
-                vec![
+                dsl::abilities![
                     forced_horror(EventPattern::EnteredLocation, EventTiming::After, 1),
                     forced_horror(EventPattern::EnteredLocation, EventTiming::After, 1),
                 ]
             })
             .with_abilities(UPKEEP_END_ACT, || {
-                vec![forced_horror(
+                dsl::abilities![forced_horror(
                     EventPattern::PhaseEnded {
                         phase: dsl::Phase::Upkeep,
                     },
@@ -178,25 +178,25 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(ROUND_END_AGENDA, || {
-                vec![forced_horror(EventPattern::RoundEnded, EventTiming::At, 2)]
+                dsl::abilities![forced_horror(EventPattern::RoundEnded, EventTiming::At, 2)]
             })
             .with_abilities(DOUBLE_LEFT_LOCATION, || {
-                vec![
+                dsl::abilities![
                     left_location(EventTiming::After),
                     left_location(EventTiming::After),
                 ]
             })
             .with_abilities(WHEN_LEFT_LOCATION, || {
-                vec![left_location(EventTiming::When)]
+                dsl::abilities![left_location(EventTiming::When)]
             })
             .with_abilities(DOUBLE_WHEN_LEFT_LOCATION, || {
-                vec![
+                dsl::abilities![
                     left_location(EventTiming::When),
                     left_location(EventTiming::When),
                 ]
             })
             .with_abilities(END_OF_TURN_CARD, || {
-                vec![forced_horror(
+                dsl::abilities![forced_horror(
                     EventPattern::EndOfTurn,
                     EventTiming::After,
                     1,
@@ -206,7 +206,7 @@ fn registries() -> Registries {
             .with_abilities(GATED_INELIGIBLE, || gated_on_enter(NEVER_TAG))
             .with_abilities(GATED_UNKNOWN_TAG, || gated_on_enter(UNKNOWN_TAG))
             .with_abilities(AFTER_INVESTIGATE_CARD, || {
-                vec![forced_horror(
+                dsl::abilities![forced_horror(
                     EventPattern::SkillTestResolved {
                         outcome: TestOutcome::Success,
                         kind: Some(SkillTestKind::Investigate),

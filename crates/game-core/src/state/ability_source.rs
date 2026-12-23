@@ -133,7 +133,7 @@ pub enum AbilityAddress {
     Granted {
         /// Printed code of the card declaring the grant.
         granter: CardCode,
-        /// Index of the granter's printed `Effect::Grant` ability, on the side
+        /// Index of the granter's printed `ConstantEffect::Grant` ability, on the side
         /// of the granter that is in effect.
         ability: u8,
         /// Position within that grant's `abilities` list.

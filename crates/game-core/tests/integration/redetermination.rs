@@ -15,8 +15,8 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{
-    self, Ability, Effect, EventPattern, EventTiming, InvestigatorTarget, ModifierScope, Stat,
-    TestOutcome, TestedLocationScope,
+    self, Effect, EventPattern, EventTiming, InitiatedAbility, InvestigatorTarget, ModifierScope,
+    Stat, TestOutcome, TestedLocationScope,
 };
 use game_core::engine::Registries;
 use game_core::event::Event;
@@ -60,7 +60,7 @@ fn mark(amount: u8) -> Effect {
     dsl::gain_resources(InvestigatorTarget::You, amount)
 }
 
-fn forced(outcome: TestOutcome, timing: EventTiming, effect: Effect) -> Ability {
+fn forced(outcome: TestOutcome, timing: EventTiming, effect: Effect) -> InitiatedAbility {
     dsl::forced_on_event(resolved(outcome), timing, effect)
 }
 
@@ -68,41 +68,41 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(BOOST, || {
-                vec![forced(
+                dsl::abilities![forced(
                     TestOutcome::Failure,
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, 2, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(BOOST_REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     resolved(TestOutcome::Failure),
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, 2, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(DRAG, || {
-                vec![forced(
+                dsl::abilities![forced(
                     TestOutcome::Success,
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, -2, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(WATCH_FAIL, || {
-                vec![
+                dsl::abilities![
                     forced(TestOutcome::Failure, EventTiming::At, mark(FAIL_AT)),
                     forced(TestOutcome::Failure, EventTiming::After, mark(FAIL_AFTER)),
                 ]
             })
             .with_abilities(WATCH_SUCCESS, || {
-                vec![forced(
+                dsl::abilities![forced(
                     TestOutcome::Success,
                     EventTiming::After,
                     mark(SUCCESS_AFTER),
                 )]
             })
             .with_abilities(WHEN_SUCCESS, || {
-                vec![forced(
+                dsl::abilities![forced(
                     TestOutcome::Success,
                     EventTiming::When,
                     mark(SUCCESS_WHEN),

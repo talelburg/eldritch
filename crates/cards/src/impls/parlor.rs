@@ -27,17 +27,11 @@
 //! the card functions as if it possesses the gained characteristic."* — so an
 //! investigator in the Parlor activates it *on Lita*, and the source it names is
 //! her instance in `cards_at_location`. What the Parlor prints is the **grant**:
-//! a `Trigger::Constant` `Effect::Grant`, inspected by the engine's grant sweep
-//! and never executed (ADR 0014).
+//! a constant `ConstantEffect::Grant`, which the engine's grant sweep reads
+//! (ADR 0014).
 //!
-//! Three things about the shape are load-bearing:
+//! Two things about the shape are load-bearing:
 //!
-//! - **The condition is a field on the `Grant`, never an `Effect::If` around
-//!   it.** A gated grant is silently invisible to the sweep, exactly as a gated
-//!   `Effect::Modify` is invisible to the modifier sweep (TODO(#679): sweep a
-//!   conditional constant modifier). A wrapped grant fails the card tests in
-//!   `crates/cards/tests/integration/lita_parley.rs`, because nobody is offered
-//!   the Parley.
 //! - **The gate is board-global.** *"not controlled by a player"* asks about
 //!   Lita and about nobody's "you" — which is what lets it be answered at all,
 //!   since the sweep evaluates a grant's condition against the *recipient's*
@@ -63,12 +57,11 @@
 //! the Parlor being **unrevealed**, and act 01109b lifts it by revealing: *"The
 //! barrier blocking passage into the parlor has vanished. Reveal the Parlor."*
 //! Nothing on the card conditions it, so [`back_abilities`] is a plain
-//! unconditional `Trigger::Constant` + `Effect::Restrict` — a bare restriction,
-//! never an `Effect::If`. The engine picks the side
+//! unconditional constant. The engine picks the side
 //! (`game_core::engine::abilities_in_effect`); this module only declares what
 //! each side says.
 //!
-//! **The restriction is investigator-side only**, and the card's only
+//! **The barrier is investigator-side only**, and the card's only
 //! `ArkhamDB` ruling is why:
 //!
 //! > **Q:** Can enemies move into Parlor even when investigators are blocked by
@@ -77,7 +70,7 @@
 //! > (March 2024)
 //!
 //! (<https://arkhamdb.com/card/01115>) — which is why
-//! `Restriction::InvestigatorMovementBlocked` is a second restriction beside
+//! `LocationConstant::InvestigatorMovementBlocked` is a second constant beside
 //! Barricade 01038's `EnemyMovementBlocked` rather than one shared block: the
 //! Parlor stops investigators and not enemies, Barricade stops enemies and not
 //! investigators.
@@ -100,7 +93,10 @@
 //! the engine's, not the card's.
 
 use card_dsl::card_data::{SkillKind, CardCode};
-use card_dsl::dsl::{self, Ability, ActionDesignator, ControlStatus, GrantTarget, Restriction};
+use card_dsl::dsl::{
+    self, Ability, ActionDesignator, ConstantEffect, ControlStatus, GrantTarget, InitiatedAbility,
+    LocationConstant,
+};
 use game_core::card_registry::CardRecord;
 
 use crate::impls::lita_chantler;
@@ -116,15 +112,15 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities).back(back_abilitie
 /// revealed.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated_as(ActionDesignator::Resign, 1, vec![], dsl::seq([])),
         dsl::constant(dsl::grant(
             GrantTarget::Card(lita_chantler::CODE),
-            Some(dsl::control_status(
-                lita_chantler::CODE,
-                ControlStatus::ByNoPlayer,
-            )),
-            vec![lita_parley()],
+            dsl::abilities![lita_parley()],
+        ))
+        .with_condition(dsl::control_status(
+            lita_chantler::CODE,
+            ControlStatus::ByNoPlayer,
         )),
     ]
 }
@@ -137,7 +133,7 @@ pub fn abilities() -> Vec<Ability> {
 /// location, ADR 0010) is the whole restriction, and it is the engine's. The
 /// success clause is the test's `on_success`, so a failed Parley leaves Lita
 /// where she is and costs only the action.
-fn lita_parley() -> Ability {
+fn lita_parley() -> InitiatedAbility {
     dsl::activated_as(
         ActionDesignator::Parley,
         1,
@@ -155,7 +151,7 @@ fn lita_parley() -> Ability {
 /// unrevealed, which is exactly until act 01109b reveals it.
 #[must_use]
 pub fn back_abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::restrict(
-        Restriction::InvestigatorMovementBlocked,
+    dsl::abilities![dsl::constant(ConstantEffect::Location(
+        LocationConstant::InvestigatorMovementBlocked,
     ))]
 }

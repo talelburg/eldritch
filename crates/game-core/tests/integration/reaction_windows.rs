@@ -78,7 +78,7 @@ fn investigated(by_controller: bool) -> EventPattern {
 /// both investigate reactions and the bystander defeat reaction print, differing
 /// only in the condition they key off.
 fn react_gaining_a_resource(pattern: EventPattern) -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         pattern,
         EventTiming::After,
         dsl::gain_resources(InvestigatorTarget::You, 1),
@@ -89,7 +89,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(MODAL_REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     enemy_defeated(true),
                     EventTiming::After,
                     dsl::choose_one([
@@ -105,7 +105,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(ROLAND_REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     enemy_defeated(true),
                     EventTiming::After,
                     dsl::discover_clue(LocationTarget::YourLocation, 1),
@@ -115,7 +115,7 @@ fn registries() -> Registries {
                 react_gaining_a_resource(enemy_defeated(false))
             })
             .with_abilities(TWO_REACTIONS, || {
-                vec![
+                dsl::abilities![
                     dsl::reaction_on_event(
                         enemy_defeated(true),
                         EventTiming::After,

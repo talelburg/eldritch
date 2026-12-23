@@ -11,7 +11,7 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, Ability, Effect, EventPattern, EventTiming};
+use card_dsl::dsl::{self, Effect, EventPattern, EventTiming, InitiatedAbility};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{EngineOutcome, OptionTarget, Registries};
 use game_core::event::Event;
@@ -44,7 +44,7 @@ const LATE_ACT: &str = "_ec_late_act";
 const AGENDA: &str = "_ec_agenda";
 
 /// A forced ability on the foe's defeat, in `cell`.
-fn on_the_foes_defeat(cell: EventTiming, effect: Effect) -> Ability {
+fn on_the_foes_defeat(cell: EventTiming, effect: Effect) -> InitiatedAbility {
     let defeated = EventPattern::EnemyDefeated {
         by_controller: false,
         code: Some(FOE_CODE.into()),
@@ -57,13 +57,13 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_native_effect(HORROR_HERE, test_support::horror_to_each_at_this_enemy)
             .with_abilities(FOE_CODE, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::When,
                     dsl::native(HORROR_HERE),
                 )]
             })
             .with_abilities(ACT, || {
-                vec![
+                dsl::abilities![
                     on_the_foes_defeat(EventTiming::At, dsl::advance_current_act()),
                     dsl::forced_on_event(
                         EventPattern::ActAdvanced,
@@ -73,18 +73,18 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(BARREN_ACT, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::At,
                     dsl::advance_current_act(),
                 )]
             })
             .with_abilities(LATE_ACT, || {
                 [EventTiming::At, EventTiming::After]
-                    .map(|cell| on_the_foes_defeat(cell, dsl::advance_current_act()))
+                    .map(|cell| on_the_foes_defeat(cell, dsl::advance_current_act()).into())
                     .into()
             })
             .with_abilities(AGENDA, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::At,
                     dsl::reach_resolution(2),
                 )]

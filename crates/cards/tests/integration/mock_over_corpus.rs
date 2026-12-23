@@ -25,7 +25,7 @@ fn a_mock_over_the_corpus_serves_a_real_card_and_a_probe() {
             },
         ))
         .with_abilities(PROBE, || {
-            vec![dsl::activated(
+            dsl::abilities![dsl::activated(
                 0,
                 vec![],
                 dsl::gain_resources(InvestigatorTarget::You, 1),

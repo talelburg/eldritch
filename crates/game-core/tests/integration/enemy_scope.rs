@@ -114,13 +114,13 @@ fn symbols() -> Vec<Ability> {
     ]
     .map(|(symbol, at)| {
         let minus_x = dsl::minus(dsl::enemy_count(probes(at)));
-        dsl::scenario_symbol(symbol, TokenOutcome::modifier(minus_x))
+        dsl::scenario_symbol(symbol, TokenOutcome::modifier(minus_x)).into()
     })
     .into()
 }
 
 fn evade_each_probe_here() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::SkillTestResolved {
             outcome: TestOutcome::Success,
             kind: None,

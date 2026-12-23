@@ -24,7 +24,7 @@ fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
 
 /// The agenda's abilities: forced, at the end of the enemy phase, place 7 doom.
 fn agenda_abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue, SkillKind};
-use card_dsl::dsl::{Determination, IntExpr, Restriction, Stat};
+use card_dsl::dsl::{CardFilter, Determination, IntExpr, Stat};
 use serde::{Deserialize, Serialize};
 
 use crate::rng::RngState;
@@ -151,8 +151,8 @@ pub struct GameState {
     /// lifetime is decoupled from any card's zone, and which therefore
     /// cannot be found by the modified-value sweep over the board.
     ///
-    /// Written by the evaluator's `Modify` arm when a card declares a
-    /// non-constant [`ModifierScope`], and by skill-test initiation for
+    /// Written by the evaluator's `Modify` arm, for as long as its
+    /// [`ModifierScope`] says, and by skill-test initiation for
     /// the one-shot modifier an initiating effect grants the test it
     /// starts (a weapon's *"+N \[combat\] for this attack"*, Flashlight
     /// 01087's *"-2 shroud for this investigation"*). Read by
@@ -198,7 +198,7 @@ pub struct GameState {
     /// [`recorded_modifiers`](Self::recorded_modifiers) instead, because the
     /// modified-value fold reads them; everything else a lasting effect does
     /// (Mind over Matter 01036's skill substitution, On the Lam 01010's
-    /// attack restriction) lives here. Dropped by
+    /// protection from attacks) lives here. Dropped by
     /// [`expire_lasting_effects`](Self::expire_lasting_effects) when the
     /// boundary its lifetime names is reached. Required on the wire.
     pub lasting_effects: Vec<LastingEffect>,
@@ -424,14 +424,18 @@ pub enum LastingEffectKind {
     /// "Use X in place of Y" (Mind over Matter 01036), read at skill-test
     /// initiation.
     SkillSubstitution(SkillSubstitution),
-    /// A restriction protecting `investigator` while it lasts (On the Lam
-    /// 01010's [`Restriction::CannotAttack`], read where enemies are chosen
-    /// to attack).
-    Restriction {
-        /// Whom the restriction protects.
+    /// Enemies cannot attack `investigator`, unless their printed card passes
+    /// `exempt` (On the Lam 01010: *"Until the end of the round, non-\[\[Elite\]\]
+    /// enemies cannot attack you."*). Read where enemies are chosen to attack:
+    /// an attack of opportunity, the Enemy phase's step 3.3 and a Retaliate
+    /// each leave a covered enemy out, so it neither attacks nor exhausts.
+    CannotBeAttacked {
+        /// Whom the effect protects.
         investigator: InvestigatorId,
-        /// What it forbids.
-        restriction: Restriction,
+        /// Enemies whose printed card passes this filter may still attack.
+        /// `None` stops every enemy. The filter is the declaring card's own:
+        /// On the Lam supplies "has the Elite trait".
+        exempt: Option<CardFilter>,
     },
 }
 
@@ -744,8 +748,7 @@ pub enum EffectOrigin {
 /// why the two populations exist.
 ///
 /// Pushed by the evaluator's `Modify` arm when an activated or triggered
-/// ability resolves a `Modify` with a non-constant
-/// [`ModifierScope`] — today only
+/// ability resolves a `Modify`, whose [`ModifierScope`] today is only
 /// [`ThisSkillTest`](card_dsl::dsl::ModifierScope::ThisSkillTest), which
 /// stamps [`Lifetime::SkillTest`] with the id of the test in flight (and is
 /// refused outright when there is none); by the evaluator's `AutoResolve`
@@ -760,9 +763,9 @@ pub enum EffectOrigin {
 #[non_exhaustive]
 pub struct RecordedModifier {
     /// What the row modifies. An
-    /// [`Investigator`](ModifierTarget::Investigator) for a `Modify` with
-    /// audience [`Controller`](card_dsl::dsl::ModifierAudience::Controller);
-    /// a [`Location`](ModifierTarget::Location) for the shroud reduction an
+    /// [`Investigator`](ModifierTarget::Investigator), the ability's
+    /// controller, for a `Modify`; a [`Location`](ModifierTarget::Location) for
+    /// the shroud reduction an
     /// [`Investigate`](card_dsl::dsl::ActionDesignator::Investigate) designator
     /// grants the investigation it performs (Flashlight 01087's *"Your location
     /// gets -2 shroud for this investigation."*).

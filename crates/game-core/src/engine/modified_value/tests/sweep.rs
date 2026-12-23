@@ -47,14 +47,6 @@ fn a_modifier_to_another_skill_does_not_contribute() {
     assert_eq!(skill(&state, id, SkillKind::Intellect), 5);
 }
 
-/// `ThisSkillTest` is a recorded scope: a card declaring it under
-/// `Trigger::Constant` is not swept.
-#[test]
-fn a_non_constant_scope_is_not_swept() {
-    let (state, id) = state_with_cards_in_play(&["willpower-plus-1-this-test-only"]);
-    assert_eq!(skill(&state, id, SkillKind::Willpower), 3);
-}
-
 /// An `OnPlay` Modify resolved once when the card was played; it is
 /// not a standing contribution.
 #[test]
@@ -157,8 +149,8 @@ fn granting_card_board(controlled: bool) -> (GameState, InvestigatorId) {
 }
 
 /// **ADR 0014's claim, for modifiers.** A granted ability is an ability, so
-/// a bare `Effect::Modify` a card is *granted* must reach the sweep exactly
-/// as a printed one does: the modifier sweep reads the same printed +
+/// a constant modifier a card is *granted* must reach the sweep exactly
+/// as a printed one does: the constant sweep reads the same printed +
 /// granted merge, `abilities_in_effect::for_source`, that every ability path
 /// reads. A sweep reading only `abilities_for` would find the granted
 /// modifier by nothing.

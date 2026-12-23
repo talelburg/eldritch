@@ -34,7 +34,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// card."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::SkillTestResolved {
             outcome: TestOutcome::Failure,
             kind: None,

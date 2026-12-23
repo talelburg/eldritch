@@ -6,7 +6,7 @@
 //! [reaction] After you successfully investigate: Gain 1 resource.
 //! ```
 //!
-//! Two abilities: a `Constant` +1 intellect while in play, and an `OnEvent`
+//! Two abilities: a constant +1 intellect while in play, and an `OnEvent`
 //! reaction at the after-successful-investigate window that gains the
 //! controller 1 resource. *"After **you** successfully investigate"* is the
 //! pattern's `by_controller: true`, which matches only his controller's own
@@ -34,8 +34,8 @@
 //! (<https://arkhamdb.com/card/01033>).
 
 use card_dsl::dsl::{
-    self, Ability, EventPattern, EventTiming, InvestigatorTarget, ModifierScope, SkillTestKind,
-    Stat, TestOutcome, TestedLocationScope,
+    self, Ability, ConstantAbility, EventPattern, EventTiming, InitiatedAbility,
+    InvestigatorTarget, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
@@ -50,16 +50,16 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// 1 resource."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![plus_one_intellect(), gain_a_resource()]
+    dsl::abilities![plus_one_intellect(), gain_a_resource()]
 }
 
 /// *"You get +1 \[intellect\]."*
-pub(super) fn plus_one_intellect() -> Ability {
-    dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay))
+pub(super) fn plus_one_intellect() -> ConstantAbility {
+    dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
 }
 
 /// *"\[reaction\] After you successfully investigate: Gain 1 resource."*
-pub(super) fn gain_a_resource() -> Ability {
+pub(super) fn gain_a_resource() -> InitiatedAbility {
     dsl::reaction_on_event(
         EventPattern::SkillTestResolved {
             outcome: TestOutcome::Success,

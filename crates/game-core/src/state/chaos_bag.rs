@@ -130,7 +130,7 @@ pub enum TokenResolution {
 /// bag, the token it counts as, and the resolution announced for it.
 ///
 /// `token` and `counts_as` differ only when an
-/// [`Effect::TreatRevealedToken`](card_dsl::dsl::Effect::TreatRevealedToken)
+/// [`InvestigatorConstant::TreatRevealedToken`](card_dsl::dsl::InvestigatorConstant::TreatRevealedToken)
 /// on the performer's cards substitutes the drawn symbol (The Necronomicon
 /// 01009: *"Treat each \[elder_sign\] you reveal on a chaos token as a
 /// \[auto_fail\]."*). Everything downstream of the reveal reads `counts_as`;

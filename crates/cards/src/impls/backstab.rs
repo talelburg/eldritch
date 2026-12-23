@@ -31,7 +31,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// `+2` damage.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play_as(
+    dsl::abilities![dsl::on_play_as(
         dsl::fight(0i8, 2u8).testing(SkillKind::Agility),
         dsl::seq([]),
     )]

@@ -91,7 +91,7 @@ const MY_HOME_LABEL: &str = "This hell-pit is my home! No way are we burning it!
 /// on-advance reverse (the resolution point the lead investigator picks).
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: false,

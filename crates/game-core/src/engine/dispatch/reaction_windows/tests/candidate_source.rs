@@ -4,7 +4,7 @@ use crate::test_support::{
     self, agenda, enemy, location, objective_act, BoardLookup as _, MockRegistry, TEST_REGISTRIES,
 };
 use card_dsl::card_data::{CardKind, CardMetadata, Class, SkillIcons};
-use card_dsl::dsl::{self, Effect};
+use card_dsl::dsl::{self, InvestigatorConstant};
 
 const INV: InvestigatorId = InvestigatorId(1);
 /// Deliberately resolved by no registry — the test registry knows none.
@@ -275,12 +275,14 @@ fn permission_registry() -> &'static CardRegistry {
         ))
         .with_abilities(SOME_CODE, Vec::new)
         .with_abilities(PERMITTER, || {
-            vec![dsl::constant(Effect::PlayTopmostEventInDiscardPile)]
+            dsl::abilities![dsl::constant(dsl::controller(
+                InvestigatorConstant::PlayTopmostEventInDiscardPile
+            ))]
         })
         .build()
 }
 
-/// An asset carrying `Effect::PlayTopmostEventInDiscardPile`.
+/// An asset carrying `InvestigatorConstant::PlayTopmostEventInDiscardPile`.
 const PERMITTER: &str = "_rw_permitter";
 
 /// The discard-pile candidate is present while the zone check the play paths

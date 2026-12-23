@@ -27,77 +27,28 @@
 //! The **exemption filter** is the one thing the two sides do not share: it is
 //! the enemy side's alone, and there is no investigator analogue. It is the
 //! declaring card's own — Barricade's printed *"Non-\[\[Elite\]\]"* — carried on
-//! [`Restriction::EnemyMovementBlocked`], so this module names no trait.
+//! [`LocationConstant::EnemyMovementBlocked`], so this module names no trait.
 //!
-//! # Where a restriction can be printed
+//! # Where a block can be printed
 //!
-//! Either on the location's own card or on something attached to it, so
-//! [`location_carries_restriction`] reads both. Barricade is an attachment;
-//! the Parlor's barrier is printed on the location itself — on its
-//! **unrevealed back**, which is why the location's own side is selected
-//! through [`abilities_in_effect`](crate::engine::abilities_in_effect) rather
-//! than read straight off `abilities_for`.
+//! Either on the location's own card or on something attached to it: a
+//! [`LocationConstant`] affects *"the location it is on or attached to"*.
+//! Barricade is an attachment; the Parlor's barrier is printed on the location
+//! itself — on its **unrevealed back**, which the constant sweep in
+//! [`abilities_in_effect`](crate::engine::abilities_in_effect) selects.
 //!
-//! Those two are not every per-location collection: there is a third,
-//! `Location::cards_at_location`, and this module does **not** read it. The
-//! TODO on [`location_carries_restriction`] says why that is a choice rather
-//! than an oversight.
+//! A location has no "you", so a block whose condition needs one never applies,
+//! one about the mover included.
 
-use card_dsl::dsl::{Ability, CardFilter, Effect, Restriction, Trigger};
+use card_dsl::dsl::LocationConstant;
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::abilities_in_effect;
 use crate::state::{Enemy, GameState, LocationId};
 
-/// Whether `loc` carries a constant [`Restriction`] that passes `bites` — on
-/// the location's own in-effect side, or on any card attached to it.
-///
-/// Read the way `play_is_prohibited` reads constant restrictions: a
-/// `Trigger::Constant` ability whose effect is `Effect::Restrict(r)` with
-/// `bites(r)`. A predicate rather than an equality, because a restriction can
-/// carry data the reader inspects (the enemy side's exemption filter).
-///
-/// **TODO(#826): this does not read
-/// [`Location::cards_at_location`](crate::state::Location::cards_at_location).**
-/// A location has a third per-location `Vec<CardInPlay>` — cards put into
-/// play *at* it under no controller — and reachability, the modifier sweep and
-/// both instance walks read it beside the attachments, but this does not. It is
-/// unreachable rather than latent-wrong: the zone's only occupant is Lita
-/// Chantler 01117, who carries no [`Effect::Restrict`], so no board state exists
-/// in which the two collections disagree about an answer anyone asks for. The
-/// open question is whether a movement restriction is
-/// attachment-shaped by nature — Barricade 01038 is the corpus's only instance —
-/// or whether this walk should simply chain both collections. The first card
-/// that puts a restriction-carrying card into play at a location forces it.
-fn location_carries_restriction(
-    state: &GameState,
-    reg: &CardRegistry,
-    loc: LocationId,
-    bites: impl Fn(&Restriction) -> bool,
-) -> bool {
-    let carries = |abilities: &[Ability]| {
-        abilities.iter().any(|a| {
-            a.trigger == Trigger::Constant
-                && matches!(&a.effect, Effect::Restrict(got) if bites(got))
-        })
-    };
-    if carries(abilities_in_effect::location_abilities_or_empty(
-        state, reg, loc,
-    )) {
-        return true;
-    }
-    let Some(location) = state.locations.get(&loc) else {
-        return false;
-    };
-    location
-        .attachments
-        .iter()
-        .any(|att| reg.abilities_for(&att.code).is_some_and(&carries))
-}
-
 /// Whether `enemy` may move into `loc`.
 ///
-/// Blocked when `loc` carries a [`Restriction::EnemyMovementBlocked`] whose
+/// Blocked when a [`LocationConstant::EnemyMovementBlocked`] affects `loc` whose
 /// exemption the enemy's printed card does not pass — a `None` exemption blocks
 /// every enemy. Barricade 01038 supplies its own *"Non-\[\[Elite\]\]"* as that
 /// exemption.
@@ -117,20 +68,23 @@ pub fn enemy_can_enter_location(
     enemy: &Enemy,
     loc: LocationId,
 ) -> bool {
-    // Exempt only when the restriction names a filter and this enemy matches it.
-    let is_exempt = |exempt: Option<&CardFilter>| {
-        exempt.is_some_and(|f| card_registry::card_matches(cards, &enemy.code, f))
-    };
-    let blocks_enemy = |r: &Restriction| match r {
-        Restriction::EnemyMovementBlocked { exempt } => !is_exempt(exempt.as_ref()),
-        _ => false,
-    };
-    !location_carries_restriction(state, cards, loc, blocks_enemy)
+    let blocked =
+        abilities_in_effect::any_reaching_location(state, cards, loc, |effect| match effect {
+            LocationConstant::EnemyMovementBlocked { exempt } => {
+                // Exempt only when the card names a filter and this enemy matches it.
+                let is_exempt = exempt
+                    .as_ref()
+                    .is_some_and(|filter| card_registry::card_matches(cards, &enemy.code, filter));
+                !is_exempt
+            }
+            _ => false,
+        });
+    !blocked
 }
 
-/// Whether an investigator may move into `loc`. Blocked when `loc` carries
-/// [`Restriction::InvestigatorMovementBlocked`] — the Parlor 01115's
-/// unrevealed back.
+/// Whether an investigator may move into `loc`. Blocked when a
+/// [`LocationConstant::InvestigatorMovementBlocked`] affects `loc` — the Parlor
+/// 01115's unrevealed back.
 ///
 /// Takes no investigator: the exemption filter is the enemy side's alone, and
 /// the printed text names no investigator characteristic (*"**You** cannot
@@ -144,7 +98,7 @@ pub fn investigator_can_enter_location(
     cards: &CardRegistry,
     loc: LocationId,
 ) -> bool {
-    !location_carries_restriction(state, cards, loc, |r| {
-        *r == Restriction::InvestigatorMovementBlocked
+    !abilities_in_effect::any_reaching_location(state, cards, loc, |effect| {
+        *effect == LocationConstant::InvestigatorMovementBlocked
     })
 }

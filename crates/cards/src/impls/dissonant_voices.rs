@@ -7,9 +7,9 @@
 //! ```
 //!
 //! Persistent treachery: it has non-Revelation abilities (two constant
-//! `CannotPlay` restrictions and a forced self-discard), so
+//! `CannotPlay`s and a forced self-discard), so
 //! `resolve_encounter_card` does not auto-discard it. The Revelation uses
-//! the shared `Effect::PutIntoThreatArea`; the `CannotPlay` restrictions
+//! the shared `Effect::PutIntoThreatArea`; the `CannotPlay`s
 //! are read by `play_card` via `play_is_prohibited`; the forced
 //! `Effect::DiscardSelf` fires on `RoundEnded` (resolving alongside the
 //! agenda's round-end forced effect via the dispatcher's deterministic
@@ -24,7 +24,7 @@
 //! no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
 use card_dsl::card_data::{CardType, CardCode};
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Restriction};
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Dissonant Voices.
@@ -35,10 +35,10 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
-        dsl::constant(dsl::restrict(Restriction::CannotPlay(CardType::Asset))),
-        dsl::constant(dsl::restrict(Restriction::CannotPlay(CardType::Event))),
+        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(CardType::Asset))),
+        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(CardType::Event))),
         dsl::forced_on_event(
             EventPattern::RoundEnded,
             EventTiming::At,

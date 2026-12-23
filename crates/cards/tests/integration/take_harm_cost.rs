@@ -57,14 +57,14 @@ fn registries() -> Registries {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_abilities(FAST_PROBE, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::Exhaust, TAKE_ONE_HORROR],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(ACTION_PROBE, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     1,
                     vec![TAKE_ONE_HORROR],
                     dsl::gain_resources(InvestigatorTarget::You, 1),

@@ -21,7 +21,7 @@ A determination already latched when the driver reaches `Resolving` means no dra
 
 Skipping the draw does **not** threaten replay. `action.rs` records no chaos draw at all — *"Chaos token draws and inline-during-handler deck shuffles do NOT use this channel — they happen as side effects of the action that triggered them"* — so determinism comes from replaying the same actions against the same `RngState`, and a skip that is a pure function of game state reproduces identically. The ticket listed "a skippable token draw that preserves the replay contract" as one of its three problems; it is not one.
 
-Finally, the revealed token's own contribution is a recorded row, as ADR 0005 specifies. Without it the fold's stage 5 would be a comment describing something that happens in the driver: the token's ±N would be added after the query returns, and `ModifierBreakdown` would need an unclamped total beside its clamped one. With it, the whole ST.5 total — base, additive rows, clamp, substitution — is one query, and `ModifierBreakdown::total` has no unclamped counterpart. The elder sign's bonus moves the same way, with its `Trigger::ElderSign` `IntExpr` **copied into the row unevaluated**.
+Finally, the revealed token's own contribution is a recorded row, as ADR 0005 specifies. Without it the fold's stage 5 would be a comment describing something that happens in the driver: the token's ±N would be added after the query returns, and `ModifierBreakdown` would need an unclamped total beside its clamped one. With it, the whole ST.5 total — base, additive rows, clamp, substitution — is one query, and `ModifierBreakdown::total` has no unclamped counterpart. The elder sign's bonus moves the same way, with its `ChaosSymbolAbility::ElderSign` `IntExpr` **copied into the row unevaluated**.
 
 ## Considered options
 
@@ -43,4 +43,4 @@ Finally, the revealed token's own contribution is a recorded row, as ADR 0005 sp
 
 An elder sign can carry a determination as well as a number. Its `TokenOutcome` has an `immediate` arm that runs at ST.4, and an `Effect::AutoResolve` there latches a determination exactly as a card's does. The row is evaluated from the investigator card and attributed to the token drawn, as the elder sign's bonus is. Wendy Adams 01005 is the first consumer (#780); Rex Murphy 02002 is the corpus consumer this ADR is written for. Father Mateo 04004 (*"[elder_sign] effect: You automatically succeed. …"*) is out of corpus but shows the plainest case: an elder sign whose modifier never decides the test, because the determination is resolved above the fold.
 
-*Folded: #776, #1086, #1448, #1470, #1244.*
+*Folded: #776, #1086, #1448, #1470, #1244, #1785.*

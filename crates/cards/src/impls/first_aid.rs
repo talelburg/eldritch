@@ -47,7 +47,7 @@ const HEAL_HORROR_LABEL: &str = "Heal 1 horror from an investigator at your loca
 /// First Aid's `[action] Spend 1 supply: heal 1 damage or horror` ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![Cost::SpendUses {
             kind: UseKind::Supplies,

@@ -15,7 +15,7 @@
 //! # Scope
 //!
 //! The additional action is a constant
-//! [`Effect::AdditionalActionWhileInPlay`] on her investigator card, restricted
+//! [`InvestigatorConstant::AdditionalAction`] on her investigator card, restricted
 //! by [`AdditionalActionRestriction::ActivatedAbilityOn`] to the Tome trait. The
 //! engine reads it each turn, and only an `[action]` ability on a Tome she has
 //! in play can use it.
@@ -40,12 +40,11 @@
 //! them in its own sort order and never asks. Next to Leo De Luca 01048 the
 //! order decides whether a Tome action or an unrestricted one survives.
 //!
-//! [`Effect::AdditionalActionWhileInPlay`]: card_dsl::dsl::Effect::AdditionalActionWhileInPlay
 //! [`Effect::DrawCards`]: card_dsl::dsl::Effect::DrawCards
 
 use card_dsl::dsl::{
-    self, Ability, AdditionalActionRestriction, CardFilter, IntExpr, InvestigatorTarget, Quantity,
-    TokenOutcome,
+    self, Ability, AdditionalActionRestriction, CardFilter, IntExpr, InvestigatorConstant,
+    InvestigatorTarget, Quantity, TokenOutcome,
 };
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
@@ -66,10 +65,12 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 ///   \[\[Tome\]\] you control."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
-        dsl::constant(dsl::restricted_additional_action_while_in_play(
-            AdditionalActionRestriction::ActivatedAbilityOn(CardFilter::with_trait(TOME)),
-        )),
+    dsl::abilities![
+        dsl::constant(dsl::controller(InvestigatorConstant::AdditionalAction {
+            restriction: Some(AdditionalActionRestriction::ActivatedAbilityOn(
+                CardFilter::with_trait(TOME),
+            )),
+        })),
         dsl::elder_sign_with(TokenOutcome {
             modifier: IntExpr::Lit(0),
             on_success: Some(dsl::draw_cards(

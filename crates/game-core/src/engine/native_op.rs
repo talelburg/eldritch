@@ -8,7 +8,7 @@
 //! `take_encounter_top`, …) has no op: the native reads what it returns.
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::Restriction;
+use card_dsl::dsl::CardFilter;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::dispatch::actions::r#move;
@@ -131,10 +131,10 @@ pub enum NativeOp {
     },
     /// [`NativeCx::substitute_skill_until_end_of_round`](crate::engine::NativeCx::substitute_skill_until_end_of_round).
     SubstituteSkillUntilEndOfRound { substitution: SkillSubstitution },
-    /// [`NativeCx::restrict_until_end_of_round`](crate::engine::NativeCx::restrict_until_end_of_round).
-    RestrictUntilEndOfRound {
+    /// [`NativeCx::prevent_attacks_until_end_of_round`](crate::engine::NativeCx::prevent_attacks_until_end_of_round).
+    PreventAttacksUntilEndOfRound {
         investigator: InvestigatorId,
-        restriction: Restriction,
+        exempt: Option<CardFilter>,
     },
     /// [`NativeCx::return_committed_card_to_hand`](crate::engine::NativeCx::return_committed_card_to_hand).
     ReturnCommittedCardToHand { index: u8 },
@@ -269,10 +269,10 @@ impl NativeOp {
             Self::SubstituteSkillUntilEndOfRound { substitution } => {
                 skill_test::substitute_skill_until_end_of_round(cx, substitution);
             }
-            Self::RestrictUntilEndOfRound {
+            Self::PreventAttacksUntilEndOfRound {
                 investigator,
-                restriction,
-            } => combat::restrict_until_end_of_round(cx, investigator, restriction),
+                exempt,
+            } => combat::prevent_attacks_until_end_of_round(cx, investigator, exempt),
             Self::ReturnCommittedCardToHand { index } => {
                 skill_test::return_committed_card_to_hand(cx, index);
             }

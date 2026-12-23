@@ -8,6 +8,7 @@
 //! # Adding a card
 //!
 //! 1. Write `crates/cards/src/impls/<name>.rs` with `CODE`, `abilities()`
+//!    (its list built with [`dsl::abilities!`](card_dsl::dsl::abilities!))
 //!    and `pub const CARD: CardRecord = CardRecord::new(CODE, abilities)`.
 //!    Chain [`back`](CardRecord::back) for a printed reverse, and
 //!    [`effects`](CardRecord::effects) / [`conditions`](CardRecord::conditions)

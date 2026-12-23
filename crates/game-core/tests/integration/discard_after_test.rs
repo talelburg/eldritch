@@ -18,9 +18,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot};
-use card_dsl::dsl::{
-    self, Ability, ChaosSymbol, CmpOp, Condition, Quantity, Restriction, RevealClause,
-};
+use card_dsl::dsl::{self, Ability, ChaosSymbol, ConstantEffect, RevealClause};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
@@ -78,7 +76,7 @@ fn weapon_metadata(code: &str) -> CardMetadata {
 
 /// A costless `[action]` Fight whose `[skull]` clause runs `tag`.
 fn fight_with_skull_clause(tag: &str) -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(0i8, 0u8).with_reveal_clause(RevealClause {
             symbols: vec![ChaosSymbol::Skull],
             effect: Box::new(dsl::native(tag)),
@@ -122,13 +120,9 @@ fn registries() -> Registries {
             .with_abilities(ABANDONING, || fight_with_skull_clause(ABANDON_TAG))
             .with_abilities(PINNED, || {
                 let mut abilities = fight_with_skull_clause(MARK_TAG);
-                abilities.push(dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
-                    while_: Condition::Compare {
-                        quantity: Quantity::HorrorOnSource,
-                        op: CmpOp::Ge,
-                        value: 0,
-                    },
-                })));
+                abilities.push(Ability::from(dsl::constant(
+                    ConstantEffect::CannotLeavePlay,
+                )));
                 abilities
             })
             .with_native_effect(MARK_TAG, mark)

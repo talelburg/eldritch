@@ -29,7 +29,7 @@
 use std::fmt;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{ScenarioSymbol, TokenOutcome, Trigger};
+use card_dsl::dsl::{Ability, ChaosSymbolAbility, ScenarioSymbol, TokenOutcome};
 use serde::{Deserialize, Serialize};
 
 use crate::card_registry::CardRegistry;
@@ -214,7 +214,7 @@ pub struct ResolutionText {
 pub struct ScenarioModule {
     /// The code of the scenario's **reference card**, whose abilities are what
     /// the `[skull]` / `[cultist]` / `[tablet]` / `[elder_thing]` tokens do
-    /// ([`Trigger::ScenarioSymbol`]). The card is a card module like any other,
+    /// ([`ChaosSymbolAbility::ScenarioSymbol`]). The card is a card module like any other,
     /// and the engine looks its abilities up in the
     /// [`CardRegistry`] the game runs with.
     ///
@@ -347,11 +347,11 @@ pub(crate) fn reference_card_outcome(
     };
     let outcome = abilities
         .iter()
-        .find_map(|ability| match &ability.trigger {
-            Trigger::ScenarioSymbol {
+        .find_map(|ability| match ability {
+            Ability::ChaosSymbol(ChaosSymbolAbility::ScenarioSymbol {
                 symbol: printed,
                 outcome,
-            } if *printed == symbol => Some(outcome.clone()),
+            }) if *printed == symbol => Some(outcome.clone()),
             _ => None,
         })
         .unwrap_or_default();

@@ -110,7 +110,7 @@ pub(super) fn substitution_covers(
         LastingEffectKind::SkillSubstitution(s) => {
             s.investigator == investigator && s.for_skills.contains(&skill)
         }
-        LastingEffectKind::Restriction { .. } => false,
+        LastingEffectKind::CannotBeAttacked { .. } => false,
     })
 }
 

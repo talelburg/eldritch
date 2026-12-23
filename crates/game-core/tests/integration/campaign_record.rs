@@ -58,7 +58,7 @@ const NOTE: CampaignNote = CampaignNote::from_static("the probe was here");
 const OTHER_NOTE: CampaignNote = CampaignNote::from_static("the probe was elsewhere");
 
 fn abilities() -> Vec<Ability> {
-    TAGS.map(|tag| dsl::activated(0, vec![], dsl::native(tag)))
+    TAGS.map(|tag| dsl::activated(0, vec![], dsl::native(tag)).into())
         .into()
 }
 
@@ -105,7 +105,7 @@ fn lethal_both_ways(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 /// `[cultist]` reads `-4` while the note is recorded, and `0` otherwise.
 fn symbols() -> Vec<Ability> {
-    vec![dsl::scenario_symbol(
+    dsl::abilities![dsl::scenario_symbol(
         ScenarioSymbol::Cultist,
         TokenOutcome::modifier(dsl::native_number("test:minus-four-if-noted")),
     )]

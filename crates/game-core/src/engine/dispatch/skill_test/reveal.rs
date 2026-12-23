@@ -1,7 +1,7 @@
 //! Chaos token reveal: drawing a token, counting it, and resolving its
 //! symbol effect and printed contribution.
 
-use card_dsl::dsl::{Determination, Effect, IntExpr, TokenOutcome};
+use card_dsl::dsl::{Determination, IntExpr, InvestigatorConstant, TokenOutcome};
 
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::EngineOutcome;
@@ -90,11 +90,12 @@ pub(super) fn initiating_card_context(test: &InFlightSkillTest) -> EvalContext {
     }
 }
 
-/// [`Effect::RevealChaosToken`]: set the skill test in flight back to its draw
-/// step, so once the cancelled reveal's sequence is abandoned the driver draws
-/// a new token and opens a fresh `when` cell for it — Wendy Adams 01005's
-/// *"Reveal a new chaos token."* The cancelled token needs no returning: a draw
-/// indexes the bag and never removes from it.
+/// [`Effect::RevealChaosToken`](card_dsl::dsl::Effect::RevealChaosToken): set
+/// the skill test in flight back to its draw step, so once the cancelled
+/// reveal's sequence is abandoned the driver draws a new token and opens a fresh
+/// `when` cell for it — Wendy Adams 01005's *"Reveal a new chaos token."* The
+/// cancelled token needs no returning: a draw indexes the bag and never removes
+/// from it.
 ///
 /// Rejected with no test in flight. A redraw after the token has already
 /// resolved is a malformed card, not a game state: the effect belongs in the
@@ -117,14 +118,13 @@ pub(in crate::engine) fn reveal_new_token(cx: &mut Cx) -> EngineOutcome {
 }
 
 /// The token a `drawn` chaos token counts as when `investigator` reveals it:
-/// the `to` of the first in-effect
-/// [`Effect::TreatRevealedToken`] on `investigator`'s own cards whose `from`
-/// is the drawn symbol, or `drawn` itself when none applies.
+/// the `to` of the first [`InvestigatorConstant::TreatRevealedToken`] that
+/// reaches `investigator` and whose `from` is the drawn symbol, or `drawn`
+/// itself when none applies.
 ///
 /// The Necronomicon 01009: *"Treat each \[elder_sign\] you reveal on a chaos
-/// token as a \[auto_fail\]."* — *"you reveal"*, so the constant is read off
-/// the performer's cards ([`constants_of`](abilities_in_effect::constants_of):
-/// investigator card, play area, threat area) and no one else's. A numeric
+/// token as a \[auto_fail\]."* — *"you reveal"*, so it is the performer the
+/// constant must reach. A numeric
 /// token shows no symbol, so nothing substitutes it. One substitution, not a
 /// chain: the counted symbol is not looked up again.
 pub(super) fn counted_token(
@@ -135,13 +135,16 @@ pub(super) fn counted_token(
     let Some(symbol) = drawn.symbol() else {
         return drawn;
     };
-    abilities_in_effect::constants_of(cx.state, cx.cards, investigator)
-        .into_iter()
-        .find_map(|(_, ability)| match ability.effect {
-            Effect::TreatRevealedToken { from, to } if from == symbol => Some(ChaosToken::from(to)),
+    abilities_in_effect::reaching_investigator(cx.state, cx.cards, investigator, |effect| {
+        match *effect {
+            InvestigatorConstant::TreatRevealedToken { from, to } if from == symbol => {
+                Some(ChaosToken::from(to))
+            }
             _ => None,
-        })
-        .unwrap_or(drawn)
+        }
+    })
+    .first()
+    .map_or(drawn, |substitution| substitution.value)
 }
 
 /// The chaos symbol effect a revealed token initiates, with the context its

@@ -33,7 +33,7 @@ use game_core::test_support::{
 /// A forced ability on `pattern` in `cell`, dealing 1 horror to the
 /// investigator it is bound to.
 fn horror_on(pattern: EventPattern, cell: EventTiming) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         pattern,
         cell,
         dsl::deal_horror(InvestigatorTarget::You, 1u8),
@@ -117,7 +117,7 @@ fn fast_event(code: &'static str) -> CardMetadata {
 }
 
 fn react_on_defeat() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EnemyDefeated {
             by_controller: false,
             code: None,
@@ -128,7 +128,7 @@ fn react_on_defeat() -> Vec<Ability> {
 }
 
 fn game_end_mark() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::GameEnd,
         EventTiming::When,
         dsl::gain_resources(InvestigatorTarget::You, 1),

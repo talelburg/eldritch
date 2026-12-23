@@ -143,7 +143,7 @@ fn test_cardtype_metadata() -> [CardMetadata; 2] {
 /// costing nothing else, so a fixture can see which of them a turn menu
 /// offers.
 fn test_cardtype_abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![],
         dsl::gain_resources(InvestigatorTarget::You, 1),
@@ -186,7 +186,7 @@ pub fn terminal_code(n: u8) -> CardCode {
 /// procedure rather than a triggered ability. One card serving both decks
 /// keeps the fixture surface to a single code family.
 fn terminal_abilities<const N: u8>() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(
             EventPattern::ActAdvanced,
             EventTiming::After,

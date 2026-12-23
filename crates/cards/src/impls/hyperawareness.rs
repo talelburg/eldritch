@@ -42,7 +42,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Hyperawareness's two activated `[fast]` abilities.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         // Index 0: +1 intellect for this skill test.
         dsl::activated(
             0,

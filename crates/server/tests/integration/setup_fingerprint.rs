@@ -128,7 +128,7 @@ fn probes() -> Registries {
         Registries {
             cards: cards
                 .with_abilities(HERALD, || {
-                    vec![dsl::forced_on_event(
+                    dsl::abilities![dsl::forced_on_event(
                         EventPattern::EnteredPlay,
                         EventTiming::After,
                         dsl::native("sf:herald"),

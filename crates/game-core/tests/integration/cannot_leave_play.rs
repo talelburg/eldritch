@@ -1,4 +1,4 @@
-//! `Restriction::CannotLeavePlay` against a mock registry: the
+//! `ConstantEffect::CannotLeavePlay` against a mock registry: the
 //! leave-play router refuses a card that cannot leave play, and elimination
 //! removes it anyway.
 //!
@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{
     CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot, WeaknessKind,
 };
-use card_dsl::dsl::{self, CmpOp, Condition, Quantity, Restriction};
+use card_dsl::dsl::{self, CmpOp, Condition, ConstantEffect, Quantity};
 use game_core::engine::board::NotLeft;
 use game_core::engine::enumerate::{self, PlaySource, TurnAction};
 use game_core::engine::evaluator::EvalContext;
@@ -76,13 +76,15 @@ fn registries() -> Registries {
             .with_card(hand_asset(PINNED, vec![Slot::Hand], true))
             .with_card(hand_asset(TWO_HANDED, vec![Slot::Hand, Slot::Hand], false))
             .with_abilities(PINNED, || {
-                vec![dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
-                    while_: Condition::Compare {
-                        quantity: Quantity::HorrorOnSource,
-                        op: CmpOp::Ge,
-                        value: 1,
-                    },
-                }))]
+                dsl::abilities![
+                    dsl::constant(ConstantEffect::CannotLeavePlay).with_condition(
+                        Condition::Compare {
+                            quantity: Quantity::HorrorOnSource,
+                            op: CmpOp::Ge,
+                            value: 1,
+                        }
+                    )
+                ]
             })
             .with_abilities(TWO_HANDED, Vec::new)
             .build(),
