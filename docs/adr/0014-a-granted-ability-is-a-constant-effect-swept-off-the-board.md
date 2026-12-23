@@ -40,7 +40,7 @@ ConstantAbility {
 
 The first card to print one needs a depth guard or a fixed point, and a rule for what the answer is.
 
-**"This card" in a condition is the card that has the constant.** For a grant's own condition that is the granter, which the grant is printed on. For a condition on a constant *inside* a grant it is the recipient: `Gains.md` has it *"function as if it possesses the gained characteristic"*, and the recipient is the ability source for anything it gains (`GLOSSARY.md`, **Granted ability**).
+**"This card" in a condition is the card that has the constant.** For a grant's own condition that is the granter, which the grant is printed on. For a condition on a constant *inside* a grant it is the recipient: by `Gains.md`, *"the card functions as if it possesses the gained characteristic"*, and the recipient is the ability source for anything it gains (`GLOSSARY.md`, **Granted ability**).
 
 **`Condition::SkillTestKind` on a constant is answered from the read's context, not from the test in flight.** The ability view is built for one `ReadContext`, so a grant's *"while investigating"* and a modifier's (Magnifying Glass 01030) get the same answer. The investigator dock and the prey ranking read *outside a test* even during one. Executed effects ask `eval_condition`, which reads the live game.
 
