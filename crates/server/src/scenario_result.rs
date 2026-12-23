@@ -12,8 +12,8 @@
 //!
 //! The results are read back as the **scenarios played**, in the order they
 //! finished, which the campaign's sequence names the next scenario from
-//! ([`campaign::next_scenario`]), and the last of which the campaign page says
-//! what happened in. A result row this build can't read makes its campaign
+//! ([`campaign::next_scenario`]), and each of which the campaign page
+//! carries what happened in. A result row this build can't read makes its campaign
 //! unresumable, as an unreadable record does.
 
 use game_core::scenario::{ScenarioEnding, ScenarioId};

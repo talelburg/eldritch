@@ -270,8 +270,10 @@ async fn after_everyone_is_killed_the_creator_gives_lita_to_an_investigator_adde
     })
     .await;
     assert_eq!(
-        view.records[&wendy_adams::CODE].basic_weaknesses.len(),
-        1,
+        view.so_far
+            .record_of(&wendy_adams::CODE)
+            .map(|wendy| wendy.basic_weaknesses.len()),
+        Some(1),
         "her first mark draws her weakness"
     );
     answer_offer(&mut members.sam_ws, 0, accepted(wendy_adams::CODE)).await;

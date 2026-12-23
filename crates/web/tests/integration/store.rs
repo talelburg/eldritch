@@ -50,6 +50,7 @@ async fn hello_renders_state_present() {
                 state: Box::new(game),
                 outcome: EngineOutcome::Done,
                 log: Vec::new(),
+                campaign: common::a_campaign(),
             },
         );
     });

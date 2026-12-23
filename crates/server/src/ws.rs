@@ -395,7 +395,11 @@ fn outbound(event: RoomEvent, account: AccountId) -> Outbound {
         // departed.
         RoomEvent::Departed { left, .. } => return outbound(*left, account),
         RoomEvent::Applied(committed) => ServerMessage::Applied(committed.applied_for(account)),
-        RoomEvent::Started { live, online } => live.hello_for(account, (*online).clone()),
+        RoomEvent::Started {
+            live,
+            online,
+            campaign,
+        } => live.hello_for(account, (*online).clone(), (*campaign).clone()),
         RoomEvent::Members(members) => ServerMessage::Members((*members).clone()),
         RoomEvent::Assigned(assigned) => (*assigned).clone(),
         RoomEvent::Presence(online) => ServerMessage::Presence((*online).clone()),

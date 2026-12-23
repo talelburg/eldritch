@@ -1,6 +1,6 @@
 //! The **campaign page**: a campaign between Begin campaign and Start.
 //!
-//! It holds its next scenario, what happened in the last one, its
+//! It holds its next scenario, the scenarios it has finished, its
 //! investigators each with their holder and record, the seating and the lead
 //! (ADR 0026).
 //!
@@ -15,22 +15,21 @@
 //! refuses it with a [`CampaignPageRefusal`] and changes nothing. Who may give
 //! it, and when, is [`permission::check`]'s to decide.
 
-use std::collections::BTreeMap;
-
 use card_dsl::card_data::CardCode;
 use cards::decklist::Decklist;
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::action::RosterEntry;
 use game_core::scenario::ScenarioId;
-use game_core::state::{CampaignRecord, InvestigatorFate, InvestigatorRecord};
+use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
 use serde::{Deserialize, Serialize};
 
+use crate::campaign_so_far::{CampaignSoFar, InvestigatorSoFar};
 use crate::deck_update::DeckUpdate;
 use crate::lobby::{DeckRefusal, Direction, ImportedDeck, Member};
 use crate::membership::Membership;
 use crate::offer::{self, AskedOffer, OfferAnswer, OfferAnswers};
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
-use crate::scenario_result::{FinishedScenario, WhatHappened};
+use crate::scenario_result::FinishedScenario;
 use crate::{AccountId, Assignment, UnresumableSummary};
 
 /// A campaign between Begin campaign and Start: who created it, its members,
@@ -54,9 +53,8 @@ pub struct CampaignPage {
     lead: Option<CardCode>,
     /// What Start copies into the game.
     record: CampaignRecord,
-    /// The scenario the campaign finished last, or `None` before its first
-    /// Start.
-    last_scenario: Option<FinishedScenario>,
+    /// The scenarios the campaign has finished, in the order they finished.
+    finished: Vec<FinishedScenario>,
     /// The last scenario's offers the page asks, with their answers so far:
     /// none once a Start has applied them.
     offers: Vec<AskedOffer>,
@@ -104,7 +102,7 @@ impl CampaignPage {
             investigators,
             lead,
             record,
-            last_scenario: None,
+            finished: Vec::new(),
             offers: Vec::new(),
             ended: false,
             unresumable: None,
@@ -139,27 +137,27 @@ impl CampaignPage {
             .find(|seated| seated.investigator == *code)
     }
 
-    /// This page with `last_scenario` as the scenario the campaign finished
-    /// last, whose [`WhatHappened`] the page shows, and whose offers it asks
-    /// with `answers`, the answers the campaign stores.
+    /// This page with `finished` as the scenarios the campaign has finished, in
+    /// the order they finished. The page asks the last one's offers, with
+    /// `answers`, the answers the campaign stores.
     ///
     /// Stored answers count only for the game whose result they answer, and
     /// once a Start has applied them the page asks nothing. An offer naming
     /// an investigator the page holds killed or insane, or doesn't hold, isn't
     /// asked: it counts as declined.
     #[must_use]
-    pub fn with_last_scenario(
+    pub fn with_finished(
         mut self,
-        last_scenario: Option<FinishedScenario>,
+        finished: Vec<FinishedScenario>,
         answers: Option<OfferAnswers>,
     ) -> Self {
         let answers = answers.filter(|answers| {
-            last_scenario
-                .as_ref()
+            finished
+                .last()
                 .is_some_and(|last| last.game == answers.game)
         });
         let applied = answers.as_ref().is_some_and(|answers| answers.applied);
-        self.offers = match &last_scenario {
+        self.offers = match finished.last() {
             Some(last) if !applied => last
                 .result
                 .offers
@@ -183,7 +181,7 @@ impl CampaignPage {
                 .collect(),
             _ => Vec::new(),
         };
-        self.last_scenario = last_scenario;
+        self.finished = finished;
         self
     }
 
@@ -197,7 +195,7 @@ impl CampaignPage {
     /// The offers' answers, keyed to the last scenario's game and marked
     /// `applied` or not, or `None` while the page asks no offer.
     fn answers_marked(&self, applied: bool) -> Option<OfferAnswers> {
-        let last = self.last_scenario.as_ref()?;
+        let last = self.finished.last()?;
         if self.offers.is_empty() {
             return None;
         }
@@ -840,28 +838,63 @@ impl CampaignPage {
         })
     }
 
+    /// The campaign so far, as every member is sent it with the page. For the
+    /// page a stored game was started from, it is
+    /// [`so_far_at_start`](Self::so_far_at_start)'s of that Start, which stored
+    /// what it changed.
+    #[must_use]
+    pub fn so_far(&self) -> CampaignSoFar {
+        self.so_far_with(&self.record, None)
+    }
+
+    /// The campaign so far once Start has started the next scenario, as every
+    /// member is sent it with the game: with [`record_at_start`]'s record, and
+    /// everyone playing seated.
+    ///
+    /// [`record_at_start`]: Self::record_at_start
+    #[must_use]
+    pub fn so_far_at_start(&self) -> CampaignSoFar {
+        let (record, _) = self.record_at_start();
+        self.so_far_with(&record, Some(&self.scenario_id))
+    }
+
+    /// The campaign so far with `record` as its record, and everyone playing
+    /// who isn't used yet first seated for `starting`.
+    fn so_far_with(&self, record: &CampaignRecord, starting: Option<&ScenarioId>) -> CampaignSoFar {
+        CampaignSoFar {
+            campaign: self.campaign.clone(),
+            finished: self
+                .finished
+                .iter()
+                .map(FinishedScenario::what_happened)
+                .collect(),
+            investigators: self
+                .investigators
+                .iter()
+                .map(|seated| InvestigatorSoFar {
+                    investigator: seated.investigator.clone(),
+                    record: record.investigator_entry(&seated.investigator),
+                    first_seated_for: seated
+                        .first_seated_for
+                        .as_ref()
+                        .or(starting.filter(|_| seated.is_playing()))
+                        .cloned(),
+                })
+                .collect(),
+        }
+    }
+
     /// What every member is sent of the page.
     #[must_use]
     pub fn view(&self) -> CampaignPageView {
         CampaignPageView {
-            campaign: self.campaign.clone(),
+            so_far: self.so_far(),
+            log: self.record.log().clone(),
             scenario_id: self.scenario_id.clone(),
             scenario_built: self.scenario_built,
             membership: self.membership.clone(),
             investigators: self.investigators.clone(),
             lead: self.lead.clone(),
-            records: self
-                .investigators
-                .iter()
-                .map(|seated| {
-                    let entry = self.record.investigator_entry(&seated.investigator);
-                    (seated.investigator.clone(), entry)
-                })
-                .collect(),
-            what_happened: self
-                .last_scenario
-                .as_ref()
-                .map(FinishedScenario::what_happened),
             offers: self.offers.clone(),
             ended: self.ended,
             unresumable: self.unresumable.clone(),
@@ -1154,9 +1187,14 @@ impl CampaignPageRefusal {
 /// the whole campaign page as every member sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampaignPageView {
-    /// Which campaign is played: its `scenarios` id, by which the client finds
-    /// its introduction.
-    pub campaign: String,
+    /// The campaign so far: which it is, what happened in each scenario it
+    /// has finished, and each investigator's entry in the campaign record,
+    /// their trauma among it. Their fate is the same entry's, and so is the
+    /// scenario they were first seated for, but a row reads both from its
+    /// [`CampaignInvestigator`], which the permission check reads too.
+    pub so_far: CampaignSoFar,
+    /// The campaign log, as the campaign record holds it.
+    pub log: CampaignLog,
     /// The scenario Start plays next.
     pub scenario_id: ScenarioId,
     /// Whether this build has its module: Start waits for it otherwise.
@@ -1170,14 +1208,6 @@ pub struct CampaignPageView {
     /// The lead investigator's card code: one of those playing, or `None`
     /// while nobody plays.
     pub lead: Option<CardCode>,
-    /// Each investigator's entry in the campaign record, by card code: their
-    /// trauma among it. Their fate is the same entry's, but a row reads it
-    /// from [`CampaignInvestigator::fate`], which the permission check reads
-    /// too.
-    pub records: BTreeMap<CardCode, InvestigatorRecord>,
-    /// What happened in the scenario the campaign finished last, or `None`
-    /// before its first Start.
-    pub what_happened: Option<WhatHappened>,
     /// The last scenario's offers the page asks, with their answers so far:
     /// none before the first Start, or once a Start has applied them.
     pub offers: Vec<AskedOffer>,
@@ -1228,7 +1258,7 @@ impl CampaignPageView {
         if seated.deck_updated || seated.fate != InvestigatorFate::Alive {
             return None;
         }
-        let happened = self.what_happened.as_ref()?;
+        let happened = self.so_far.last_finished()?;
         happened
             .investigators
             .iter()

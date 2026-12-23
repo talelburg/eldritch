@@ -248,11 +248,7 @@ async fn what_happened_is_missing_until_the_page_arrives_and_then_fills_in() {
 async fn a_page_telling_of_another_scenario_adds_nothing_to_this_ones_resolution() {
     let handle = mount_finished(R1).await;
     let mut later = page();
-    later
-        .what_happened
-        .as_mut()
-        .expect("it is after one")
-        .scenario = ScenarioId::new("the-midnight-masks");
+    later.so_far.finished[0].scenario = ScenarioId::new("the-midnight-masks");
 
     page_arrives(&handle, later, YOU).await;
 
@@ -402,7 +398,7 @@ async fn the_campaign_page_opens_the_same_text_with_only_close() {
 #[wasm_bindgen_test]
 async fn the_campaign_page_keeps_the_short_name_of_an_ending_with_no_resolution() {
     let mut view = page();
-    view.what_happened.as_mut().expect("it is after one").ending = ScenarioEnding::NoResolution;
+    view.so_far.finished[0].ending = ScenarioEnding::NoResolution;
     let handle = mount_page(view, SAM, false).await;
 
     common::press(&handle, ".what-happened", "Read the resolution").await;

@@ -82,7 +82,7 @@ pub fn EventLogView() -> impl IntoView {
                     class="log-toggle"
                     on:click=move |_| open.update(|o| *o = !*o)
                 >
-                    {move || if open.get() { "◂ hide" } else { "▸ log" }}
+                    {move || if open.get() { "◂ hide" } else { "▸ Event log" }}
                 </button>
             </div>
             <div

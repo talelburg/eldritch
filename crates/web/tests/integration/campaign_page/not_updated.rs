@@ -45,12 +45,8 @@ async fn a_row_with_no_experience_to_spend_or_a_deck_updated_since_shows_no_remi
     let mut updated = after_the_gathering();
     updated.investigators[0].deck_updated = true;
     let mut earned_nothing = after_the_gathering();
-    earned_nothing
-        .what_happened
-        .as_mut()
-        .expect("The Gathering finished")
-        .investigators[0]
-        .experience = Some(EarnedExperience::default());
+    earned_nothing.so_far.finished[0].investigators[0].experience =
+        Some(EarnedExperience::default());
     let mut killed = after_the_gathering();
     killed.investigators[0].fate = InvestigatorFate::Killed;
 

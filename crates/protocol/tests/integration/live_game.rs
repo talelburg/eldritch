@@ -22,6 +22,7 @@ use game_core::state::{
 use game_core::test_support::{
     self, enemy, location, seat, BoardLookup as _, MockRegistry, TestSession, TEST_REGISTRIES,
 };
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::event_log::{Answered, BatchHeader, LogBatch};
 use protocol::live::{LiveGame, LiveSummary, Refused};
 use protocol::logged_answer::{self, LoggedAnswer, LoggedResponse, ReplayFailure, Unrecordable};
@@ -44,6 +45,13 @@ const VIEWER: AccountId = AccountId(8);
 /// The position the [`at_turn_menu`] game's open turn waits at: three answers
 /// are already in its log.
 const TURN_MENU: LogPosition = LogPosition(3);
+
+/// The campaign a host says the game is played in.
+fn a_campaign() -> HelloCampaign {
+    HelloCampaign::Unreadable {
+        campaign: "night-of-the-zealot".to_owned(),
+    }
+}
 
 /// [`INV`] assigned to [`HOLDER`], and [`VIEWER`] holding nobody.
 fn holder_holds_inv() -> Assignment {
@@ -415,7 +423,7 @@ fn an_answer_for_an_investigator_not_yours_is_refused_before_the_engine_runs() {
 }
 
 #[test]
-fn hello_carries_the_build_account_assignment_online_set_position_outcome_and_event_log() {
+fn hello_carries_the_build_account_assignment_online_set_position_outcome_event_log_and_campaign() {
     let live = at_turn_menu();
     assert_ne!(
         live.state().rng,
@@ -432,8 +440,9 @@ fn hello_carries_the_build_account_assignment_online_set_position_outcome_and_ev
         state,
         outcome,
         log,
+        campaign,
         ..
-    } = live.hello_for(VIEWER, BTreeSet::from([VIEWER]))
+    } = live.hello_for(VIEWER, BTreeSet::from([VIEWER]), a_campaign())
     else {
         panic!("expected Hello");
     };
@@ -448,6 +457,7 @@ fn hello_carries_the_build_account_assignment_online_set_position_outcome_and_ev
     assert_eq!(state.rng, RngState::new(0), "Hello carries no RNG state");
     assert_eq!(outcome, *live.outcome());
     assert_eq!(log, start_log());
+    assert_eq!(campaign, a_campaign());
 }
 
 #[test]
@@ -463,7 +473,8 @@ fn hello_carries_setups_batch_then_each_applied_answers_header_and_events_in_ord
         events.push(applied.events);
     }
 
-    let ServerMessage::Hello { log, .. } = live.hello_for(VIEWER, BTreeSet::new()) else {
+    let ServerMessage::Hello { log, .. } = live.hello_for(VIEWER, BTreeSet::new(), a_campaign())
+    else {
         panic!("expected Hello");
     };
 

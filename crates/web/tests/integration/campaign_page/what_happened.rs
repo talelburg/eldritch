@@ -8,10 +8,12 @@
 //! from watching his or her home become a smoldering ruin."*
 
 use card_dsl::card_data::CardCode;
-use cards::night_of_the_zealot_log::HOUSE_BURNED;
+use cards::codes::{PETER_WARREN, WOLF_MAN_DREW};
+use cards::night_of_the_zealot_log::{CULTISTS_WHO_GOT_AWAY, GHOUL_PRIEST_ALIVE, HOUSE_BURNED};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
     AdjustmentSource, EarnedExperience, ExperienceLine, InvestigatorFate, InvestigatorRecord,
+    LoggedList,
 };
 use protocol::campaign_page::{CampaignPage, CampaignPageView};
 use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
@@ -38,11 +40,13 @@ fn untouched(investigator: &str) -> WhatHappenedTo {
 
 /// The Gathering at Resolution 1: the note, Roland's mental trauma and his
 /// experience from the Ghoul Priest 01116 and the bonus; and Daisy killed.
-fn the_gathering() -> WhatHappened {
+pub(crate) fn the_gathering() -> WhatHappened {
     WhatHappened {
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
         notes: vec![HOUSE_BURNED],
+        crossed_out: Vec::new(),
+        lists: Vec::new(),
         investigators: vec![
             WhatHappenedTo {
                 mental_trauma: 1,
@@ -94,7 +98,7 @@ pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> Campaig
         .with_investigator(daisy, daisys);
     let view = begun.view();
     let mut view = CampaignPage::new(
-        view.campaign,
+        view.so_far.campaign,
         view.scenario_id,
         view.scenario_built,
         view.membership,
@@ -103,7 +107,7 @@ pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> Campaig
         record,
     )
     .view();
-    view.what_happened = Some(the_gathering());
+    view.so_far.finished = vec![the_gathering()];
     view
 }
 
@@ -138,6 +142,30 @@ async fn after_a_scenario_the_page_says_what_happened_in_it() {
             "Roland Banks: 1 mental trauma.",
             "Roland Banks earns 4 experience: Ghoul Priest 2, bonus 2.",
             "Daisy Walker was killed.",
+        ]
+    );
+}
+
+#[wasm_bindgen_test]
+async fn a_scenario_says_which_notes_it_crossed_out_and_which_cards_it_listed() {
+    let mut view = after_the_gathering();
+    view.so_far.finished[0] = WhatHappened {
+        crossed_out: vec![GHOUL_PRIEST_ALIVE],
+        lists: vec![LoggedList {
+            name: CULTISTS_WHO_GOT_AWAY,
+            cards: vec![WOLF_MAN_DREW, PETER_WARREN],
+        }],
+        ..the_gathering()
+    };
+    let handle = mount_page(view, SAM, false).await;
+
+    assert_eq!(
+        texts(&handle, ".what-happened li")[..4],
+        [
+            "Campaign log: your house has burned to the ground.",
+            "Crossed out of the campaign log: the Ghoul Priest is still alive.",
+            "Cultists Who Got Away: \"Wolf-Man\" Drew, Peter Warren.",
+            "Roland Banks: 1 mental trauma.",
         ]
     );
 }

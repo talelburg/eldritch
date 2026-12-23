@@ -4,6 +4,7 @@ use game_core::event::{FailureReason, SuccessReason};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::GameStateBuilder;
 use game_core::test_support;
+use protocol::campaign_so_far::HelloCampaign;
 use protocol::lobby::{Lobby, Member};
 use protocol::logged_answer::LoggedResponse;
 
@@ -110,6 +111,13 @@ fn answered_batch(events: Vec<Event>) -> LogBatch {
     }
 }
 
+/// What every `Hello` here says of its campaign.
+fn a_campaign() -> HelloCampaign {
+    HelloCampaign::Unreadable {
+        campaign: "night-of-the-zealot".to_owned(),
+    }
+}
+
 /// A `Hello` naming the prompt at log position `prompt`, carrying the
 /// event log `log`.
 fn hello_at(prompt: i64, log: Vec<LogBatch>) -> ServerMessage {
@@ -124,6 +132,7 @@ fn hello_at(prompt: i64, log: Vec<LogBatch>) -> ServerMessage {
         state: Box::new(sample_state()),
         outcome: EngineOutcome::Done,
         log,
+        campaign: a_campaign(),
     }
 }
 

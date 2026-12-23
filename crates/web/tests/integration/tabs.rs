@@ -105,6 +105,7 @@ pub(crate) async fn mount_table_at(
         state: Box::new(game),
         outcome,
         log: Vec::new(),
+        campaign: common::a_campaign(),
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);

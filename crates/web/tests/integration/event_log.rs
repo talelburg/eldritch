@@ -379,7 +379,7 @@ fn stacking(el: &Element) -> Option<i32> {
     common::computed(el, "z-index").parse().ok()
 }
 
-/// The log, closed to its `▸ log` toggle or open as a drawer, stacks above a
+/// The log, closed to its `▸ Event log` toggle or open as a drawer, stacks above a
 /// decision modal's scrim, such as "A Lapse in Time"'s. Measured as stacking levels: the page is
 /// shared, so another test's overlay may lie over any point a hit test reads.
 #[wasm_bindgen_test]

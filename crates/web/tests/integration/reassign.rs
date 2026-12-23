@@ -93,6 +93,7 @@ async fn mount_with_offline(
         state: Box::new(seeded.state().clone()),
         outcome,
         log: Vec::new(),
+        campaign: common::a_campaign(),
     })
     .expect("a Hello serializes");
     store::receive(&mut client, &cards::TEST_REGISTRY, &frame);

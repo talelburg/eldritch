@@ -41,6 +41,7 @@ async fn mount_at(phase: Phase, round: u32, position: Option<RoundPosition>) {
                 state: Box::new(state),
                 outcome: EngineOutcome::Done,
                 log: Vec::new(),
+                campaign: common::a_campaign(),
             },
         );
     });

@@ -63,6 +63,15 @@ pub const HUNTING_SHADOW: CardCode = CardCode::from_static("01135");
 /// False Lead (01136), a treachery.
 pub const FALSE_LEAD: CardCode = CardCode::from_static("01136");
 
+/// "Wolf-Man" Drew (01137), a cultist The Midnight Masks can record.
+pub const WOLF_MAN_DREW: CardCode = CardCode::from_static("01137");
+
+/// Herman Collins (01138), a cultist The Midnight Masks can record.
+pub const HERMAN_COLLINS: CardCode = CardCode::from_static("01138");
+
+/// Peter Warren (01139), a cultist The Midnight Masks can record.
+pub const PETER_WARREN: CardCode = CardCode::from_static("01139");
+
 /// Swarm of Rats (01159), an enemy in the Rats encounter set.
 pub const SWARM_OF_RATS: CardCode = CardCode::from_static("01159");
 

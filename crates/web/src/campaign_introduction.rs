@@ -24,8 +24,8 @@ fn introduction(s: &ClientState) -> Option<Passage> {
     let page = s
         .campaign_page
         .as_ref()
-        .filter(|page| s.screen == Screen::CampaignPage && page.what_happened.is_none())?;
-    scenarios::campaign_for(&page.campaign)?.introduction
+        .filter(|page| s.screen == Screen::CampaignPage && page.so_far.finished.is_empty())?;
+    scenarios::campaign_for(&page.so_far.campaign)?.introduction
 }
 
 /// Open the overlay, or close it.

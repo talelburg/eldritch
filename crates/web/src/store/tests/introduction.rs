@@ -82,6 +82,7 @@ fn connects_to_assigned(
             state: Box::new(session.state().clone()),
             outcome: test_support::awaiting_request(session.prompt().clone()),
             log,
+            campaign: a_campaign(),
         },
     );
 }

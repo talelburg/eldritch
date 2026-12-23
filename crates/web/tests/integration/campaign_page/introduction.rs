@@ -277,7 +277,7 @@ async fn the_overlays_lines_follow_each_other_down_the_page() {
 #[wasm_bindgen_test]
 async fn a_campaign_with_no_introduction_shows_neither_the_overlay_nor_the_box() {
     let mut view = page();
-    view.campaign = "_no_introduction".to_string();
+    view.so_far.campaign = "_no_introduction".to_string();
     let handle = mount_lobby(tals_ready_lobby_with_picks(&PICKS), SAM, false).await;
 
     page_arrives(&handle, view, SAM).await;
