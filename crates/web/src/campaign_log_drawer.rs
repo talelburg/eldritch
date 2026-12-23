@@ -18,10 +18,11 @@ use game_core::card_registry::CardRegistry;
 use game_core::state::{CampaignLog, GameState, InvestigatorRecord};
 use leptos::prelude::*;
 use protocol::campaign_so_far::{CampaignSoFar, HelloCampaign};
+use protocol::card_names;
 
 use crate::history::{History, Story, Telling};
 use crate::store::{self, ClientState, Screen};
-use crate::{campaign_page, names, registry};
+use crate::{campaign_page, registry};
 
 /// The campaign on screen, as the drawer reads it.
 struct Told<'a> {
@@ -207,7 +208,7 @@ impl Logged {
         let named = |codes: &[CardCode]| -> Vec<String> {
             codes
                 .iter()
-                .map(|code| names::card_name(cards, code))
+                .map(|code| card_names::card_name(cards, code))
                 .collect()
         };
         let notes = told.log.notes().iter();
@@ -233,7 +234,7 @@ impl Logged {
                         .chain(named(&record.earned_cards))
                         .collect();
                     (!written.is_empty())
-                        .then(|| (names::card_name(cards, &code), written.join(", ")))
+                        .then(|| (card_names::card_name(cards, &code), written.join(", ")))
                 })
                 .collect(),
         }

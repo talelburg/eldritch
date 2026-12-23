@@ -10,10 +10,11 @@ use card_dsl::card_data::CardCode;
 use game_core::scenario::{GuideLine, Passage};
 use leptos::prelude::*;
 use protocol::campaign_so_far::{CampaignSoFar, InvestigatorSoFar};
+use protocol::card_names;
 use protocol::scenario_result::WhatHappened;
 
 use crate::store::{self, ClientState, Store};
-use crate::{campaign_page, dates, guide_text, names, registry};
+use crate::{campaign_page, dates, guide_text, registry};
 
 /// The campaign a [`History`] tells.
 #[derive(Clone, Copy)]
@@ -168,10 +169,10 @@ fn introduction_view(passage: Passage) -> impl IntoView {
 /// The basic weaknesses drawn for an investigator, each a small card.
 fn drawn_weaknesses(investigator: &CardCode, drawn: &[CardCode]) -> impl IntoView {
     let cards = registry::use_cards();
-    let name = names::card_name(cards, investigator);
+    let name = card_names::card_name(cards, investigator);
     let weaknesses: Vec<String> = drawn
         .iter()
-        .map(|code| names::card_name(cards, code))
+        .map(|code| card_names::card_name(cards, code))
         .collect();
     let line = format!("{name} drew {}.", weaknesses.join(" and "));
     view! {

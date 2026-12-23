@@ -16,6 +16,7 @@
 use card_dsl::card_data::CardCode;
 use cards::decklist::{Decklist, ImportRefusal};
 use cards::weakness_pool::{self, PoolShortfall};
+use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate};
 use serde::{Deserialize, Serialize};
@@ -23,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::campaign_page::{CampaignInvestigator, CampaignPage, NextScenario, Sequence};
 use crate::membership::Membership;
 use crate::permission::{self, LobbyCommand, RefusalKind, Stage, Standing};
-use crate::AccountId;
+use crate::{card_names, AccountId};
 
 /// The most investigators a lobby seats. Why four: `docs/product-decisions.md`,
 /// Audience and scale.
@@ -380,6 +381,60 @@ pub enum DeckRefusal {
         /// The deck's investigator.
         investigator: CardCode,
     },
+}
+
+/// What a player is told of a deck refused for `reason`, naming cards from
+/// `cards`: an import box shows it under itself.
+///
+/// A sentence, then, for a deck holding cards that can't be played, each of
+/// them with its count, by name and any level above 0, or by code for a card
+/// the corpus doesn't hold.
+#[must_use]
+pub fn deck_refusal_text(cards: &CardRegistry, reason: &DeckRefusal) -> (String, Vec<String>) {
+    let name = |investigator: &CardCode| card_names::card_name(cards, investigator);
+    let sentence = match reason {
+        DeckRefusal::NotALink => {
+            "That isn't a link to an arkham.build deck. Paste the address of the deck's page, \
+             or the JSON its Export JSON saves."
+                .to_string()
+        }
+        DeckRefusal::NotADeck => "That isn't an arkham.build deck.".to_string(),
+        DeckRefusal::NotFound => "arkham.build has no deck at that link: either it doesn't \
+             exist, or it isn't saved to an arkham.build account. If the deck's page says it is \
+             stored on this device, press Upload there, then try again."
+            .to_string(),
+        DeckRefusal::Unreachable {
+            status: Some(status),
+        } => {
+            format!("arkham.build couldn't be reached (status {status}), try again.")
+        }
+        DeckRefusal::Unreachable { status: None } => {
+            "arkham.build couldn't be reached (it timed out), try again.".to_string()
+        }
+        DeckRefusal::Import(ImportRefusal::Parallel { investigator }) => format!(
+            "This deck plays a parallel investigator ({}), which Eldritch can't play yet.",
+            name(investigator)
+        ),
+        DeckRefusal::OtherInvestigator { investigator } => format!(
+            "This deck is for {}. To play them, import it as a new investigator.",
+            name(investigator)
+        ),
+        DeckRefusal::Import(ImportRefusal::Unplayable { .. }) => {
+            "Eldritch can't play every card in this deck yet. Swap these out:".to_string()
+        }
+    };
+    let unplayable = match reason {
+        DeckRefusal::Import(ImportRefusal::Unplayable { cards: refused }) => refused
+            .iter()
+            .map(|card| {
+                let name = card.name.clone().unwrap_or_else(|| card.code.to_string());
+                let name = card_names::with_level(cards, &card.code, name);
+                format!("{}× {name}", card.count)
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    (sentence, unplayable)
 }
 
 impl LobbyRefusal {

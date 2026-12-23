@@ -14,14 +14,15 @@ use card_dsl::card_data::CardCode;
 use game_core::state::InvestigatorFate;
 use leptos::prelude::*;
 use protocol::campaign_page::CampaignPageView;
+use protocol::card_names;
 use protocol::offer::{AskedOffer, OfferAnswer};
 use protocol::permission::CampaignPageCommand;
 use protocol::ClientMessage;
 
 use crate::campaign_page::offer;
 use crate::lobby::Offer;
+use crate::registry;
 use crate::store::{self, ClientState};
-use crate::{names, registry};
 
 /// One offer as the panel shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +61,7 @@ pub fn OfferPanel() -> impl IntoView {
             let Some(page) = &s.campaign_page else {
                 return Vec::new();
             };
-            let name = |code: &CardCode| names::card_name(cards, code);
+            let name = |code: &CardCode| card_names::card_name(cards, code);
             page.offers
                 .iter()
                 .map(|asked| row(s, page, asked, &name))

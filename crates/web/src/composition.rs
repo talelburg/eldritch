@@ -9,9 +9,9 @@ use game_core::card_registry::CardRegistry;
 use game_core::engine::modified_value::{Contribution, ContributionSource, ModifierBreakdown};
 use game_core::state::{ChaosToken, EffectOrigin};
 use leptos::prelude::*;
+use protocol::card_names;
 
 use crate::glyph::{self, Glyph};
-use crate::names;
 
 /// A modified value and the rows that explain it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +172,7 @@ impl<'a> Origin<'a> {
 
     fn label(self, cards: &CardRegistry) -> Label {
         match self {
-            Self::Card(code) => Label::Text(names::card_name(cards, code)),
+            Self::Card(code) => Label::Text(card_names::card_name(cards, code)),
             Self::Token(ChaosToken::Numeric(_)) => Label::Text("Chaos token".to_owned()),
             // Every symbol has a glyph; its name in words is only the fallback.
             Self::Token(symbol) => glyph::for_chaos_token(symbol)

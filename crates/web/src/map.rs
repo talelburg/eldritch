@@ -14,13 +14,14 @@ use game_core::scenario::MapCell;
 use game_core::state::{CardInPlay, Enemy, GameState, Location, LocationId};
 use leptos::attr::Attribute;
 use leptos::prelude::*;
+use protocol::card_names;
 
 use crate::badge::{in_play_badges, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover, TextPopover};
 use crate::prompt_layout::OpenTabSignal;
-use crate::{card, names, registry};
+use crate::{card, registry};
 
 /// Number of columns the fallback flows across before wrapping to a new row.
 /// Generous: the fallback is for a location its scenario gives no cell.
@@ -274,7 +275,7 @@ fn card_token(
     pending: &[ChoiceOption],
     node_hover: Hover,
 ) -> impl IntoView {
-    let name = names::card_name(cards, &card.code);
+    let name = card_names::card_name(cards, &card.code);
     let exhausted = card.exhausted;
     let menu_opts =
         interaction::options_for(pending, &OptionTarget::CardInstance(card.instance_id));

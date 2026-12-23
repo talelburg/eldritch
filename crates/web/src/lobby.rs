@@ -18,8 +18,9 @@ use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
 use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
+use protocol::card_names;
 use protocol::deck_json::DeckJson;
-use protocol::lobby::{DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
+use protocol::lobby::{self, DeckRefusal, ImportedDeck, LobbyRefusal, MAX_PICKS};
 use protocol::permission::{self, Command, LobbyCommand, RefusalKind, Refused};
 use protocol::{CampaignId, ClientMessage};
 #[cfg(target_arch = "wasm32")]
@@ -27,7 +28,7 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, DeckRefused, Screen, Store};
-use crate::{delete_campaign, names, registry, sender, url};
+use crate::{delete_campaign, registry, sender, url};
 
 /// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
 ///
@@ -367,7 +368,7 @@ pub(crate) fn ImportBox(
             s.deck_refusal
                 .as_ref()
                 .filter(|refused| refused.replaces == replaces)
-                .map(|refused| store::deck_refusal_text(&refused.reason))
+                .map(|refused| lobby::deck_refusal_text(&cards::REGISTRY, &refused.reason))
         })
     });
 
@@ -388,7 +389,7 @@ pub(crate) fn ImportBox(
     }
 }
 
-/// Why a deck was refused, as [`store::deck_refusal_text`] says it: the
+/// Why a deck was refused, as [`lobby::deck_refusal_text`] says it: the
 /// sentence, then the cards it lists.
 pub(crate) fn deck_refusal_view((sentence, cards): (String, Vec<String>)) -> impl IntoView {
     view! {
@@ -475,7 +476,7 @@ fn PickEntry(investigator: CardCode) -> impl IntoView {
     let store = store::use_store();
     let code = investigator.clone();
     let holding = Memo::new(move |_| store.with(|s| holding(s, &code)));
-    let name = names::card_name(registry::use_cards(), &investigator);
+    let name = card_names::card_name(registry::use_cards(), &investigator);
     let data = investigator.as_str().to_string();
     let code = investigator.clone();
     let ready = Signal::derive(move || {
@@ -616,7 +617,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .cards
         .iter()
         .map(|(code, count)| {
-            let name = names::card_name(cards, code);
+            let name = card_names::card_name(cards, code);
             if *count > 1 {
                 format!("{count}× {name}")
             } else {
@@ -657,8 +658,8 @@ fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning
         DeckWarning::TabooNotApplied => format!(
             "Built on taboo list {}, which isn't applied yet: {} and {} play as printed.",
             decklist.taboo.unwrap_or_default(),
-            names::card_name(cards, &elusive::CODE),
-            names::card_name(cards, &dr_milan_christopher::CODE),
+            card_names::card_name(cards, &elusive::CODE),
+            card_names::card_name(cards, &dr_milan_christopher::CODE),
         ),
     }
 }
@@ -669,7 +670,7 @@ fn note_text(cards: &CardRegistry, note: &DeckNote) -> String {
     match note {
         DeckNote::LitaLeftOut => format!(
             "{} is left out: she hasn't been earned.",
-            names::card_name(cards, &lita_chantler::CODE)
+            card_names::card_name(cards, &lita_chantler::CODE)
         ),
         DeckNote::BasicWeaknessLeftOut { name, .. } => {
             format!("{name} is left out: Begin campaign draws a random basic weakness instead.")
