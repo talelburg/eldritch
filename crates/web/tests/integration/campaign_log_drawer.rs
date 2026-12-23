@@ -29,11 +29,13 @@ use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus, Screen};
 
 use crate::campaign_page::{
-    after_the_gathering_with, client_on_page, page_arrives, tals_page_with, the_gathering, PICKS,
+    after_the_gathering_with, client_on_page, page_arrives, stopped, tals_page_with, the_gathering,
+    used_page, PICKS,
 };
 use crate::common::{self, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
-use crate::lobby::{click, texts, AGNES, DAISY, ROLAND, SAM};
+use crate::lobby::{click, texts, AGNES, DAISY, HEADER, ROLAND, SAM};
+use crate::more_menu;
 
 /// The header's button.
 const BUTTON: &str = ".app-header .campaign-log-toggle";
@@ -403,6 +405,10 @@ async fn the_drawer_stays_open_through_a_finish_and_onto_the_campaign_page() {
         }),
     )
     .await;
+    assert!(
+        !reachable(&handle, &format!("{DRAWER} .close")),
+        "the resolution opens over it"
+    );
     let mut view = after_the_gathering_with(InvestigatorFate::Killed);
     for one in &mut view.so_far.investigators {
         one.record.basic_weaknesses.clear();
@@ -422,6 +428,70 @@ async fn the_drawer_stays_open_through_a_finish_and_onto_the_campaign_page() {
     );
     assert_eq!(told(&handle), expected, "still open, on the same tab");
     assert!(handle.rx.try_recv().is_err(), "it sends nothing");
+}
+
+#[wasm_bindgen_test]
+async fn the_drawer_stays_open_when_start_shows_the_board() {
+    let handle = open_on_the_page(tals_page_with(&PICKS)).await;
+    turn_to_history(&handle).await;
+
+    let frame = common::hello_frame(
+        protocol::build_id(),
+        rolands_game(new_record()),
+        EngineOutcome::Done,
+        Vec::new(),
+    );
+    let hello = serde_json::from_str(&frame).expect("the frame parses");
+    common::arrives(&handle, hello).await;
+
+    assert_eq!(handle.store.with_untracked(|s| s.screen), Screen::Board);
+    assert_eq!(told(&handle), ["The Ghouls Hunger…"], "still on History");
+}
+
+#[wasm_bindgen_test]
+async fn someone_holding_no_investigator_reads_it_during_a_game() {
+    let board = common::hello(
+        rolands_game(new_record().with_note(HOUSE_STANDING)),
+        EngineOutcome::Done,
+    );
+    let handle = mount(board).await;
+    common::another_account_answers(&handle).await;
+
+    press(&handle, BUTTON).await;
+
+    assert_eq!(
+        in_drawer(&handle, ".logged-notes li"),
+        ["your house is still standing"]
+    );
+}
+
+#[wasm_bindgen_test]
+async fn the_page_of_an_ended_or_unresumable_campaign_has_the_drawer() {
+    let mut ended = after_the_gathering_with(InvestigatorFate::Killed);
+    ended.ended = true;
+    let mut unresumable = after_the_gathering_with(InvestigatorFate::Killed);
+    unresumable.unresumable = stopped().unresumable;
+    for view in [ended, unresumable] {
+        let handle = open_on_the_page(view).await;
+        turn_to_history(&handle).await;
+
+        assert!(told(&handle).contains(&"The Gathering: Resolution 1".to_owned()));
+    }
+}
+
+/// End campaign's confirmation is the page's own dialog, not an in-game one.
+#[wasm_bindgen_test]
+async fn the_campaign_pages_dialogs_open_over_the_drawer() {
+    let handle = mount(client_on_page(used_page(), YOU, false)).await;
+    press(&handle, BUTTON).await;
+    let close = format!("{DRAWER} .close");
+    assert!(reachable(&handle, &close));
+
+    more_menu::open_menu(&handle, HEADER).await;
+    more_menu::choose(&handle, HEADER, "End campaign").await;
+
+    assert!(reachable(&handle, ".confirm-dialog .confirm-cancel"));
+    assert!(!reachable(&handle, &close), "the dialog's scrim covers it");
 }
 
 #[wasm_bindgen_test]

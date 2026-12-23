@@ -1010,8 +1010,9 @@ fn seated_first(investigator: CardCode, record: InvestigatorRecord) -> Investiga
     }
 }
 
-/// Each investigator's entry is as the record Start stored has it. Before the first finish nothing is finished, and whoever Start seats is
-/// first seated for its scenario.
+/// Before the first finish nothing is finished, and whoever Start seats is
+/// first seated for its scenario. Each investigator's entry is the one in the
+/// record Start stored.
 #[tokio::test]
 async fn the_first_games_hello_has_nothing_finished_and_who_it_seated() {
     let mut members = begun().await;

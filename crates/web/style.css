@@ -828,10 +828,11 @@ a { color: var(--accent); }
     gap: 1rem; background: var(--bg);
 }
 /* The campaign page leaves the header uncovered, for its Campaign log button,
-   and takes the round band's place, which has no round to show. It is over the
+   and takes the round band's place, which has no round to show. The event log
+   is the board's alone, so its toggle isn't shown. The page is over the
    board's modals (28/29), which come before it, and under both logs (30). */
 .campaign-page { position: absolute; z-index: 29; }
-.app-shell:has(.campaign-page) .turn-tracker { display: none; }
+.app-shell:has(.campaign-page) :is(.turn-tracker, .event-log) { display: none; }
 .home-new-game { font-size: 1.1rem; padding: 0.5rem 1.5rem; font-weight: bold; }
 
 /* "Your campaigns": a heading carrying New campaign, then each group's rows. */

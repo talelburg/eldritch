@@ -383,8 +383,8 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 /// order with their ready marks and whether they sit out, its lead, if any, and
 /// whether its players ended it. It reads neither the record nor the stored
 /// results, so each investigator's fate is the default and it holds no
-/// campaign log, no investigator's record, no What happened and no offers, and it doesn't
-/// work out whether nobody can play: [`read_page`]'s page, through
+/// campaign log, no investigator's record, no What happened and no offers, and
+/// it doesn't work out whether nobody can play: [`read_page`]'s page, through
 /// [`CampaignPage::new`], renders those.
 ///
 /// # Errors

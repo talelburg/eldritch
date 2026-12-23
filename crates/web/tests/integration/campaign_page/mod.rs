@@ -22,6 +22,7 @@ mod start;
 mod unresumable;
 mod warnings;
 mod what_happened;
+pub(crate) use unresumable::stopped;
 pub(crate) use what_happened::{after_the_gathering_with, the_gathering};
 
 use game_core::scenario::ScenarioId;

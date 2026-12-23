@@ -131,9 +131,11 @@ pub fn CampaignPageScreen() -> impl IntoView {
                         <PageHeader end_asked=end_asked/>
                         {body}
                     </div>
-                    <EndDialog end_asked=end_asked/>
-                    <UpdateDeckDialog/>
                 </section>
+                // Beside the page, whose stacking context is below both logs'
+                // drawers: a dialog is above them.
+                <EndDialog end_asked=end_asked/>
+                <UpdateDeckDialog/>
             }
         })
     }

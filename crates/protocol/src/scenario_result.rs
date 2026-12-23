@@ -187,8 +187,8 @@ impl FinishedScenario {
     }
 }
 
-/// **What happened** in a finished scenario, as the campaign page shows it:
-/// built by [`FinishedScenario::what_happened`].
+/// **What happened** in a finished scenario, as the campaign page and the
+/// campaign log drawer show it: built by [`FinishedScenario::what_happened`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WhatHappened {
     /// The scenario.

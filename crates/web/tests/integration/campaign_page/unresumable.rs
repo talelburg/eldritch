@@ -22,7 +22,7 @@ const CONTROLS: &str = ".campaign-page button:not(.more-menu-toggle):not(.copy-l
 const READ: &str = "Read the campaign introduction";
 
 /// Tal's played campaign, whose The Gathering stopped at its 215th answer.
-fn stopped() -> CampaignPageView {
+pub(crate) fn stopped() -> CampaignPageView {
     CampaignPageView {
         unresumable: Some(UnresumableSummary {
             reason: UnresumableCause::Replay {

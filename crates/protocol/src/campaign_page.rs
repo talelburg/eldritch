@@ -1,6 +1,6 @@
 //! The **campaign page**: a campaign between Begin campaign and Start.
 //!
-//! It holds its next scenario, what happened in the last one, its
+//! It holds its next scenario, the scenarios it has finished, its
 //! investigators each with their holder and record, the seating and the lead
 //! (ADR 0026).
 //!
