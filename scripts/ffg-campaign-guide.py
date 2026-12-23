@@ -3,17 +3,17 @@
 
 Two subcommands:
 
-    convert [--pdf PATH]   convert the committed page geometry into markdown
+    convert [--pdf PATH]   convert the committed raw files into markdown
     verify                 re-convert and byte-compare against what is on disk
 
-Standard library only, by design. ``convert`` reads the committed geometry
-under ``data/campaign-guides/raw/`` and needs nothing else installed; ``--pdf``
-regenerates that file from a PDF and is the only path that shells out to
-poppler's ``pdftotext``.
+Standard library only, by design. ``convert`` reads the committed geometry and
+font runs under ``data/campaign-guides/raw/`` and needs nothing else installed;
+``--pdf`` regenerates both from a PDF and is the only path that shells out to
+poppler.
 
 The procedure and the reasoning live in ``data/campaign-guides/SOURCE.md``;
 read that before running anything in this file. The document-independent half
--- page geometry, columns, paragraphs, headings, list markers and the
+-- page geometry, fonts, columns, paragraphs, headings, list markers and the
 completeness check -- lives in ``ffg_geometry.py`` beside this file. What is
 here is each guide's own: its measurements, its icons, its file split, its
 transcriber's notes and the ordering its structure checks expect. A second
@@ -40,6 +40,7 @@ from ffg_geometry import (  # noqa: E402
     Layout,
     Line,
     Para,
+    Style,
     Word,
     check_completeness,
     column_edges,
@@ -47,12 +48,15 @@ from ffg_geometry import (  # noqa: E402
     continues,
     document_vocabulary,
     drop_furniture,
+    extract_fonts,
     extract_geometry,
     heading_level,
     is_private_use,
+    join_fonts,
     normalise,
     para_text,
     paragraphs,
+    read_font_runs,
     read_pages,
     render_body,
     replace_icons,
@@ -100,6 +104,8 @@ class Guide:
     title: str
     # The committed geometry, under data/campaign-guides/raw/.
     raw: str
+    # The committed font runs, beside it.
+    raw_fonts: str
     # Measurements for the prose pages.
     layout: Layout
     # The campaign log sheet, which has its own furniture and its own
@@ -141,6 +147,10 @@ class Guide:
     def raw_path(self) -> Path:
         return RAW_DIR / self.raw
 
+    @property
+    def raw_fonts_path(self) -> Path:
+        return RAW_DIR / self.raw_fonts
+
 
 # Poppler emits every coordinate in PostScript points, and every threshold
 # below was measured against the guide rather than guessed -- see SOURCE.md,
@@ -149,6 +159,7 @@ NIGHT_OF_THE_ZEALOT = Guide(
     directory="night-of-the-zealot",
     title="Night of the Zealot",
     raw="night_of_the_zealot_campaign_guide.bbox.xml",
+    raw_fonts="night_of_the_zealot_campaign_guide.fonts.xml",
     layout=Layout(
         # The page number sits at y=516.1 on pp. 2-7; the lowest body line,
         # p. 1's "Players are now ready to set up Part I", at y=499.8.
@@ -293,6 +304,20 @@ def body_pages(guide: Guide, pages: list[list[Line]]) -> list[list[Line]]:
     return out
 
 
+def set_styles(guide: Guide, prose: list[list[Line]]) -> None:
+    """Join the font runs onto ``body_pages``' lines, thumbnails' left out."""
+    pages = read_font_runs(guide.raw_fonts_path)
+    del pages[guide.log_page - 1]
+    if len(pages) != len(prose):
+        raise ConversionError(
+            f"{guide.raw_fonts} has {len(pages)} prose pages where {guide.raw} "
+            f"has {len(prose)}"
+        )
+    for number, (lines, runs) in enumerate(zip(prose, pages), start=1):
+        kept = [run for run in runs if run.height >= guide.thumbnail_height]
+        join_fonts(lines, kept, number)
+
+
 def split_page(lines: list[Line], page: int, layout: Layout) -> list[tuple[Para, bool]]:
     """A page's paragraphs in reading order, each flagged if it is the banner.
 
@@ -384,6 +409,95 @@ def paragraph_text(
 
 
 # --------------------------------------------------------------------------
+# Emphasis
+# --------------------------------------------------------------------------
+
+# How a paragraph's characters are set: one entry for each character on the
+# page that isn't a space, in reading order.
+Source = list[tuple[str, Style]]
+
+# A character of rendered text, an icon's token being one.
+RENDERED = re.compile(r"\[[a-z_]+\]|\S")
+
+# Markers in the order they open when both open together.
+MARKERS = ((Style.BOLD, "**"), (Style.ITALIC, "*"))
+
+
+def para_source(para: Para) -> Source:
+    return [
+        char
+        for line in para.lines
+        for word in line.words
+        for char in zip(word.text, word.styles, strict=True)
+    ]
+
+
+def styles_of(text: str, source: Source, icons: dict[str, str]) -> list[Style | None]:
+    """How each character of ``text`` is set, taking them off ``source``.
+
+    ``text`` is what the converter made of the characters at the front of
+    ``source``: it says the same in the same order, but for the list ornaments
+    and line-break hyphens it dropped. A space and the ``- `` of a list item are
+    set in nothing, which is ``None``.
+    """
+    styles: list[Style | None] = [None] * len(text)
+    start = len(text) - len(re.sub(r"^ *- ", "", text))
+    for match in RENDERED.finditer(text, start):
+        while source:
+            char, style = source.pop(0)
+            if icons.get(char, char) == match.group():
+                styles[match.start() : match.end()] = [style] * len(match.group())
+                break
+            if char not in (BULLET, SUB_BULLET, "-"):
+                raise ConversionError(
+                    f"{text[:70]!r} reads {match.group()!r} where the page reads {char!r}"
+                )
+        else:
+            raise ConversionError(f"{text[:70]!r} says more than its paragraph")
+    return styles
+
+
+def emphasised(text: str, styles: list[Style | None]) -> str:
+    """``text`` with its bold and italics written as markdown.
+
+    A run is one style's characters and the spaces between them, so markers
+    never enclose a leading or trailing space, and a run that carries on across
+    a line is one run. One with no letter or digit is left plain.
+    """
+    if "*" in text:
+        raise ConversionError(f"{text[:70]!r} prints an asterisk, which is a marker")
+    runs: list[tuple[int, int, str]] = []
+    for style, marker in MARKERS:
+        run: list[int] = []
+        for at, set_in in enumerate([*styles, Style.PLAIN]):
+            if set_in is None:
+                continue
+            if set_in & style:
+                run.append(at)
+            elif run:
+                if any(char.isalnum() for char in text[run[0] : run[-1] + 1]):
+                    runs.append((run[0], run[-1] + 1, marker))
+                run = []
+
+    # The longer of two runs opening together is the outer one.
+    out, open_runs = "", []
+    runs.sort(key=lambda run: (run[0], -run[1]))
+    for at in range(len(text) + 1):
+        while open_runs and open_runs[-1][1] == at:
+            out += open_runs.pop()[2]
+        while runs and runs[0][0] == at:
+            run = runs.pop(0)
+            if open_runs and run[1] > open_runs[-1][1]:
+                raise ConversionError(
+                    f"bold and italics overlap without nesting in {text[:70]!r}"
+                )
+            open_runs.append(run)
+            out += run[2]
+        out += text[at : at + 1]
+    return out
+
+
+# --------------------------------------------------------------------------
 # Markdown assembly
 # --------------------------------------------------------------------------
 
@@ -396,9 +510,18 @@ LABEL = re.compile(rf"^({re.escape(NO_RESOLUTION)}|Resolution \d+|Intro \d+):\s*
 
 @dataclass
 class Block:
+    # Without markers, which only ``rendered`` writes, so that whatever matches
+    # on a block's text matches on the guide's words.
     text: str
+    # How each character of ``text`` is set, or None for a block that carries no
+    # emphasis: a heading or a note.
+    styles: list[Style | None] | None = None
     # The x of the list marker, for a list item; None for anything else.
     marker_x: float | None = None
+
+    @property
+    def rendered(self) -> str:
+        return self.text if self.styles is None else emphasised(self.text, self.styles)
 
 
 @dataclass
@@ -406,15 +529,20 @@ class File:
     name: str
     blocks: list[Block] = field(default_factory=list)
 
-    def add(self, text: str, marker_x: float | None = None) -> None:
-        self.blocks.append(Block(text, marker_x))
+    def add(
+        self,
+        text: str,
+        styles: list[Style | None] | None = None,
+        marker_x: float | None = None,
+    ) -> None:
+        self.blocks.append(Block(text, styles, marker_x))
 
     @property
     def markdown(self) -> str:
-        return "\n\n".join(block.text for block in self.blocks).rstrip() + "\n"
+        return "\n\n".join(block.rendered for block in self.blocks).rstrip() + "\n"
 
 
-def add_body(file: File, text: str, x0: float, guide: Guide) -> None:
+def add_body(file: File, text: str, source: Source, x0: float, guide: Guide) -> None:
     """Append a body paragraph, joining it to the list item it continues.
 
     Two ways a paragraph continues the block before it. It opens mid-sentence,
@@ -427,6 +555,7 @@ def add_body(file: File, text: str, x0: float, guide: Guide) -> None:
     previous = file.blocks[-1] if file.blocks else None
     for index, item in enumerate(render_body(text)):
         marker = None
+        styles = styles_of(item, source, guide.layout.icons)
         if item.startswith(("- ", "  - ")):
             marker = x0
         elif previous and index == 0:
@@ -436,9 +565,13 @@ def add_body(file: File, text: str, x0: float, guide: Guide) -> None:
             )
             if hangs or continues(previous.text, item):
                 previous.text += " " + item
+                previous.styles += [None, *styles]
                 continue
-        file.add(item, marker)
+        file.add(item, styles, marker)
         previous = file.blocks[-1]
+    if source:
+        left = "".join(char for char, _ in source)
+        raise ConversionError(f"{text[:70]!r} leaves out {left[:70]!r}")
 
 
 def assemble(guide: Guide, paras: list[tuple[Para, str]]) -> list[File]:
@@ -459,9 +592,12 @@ def assemble(guide: Guide, paras: list[tuple[Para, str]]) -> list[File]:
             found_subheadings.add(key)
         elif match := LABEL.match(text):
             files[-1].add("### " + match.group(1))
-            files[-1].add(text[match.end() :])
+            source = para_source(para)
+            styles_of(match.group(), source, guide.layout.icons)
+            body = text[match.end() :]
+            files[-1].add(body, styles_of(body, source, guide.layout.icons))
         else:
-            add_body(files[-1], text, para.lines[0].x0, guide)
+            add_body(files[-1], text, para_source(para), para.lines[0].x0, guide)
 
     for title in guide.subheadings:
         if title not in found_subheadings:
@@ -564,11 +700,13 @@ def check_structure(guide: Guide, files: list[File]) -> None:
 
 
 def convert(guide: Guide) -> dict[str, str]:
-    """Convert a guide's committed geometry into one markdown file per part."""
+    """Convert a guide's committed raw files into one markdown file per part."""
     pages = read_pages(guide.raw_path)
     vocabulary = document_vocabulary(pages)
+    prose = body_pages(guide, pages)
+    set_styles(guide, prose)
     paras: list[tuple[Para, str]] = []
-    for number, lines in enumerate(body_pages(guide, pages), start=1):
+    for number, lines in enumerate(prose, start=1):
         kept = drop_furniture(lines, number, guide.layout)
         for para, banner in split_page(kept, number, guide.layout):
             text = paragraph_text(para, banner, vocabulary, guide.layout)
@@ -638,7 +776,9 @@ def cmd_convert(args: argparse.Namespace) -> int:
     for guide in guides:
         if args.pdf:
             sha256 = extract_geometry(Path(args.pdf), guide.raw_path)
+            extract_fonts(Path(args.pdf), guide.raw_fonts_path)
             print(f"wrote {guide.raw_path.relative_to(REPO_ROOT)}")
+            print(f"wrote {guide.raw_fonts_path.relative_to(REPO_ROOT)}")
             print(f"  pdf sha256 {sha256}")
         files = convert(guide)
         guide.out_dir.mkdir(parents=True, exist_ok=True)
@@ -709,9 +849,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    convert_parser = sub.add_parser("convert", help="convert the committed geometry")
+    convert_parser = sub.add_parser("convert", help="convert the committed raw files")
     convert_parser.add_argument(
-        "--pdf", help="regenerate the raw geometry from this PDF first"
+        "--pdf", help="regenerate the raw files from this PDF first"
     )
     convert_parser.set_defaults(func=cmd_convert)
 

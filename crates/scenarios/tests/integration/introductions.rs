@@ -40,7 +40,8 @@ fn printed_before(section: &str, file: &str, left_out: &[&str]) -> Vec<GuideLine
         .collect()
 }
 
-/// `line` of a guide's markdown, as the kind its marker makes it.
+/// `line` of a guide's markdown, as the kind its marker makes it. A step's
+/// number is in bold where the guide prints it so.
 fn printed_line(line: &'static str) -> GuideLine {
     if let Some(text) = line.strip_prefix("  - ") {
         GuideLine::SubBullet(text)
@@ -48,7 +49,10 @@ fn printed_line(line: &'static str) -> GuideLine {
         GuideLine::Bullet(text)
     } else if line.starts_with('#') {
         GuideLine::Heading(line.trim_start_matches('#').trim_start())
-    } else if line.starts_with(|first: char| first.is_ascii_digit()) {
+    } else if line
+        .trim_start_matches('*')
+        .starts_with(|first: char| first.is_ascii_digit())
+    {
         GuideLine::Step(line)
     } else {
         GuideLine::Paragraph(line)

@@ -1,0 +1,976 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="0" size="16" family="ADZHHC+Teutonic" color="#ffffff"/>
+	<fontspec id="1" size="20" family="ADZHHC+Teutonic" color="#ffffff"/>
+	<fontspec id="2" size="16" family="ADZHHC+Teutonic" color="#315e5b"/>
+	<fontspec id="3" size="9" family="BKSMWE+ArnoPro" color="#231f20"/>
+	<fontspec id="4" size="9" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="5" size="9" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="6" size="10" family="FTDIDB+ArnoPro" color="#363b20"/>
+	<fontspec id="7" size="10" family="ASNADL+BodoniOrnamentsITCTT" color="#363b20"/>
+	<fontspec id="8" size="9" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="9" size="9" family="AAHMCB+ArkhamHorrorLCG" color="#231f20"/>
+<text top="117.144000" left="227.068000" width="85.873920" height="18.592000" font="0">Campaign Guide</text>
+<text top="135.540000" left="188.152000" width="163.688800" height="23.240000" font="1">NIGHT OF THE ZEALOT</text>
+<text top="176.384000" left="31.500000" width="111.010240" height="18.592000" font="2">The Ghouls Hunger…</text>
+<text top="200.925000" left="45.000000" width="192.319200" height="11.322000" font="3"><i>Friday, September 18, 1925. Arkham, Massachusetts. It is </i></text>
+<text top="211.725000" left="45.000000" width="197.896500" height="11.322000" font="3"><i>the end of a long and abnormally hot summer. The first hints </i></text>
+<text top="222.525000" left="45.000000" width="186.913800" height="11.322000" font="3"><i>of autumn beckon, but a heavy heat persists, relentless. A </i></text>
+<text top="233.325000" left="45.000000" width="201.716100" height="11.322000" font="3"><i>silent, unspoken anger grips the town. Tempers are short, and </i></text>
+<text top="244.125000" left="45.000000" width="190.156500" height="11.322000" font="3"><i>in the last week alone there have been numerous reports of </i></text>
+<text top="254.925000" left="45.000000" width="203.049000" height="11.322000" font="3"><i>townspeople coming to heated, violent blows with one another </i></text>
+<text top="265.725000" left="45.000000" width="103.056300" height="11.322000" font="3"><i>over simple misunderstandings.</i></text>
+<text top="280.845000" left="45.000000" width="190.593000" height="11.322000" font="3"><i>And now, a call from James Hankerson. He claims to have </i></text>
+<text top="291.645000" left="45.000000" width="126.769500" height="11.322000" font="3"><i>found a dismembered body in his barn.</i></text>
+<text top="306.765000" left="45.000000" width="192.471300" height="11.322000" font="3"><i>Blaming the weather would be too easy. There is something </i></text>
+<text top="317.565000" left="45.000000" width="198.707400" height="11.322000" font="3"><i>wrong with this town, and not a whole lot this old soothsayer </i></text>
+<text top="328.365000" left="45.000000" width="201.933000" height="11.322000" font="3"><i>can do to stop the slide. My auguries indicate a small group of </i></text>
+<text top="339.165000" left="45.000000" width="196.178400" height="11.322000" font="3"><i>investigators will soon take note of these strange happenings </i></text>
+<text top="349.965000" left="45.000000" width="181.700100" height="11.322000" font="3"><i>and set forth to make things right. I’ll be watching their </i></text>
+<text top="360.765000" left="45.000000" width="143.675100" height="11.322000" font="3"><i>progress…but I won’t be holding my breath.</i></text>
+<text top="375.885000" left="31.500000" width="62.086500" height="11.322000" font="3"><i>Night of the Zealot</i></text>
+<text top="375.921000" left="93.586600" width="61.761600" height="11.223000" font="4"> is a campaign for </text>
+<text top="375.885000" left="155.348000" width="90.263700" height="11.322000" font="3"><i>Arkham Horror: The Card </i></text>
+<text top="386.685000" left="31.500000" width="19.957500" height="11.322000" font="3"><i>Game</i></text>
+<text top="386.721000" left="51.455600" width="204.996600" height="11.223000" font="4"> for 1–4 players. It consists of the following scenarios: “The </text>
+<text top="397.521000" left="31.500000" width="221.686200" height="11.223000" font="4">Gathering,” “The Midnight Masks,” and “The Devourer Below.” </text>
+<text top="408.321000" left="31.500000" width="195.379200" height="11.223000" font="4">The cards for each of these scenarios can be found in the </text>
+<text top="408.285000" left="226.878000" width="29.552400" height="11.322000" font="3"><i>Arkham </i></text>
+<text top="419.085000" left="31.500000" width="80.667900" height="11.322000" font="3"><i>Horror: The Card Game</i></text>
+<text top="419.121000" left="112.168000" width="30.328200" height="11.223000" font="4"> core set.</text>
+<text top="434.241000" left="31.500000" width="196.828200" height="11.223000" font="4">While playing a campaign, the players advance from one </text>
+<text top="445.041000" left="31.500000" width="220.779900" height="11.223000" font="4">scenario to the next in sequential order, with the results of their </text>
+<text top="455.841000" left="31.500000" width="228.840300" height="11.223000" font="4">performance and their decisions in each scenario carrying over to </text>
+<text top="466.641000" left="31.500000" width="234.715500" height="11.223000" font="4">influence the next. Additionally, as the players advance through the </text>
+<text top="477.441000" left="31.500000" width="222.508800" height="11.223000" font="4">story, they earn experience, which they can use to purchase new </text>
+<text top="488.241000" left="31.500000" width="158.004900" height="11.223000" font="4">cards or upgrade existing cards for their deck.</text>
+<text top="176.384000" left="274.500000" width="87.060160" height="18.592000" font="2">Campaign Setup</text>
+<text top="200.961000" left="274.500000" width="46.240200" height="11.223000" font="4">To set up the </text>
+<text top="200.925000" left="320.740000" width="62.086500" height="11.322000" font="3"><i>Night of the Zealot</i></text>
+<text top="200.961000" left="382.827000" width="117.947700" height="11.223000" font="4"> campaign, perform the following </text>
+<text top="211.761000" left="274.500000" width="48.532500" height="11.223000" font="4">steps in order.</text>
+<text top="226.800000" left="274.500000" width="210.169200" height="11.340000" font="5"><b>1.  Choose investigator(s).</b> Each player chooses a different </text>
+<text top="237.681000" left="288.000000" width="190.205100" height="11.223000" font="4">investigator to play and records his or her choice in the </text>
+<text top="248.481000" left="288.000000" width="54.027000" height="11.223000" font="4">Campaign Log.</text>
+<text top="263.700000" left="274.500000" width="230.199300" height="11.340000" font="5"><b>2.  Each player assembles his or her investigator deck.</b> The full </text>
+<text top="274.581000" left="288.000000" width="202.817700" height="11.223000" font="4">rules for deck customization can be found on page 8 of the </text>
+<text top="285.381000" left="288.000000" width="58.550400" height="11.223000" font="4">Rules Reference.</text>
+<text top="300.600000" left="274.500000" width="214.252900" height="11.340000" font="5"><b>3.  Choose difficulty level.</b> There are four levels of difficulty </text>
+<text top="311.481000" left="288.000000" width="8.662500" height="11.223000" font="4">in </text>
+<text top="311.445000" left="296.662000" width="110.219400" height="11.322000" font="3"><i>Arkham Horror: The Card Game</i></text>
+<text top="311.481000" left="406.987000" width="2.421000" height="11.223000" font="4">:</text>
+<text top="311.445000" left="409.408000" width="1.728000" height="11.322000" font="3"><i> </i></text>
+<text top="311.481000" left="411.136000" width="77.502600" height="11.223000" font="4">Easy, Standard, Hard, </text>
+<text top="322.281000" left="288.000000" width="198.408600" height="11.223000" font="4">and Expert. The players decide which difficulty best suits </text>
+<text top="333.081000" left="288.000000" width="205.951500" height="11.223000" font="4">their group, and they keep this difficulty for the duration of </text>
+<text top="343.881000" left="288.000000" width="49.285800" height="11.223000" font="4">the campaign.</text>
+<text top="359.100000" left="274.500000" width="222.160200" height="11.340000" font="5"><b>4.  Assemble the campaign chaos bag.</b> Place the chaos tokens </text>
+<text top="369.981000" left="288.000000" width="217.201500" height="11.223000" font="4">indicated below into the chaos bag, and return the other chaos </text>
+<text top="380.781000" left="288.000000" width="81.837900" height="11.223000" font="4">tokens to the game box.</text>
+<text top="395.210000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="395.820000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="396.000000" left="297.000000" width="134.557000" height="11.340000" font="5"><b>Easy (<i>I want to experience the story</i></b><b>):</b>  </text>
+<text top="406.881000" left="297.000000" width="109.743300" height="11.223000" font="4">+1, +1, 0, 0, 0, –1, –1, –1, –2, –2, </text>
+<text top="408.240000" left="406.743000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="406.881000" left="413.351000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="408.240000" left="416.897000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="406.881000" left="423.505000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="408.240000" left="427.050000" width="8.523000" height="8.478000" font="9">󲅼</text>
+<text top="406.881000" left="435.831000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="408.240000" left="439.377000" width="7.434000" height="8.478000" font="9">󲆀</text>
+<text top="406.881000" left="446.912000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="408.240000" left="450.458000" width="8.649000" height="8.478000" font="9">󲅽</text>
+<text top="406.881000" left="459.314000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="408.240000" left="462.860000" width="8.649000" height="8.478000" font="9">󲅿</text>
+<text top="406.881000" left="471.763000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="421.130000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="421.740000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="421.920000" left="297.000000" width="112.203000" height="11.340000" font="5"><b>Standard (<i>I want a challenge</i></b><b>):</b>  </text>
+<text top="432.801000" left="297.000000" width="115.101900" height="11.223000" font="4">+1, 0, 0, –1, –1, –1, –2, –2, –3, –4, </text>
+<text top="434.160000" left="412.102000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="432.801000" left="418.710000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="434.160000" left="422.255000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="432.801000" left="428.863000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="434.160000" left="432.409000" width="8.523000" height="8.478000" font="9">󲅼</text>
+<text top="432.801000" left="441.190000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="434.160000" left="444.736000" width="7.434000" height="8.478000" font="9">󲆀</text>
+<text top="432.801000" left="452.271000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="434.160000" left="455.817000" width="8.649000" height="8.478000" font="9">󲅽</text>
+<text top="432.801000" left="464.672000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="434.160000" left="468.218000" width="8.649000" height="8.478000" font="9">󲅿</text>
+<text top="432.801000" left="477.122000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="447.050000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="447.660000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="447.840000" left="297.000000" width="117.126000" height="11.340000" font="5"><b>Hard (<i>I want a true nightmare</i></b><b>):</b>  </text>
+<text top="458.721000" left="297.000000" width="124.101000" height="11.223000" font="4">0, 0, 0, –1, –1, –2, –2, –3, –3, –4, –5, </text>
+<text top="460.080000" left="421.101000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="458.721000" left="427.708000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="460.080000" left="431.254000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="458.721000" left="437.862000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="460.080000" left="441.408000" width="8.523000" height="8.478000" font="9">󲅼</text>
+<text top="458.721000" left="450.189000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="460.080000" left="453.735000" width="7.434000" height="8.478000" font="9">󲆀</text>
+<text top="458.721000" left="461.270000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="460.080000" left="464.815000" width="8.649000" height="8.478000" font="9">󲅽</text>
+<text top="458.721000" left="473.672000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="460.080000" left="477.217000" width="8.649000" height="8.478000" font="9">󲅿</text>
+<text top="458.721000" left="486.121000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="472.970000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="473.580000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="473.760000" left="297.000000" width="120.358000" height="11.340000" font="5"><b>Expert (<i>I want Arkham Horror</i></b><b>):</b>  </text>
+<text top="484.641000" left="297.000000" width="145.290600" height="11.223000" font="4">0, –1, –1, –2, –2, –3, –3, –4, –4, –5, –6, –8, </text>
+<text top="486.000000" left="442.230000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="484.641000" left="448.801000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="486.000000" left="452.273000" width="6.408000" height="8.478000" font="9">󲅻</text>
+<text top="484.641000" left="458.845000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="486.000000" left="462.317000" width="8.523000" height="8.478000" font="9">󲅼</text>
+<text top="484.641000" left="471.062000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="486.000000" left="474.534000" width="7.434000" height="8.478000" font="9">󲆀</text>
+<text top="484.641000" left="482.033000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="486.000000" left="485.505000" width="8.649000" height="8.478000" font="9">󲅽</text>
+<text top="484.641000" left="494.324000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="486.000000" left="497.796000" width="8.649000" height="8.478000" font="9">󲅿</text>
+<text top="484.641000" left="506.664000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="499.761000" left="274.500000" width="183.880800" height="11.223000" font="4">Players are now ready to set up Part I: The Gathering.</text>
+</page>
+<page number="2" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="10" size="16" family="ADZHHC+Teutonic" color="#67211e"/>
+	<fontspec id="11" size="12" family="ADZHHC+Teutonic" color="#67211e"/>
+	<fontspec id="12" size="11" family="FTDIDB+ArnoPro" color="#67211e"/>
+	<fontspec id="13" size="11" family="ASNADL+BodoniOrnamentsITCTT" color="#67211e"/>
+	<fontspec id="14" size="14" family="ADZHHC+Teutonic" color="#315e5b"/>
+	<fontspec id="15" size="16" family="ASJHFY+Bolton" color="#231f20"/>
+	<fontspec id="16" size="18" family="ADZHHC+Teutonic" color="#315e5b"/>
+	<fontspec id="17" size="11" family="FTDIDB+ArnoPro" color="#2e5243"/>
+	<fontspec id="18" size="11" family="ASNADL+BodoniOrnamentsITCTT" color="#2e5243"/>
+<text top="42.584000" left="350.175000" width="90.534400" height="18.592000" font="10">DO NOT READ  </text>
+<text top="60.188000" left="332.462000" width="118.081920" height="13.944000" font="11">until the end of the scenario</text>
+<text top="82.880000" left="290.340000" width="175.302000" height="11.340000" font="5"><b>If no resolution was reached (each investigator </b></text>
+<text top="93.680000" left="290.340000" width="97.754400" height="11.340000" font="5"><b>resigned or was defeated):</b></text>
+<text top="93.725000" left="388.139000" width="97.550100" height="11.322000" font="3"><i> You barely manage to escape </i></text>
+<text top="104.525000" left="290.340000" width="186.039000" height="11.322000" font="3"><i>your house with your lives. The woman from your parlor </i></text>
+<text top="115.325000" left="290.340000" width="196.831800" height="11.322000" font="3"><i>follows you out the front door, slamming it behind her. “You </i></text>
+<text top="126.125000" left="290.340000" width="202.766400" height="11.322000" font="3"><i>fools! See what you have done?” She pushes a chair in front of </i></text>
+<text top="136.925000" left="290.340000" width="197.230500" height="11.322000" font="3"><i>the door, lodging it beneath the doorknob. “We must get out </i></text>
+<text top="147.725000" left="290.340000" width="193.369500" height="11.322000" font="3"><i>of here. Come with me, and I will tell you what I know. We </i></text>
+<text top="158.525000" left="290.340000" width="197.612100" height="11.322000" font="3"><i>are the only ones who can stop the threat that lurks beneath </i></text>
+<text top="169.325000" left="290.340000" width="200.022300" height="11.322000" font="3"><i>from being unleashed throughout the city.” You’re in no state </i></text>
+<text top="180.125000" left="290.340000" width="193.412700" height="11.322000" font="3"><i>to argue. Nodding, you follow the woman as she runs from </i></text>
+<text top="190.925000" left="290.340000" width="198.419400" height="11.322000" font="3"><i>your front porch out into the rainy street, toward Rivertown.</i></text>
+<text top="204.339000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="205.010000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="206.081000" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="206.045000" left="427.099000" width="43.821900" height="11.322000" font="3"><i>your house is </i></text>
+<text top="216.845000" left="303.840000" width="44.001900" height="11.322000" font="3"><i>still standing.</i></text>
+<text top="230.259000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="230.930000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="232.001000" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="231.965000" left="427.099000" width="62.250300" height="11.322000" font="3"><i>the Ghoul Priest is </i></text>
+<text top="242.765000" left="303.840000" width="31.240800" height="11.322000" font="3"><i>still alive.</i></text>
+<text top="242.801000" left="335.081000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="256.179000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="256.850000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="257.921000" left="303.840000" width="187.805700" height="11.223000" font="4">The lead investigator earns the Lita Chantler card and </text>
+<text top="268.721000" left="303.840000" width="178.260300" height="11.223000" font="4">may include it in his or her deck. This card does not </text>
+<text top="279.521000" left="303.840000" width="144.874800" height="11.223000" font="4">count toward that investigator’s deck size.</text>
+<text top="292.899000" left="300.911000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="293.570000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="294.641000" left="303.840000" width="190.467000" height="11.223000" font="4">Each investigator earns experience equal to the Victory </text>
+<text top="305.441000" left="303.840000" width="183.744000" height="11.223000" font="4">X value of each card in the victory display (remember </text>
+<text top="316.241000" left="303.840000" width="180.460800" height="11.223000" font="4">to add eligible locations to the victory display). Each </text>
+<text top="327.041000" left="303.840000" width="171.083700" height="11.223000" font="4">investigator earns 2 bonus experience as he or she </text>
+<text top="337.841000" left="303.840000" width="171.000000" height="11.223000" font="4">gains insight into the hidden world of the Mythos.</text>
+<text top="352.880000" left="290.340000" width="52.061000" height="11.340000" font="5"><b>Resolution 1:</b> </text>
+<text top="352.925000" left="342.446000" width="146.835000" height="11.322000" font="3"><i>You nod and allow the red-haired woman to </i></text>
+<text top="363.725000" left="290.340000" width="198.052200" height="11.322000" font="3"><i>set the walls and floor of your house ablaze. The fire spreads </i></text>
+<text top="374.525000" left="290.340000" width="201.283200" height="11.322000" font="3"><i>quickly, and you run out the front door to avoid being caught </i></text>
+<text top="385.325000" left="290.340000" width="193.455900" height="11.322000" font="3"><i>in the inferno. From the sidewalk, you watch as everything </i></text>
+<text top="396.125000" left="290.340000" width="187.587900" height="11.322000" font="3"><i>you own is consumed by the flames. “Come with me,” the </i></text>
+<text top="406.925000" left="290.340000" width="202.743900" height="11.322000" font="3"><i>woman says. “You must be told of the threat that lurks below. </i></text>
+<text top="417.725000" left="290.340000" width="194.751000" height="11.322000" font="3"><i>Alone, we are surely doomed…but together, we can stop it.”</i></text>
+<text top="431.139100" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="431.810100" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="432.881100" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="432.845100" left="427.099000" width="50.161500" height="11.322000" font="3"><i>your house has </i></text>
+<text top="443.645100" left="303.840000" width="68.996700" height="11.322000" font="3"><i>burned to the ground</i></text>
+<text top="443.681100" left="373.082000" width="3.546000" height="11.223000" font="4">. </text>
+<text top="457.059100" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="457.730100" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="458.801100" left="303.840000" width="187.805700" height="11.223000" font="4">The lead investigator earns the Lita Chantler card and </text>
+<text top="469.601100" left="303.840000" width="178.260300" height="11.223000" font="4">may include it in his or her deck. This card does not </text>
+<text top="480.401100" left="303.840000" width="146.584800" height="11.223000" font="4">count toward that investigator’s deck size. </text>
+<text top="42.886000" left="105.267000" width="86.862160" height="16.268000" font="14">The Campaign Log</text>
+<text top="67.425000" left="47.536100" width="194.219100" height="11.322000" font="3"><i>The Campaign Log (on the back cover of this book) is used to </i></text>
+<text top="78.225000" left="47.536100" width="189.582300" height="11.322000" font="3"><i>track the progress and development of the campaign. At the </i></text>
+<text top="89.025000" left="47.536100" width="190.410300" height="11.322000" font="3"><i>end of each scenario, the players must record their results by </i></text>
+<text top="99.825000" left="47.536100" width="195.479100" height="11.322000" font="3"><i>entering all of the relevant information in the Campaign Log. </i></text>
+<text top="110.625000" left="47.536100" width="191.784600" height="11.322000" font="3"><i>This includes any experience earned by an investigator, each </i></text>
+<text top="121.425000" left="47.536100" width="203.722200" height="11.322000" font="3"><i>investigator’s trauma level, story assets or weaknesses earned by </i></text>
+<text top="132.225000" left="47.536100" width="84.340800" height="11.322000" font="3"><i>each investigator, and any </i></text>
+<text top="132.081000" left="131.787000" width="19.805400" height="11.349000" font="8"><i><b>killed</b></i></text>
+<text top="132.225000" left="151.501000" width="10.116900" height="11.322000" font="3"><i> or </i></text>
+<text top="132.081000" left="161.528000" width="22.744800" height="11.349000" font="8"><i><b>insane</b></i></text>
+<text top="132.225000" left="184.184000" width="44.025300" height="11.322000" font="3"><i> investigators.</i></text>
+<text top="147.345000" left="47.536100" width="178.181100" height="11.322000" font="3"><i>During the resolution of a scenario, the players are often </i></text>
+<text top="158.145000" left="47.536100" width="195.767100" height="11.322000" font="3"><i>instructed to record an important note or story element in the </i></text>
+<text top="168.945000" left="47.536100" width="187.913700" height="11.322000" font="3"><i>Campaign Log, under “Campaign Notes.” These notes will </i></text>
+<text top="179.745000" left="47.536100" width="194.009400" height="11.322000" font="3"><i>often be referenced in later scenarios, allowing decisions from </i></text>
+<text top="190.545000" left="47.536100" width="200.887200" height="11.322000" font="3"><i>one scenario to carry over into later scenarios. If the players are </i></text>
+<text top="201.345000" left="47.536100" width="197.858700" height="11.322000" font="3"><i>instructed to cross out one of these notes, the crossed-off note is </i></text>
+<text top="212.145000" left="47.536100" width="135.830700" height="11.322000" font="3"><i>ignored for the remainder of the campaign.</i></text>
+<text top="516.149900" left="264.796000" width="9.808000" height="18.160000" font="15">2</text>
+<text top="251.142000" left="31.049000" width="132.600600" height="20.916000" font="16">Part I: The Gathering</text>
+<text top="277.485000" left="31.049000" width="222.353100" height="11.322000" font="3"><i>You and your partners have been investigating strange events taking </i></text>
+<text top="288.285000" left="31.049000" width="226.023300" height="11.322000" font="3"><i>place in your home city of Arkham, Massachusetts. Over the past few </i></text>
+<text top="299.085000" left="31.049000" width="225.387900" height="11.322000" font="3"><i>weeks, several townspeople have mysteriously gone missing. Recently, </i></text>
+<text top="309.885000" left="31.049000" width="234.508500" height="11.322000" font="3"><i>their corpses turned up in the woods, savaged and half-eaten. The police </i></text>
+<text top="320.685000" left="31.049000" width="230.895000" height="11.322000" font="3"><i>and newspapers have stated that wild animals are responsible, but you </i></text>
+<text top="331.485000" left="31.049000" width="233.761500" height="11.322000" font="3"><i>believe there is something else going on. You are gathered together at the </i></text>
+<text top="342.285000" left="31.049000" width="179.023500" height="11.322000" font="3"><i>lead investigator’s home to discuss these bizarre events.</i></text>
+<text top="360.366000" left="31.049000" width="27.442800" height="16.268000" font="14">Setup</text>
+<text top="381.399000" left="41.674900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="382.070000" left="31.049000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="383.141000" left="44.549000" width="177.786000" height="11.223000" font="4">Gather all cards from the following encounter sets: </text>
+<text top="383.105000" left="222.335000" width="13.788900" height="11.322000" font="3"><i>The </i></text>
+<text top="393.905000" left="44.549000" width="33.968700" height="11.322000" font="3"><i>Gathering</i></text>
+<text top="393.941000" left="78.875200" width="3.546000" height="11.223000" font="4">, </text>
+<text top="393.905000" left="82.421100" width="15.273000" height="11.322000" font="3"><i>Rats</i></text>
+<text top="393.941000" left="97.867400" width="3.546000" height="11.223000" font="4">, </text>
+<text top="393.905000" left="101.413000" width="23.837400" height="11.322000" font="3"><i>Ghouls</i></text>
+<text top="393.941000" left="125.418000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="393.905000" left="128.963000" width="43.632000" height="11.322000" font="3"><i>Striking Fear</i></text>
+<text top="393.941000" left="172.167000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="393.905000" left="175.713000" width="43.423200" height="11.322000" font="3"><i>Ancient Evils</i></text>
+<text top="393.941000" left="219.304000" width="18.223200" height="11.223000" font="4">, and </text>
+<text top="404.705000" left="44.549000" width="44.623800" height="11.322000" font="3"><i>Chilling Cold</i></text>
+<text top="404.741000" left="89.417400" width="167.654600" height="11.223000" font="4">. These sets are indicated by the following icons: </text>
+<text top="415.541000" left="44.549000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="439.719000" left="41.674800" width="2.090000" height="13.717000" font="17"> </text>
+<text top="440.390000" left="31.049000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="441.461000" left="44.549000" width="215.020800" height="11.223000" font="4">Put the Study location into play. Set each other location aside, </text>
+<text top="452.261000" left="44.549000" width="185.869800" height="11.223000" font="4">out of play. Each investigator begins play in the Study.</text>
+<text top="465.639000" left="41.674800" width="2.090000" height="13.717000" font="17"> </text>
+<text top="466.310000" left="31.049000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="467.381000" left="44.549000" width="214.657200" height="11.223000" font="4">Set the Ghoul Priest and Lita Chantler cards aside, out of play.</text>
+<text top="480.759000" left="41.652800" width="2.090000" height="13.717000" font="17"> </text>
+<text top="481.430000" left="31.049000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="482.501000" left="44.549000" width="189.953100" height="11.223000" font="4">Shuffle the remainder of the encounter cards (from the </text>
+<text top="493.301000" left="44.549000" width="220.485600" height="11.223000" font="4">previously gathered encounter sets) to form the encounter deck.</text>
+</page>
+<page number="3" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="19" size="9" family="BKSMWE+ArnoPro" color="#000000"/>
+<text top="41.521000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="42.192000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="43.263000" left="60.840000" width="175.789800" height="11.223000" font="4">The lead investigator suffers 1 mental trauma from </text>
+<text top="54.063000" left="60.840000" width="183.358800" height="11.223000" font="4">watching his or her home become a smoldering ruin. </text>
+<text top="67.441000" left="57.910900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="68.112000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="69.183000" left="60.840000" width="190.467000" height="11.223000" font="4">Each investigator earns experience equal to the Victory </text>
+<text top="79.983000" left="60.840000" width="183.744000" height="11.223000" font="4">X value of each card in the victory display (remember </text>
+<text top="90.783000" left="60.840000" width="180.460800" height="11.223000" font="4">to add eligible locations to the victory display). Each </text>
+<text top="101.583000" left="60.840000" width="171.083700" height="11.223000" font="4">investigator earns 2 bonus experience as he or she </text>
+<text top="112.383000" left="60.840000" width="172.710000" height="11.223000" font="4">gains insight into the hidden world of the Mythos. </text>
+<text top="127.422000" left="47.340000" width="52.369300" height="11.340000" font="5"><b>Resolution 2:</b> </text>
+<text top="127.467000" left="99.754200" width="149.962500" height="11.322000" font="3"><i>You refuse to follow the overzealous woman’s </i></text>
+<text top="138.267000" left="47.340000" width="197.872200" height="11.322000" font="3"><i>order and kick her out of your home for fear that she will set </i></text>
+<text top="149.067000" left="47.340000" width="193.842000" height="11.322000" font="3"><i>it ablaze without your permission. “Fools! You are making </i></text>
+<text top="159.867000" left="47.340000" width="188.441100" height="11.322000" font="3"><i>a grave mistake!” she warns. “You do not understand the </i></text>
+<text top="170.667000" left="47.340000" width="187.290900" height="11.322000" font="3"><i>threat that lurks below…the grave danger we are all in!” </i></text>
+<text top="181.467000" left="47.340000" width="183.918600" height="11.322000" font="3"><i>Still shaken by the night’s events, you decide to hear the </i></text>
+<text top="192.267000" left="47.340000" width="201.807900" height="11.322000" font="3"><i>woman out. Perhaps she can shed some light on these bizarre </i></text>
+<text top="203.067000" left="47.340000" width="173.178900" height="11.322000" font="3"><i>events…but she doesn’t seem to trust you very much.</i></text>
+<text top="216.481000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="217.152000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="218.223000" left="60.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="218.187000" left="184.099000" width="43.821900" height="11.322000" font="3"><i>your house is </i></text>
+<text top="228.987000" left="60.840000" width="42.396300" height="11.322000" font="3"><i>still standing</i></text>
+<text top="229.023000" left="103.032000" width="3.546000" height="11.223000" font="4">. </text>
+<text top="242.401000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="243.072000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="244.143000" left="60.840000" width="183.101400" height="11.223000" font="4">The lead investigator earns 1 experience, as he or she </text>
+<text top="254.943000" left="60.840000" width="182.571300" height="11.223000" font="4">refuses to let the night’s events destroy his or her life.</text>
+<text top="268.321000" left="57.910900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="268.992000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="270.063000" left="60.840000" width="190.467000" height="11.223000" font="4">Each investigator earns experience equal to the Victory </text>
+<text top="280.863000" left="60.840000" width="183.744000" height="11.223000" font="4">X value of each card in the victory display (remember </text>
+<text top="291.663000" left="60.840000" width="180.460800" height="11.223000" font="4">to add eligible locations to the victory display). Each </text>
+<text top="302.463000" left="60.840000" width="171.083700" height="11.223000" font="4">investigator earns 2 bonus experience as he or she </text>
+<text top="313.263000" left="60.840000" width="171.000000" height="11.223000" font="4">gains insight into the hidden world of the Mythos.</text>
+<text top="328.302000" left="47.340000" width="52.270300" height="11.340000" font="5"><b>Resolution 3:</b> </text>
+<text top="328.347000" left="99.655200" width="148.638600" height="11.322000" font="3"><i>You run to the hallway to try to find a way to </i></text>
+<text top="339.147000" left="47.340000" width="203.606100" height="11.322000" font="3"><i>escape the house, but the burning-hot barrier still blocks your </i></text>
+<text top="349.947000" left="47.340000" width="202.236300" height="11.322000" font="3"><i>path. Trapped, the horde of feral creatures that have invaded </i></text>
+<text top="360.747000" left="47.340000" width="34.821000" height="11.322000" font="3"><i>your home</i></text>
+<text top="360.747000" left="82.203500" width="1.728000" height="11.322000" font="19"><i> </i></text>
+<text top="360.747000" left="83.976400" width="125.131500" height="11.322000" font="3"><i>close in, and you have nowhere to run.</i></text>
+<text top="360.783000" left="209.106000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="374.161000" left="58.020900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="374.832000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="375.903000" left="60.840000" width="124.742700" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="375.867000" left="185.629000" width="60.538500" height="11.322000" font="3"><i>Lita was forced to </i></text>
+<text top="386.667000" left="60.840000" width="91.806300" height="11.322000" font="3"><i>find others to help her cause</i></text>
+<text top="386.703000" left="152.922000" width="3.546000" height="11.223000" font="4">. </text>
+<text top="400.081000" left="58.020900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="400.752000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="401.823000" left="60.840000" width="124.742700" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="401.787000" left="185.629000" width="44.244900" height="11.322000" font="3"><i>your house is </i></text>
+<text top="412.587000" left="60.840000" width="42.980400" height="11.322000" font="3"><i>still standing</i></text>
+<text top="412.623000" left="103.662000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="426.001000" left="58.020900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="426.672000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="427.743000" left="60.840000" width="124.742700" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="427.707000" left="185.629000" width="63.060300" height="11.322000" font="3"><i>the Ghoul Priest is </i></text>
+<text top="438.507000" left="60.840000" width="29.669400" height="11.322000" font="3"><i>still alive</i></text>
+<text top="438.543000" left="90.785700" width="1.836000" height="11.223000" font="4">.</text>
+<text top="451.921000" left="58.020900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="452.592000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="453.663000" left="60.840000" width="145.762200" height="11.223000" font="4">Each investigator who has not resigned is </text>
+<text top="453.582000" left="206.648000" width="33.473300" height="11.340000" font="5"><b>killed</b>. If </text>
+<text top="464.463000" left="60.840000" width="176.483700" height="11.223000" font="4">there are not enough investigators to continue the </text>
+<text top="475.263000" left="60.840000" width="184.476600" height="11.223000" font="4">campaign, the campaign is over and the players lose. </text>
+<text top="486.063000" left="60.840000" width="190.502100" height="11.223000" font="4">Otherwise, advance to the next scenario. (Each player </text>
+<text top="43.263000" left="303.840000" width="189.100800" height="11.223000" font="4">whose investigator has been killed must choose a new </text>
+<text top="54.063000" left="303.840000" width="183.587400" height="11.223000" font="4">investigator from the pool of available investigators. </text>
+<text top="64.863000" left="303.840000" width="175.644900" height="11.223000" font="4">Refer to page 13 of the Rules Reference for the full </text>
+<text top="75.663000" left="303.840000" width="101.184300" height="11.223000" font="4">rules on killed investigators.)</text>
+<text top="89.041000" left="300.999000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="89.712000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="90.783000" left="303.840000" width="94.768200" height="11.223000" font="4">If the lead investigator was </text>
+<text top="90.702000" left="398.635000" width="62.396100" height="11.340000" font="5"><b>killed</b>, choose an </text>
+<text top="101.583000" left="303.840000" width="168.799500" height="11.223000" font="4">investigator to earn the Lita Chantler card. That </text>
+<text top="112.383000" left="303.840000" width="190.527300" height="11.223000" font="4">investigator may include this card in his or her deck. It </text>
+<text top="123.183000" left="303.840000" width="177.424200" height="11.223000" font="4">does not count toward that investigator’s deck size.</text>
+<text top="516.149900" left="265.228000" width="10.544000" height="18.160000" font="15">3</text>
+<text top="162.162000" left="274.500000" width="159.100920" height="20.916000" font="16">Expanded Campaign Rules</text>
+<text top="188.460000" left="274.500000" width="126.666900" height="11.340000" font="5"><b>Earning and Spending Experience</b></text>
+<text top="203.661000" left="274.500000" width="224.869500" height="11.223000" font="4">As an investigator delves deeper into the Mythos, he or she gains </text>
+<text top="214.461000" left="274.500000" width="219.174300" height="11.223000" font="4">insight into the hidden truths of the world—the Ancient Ones, </text>
+<text top="225.261000" left="274.500000" width="217.211400" height="11.223000" font="4">monsters that dwell in the shadows, and secrets that humanity </text>
+<text top="236.061000" left="274.500000" width="217.739700" height="11.223000" font="4">was never meant to know. This insight manifests in the form of </text>
+<text top="246.861000" left="274.500000" width="228.510900" height="11.223000" font="4">experience. During the resolution of a scenario, investigators may </text>
+<text top="257.661000" left="274.500000" width="216.242100" height="11.223000" font="4">earn 1 or more experience. Each investigator earns experience </text>
+<text top="268.461000" left="274.500000" width="206.335800" height="11.223000" font="4">separately, and experience may not be transferred from one </text>
+<text top="279.261000" left="274.500000" width="210.433500" height="11.223000" font="4">investigator to another. Experience can often be obtained by </text>
+<text top="290.061000" left="274.500000" width="205.767900" height="11.223000" font="4">placing encounter cards worth victory points in the victory </text>
+<text top="300.861000" left="274.500000" width="219.309300" height="11.223000" font="4">display, or through story decisions. Refer to page 5 of the Rules </text>
+<text top="311.661000" left="274.500000" width="197.103600" height="11.223000" font="4">Reference for the full rules on earning experience points.</text>
+<text top="326.781000" left="274.500000" width="211.797000" height="11.223000" font="4">Experience may be spent to learn new abilities or spells, or to </text>
+<text top="337.581000" left="274.500000" width="221.895900" height="11.223000" font="4">acquire new items and weapons, in the form of additional cards. </text>
+<text top="348.381000" left="274.500000" width="224.992800" height="11.223000" font="4">Adding a new card to a deck costs experience equal to that card’s </text>
+<text top="359.181000" left="274.500000" width="221.373900" height="11.223000" font="4">level, denoted by 1 or more white pips near the top left corner of </text>
+<text top="369.981000" left="274.500000" width="212.841000" height="11.223000" font="4">the card. Adding a new card to your deck always costs at least </text>
+<text top="380.781000" left="274.500000" width="213.639300" height="11.223000" font="4">1 experience, and it requires that you maintain your deck size </text>
+<text top="391.581000" left="274.500000" width="100.972800" height="11.223000" font="4">(usually by removing a card).</text>
+<text top="406.701000" left="274.500000" width="232.231500" height="11.223000" font="4">Some cards represent a higher-level version of a card with the same </text>
+<text top="417.501000" left="274.500000" width="233.516700" height="11.223000" font="4">title. These cards have the same title as their other versions but may </text>
+<text top="428.301000" left="274.500000" width="232.408800" height="11.223000" font="4">have additional effects, additional skill icons, or different costs. If a </text>
+<text top="439.101000" left="274.500000" width="234.114300" height="11.223000" font="4">player has a lower-level version of a card and wishes to purchase the </text>
+<text top="449.901000" left="274.500000" width="120.564000" height="11.223000" font="4">higher-level version, he or she may </text>
+<text top="449.820000" left="395.064000" width="108.934400" height="11.340000" font="5"><b>upgrade</b> that card by spending </text>
+<text top="460.701000" left="274.500000" width="221.407200" height="11.223000" font="4">experience equal to the difference in level between the two. The </text>
+<text top="471.501000" left="274.500000" width="230.980500" height="11.223000" font="4">new version is added to the deck, and the older version is removed. </text>
+<text top="482.301000" left="274.500000" width="201.870000" height="11.223000" font="4">Refer to page 5 of the Rules Reference for the full rules for </text>
+<text top="493.101000" left="274.500000" width="97.425000" height="11.223000" font="4">spending experience points.</text>
+</page>
+<page number="4" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="20" size="9" family="BKSMWE+ArnoPro" color="#d11f27"/>
+<text top="516.149900" left="264.556000" width="10.288000" height="18.160000" font="15">4</text>
+<text top="193.122000" left="31.500000" width="176.174460" height="20.916000" font="16">Part II: The Midnight Masks</text>
+<text top="219.501000" left="31.500000" width="74.918700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="219.465000" left="106.149000" width="146.433600" height="11.322000" font="3"><i>If Lita was forced to find others to help her cause:</i></text>
+<text top="219.420000" left="252.585000" width="1.593000" height="11.340000" font="5"><b> </b></text>
+<text top="230.301000" left="31.500000" width="18.891000" height="11.223000" font="4">Read </text>
+<text top="230.220000" left="49.850700" width="25.863700" height="11.340000" font="5"><b>Intro 1</b>.</text>
+<text top="245.421000" left="31.500000" width="35.109900" height="11.223000" font="4">Otherwise</text>
+<text top="245.385000" left="66.593100" width="3.402000" height="11.322000" font="3"><i>, </i></text>
+<text top="245.421000" left="69.454800" width="23.091300" height="11.223000" font="4">skip to </text>
+<text top="245.340000" left="92.275400" width="26.196600" height="11.340000" font="5"><b>Intro 2</b>.</text>
+<text top="260.460000" left="31.500000" width="27.947700" height="11.340000" font="5"><b>Intro 1: </b></text>
+<text top="260.505000" left="59.177000" width="206.620200" height="11.322000" font="3"><i>The woman came to you in a panic, raving about monsters emerging </i></text>
+<text top="271.305000" left="31.500000" width="223.387200" height="11.322000" font="3"><i>from the ground in a home near Rivertown. “I managed to trap them,” she </i></text>
+<text top="282.105000" left="31.500000" width="227.196900" height="11.322000" font="3"><i>explains, “but there are others. Other pits. Other domains.” Only last week, </i></text>
+<text top="292.905000" left="31.500000" width="96.453900" height="11.322000" font="3"><i>you would have thought she was</i></text>
+<text top="292.905000" left="127.688000" width="1.728000" height="11.322000" font="20"><i> </i></text>
+<text top="292.905000" left="129.145000" width="117.336600" height="11.322000" font="3"><i>a lunatic. Recent events, however, have </i></text>
+<text top="303.705000" left="31.500000" width="215.375400" height="11.322000" font="3"><i>challenged your preconceptions of normality. You decide to hear her out.</i></text>
+<text top="318.825000" left="31.500000" width="209.915100" height="11.322000" font="3"><i>She introduces herself as Lita Chantler and lays out a tale that strains </i></text>
+<text top="329.625000" left="31.500000" width="218.445300" height="11.322000" font="3"><i>the limits of your belief. “The creatures I speak of ,” she claims, “are called </i></text>
+<text top="340.425000" left="31.500000" width="233.805600" height="11.322000" font="3"><i>ghouls—cruel beings who plague the crypts, caverns, and tunnels beneath the </i></text>
+<text top="351.225000" left="31.500000" width="56.218500" height="11.322000" font="3"><i>city of Arkham…”</i></text>
+<text top="366.381000" left="198.716000" width="41.018400" height="11.223000" font="4">Continue to </text>
+<text top="366.300000" left="239.464000" width="26.036000" height="11.340000" font="5"><b>Intro 3</b>.</text>
+<text top="385.920000" left="31.500000" width="26.932500" height="11.340000" font="5"><b>Intro 2:</b></text>
+<text top="385.965000" left="58.161900" width="179.187300" height="11.322000" font="3"><i> In the wake of the disaster at your home, Lita Chantler, the </i></text>
+<text top="396.765000" left="31.500000" width="219.630600" height="11.322000" font="3"><i>red-haired woman from your parlor, lays out a tale that—even in light of </i></text>
+<text top="407.565000" left="31.500000" width="234.206100" height="11.322000" font="3"><i>what you have just witnessed—strains the limits of your belief. “The creatures </i></text>
+<text top="418.365000" left="31.500000" width="224.391600" height="11.322000" font="3"><i>in your home,” she claims, “are called ghouls—cruel beings who plague the </i></text>
+<text top="429.165000" left="31.500000" width="177.354000" height="11.322000" font="3"><i>crypts, caverns, and tunnels beneath the city of Arkham…”</i></text>
+<text top="444.321000" left="198.716000" width="41.018400" height="11.223000" font="4">Continue to </text>
+<text top="444.240000" left="239.464000" width="26.036000" height="11.340000" font="5"><b>Intro 3</b>.</text>
+<text top="463.860000" left="31.500000" width="26.835300" height="11.340000" font="5"><b>Intro 3:</b></text>
+<text top="463.905000" left="58.062900" width="204.362100" height="11.322000" font="3"><i> “These creatures feed on the corpses of humans, and they are served </i></text>
+<text top="474.705000" left="31.500000" width="219.343500" height="11.322000" font="3"><i>by a dark cult within Arkham whose members have inexplicably come to </i></text>
+<text top="485.505000" left="31.500000" width="227.312100" height="11.322000" font="3"><i>worship the ancient master of the ghouls. This cult has been killing innocent </i></text>
+<text top="496.305000" left="31.500000" width="228.830400" height="11.322000" font="3"><i>people and feeding them to the ghouls, satiating a monstrous hunger. A dark </i></text>
+<text top="29.727000" left="274.500000" width="225.672300" height="11.322000" font="3"><i>balance was maintained. Until now. Recently,” Lita continues, “one of their </i></text>
+<text top="40.527000" left="274.500000" width="234.353700" height="11.322000" font="3"><i>lairs, where the corpses were stored, was destroyed. Since then, the ghouls have </i></text>
+<text top="51.327000" left="274.500000" width="223.150500" height="11.322000" font="3"><i>been more active than usual. I have tracked their movements and tried my </i></text>
+<text top="62.127000" left="274.500000" width="224.037000" height="11.322000" font="3"><i>best to stop them from running amok throughout the city. But I think there </i></text>
+<text top="72.927000" left="274.500000" width="224.487900" height="11.322000" font="3"><i>is something worse going on. The cult has been planning something darker, </i></text>
+<text top="83.727000" left="274.500000" width="224.928900" height="11.322000" font="3"><i>and more ominous, than anything I have yet observed. Indications are that </i></text>
+<text top="94.527000" left="274.500000" width="231.902100" height="11.322000" font="3"><i>this plan shall come to fruition tonight, shortly after midnight. Beyond that, I </i></text>
+<text top="105.327000" left="274.500000" width="91.602900" height="11.322000" font="3"><i>cannot fathom what to expect.</i></text>
+<text top="120.447000" left="274.500000" width="231.696900" height="11.322000" font="3"><i>“Many of the cultists,” Lita continues, “will seem like everyday people, despite </i></text>
+<text top="131.247000" left="274.500000" width="233.444700" height="11.322000" font="3"><i>their foul intentions. Whenever the cult meets, its members don masks shaped </i></text>
+<text top="142.047000" left="274.500000" width="228.079800" height="11.322000" font="3"><i>like the skulls of various animals to protect their identities from one another. </i></text>
+<text top="152.847000" left="274.500000" width="235.215000" height="11.322000" font="3"><i>These masks are our mark. Symbols of death and decay. We must unmask the </i></text>
+<text top="163.647000" left="274.500000" width="226.640700" height="11.322000" font="3"><i>cultists to expose and derail their plans. We have but a few hours. The more </i></text>
+<text top="174.447000" left="274.500000" width="129.123000" height="11.322000" font="3"><i>cultists we find before midnight, the better.”</i></text>
+<text top="190.483000" left="445.795000" width="41.018400" height="11.223000" font="4">Continue to </text>
+<text top="190.402000" left="486.544000" width="21.956000" height="11.340000" font="5"><b>Setup</b>.</text>
+<text top="208.528000" left="274.500000" width="27.442800" height="16.268000" font="14">Setup</text>
+<text top="229.561000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="230.232000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="231.303000" left="288.000000" width="177.786000" height="11.223000" font="4">Gather all cards from the following encounter sets: </text>
+<text top="231.267000" left="465.786000" width="13.788900" height="11.322000" font="3"><i>The </i></text>
+<text top="242.067000" left="288.000000" width="54.567000" height="11.322000" font="3"><i>Midnight Masks</i></text>
+<text top="242.103000" left="342.737000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="242.067000" left="346.283000" width="44.626500" height="11.322000" font="3"><i>Chilling Cold</i></text>
+<text top="242.103000" left="391.135000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="242.067000" left="394.681000" width="41.058000" height="11.322000" font="3"><i>Nightgaunts</i></text>
+<text top="242.103000" left="435.908000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="242.067000" left="439.454000" width="33.875100" height="11.322000" font="3"><i>Dark Cult</i></text>
+<text top="242.103000" left="473.532000" width="18.223200" height="11.223000" font="4">, and </text>
+<text top="252.867000" left="288.000000" width="45.625500" height="11.322000" font="3"><i>Locked Doors</i></text>
+<text top="252.903000" left="333.804000" width="167.655000" height="11.223000" font="4">. These sets are indicated by the following icons: </text>
+<text top="263.703000" left="288.000000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="274.503000" left="288.000000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="298.681000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="299.352000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="300.423000" left="288.000000" width="25.685100" height="11.223000" font="4">Set the </text>
+<text top="300.387000" left="313.685000" width="63.307800" height="11.322000" font="3"><i>Cult of Umôrdhoth</i></text>
+<text top="300.423000" left="376.988000" width="78.457500" height="11.223000" font="4"> encounter set aside as </text>
+<text top="311.223000" left="288.000000" width="171.863100" height="11.223000" font="4">a separate “Cultist deck,” and shuffle it. This set is </text>
+<text top="322.023000" left="288.000000" width="109.973700" height="11.223000" font="4">indicated by the following icon:</text>
+<text top="335.401000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="336.072000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="337.143000" left="288.000000" width="220.163400" height="11.223000" font="4">Choose one of the two Downtown locations and one of the two </text>
+<text top="347.943000" left="288.000000" width="218.821500" height="11.223000" font="4">Southside locations at random and put them into play. Remove </text>
+<text top="358.743000" left="288.000000" width="218.848500" height="11.223000" font="4">the other versions of Downtown and Southside from the game. </text>
+<text top="369.543000" left="288.000000" width="201.587400" height="11.223000" font="4">Then, put the Northside, Easttown, Rivertown, St. Mary’s </text>
+<text top="380.343000" left="288.000000" width="213.468300" height="11.223000" font="4">Hospital, Graveyard, Miskatonic University, and Your House </text>
+<text top="391.143000" left="288.000000" width="207.729900" height="11.223000" font="4">locations into play. (See next page for suggested placement.)</text>
+<text top="404.521000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="405.192000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="406.263000" left="288.000000" width="152.818200" height="11.223000" font="4">Based on the number of players in the game:</text>
+<text top="420.512000" left="295.470000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="421.122000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="421.383000" left="297.000000" width="203.921100" height="11.223000" font="4">If there is exactly 1 player in the game, no changes are made.</text>
+<text top="435.631900" left="295.470000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="436.241900" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="436.502900" left="297.000000" width="207.735300" height="11.223000" font="4">If there are exactly 2 players in the game, search the gathered </text>
+<text top="447.302900" left="297.000000" width="211.460400" height="11.223000" font="4">encounter sets for 1 copy of Acolyte and spawn it at Southside.</text>
+<text top="461.551900" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="462.161900" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="462.422900" left="297.000000" width="211.638600" height="11.223000" font="4">If there are exactly 3 players in the game, search the gathered </text>
+<text top="473.223000" left="297.000000" width="208.340100" height="11.223000" font="4">encounter sets for 2 copies of Acolyte. Spawn 1 at Southside </text>
+<text top="484.022900" left="297.000000" width="70.491600" height="11.223000" font="4">and 1 at Downtown.</text>
+<text top="29.682000" left="31.500000" width="106.744500" height="11.340000" font="5"><b>Trauma, Death, and Insanity</b></text>
+<text top="44.883000" left="31.500000" width="221.515200" height="11.223000" font="4">Trauma represents permanent damage that has been done to an </text>
+<text top="55.683000" left="31.500000" width="224.000100" height="11.223000" font="4">investigator’s health and/or psyche. If an investigator is defeated </text>
+<text top="66.483000" left="31.500000" width="209.583000" height="11.223000" font="4">during a scenario, that investigator still advances to the next </text>
+<text top="77.283000" left="31.500000" width="224.659800" height="11.223000" font="4">scenario with the rest of the party, unless the scenario resolution </text>
+<text top="88.083000" left="31.500000" width="100.247400" height="11.223000" font="4">states that the investigator is </text>
+<text top="88.002000" left="131.747000" width="120.415300" height="11.340000" font="5"><b>killed</b> or driven <b>insane</b>. However, </text>
+<text top="98.883000" left="31.500000" width="217.128600" height="11.223000" font="4">an investigator who is defeated through damage or horror may </text>
+<text top="109.683000" left="31.500000" width="219.723300" height="11.223000" font="4">suffer permanent trauma, which stays with that investigator for </text>
+<text top="120.483000" left="31.500000" width="206.680500" height="11.223000" font="4">the remainder of the campaign. Refer to page 5 of the Rules </text>
+<text top="131.283000" left="31.500000" width="164.623500" height="11.223000" font="4">Reference for the full rules on suffering trauma.</text>
+<text top="146.322000" left="31.500000" width="219.109200" height="11.340000" font="5"><b>Note:</b> If you are worried about taking trauma, resigning from a </text>
+<text top="157.203000" left="31.500000" width="151.998300" height="11.223000" font="4">scenario is almost always better than defeat.</text>
+<text top="172.323000" left="31.500000" width="225.925200" height="11.223000" font="4">Players are now ready to begin the next scenario in the campaign.</text>
+</page>
+<page number="5" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="21" size="1" family="FTDIDB+ArnoPro" color="#ffffff"/>
+	<fontspec id="22" size="1" family="BKSOHC+ArnoPro-SmbdSmText" color="#ffffff"/>
+	<fontspec id="23" size="2" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="24" size="2" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="25" size="2" family="BKSMWE+ArnoPro" color="#231f20"/>
+	<fontspec id="26" size="4" family="ADZHHC+Teutonic" color="#231f20"/>
+<text top="52.924000" left="350.175000" width="90.534400" height="18.592000" font="10">DO NOT READ  </text>
+<text top="70.528000" left="332.462000" width="118.081920" height="13.944000" font="11">until the end of the scenario</text>
+<text top="93.220000" left="290.340000" width="202.018500" height="11.340000" font="5"><b>If no resolution was reached (each investigator resigned </b></text>
+<text top="104.020000" left="290.340000" width="61.450200" height="11.340000" font="5"><b>or was defeated):</b></text>
+<text top="104.065000" left="351.702000" width="1.728000" height="11.322000" font="3"><i> </i></text>
+<text top="104.101000" left="353.340000" width="19.431000" height="11.223000" font="4">Read </text>
+<text top="104.020000" left="372.591000" width="47.926000" height="11.340000" font="5"><b>Resolution 1</b>.</text>
+<text top="119.140000" left="290.340000" width="48.687300" height="11.340000" font="5"><b>Resolution 1:</b></text>
+<text top="119.185000" left="338.936000" width="123.837300" height="11.322000" font="3"><i> You’ve managed to obtain some useful </i></text>
+<text top="129.985000" left="290.340000" width="188.831700" height="11.322000" font="3"><i>information about the cult and its plans. You can only hope </i></text>
+<text top="140.785000" left="290.340000" width="38.027700" height="11.322000" font="3"><i>it’s enough. </i></text>
+<text top="154.199000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="154.870000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="155.941000" left="303.840000" width="151.037100" height="11.223000" font="4">In your Campaign Log, under “Cultists We </text>
+<text top="166.741000" left="303.840000" width="165.009600" height="11.223000" font="4">Interrogated,” record the names of each unique </text>
+<text top="177.361000" left="303.840000" width="125.466400" height="11.403000" font="8"><i><b>Cultist</b></i> enemy in the victory display.</text>
+<text top="190.919000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="191.590000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="192.661000" left="303.840000" width="172.428300" height="11.223000" font="4">In your Campaign Log, under “Cultists Who Got </text>
+<text top="203.461000" left="303.840000" width="160.884000" height="11.223000" font="4">Away,” record the name of each unique enemy </text>
+<text top="214.261000" left="303.840000" width="174.848400" height="11.223000" font="4">still remaining in the Cultist deck or in play. If it is </text>
+<text top="225.061000" left="303.840000" width="180.660600" height="11.223000" font="4">Agenda 1, record “The Masked Hunter” here as well.</text>
+<text top="238.439000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="239.110000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="240.181000" left="303.840000" width="182.612700" height="11.223000" font="4">If the Ghoul Priest is in the victory display, cross out </text>
+<text top="250.945000" left="303.840000" width="98.470800" height="11.322000" font="3"><i>“the Ghoul Priest is still alive”</i></text>
+<text top="250.981000" left="402.311000" width="82.158300" height="11.223000" font="4"> in your Campaign Log.</text>
+<text top="264.359000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="265.030000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="266.101000" left="303.840000" width="165.108600" height="11.223000" font="4">Each investigator earns experience equal to the </text>
+<text top="276.901000" left="303.840000" width="173.380500" height="11.223000" font="4">Victory X value of each card in the victory display.</text>
+<text top="291.940000" left="290.340000" width="48.995100" height="11.340000" font="5"><b>Resolution 2:</b></text>
+<text top="291.985000" left="339.244000" width="154.680300" height="11.322000" font="3"><i> Twelve bells ring out, signaling midnight. You’re </i></text>
+<text top="302.785000" left="290.340000" width="198.791100" height="11.322000" font="3"><i>out of time; the cult’s ritual will begin shortly. You’ve managed </i></text>
+<text top="313.585000" left="290.340000" width="198.532800" height="11.322000" font="3"><i>to obtain some useful information about the cult and its plans. </i></text>
+<text top="324.385000" left="290.340000" width="95.169600" height="11.322000" font="3"><i>You can only hope it’s enough.</i></text>
+<text top="337.799000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="338.470000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="339.541000" left="303.840000" width="151.037100" height="11.223000" font="4">In your Campaign Log, under “Cultists We </text>
+<text top="350.341000" left="303.840000" width="165.009600" height="11.223000" font="4">Interrogated,” record the names of each unique </text>
+<text top="360.961000" left="303.840000" width="125.466400" height="11.403000" font="8"><i><b>Cultist</b></i> enemy in the victory display.</text>
+<text top="374.519000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="375.190000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="376.261000" left="303.840000" width="172.428300" height="11.223000" font="4">In your Campaign Log, under “Cultists Who Got </text>
+<text top="387.061000" left="303.840000" width="175.853700" height="11.223000" font="4">Away,” record the name of each unique enemy still </text>
+<text top="397.861000" left="303.840000" width="137.108700" height="11.223000" font="4">remaining in the Cultist deck or in play.</text>
+<text top="411.239000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="411.910000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="412.981000" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="412.945000" left="427.099000" width="59.032800" height="11.322000" font="3"><i>it is past midnight</i></text>
+<text top="412.981000" left="486.337000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="426.359000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="427.030000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="428.101000" left="303.840000" width="182.612700" height="11.223000" font="4">If the Ghoul Priest is in the victory display, cross out </text>
+<text top="438.865000" left="303.840000" width="98.470800" height="11.322000" font="3"><i>“the Ghoul Priest is still alive”</i></text>
+<text top="438.901000" left="402.311000" width="82.158300" height="11.223000" font="4"> in your Campaign Log.</text>
+<text top="452.279000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="452.950000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="454.021000" left="303.840000" width="165.108600" height="11.223000" font="4">Each investigator earns experience equal to the </text>
+<text top="464.821000" left="303.840000" width="173.380500" height="11.223000" font="4">Victory X value of each card in the victory display.</text>
+<text top="332.913295" left="59.690800" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="332.947414" left="34.121758" width="10.633539" height="1.798794" font="22">Illus. Mark Molnar</text>
+<text top="297.913034" left="54.961700" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="301.063954" left="56.067200" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="311.161910" left="34.662617" width="51.419078" height="2.980579" font="25"><i>Northside is a commercial district that contains many offices </i></text>
+<text top="313.531210" left="43.018053" width="34.239320" height="2.980579" font="25"><i>and factories, as well as the train station.</i></text>
+<text top="256.700399" left="53.399100" width="13.389189" height="4.405026" font="26">Northside</text>
+<text top="332.913295" left="148.016000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="332.947414" left="122.446958" width="8.471850" height="1.798794" font="22">Illus. Jose Vega</text>
+<text top="297.913034" left="143.287000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="308.791863" left="124.335000" width="48.725961" height="2.980579" font="25"><i>The Downtown area of Arkham is filled with government </i></text>
+<text top="311.161163" left="124.038760" width="49.318442" height="2.980579" font="25"><i>buildings, including City Hall. The First Bank of Arkham, </i></text>
+<text top="313.530463" left="125.119309" width="47.157101" height="2.980579" font="25"><i>Independence Square, and Arkham Asylum can also be </i></text>
+<text top="315.899763" left="126.568944" width="43.793315" height="2.980579" font="25"><i>found in this area. It is the busiest district in the city.</i></text>
+<text top="256.700399" left="141.203000" width="14.513146" height="4.405026" font="26">Downtown</text>
+<text top="301.063954" left="144.393000" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="332.913295" left="236.342000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="332.947414" left="210.772958" width="12.385450" height="1.798794" font="22">Illus. Cristi Balanescu</text>
+<text top="297.913034" left="231.613000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="308.791863" left="214.166000" width="45.715236" height="2.980579" font="25"><i>The Easttown neighborhood, situated on the northern </i></text>
+<text top="311.161163" left="211.480411" width="51.089085" height="2.980579" font="25"><i>banks of the Miskatonic River, contains lower-class housing, </i></text>
+<text top="313.530463" left="214.680778" width="44.687864" height="2.980579" font="25"><i>the Arkham Police Station, and popular eateries like </i></text>
+<text top="315.899763" left="230.723896" width="12.133715" height="2.980579" font="25"><i>Velma’s Diner.</i></text>
+<text top="256.700399" left="230.129000" width="13.312264" height="4.405026" font="26">Easttown</text>
+<text top="301.063954" left="232.718000" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="419.348295" left="59.690800" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="419.382414" left="34.121758" width="11.764500" height="1.798324" font="22">Illus. Andreas Rocha</text>
+<text top="384.347034" left="54.961700" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="395.226863" left="35.129400" width="50.486406" height="2.980579" font="25"><i>Miskatonic University is one of the most prestigious colleges </i></text>
+<text top="397.596163" left="36.744153" width="47.254957" height="2.980579" font="25"><i>in the Northeast. The university library is famous for its </i></text>
+<text top="399.965463" left="36.180811" width="48.381399" height="2.980579" font="25"><i>collection of occult books maintained by the esteemed Dr. </i></text>
+<text top="402.334763" left="52.937819" width="14.398983" height="2.980579" font="25"><i>Henry Armitage.</i></text>
+<text top="343.134399" left="44.954700" width="30.278456" height="4.405026" font="26">Miskatonic University</text>
+<text top="387.497954" left="56.067200" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="419.348295" left="148.016000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="419.382414" left="122.446958" width="10.572287" height="1.798324" font="22">Illus. Ed Mattinian</text>
+<text top="384.347034" left="143.287000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="396.410863" left="125.072000" width="47.252044" height="2.980579" font="25"><i>The banks of the Miskatonic River are lined with docks, </i></text>
+<text top="398.780163" left="125.790747" width="45.812364" height="2.980579" font="25"><i>warehouses, and small shops in a district aptly named </i></text>
+<text top="401.149463" left="143.790994" width="9.343471" height="2.980579" font="25"><i>Rivertown.</i></text>
+<text top="387.497556" left="140.381801" width="16.232760" height="2.987687" font="24"><i><b>Arkham. Central.</b></i></text>
+<text top="343.134399" left="141.391000" width="14.137069" height="4.405026" font="26">Rivertown</text>
+<text top="419.348295" left="236.342000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="419.382414" left="210.772958" width="13.217857" height="1.798324" font="22">Illus. Michael Komarck</text>
+<text top="384.347034" left="231.613000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="387.497954" left="232.718000" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="394.041960" left="213.132139" width="47.783819" height="2.980579" font="25"><i>The graveyard lies at the foot of French Hill. Some of the </i></text>
+<text top="396.411260" left="214.064568" width="45.919205" height="2.980579" font="25"><i>headstones date back to the seventeenth century, when </i></text>
+<text top="398.780560" left="213.054436" width="47.938981" height="2.980579" font="25"><i>the earliest colonists came to Arkham. Considering what </i></text>
+<text top="401.149860" left="213.921304" width="46.205489" height="2.980579" font="25"><i>happened in your house, you’re not completely keen on </i></text>
+<text top="403.519160" left="230.841001" width="11.900123" height="2.980579" font="25"><i>heading there.</i></text>
+<text top="343.134399" left="229.591000" width="14.308013" height="4.405026" font="26">Graveyard</text>
+<text top="505.921995" left="59.690800" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="505.956114" left="34.121758" width="11.764500" height="1.798324" font="22">Illus. Andreas Rocha</text>
+<text top="470.921534" left="54.961700" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="481.800863" left="35.578500" width="49.587972" height="2.980579" font="25"><i>Arkham’s only hospital, St. Mary’s has a twenty-four-hour </i></text>
+<text top="484.170163" left="35.515367" width="49.714481" height="2.980579" font="25"><i>receiving room and is busy at all hours of the night. Doctor </i></text>
+<text top="486.539463" left="34.342546" width="52.057451" height="2.980579" font="25"><i>Mortimore and Nurse Sharon have been particularly stressed </i></text>
+<text top="488.908763" left="44.543414" width="31.187072" height="2.980579" font="25"><i>lately, thanks in part to recent events.</i></text>
+<text top="474.072206" left="56.065223" width="8.214843" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="429.709399" left="46.845700" width="26.496320" height="4.405026" font="26">St. Mary’s Hospital</text>
+<text top="505.921995" left="148.016000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="505.956114" left="122.446958" width="11.764500" height="1.798324" font="22">Illus. Andreas Rocha</text>
+<text top="470.921534" left="143.287000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="481.800863" left="125.462000" width="46.472349" height="2.980579" font="25"><i>Middle-class houses with gambrel roofs crowd together </i></text>
+<text top="484.170163" left="123.079936" width="51.239391" height="2.980579" font="25"><i>between the streets of Southside. The neighborhood is known </i></text>
+<text top="486.539463" left="123.252338" width="50.894586" height="2.980579" font="25"><i>for its cultural and social landmarks, such as South Church, </i></text>
+<text top="488.908763" left="127.763934" width="41.402753" height="2.980579" font="25"><i>Ma’s Boarding House, and the Historical Society.</i></text>
+<text top="474.072206" left="144.394675" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="429.709399" left="141.772000" width="13.295170" height="4.405026" font="26">Southside</text>
+<text top="505.921995" left="236.342000" width="7.443121" height="1.833864" font="21"><b>© 2016 FFG</b></text>
+<text top="505.956114" left="210.772958" width="8.471850" height="1.798324" font="22">Illus. Jose Vega</text>
+<text top="470.921534" left="231.613000" width="10.425203" height="2.318196" font="23"><b>LOCATION</b></text>
+<text top="484.170163" left="212.318000" width="49.410471" height="2.980579" font="25"><i>Despite what happened, you just couldn’t bring yourself to </i></text>
+<text top="486.539463" left="228.781196" width="16.018593" height="2.980579" font="25"><i>destroy your home.</i></text>
+<text top="474.072206" left="232.719736" width="8.214601" height="2.987687" font="24"><i><b>Arkham.</b></i></text>
+<text top="429.709399" left="228.963000" width="15.564451" height="4.405026" font="26">Your House</text>
+<text top="516.149900" left="265.484000" width="10.032000" height="18.160000" font="15">5</text>
+<text top="28.892000" left="52.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="29.502000" left="45.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="29.763000" left="54.000000" width="211.638600" height="11.223000" font="4">If there are exactly 4 players in the game, search the gathered </text>
+<text top="40.563000" left="54.000000" width="210.337200" height="11.223000" font="4">encounter sets for 3 copies of Acolyte. Spawn 1 at Southside, </text>
+<text top="51.363000" left="54.000000" width="137.860200" height="11.223000" font="4">1 at Downtown, and 1 at the Graveyard.</text>
+<text top="64.741000" left="41.795900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="65.412000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="66.483000" left="45.000000" width="74.918700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="66.447000" left="119.649000" width="128.590200" height="11.322000" font="3"><i>If your house has burned to the ground:</i></text>
+<text top="66.483000" left="248.238000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="77.283000" left="45.000000" width="214.191000" height="11.223000" font="4">Remove Your House from the game. Each investigator begins </text>
+<text top="88.083000" left="45.000000" width="63.681300" height="11.223000" font="4">play at Rivertown.</text>
+<text top="101.461000" left="41.795900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="102.132000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="103.203000" left="45.000000" width="74.918700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="103.167000" left="119.649000" width="95.635800" height="11.322000" font="3"><i>If your house is still standing:</i></text>
+<text top="103.203000" left="215.285000" width="20.737800" height="11.223000" font="4"> Each </text>
+<text top="114.003000" left="45.000000" width="135.150300" height="11.223000" font="4">investigator begins play at Your House.</text>
+<text top="127.381000" left="42.125900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="128.052000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="129.123000" left="45.000000" width="196.448400" height="11.223000" font="4">Shuffle the remainder of the encounter cards to form the </text>
+<text top="139.923000" left="45.000000" width="55.784700" height="11.223000" font="4">encounter deck.</text>
+<text top="153.301000" left="41.795900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="153.972000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="155.043000" left="45.000000" width="74.918700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="155.007000" left="119.649000" width="100.875600" height="11.322000" font="3"><i>If the Ghoul Priest is still alive:</i></text>
+<text top="155.043000" left="220.524000" width="34.375500" height="11.223000" font="4"> Shuffle it </text>
+<text top="165.843000" left="45.000000" width="84.582900" height="11.223000" font="4">into the encounter deck.</text>
+<text top="180.882000" left="31.500000" width="221.410500" height="11.340000" font="5"><b>Note:</b> Some effects first encountered in this scenario may cause </text>
+<text top="191.763000" left="31.500000" width="227.590200" height="11.223000" font="4">doom to be placed on enemies. Remember that doom on enemies </text>
+<text top="202.563000" left="31.500000" width="224.357400" height="11.223000" font="4">counts toward the amount of doom that will advance the agenda.</text>
+<text top="217.459000" left="31.500000" width="148.992600" height="16.268000" font="14">Suggested Location Placement </text>
+<text top="231.459000" left="31.500000" width="124.795000" height="18.268000" font="14">for “The Midnight Masks”</text>
+</page>
+<page number="6" position="absolute" top="0" left="0" height="540" width="540">
+<text top="219.324000" left="350.175000" width="90.534400" height="18.592000" font="10">DO NOT READ  </text>
+<text top="236.928000" left="332.462000" width="118.081920" height="13.944000" font="11">until the end of the scenario</text>
+<text top="259.620000" left="290.340000" width="202.018500" height="11.340000" font="5"><b>If no resolution was reached (each investigator resigned </b></text>
+<text top="270.420000" left="290.340000" width="61.450200" height="11.340000" font="5"><b>or was defeated):</b></text>
+<text top="270.465000" left="351.702000" width="129.886200" height="11.322000" font="3"><i> Too frightened to face her fate, Lita flees </i></text>
+<text top="281.265000" left="290.340000" width="202.767300" height="11.322000" font="3"><i>into the night. She realizes that she has failed and Umôrdhoth’s </i></text>
+<text top="292.065000" left="290.340000" width="186.983100" height="11.322000" font="3"><i>vengeance will pursue her wherever she goes. The creature’s </i></text>
+<text top="302.865000" left="290.340000" width="192.277800" height="11.322000" font="3"><i>tendrils spread throughout the city of Arkham, searching for </i></text>
+<text top="313.665000" left="290.340000" width="203.318100" height="11.322000" font="3"><i>her. It lurks in the darkness of every corner, tugging at the seams </i></text>
+<text top="324.465000" left="290.340000" width="203.098500" height="11.322000" font="3"><i>of reality. But Lita is nowhere to be found, so the creature dwells </i></text>
+<text top="335.265000" left="290.340000" width="144.338400" height="11.322000" font="3"><i>in the shadows to this day, searching…killing.</i></text>
+<text top="348.679000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="349.350000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="350.421000" left="303.840000" width="123.259500" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="350.385000" left="427.083000" width="67.121100" height="11.322000" font="3"><i>Arkham succumbed </i></text>
+<text top="361.185000" left="303.840000" width="112.632300" height="11.322000" font="3"><i>to Umôrdhoth’s terrible vengeance</i></text>
+<text top="361.221000" left="416.704000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="374.599000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="375.270000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="376.341000" left="303.840000" width="104.161500" height="11.223000" font="4">Each surviving investigator is </text>
+<text top="376.260000" left="408.001000" width="23.980000" height="11.340000" font="5"><b>killed</b>.</text>
+<text top="389.719000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="390.390000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="391.461000" left="303.840000" width="78.453900" height="11.223000" font="4">The investigators lose. </text>
+<text top="406.500000" left="290.340000" width="50.306000" height="11.340000" font="5"><b>Resolution 1:</b> </text>
+<text top="406.545000" left="340.556000" width="136.923300" height="11.322000" font="3"><i>You have managed to prevent the cult from </i></text>
+<text top="417.345000" left="290.340000" width="188.303400" height="11.322000" font="3"><i>summoning its master. Although you’re unsure what would </i></text>
+<text top="428.145000" left="290.340000" width="201.414600" height="11.322000" font="3"><i>have happened had the cult succeeded, you’re relieved that—at </i></text>
+<text top="438.945100" left="290.340000" width="199.999800" height="11.322000" font="3"><i>least for the time being—Arkham is safe. You capture as many </i></text>
+<text top="449.745100" left="290.340000" width="195.417000" height="11.322000" font="3"><i>cultists as you can find, but very few townspeople believe your </i></text>
+<text top="460.545000" left="290.340000" width="143.028900" height="11.322000" font="3"><i>tale. Perhaps it was all in your head, after all.</i></text>
+<text top="473.959000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="474.630000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="475.701000" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="475.665000" left="427.099000" width="40.544100" height="11.322000" font="3"><i>the ritual to </i></text>
+<text top="486.465100" left="303.840000" width="107.792100" height="11.322000" font="3"><i>summon Umôrdhoth was broken</i></text>
+<text top="486.501100" left="411.856000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="516.149900" left="264.484000" width="10.432000" height="18.160000" font="15">6</text>
+<text top="28.782000" left="31.500000" width="181.354140" height="20.916000" font="16">Part III: The Devourer Below</text>
+<text top="55.125000" left="31.500000" width="230.299200" height="11.322000" font="3"><i>After a frantic nighttime search throughout Arkham, you have tracked </i></text>
+<text top="65.925000" left="31.500000" width="219.736800" height="11.322000" font="3"><i>down and questioned several members of the cult. Your findings are </i></text>
+<text top="76.725000" left="31.500000" width="216.253800" height="11.322000" font="3"><i>disturbing: they claim to worship a being known as Umôrdhoth, a </i></text>
+<text top="87.525000" left="31.500000" width="122.582700" height="11.322000" font="3"><i>monstrous entity from another realm.</i></text>
+<text top="102.645000" left="31.500000" width="222.522300" height="11.322000" font="3"><i>You are able to confirm much of Lita’s story: the cult is agitated over </i></text>
+<text top="113.445000" left="31.500000" width="227.350800" height="11.322000" font="3"><i>the destruction of a ghoul lair. However, a surprising detail also turns </i></text>
+<text top="124.245000" left="31.500000" width="223.688700" height="11.322000" font="3"><i>up: the one who invaded the lair and set this night’s events in motion </i></text>
+<text top="135.045000" left="31.500000" width="223.367400" height="11.322000" font="3"><i>was none other than Lita Chantler herself! You are not sure why this </i></text>
+<text top="145.845000" left="31.500000" width="225.809100" height="11.322000" font="3"><i>important detail was omitted from Lita’s story—did she tell you only </i></text>
+<text top="156.645000" left="31.500000" width="229.939200" height="11.322000" font="3"><i>as much as was necessary to draw you into her conflict? But in another </i></text>
+<text top="167.445000" left="31.500000" width="213.604200" height="11.322000" font="3"><i>light, she seems to be fighting to protect the city of Arkham from a </i></text>
+<text top="178.245000" left="31.500000" width="52.700400" height="11.322000" font="3"><i>terrible menace.</i></text>
+<text top="193.365000" left="31.500000" width="229.099500" height="11.322000" font="3"><i>The final piece of the puzzle was found written in a journal possessed by </i></text>
+<text top="204.165000" left="31.500000" width="229.553100" height="11.322000" font="3"><i>one of the cultists. It describes a dark ritual to be performed deep within </i></text>
+<text top="214.965000" left="31.500000" width="221.502600" height="11.322000" font="3"><i>the woods south of Arkham, this very night. According to the journal, </i></text>
+<text top="225.765000" left="31.500000" width="222.499800" height="11.322000" font="3"><i>the ritual’s completion will open a gate and bring forth the cult’s dark </i></text>
+<text top="236.565000" left="31.500000" width="226.124100" height="11.322000" font="3"><i>master into this world. “If the cult is not stopped,” Lita warns, “there is </i></text>
+<text top="247.365000" left="31.500000" width="224.999100" height="11.322000" font="3"><i>a possibility that Umôrdhoth’s vengeance will consume all in its path.” </i></text>
+<text top="258.165000" left="31.500000" width="229.918500" height="11.322000" font="3"><i>Frightened but determined to stop the ritual, you head into the woods…</i></text>
+<text top="276.444000" left="31.500000" width="31.354400" height="18.592000" font="2">Setup</text>
+<text top="299.279000" left="42.125900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="299.950000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="301.021000" left="45.000000" width="177.786000" height="11.223000" font="4">Gather all cards from the following encounter sets: </text>
+<text top="300.985000" left="222.786000" width="13.788900" height="11.322000" font="3"><i>The </i></text>
+<text top="311.785000" left="45.000000" width="52.807500" height="11.322000" font="3"><i>Devourer Below</i></text>
+<text top="311.821000" left="97.598600" width="3.546000" height="11.223000" font="4">, </text>
+<text top="311.785000" left="101.144000" width="43.423200" height="11.322000" font="3"><i>Ancient Evils</i></text>
+<text top="311.821000" left="144.736000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="311.785000" left="148.282000" width="43.632000" height="11.322000" font="3"><i>Striking Fear</i></text>
+<text top="311.821000" left="191.485000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="311.785000" left="195.031000" width="23.837400" height="11.322000" font="3"><i>Ghouls</i></text>
+<text top="311.821000" left="219.035000" width="18.223200" height="11.223000" font="4">, and </text>
+<text top="311.785000" left="237.258000" width="19.195200" height="11.322000" font="3"><i>Dark </i></text>
+<text top="322.585000" left="45.000000" width="14.680800" height="11.322000" font="3"><i>Cult</i></text>
+<text top="322.621000" left="59.884000" width="167.655000" height="11.223000" font="4">. These sets are indicated by the following icons: </text>
+<text top="333.421000" left="45.000000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="357.599000" left="42.125900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="358.270000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="359.341000" left="45.000000" width="206.218800" height="11.223000" font="4">Put the Main Path location into play. Shuffle the 6 copies of </text>
+<text top="370.141000" left="45.000000" width="222.237900" height="11.223000" font="4">Arkham Woods, choose 4 of them at random, and put them into </text>
+<text top="380.941000" left="45.000000" width="221.670000" height="11.223000" font="4">play without looking at their revealed sides. Remove the other 2 </text>
+<text top="391.741000" left="45.000000" width="216.624600" height="11.223000" font="4">from the game. Each investigator begins play at the Main Path.</text>
+<text top="405.119000" left="42.125900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="405.790000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="406.861000" left="45.000000" width="201.932100" height="11.223000" font="4">Set the Ritual Site and Umôrdhoth cards aside, out of play.</text>
+<text top="420.239000" left="42.059900" width="2.090000" height="13.717000" font="17"> </text>
+<text top="420.910000" left="31.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="421.981000" left="45.000000" width="180.328500" height="11.223000" font="4">Randomly choose one of following 4 encounter sets: </text>
+<text top="421.945000" left="225.274000" width="23.696100" height="11.322000" font="3"><i>Agents </i></text>
+<text top="432.745000" left="45.000000" width="47.827800" height="11.322000" font="3"><i>of Yog-Sothoth</i></text>
+<text top="432.781000" left="92.987600" width="3.546000" height="11.223000" font="4">, </text>
+<text top="432.745000" left="96.425400" width="85.122000" height="11.322000" font="3"><i>Agents of Shub-Niggurath</i></text>
+<text top="432.781000" left="181.715000" width="3.546000" height="11.223000" font="4">, </text>
+<text top="432.745000" left="185.153000" width="58.646700" height="11.322000" font="3"><i>Agents of Cthulhu</i></text>
+<text top="432.781000" left="243.997000" width="12.476700" height="11.223000" font="4">, or </text>
+<text top="443.545000" left="45.000000" width="54.927000" height="11.322000" font="3"><i>Agents of Hastur</i></text>
+<text top="443.581000" left="99.448900" width="165.063100" height="11.223000" font="4">. These sets are indicated by the following icons: </text>
+<text top="454.381000" left="45.000000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="465.181000" left="45.000000" width="1.710000" height="11.223000" font="4"> </text>
+<text top="475.981000" left="45.000000" width="213.185700" height="11.223000" font="4">Without looking at the chosen encounter set, shuffle it and the </text>
+<text top="486.781000" left="45.000000" width="222.172200" height="11.223000" font="4">remainder of the encounter cards together to form the encounter </text>
+<text top="497.581000" left="45.000000" width="193.253400" height="11.223000" font="4">deck. Remove the other 3 encounter sets from the game. </text>
+<text top="28.021000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="28.692000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="29.763000" left="288.000000" width="221.162400" height="11.223000" font="4">Check the number of names recorded under “Cultists Who Got </text>
+<text top="40.563000" left="288.000000" width="104.690700" height="11.223000" font="4">Away” in your Campaign Log.</text>
+<text top="54.812000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="55.422000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="55.683000" left="297.000000" width="172.416600" height="11.223000" font="4">If there are exactly 0 names, no changes are made.</text>
+<text top="69.932000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="70.542000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="70.803000" left="297.000000" width="210.235500" height="11.223000" font="4">If there are exactly 1 or 2 names, place 1 doom on Agenda 1a.</text>
+<text top="85.052000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="85.662000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="85.923000" left="297.000000" width="210.235500" height="11.223000" font="4">If there are exactly 3 or 4 names, place 2 doom on Agenda 1a.</text>
+<text top="100.172000" left="295.540000" width="1.900000" height="12.470000" font="6"> </text>
+<text top="100.782000" left="288.000000" width="7.540000" height="10.010000" font="7">=</text>
+<text top="101.043000" left="297.000000" width="211.945500" height="11.223000" font="4">If there are exactly 5 or 6 names, place 3 doom on Agenda 1a. </text>
+<text top="114.421000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="115.092000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="116.163000" left="288.000000" width="22.506300" height="11.223000" font="4">Add 1 </text>
+<text top="117.522000" left="310.506000" width="8.244000" height="8.478000" font="9">󲅾</text>
+<text top="116.163000" left="318.750000" width="173.027700" height="11.223000" font="4"> chaos token to the chaos bag for the remainder of </text>
+<text top="126.963000" left="288.000000" width="49.285800" height="11.223000" font="4">the campaign.</text>
+<text top="140.341000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="141.012000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="142.083000" left="288.000000" width="80.048700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="142.047000" left="368.049000" width="68.425200" height="11.322000" font="3"><i>If it is past midnight:</i></text>
+<text top="142.083000" left="436.474000" width="43.656300" height="11.223000" font="4"> Each player </text>
+<text top="152.883000" left="288.000000" width="187.724700" height="11.223000" font="4">discards 2 random cards from his or her starting hand.</text>
+<text top="166.261000" left="285.126000" width="2.090000" height="13.717000" font="17"> </text>
+<text top="166.932000" left="274.500000" width="10.626000" height="11.011000" font="18">Æ</text>
+<text top="168.003000" left="288.000000" width="80.048700" height="11.223000" font="4">Check Campaign Log. </text>
+<text top="167.967000" left="368.049000" width="100.875600" height="11.322000" font="3"><i>If the Ghoul Priest is still alive:</i></text>
+<text top="168.003000" left="468.924000" width="34.375500" height="11.223000" font="4"> Shuffle it </text>
+<text top="178.803000" left="288.000000" width="84.582900" height="11.223000" font="4">into the encounter deck.</text>
+</page>
+<page number="7" position="absolute" top="0" left="0" height="540" width="540">
+<text top="41.521000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="42.192000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="43.263000" left="60.840000" width="188.449200" height="11.223000" font="4">Each investigator suffers 2 mental trauma, as he or she </text>
+<text top="54.063000" left="60.840000" width="146.505600" height="11.223000" font="4">never fully recovers from his or her ordeal.</text>
+<text top="67.441000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="68.112000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="69.183000" left="60.840000" width="163.087200" height="11.223000" font="4">Each investigator earns experience equal to the </text>
+<text top="79.983000" left="60.840000" width="172.797300" height="11.223000" font="4">Victory X value of each card in the victory display. </text>
+<text top="90.783000" left="60.840000" width="181.056600" height="11.223000" font="4">Each investigator earns 5 bonus experience, as he or </text>
+<text top="101.583000" left="60.840000" width="144.649800" height="11.223000" font="4">she has saved Arkham from a terrible fate.</text>
+<text top="114.961000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="115.632000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="116.703000" left="60.840000" width="76.876200" height="11.223000" font="4">The investigators win!</text>
+<text top="131.742000" left="47.340000" width="50.614300" height="11.340000" font="5"><b>Resolution 2:</b> </text>
+<text top="131.787000" left="97.864200" width="136.805400" height="11.322000" font="3"><i>Through force of arms and strength of will, </i></text>
+<text top="142.587000" left="47.340000" width="193.419000" height="11.322000" font="3"><i>you are somehow able to harm Umôrdhoth enough to send it </i></text>
+<text top="153.387000" left="47.340000" width="197.023500" height="11.322000" font="3"><i>reeling back to the dimension from which it emerged. Warmth </i></text>
+<text top="164.187000" left="47.340000" width="198.168300" height="11.322000" font="3"><i>and light return to the woods as the void-like mass is sucked in </i></text>
+<text top="174.987000" left="47.340000" width="192.272400" height="11.322000" font="3"><i>upon itself, vanishing in an instant. You aren’t sure if a being </i></text>
+<text top="185.787000" left="47.340000" width="200.501100" height="11.322000" font="3"><i>such as this can be killed, but for the time being it seems to have </i></text>
+<text top="196.587000" left="47.340000" width="190.869300" height="11.322000" font="3"><i>retreated. As their master vanishes, the ghouls nearby climb </i></text>
+<text top="207.387000" left="47.340000" width="194.393700" height="11.322000" font="3"><i>into the open pit below, fleeing with terrible cries and shrieks. </i></text>
+<text top="218.187000" left="47.340000" width="198.923400" height="11.322000" font="3"><i>You have stopped an evil plot, but the fight has taken its toll on </i></text>
+<text top="228.987000" left="47.340000" width="203.502600" height="11.322000" font="3"><i>your body and mind. Worse, you can’t help but feel insignificant </i></text>
+<text top="239.787000" left="47.340000" width="197.531100" height="11.322000" font="3"><i>in the face of the world’s mysteries. What other terrors exist in </i></text>
+<text top="250.587000" left="47.340000" width="102.591000" height="11.322000" font="3"><i>the deep, dark corners of reality?</i></text>
+<text top="264.001000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="264.672000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="265.743000" left="60.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="265.707000" left="184.099000" width="55.148400" height="11.322000" font="3"><i>the investigators </i></text>
+<text top="276.507000" left="60.840000" width="66.602700" height="11.322000" font="3"><i>repelled Umôrdhoth</i></text>
+<text top="276.543000" left="127.671000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="289.921000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="290.592000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="291.663000" left="60.840000" width="170.358300" height="11.223000" font="4">Each investigator suffers 2 physical trauma and 2 </text>
+<text top="302.463000" left="60.840000" width="177.627600" height="11.223000" font="4">mental trauma, as the fight against Umôrdhoth has </text>
+<text top="313.263000" left="60.840000" width="143.898300" height="11.223000" font="4">taken its toll on his or her body and mind.</text>
+<text top="326.641000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="327.312000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="328.383000" left="60.840000" width="163.087200" height="11.223000" font="4">Each investigator earns experience equal to the </text>
+<text top="339.183000" left="60.840000" width="172.797300" height="11.223000" font="4">Victory X value of each card in the victory display. </text>
+<text top="349.983000" left="60.840000" width="185.171400" height="11.223000" font="4">Each investigator earns 10 bonus experience, as he or </text>
+<text top="360.783000" left="60.840000" width="186.756300" height="11.223000" font="4">she has triumphed in battle against a truly terrible foe.</text>
+<text top="374.161000" left="57.965900" width="2.090000" height="13.717000" font="12"> </text>
+<text top="374.832000" left="47.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="375.903000" left="60.840000" width="76.876200" height="11.223000" font="4">The investigators win!</text>
+<text top="390.942000" left="47.340000" width="50.515300" height="11.340000" font="5"><b>Resolution 3:</b> </text>
+<text top="390.987000" left="97.765200" width="151.451100" height="11.322000" font="3"><i>In the face of this horror, you don’t believe there </i></text>
+<text top="401.787000" left="47.340000" width="194.993100" height="11.322000" font="3"><i>is anything you can do to stop it. You have but one hope if you </i></text>
+<text top="412.587000" left="47.340000" width="191.979900" height="11.322000" font="3"><i>are to survive. You turn on Lita and throw her at the terrible </i></text>
+<text top="423.387000" left="47.340000" width="191.860200" height="11.322000" font="3"><i>monstrosity, watching in dread as its swirling void-like mass </i></text>
+<text top="434.187000" left="47.340000" width="200.035800" height="11.322000" font="3"><i>consumes her. She cries out in torment as the life is sucked from </i></text>
+<text top="444.987000" left="47.340000" width="188.360100" height="11.322000" font="3"><i>her body. “Umôrdhoth…Umôrdhoth…” the cultists chant. </i></text>
+<text top="455.787000" left="47.340000" width="187.981200" height="11.322000" font="3"><i>Lita Chantler vanishes without a trace. For a moment, you </i></text>
+<text top="466.587000" left="47.340000" width="199.258200" height="11.322000" font="3"><i>fear that the creature will now turn on you, but you hear one of </i></text>
+<text top="477.387000" left="47.340000" width="194.759100" height="11.322000" font="3"><i>the cultists say, “Umôrdhoth is a just god who claims only the </i></text>
+<text top="488.187000" left="47.340000" width="199.170000" height="11.322000" font="3"><i>guilty and the dead. Go, and you shall be spared.” The swirling </i></text>
+<text top="43.227000" left="290.340000" width="198.533700" height="11.322000" font="3"><i>mass vanishes, and warmth and light return to the woods. The </i></text>
+<text top="54.027000" left="290.340000" width="192.519900" height="11.322000" font="3"><i>cultists slink away, leaving you alive. Lita’s last moments are </i></text>
+<text top="64.827000" left="290.340000" width="107.988300" height="11.322000" font="3"><i>forever etched upon your memory.</i></text>
+<text top="78.241000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="78.912000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="79.983000" left="303.840000" width="123.258600" height="11.223000" font="4">In your Campaign Log, record that </text>
+<text top="79.947000" left="427.099000" width="55.148400" height="11.322000" font="3"><i>the investigators </i></text>
+<text top="90.747000" left="303.840000" width="127.117800" height="11.322000" font="3"><i>sacrificed Lita Chantler to Umôrdhoth</i></text>
+<text top="90.783000" left="431.188000" width="1.836000" height="11.223000" font="4">.</text>
+<text top="104.161000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="104.832000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="105.903000" left="303.840000" width="164.364300" height="11.223000" font="4">Each investigator suffers 2 physical trauma and </text>
+<text top="116.703000" left="303.840000" width="185.616000" height="11.223000" font="4">2 mental trauma, as the mere sight of Umôrdhoth has </text>
+<text top="127.503000" left="303.840000" width="143.898300" height="11.223000" font="4">taken its toll on his or her body and mind.</text>
+<text top="140.881000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="141.552000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="142.623000" left="303.840000" width="172.510200" height="11.223000" font="4">The guilt over sacrificing Lita forever haunts your </text>
+<text top="153.423000" left="303.840000" width="187.284600" height="11.223000" font="4">memory. Each investigator must search the collection </text>
+<text top="164.223000" left="303.840000" width="179.928600" height="11.223000" font="4">for a random <i><b>Madness</b></i> weakness and add it to his or </text>
+<text top="175.023000" left="303.840000" width="31.613400" height="11.223000" font="4">her deck.</text>
+<text top="188.401000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="189.072000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="190.143000" left="303.840000" width="163.087200" height="11.223000" font="4">Each investigator earns experience equal to the </text>
+<text top="200.943000" left="303.840000" width="171.087300" height="11.223000" font="4">Victory X value of each card in the victory display.</text>
+<text top="214.321000" left="300.966000" width="2.090000" height="13.717000" font="12"> </text>
+<text top="214.992000" left="290.340000" width="10.626000" height="11.011000" font="13">Æ</text>
+<text top="216.063000" left="303.840000" width="171.406800" height="11.223000" font="4">The investigators have survived, but their actions </text>
+<text top="226.863000" left="303.840000" width="121.893300" height="11.223000" font="4">weigh heavily on their consciences.</text>
+<text top="516.149900" left="265.772000" width="9.456000" height="18.160000" font="15">7</text>
+<text top="265.824000" left="274.500000" width="112.695660" height="20.916000" font="16">The End…or Is It?</text>
+<text top="292.203000" left="274.500000" width="235.379700" height="11.223000" font="4">At the end of a campaign, the experience, trauma, and weaknesses </text>
+<text top="303.003000" left="274.500000" width="225.786600" height="11.223000" font="4">granted by the final scenario resolution allow the players to feel </text>
+<text top="313.803000" left="274.500000" width="222.334200" height="11.223000" font="4">the full consequences of their actions. The investigators’ many </text>
+<text top="324.603000" left="274.500000" width="229.113000" height="11.223000" font="4">decisions and actions (as recorded in their Campaign Log) form </text>
+<text top="335.403000" left="274.500000" width="217.138500" height="11.223000" font="4">the outline of their story. Players are encouraged to share the </text>
+<text top="346.203000" left="274.500000" width="229.784400" height="11.223000" font="4">results of their story and their investigators’ final decks online at </text>
+<text top="357.003000" left="274.500000" width="194.577300" height="11.223000" font="4">the fantasyflightgames.com forums or on social media.</text>
+<text top="372.123000" left="274.500000" width="209.090700" height="11.223000" font="4">Now that you have completed the introductory campaign of </text>
+<text top="382.887000" left="274.500000" width="110.219400" height="11.322000" font="3"><i>Arkham Horror: The Card Game</i></text>
+<text top="382.923000" left="384.929000" width="112.419900" height="11.223000" font="4">, try playing the campaign again </text>
+<text top="393.723000" left="274.500000" width="178.954200" height="11.223000" font="4">with new investigators or at a higher difficulty level!</text>
+<text top="408.843000" left="274.500000" width="74.808900" height="11.223000" font="4">Future expansions of </text>
+<text top="408.807000" left="349.308000" width="110.219400" height="11.322000" font="3"><i>Arkham Horror: The Card Game</i></text>
+<text top="408.843000" left="459.528000" width="16.638300" height="11.223000" font="4"> will </text>
+<text top="419.643000" left="274.500000" width="227.325600" height="11.223000" font="4">introduce new campaigns for the players to embark on. Typically, </text>
+<text top="430.443000" left="274.500000" width="227.935800" height="11.223000" font="4">a deluxe box expansion forms the foundation for a new campaign, </text>
+<text top="441.242900" left="274.500000" width="213.300900" height="11.223000" font="4">followed by six Mythos Packs that continue and conclude the </text>
+<text top="452.042900" left="274.500000" width="207.398700" height="11.223000" font="4">campaign. The standard rules dictate that players start each </text>
+<text top="462.842900" left="274.500000" width="218.186100" height="11.223000" font="4">campaign with new decks and 0 experience. However, intrepid </text>
+<text top="473.642900" left="274.500000" width="227.105100" height="11.223000" font="4">players who wish to embrace the chaos may transfer investigators </text>
+<text top="484.442900" left="274.500000" width="222.304500" height="11.223000" font="4">who have completed one campaign into a different campaign by </text>
+<text top="495.242900" left="274.500000" width="217.689300" height="11.223000" font="4">carrying over each investigator’s deck, trauma, and experience.</text>
+</page>
+<page number="8" position="absolute" top="0" left="0" height="540" width="540">
+	<fontspec id="27" size="14" family="AKYQMG+WolgastScript" color="#26669b"/>
+	<fontspec id="28" size="20" family="AKYQMG+WolgastScript" color="#26669b"/>
+	<fontspec id="29" size="14" family="AKYQMG+WolgastScript" color="#26669b"/>
+	<fontspec id="30" size="20" family="AKYQMG+WolgastScript" color="#26669b"/>
+	<fontspec id="31" size="7" family="FTDIDB+ArnoPro" color="#231f20"/>
+	<fontspec id="32" size="15" family="FTDIDB+MinionPro" color="#2c2a29"/>
+	<fontspec id="33" size="13" family="ADZHHC+Teutonic" color="#231f20"/>
+	<fontspec id="34" size="14" family="ADZHHC+Teutonic" color="#241e1a"/>
+	<fontspec id="35" size="6" family="FTDIDB+ArnoPro-Smbd" color="#241e1a"/>
+<text top="274.569004" left="130.379000" width="80.504912" height="20.299994" font="27">The Gathering</text>
+<text top="33.319041" left="104.784000" width="154.745810" height="30.300248" font="28">Night of the Zealot</text>
+<text top="239.100973" left="369.731000" width="93.541296" height="24.074759" font="29">Campaign Notes</text>
+<text top="267.313954" left="41.198700" width="42.310445" height="29.000063" font="30">Scena</text>
+<text top="251.635667" left="84.274057" width="29.801487" height="29.000063" font="30">rios</text>
+<text top="354.200973" left="334.898000" width="142.077717" height="26.159200" font="29">Cultists We Interrogated</text>
+<text top="427.492973" left="328.367000" width="131.405864" height="25.783619" font="29">Cultists Who Got Away</text>
+<text top="312.175004" left="119.799000" width="129.808950" height="20.299994" font="27">The Midnight Masks</text>
+<text top="354.289004" left="127.272000" width="127.027423" height="20.299994" font="27">The Devourer Below</text>
+<text top="504.265500" left="95.356800" width="167.881350" height="8.105500" font="31">Permission granted to photocopy for personal use only. © 2016 FFG. </text>
+<text top="510.265500" left="88.551500" width="180.256700" height="8.105500" font="31">Campaign Log also available for download at www.fantasyflightgames.com</text>
+<text top="387.830029" left="55.108000" width="214.804044" height="22.359644" font="32"><i><b>KILLED AND INSANE INVESTIGATORS</b></i></text>
+<text top="41.124005" left="39.025700" width="66.271033" height="15.636207" font="33">Campaign Log: </text>
+<text top="59.940957" left="233.899000" width="83.110180" height="16.268056" font="34">INVESTIGATORS</text>
+<text top="77.281244" left="41.252200" width="40.524145" height="7.449169" font="35"> PLAYER NAME</text>
+<text top="78.671233" left="161.506000" width="40.524850" height="7.222025" font="35"> PLAYER NAME</text>
+<text top="79.492221" left="279.422000" width="40.520621" height="7.774086" font="35"> PLAYER NAME</text>
+<text top="79.281244" left="398.792000" width="40.524145" height="7.449169" font="35"> PLAYER NAME</text>
+<text top="99.910244" left="41.252200" width="43.876912" height="7.440047" font="35"> INVESTIGATOR</text>
+<text top="100.388244" left="161.514000" width="43.876912" height="7.440047" font="35"> INVESTIGATOR</text>
+<text top="101.829233" left="279.387000" width="43.877675" height="7.222025" font="35"> INVESTIGATOR</text>
+<text top="101.846221" left="398.819000" width="43.873096" height="7.751916" font="35"> INVESTIGATOR</text>
+<text top="121.920233" left="41.243800" width="66.790275" height="7.222025" font="35"> UNSPENT EXPERIENCE</text>
+<text top="122.009244" left="161.514000" width="66.789688" height="7.609506" font="35"> UNSPENT EXPERIENCE</text>
+<text top="123.061244" left="279.395000" width="66.789688" height="7.609506" font="35"> UNSPENT EXPERIENCE</text>
+<text top="124.406233" left="398.784000" width="66.790850" height="7.222025" font="35"> UNSPENT EXPERIENCE</text>
+<text top="142.982244" left="41.252800" width="25.776227" height="7.357491" font="35"> TRAUMA</text>
+<text top="143.160244" left="161.515000" width="25.776227" height="7.357491" font="35"> TRAUMA</text>
+<text top="143.511244" left="279.396000" width="25.776227" height="7.357491" font="35"> TRAUMA</text>
+<text top="145.389277" left="398.818000" width="25.774882" height="7.221962" font="35"> TRAUMA</text>
+<text top="142.982244" left="76.459100" width="25.224811" height="7.361918" font="35">(Physical)</text>
+<text top="143.460244" left="196.733000" width="25.224811" height="7.361918" font="35">(Physical)</text>
+<text top="143.511244" left="314.614000" width="25.224811" height="7.361918" font="35">(Physical)</text>
+<text top="145.108244" left="434.191000" width="25.224811" height="7.361918" font="35">(Physical)</text>
+<text top="141.982244" left="117.873000" width="23.292270" height="7.350120" font="35"> (Mental)</text>
+<text top="143.460244" left="238.147000" width="22.015792" height="7.342328" font="35">(Mental)</text>
+<text top="143.511244" left="356.028000" width="22.015792" height="7.342328" font="35">(Mental)</text>
+<text top="145.108244" left="475.645000" width="22.015792" height="7.342328" font="35">(Mental)</text>
+<text top="173.200233" left="41.243800" width="107.021875" height="7.222025" font="35"> EARNED STORY ASSETS/WEAKNESSES</text>
+<text top="173.190244" left="161.513000" width="107.020014" height="7.857968" font="35"> EARNED STORY ASSETS/WEAKNESSES</text>
+<text top="173.605244" left="279.394000" width="108.257392" height="7.865522" font="35">  EARNED STORY ASSETS/WEAKNESSES</text>
+<text top="174.414244" left="398.791000" width="107.020014" height="7.857968" font="35"> EARNED STORY ASSETS/WEAKNESSES</text>
+</page>
+</pdf2xml>

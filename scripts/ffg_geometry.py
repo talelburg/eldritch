@@ -9,13 +9,18 @@ differs between documents -- where the furniture sits, what the footer says,
 which line heights are headings, which codepoint is which icon -- arrives as a
 ``Layout`` the converter supplies.
 
+The geometry says nothing about bold or italics. A converter that wants them
+also commits ``pdftohtml -xml`` output and joins it on with ``join_fonts``; one
+that doesn't leaves every ``Word.styles`` unset, and nothing else changes.
+
 Standard library only, like the converters that import it. Only
-``extract_geometry`` needs poppler installed.
+``extract_geometry`` and ``extract_fonts`` need poppler installed.
 """
 
 from __future__ import annotations
 
 import collections
+import enum
 import hashlib
 import re
 import subprocess
@@ -77,11 +82,21 @@ class Layout:
 # --------------------------------------------------------------------------
 
 
+class Style(enum.Flag):
+    """How a character is set."""
+
+    PLAIN = 0
+    BOLD = enum.auto()
+    ITALIC = enum.auto()
+
+
 @dataclass
 class Word:
     x0: float
     x1: float
     text: str
+    # How each character of ``text`` is set, once ``join_fonts`` has read it.
+    styles: list[Style] | None = None
 
 
 @dataclass
@@ -130,22 +145,36 @@ class Para:
 def extract_geometry(pdf: Path, xml_out: Path) -> str:
     """Regenerate committed page geometry from a PDF; return the PDF's sha256.
 
-    The only function here that shells out, to poppler's ``pdftotext``.
+    Shells out to poppler's ``pdftotext``.
     """
+    run_poppler(["pdftotext", "-bbox-layout"], pdf, xml_out)
+    return hashlib.sha256(pdf.read_bytes()).hexdigest()
+
+
+def extract_fonts(pdf: Path, xml_out: Path) -> None:
+    """Regenerate the committed font runs, which ``read_font_runs`` reads.
+
+    Shells out to poppler's ``pdftohtml``. Zoom 1 and unrounded coordinates put
+    its output on the same scale as the geometry's.
+    """
+    options = ["-xml", "-i", "-q", "-zoom", "1", "-noroundcoord"]
+    run_poppler(["pdftohtml", *options], pdf, xml_out)
+
+
+def run_poppler(command: list[str], pdf: Path, xml_out: Path) -> None:
+    """Run a poppler ``command`` that reads ``pdf`` and writes ``xml_out``."""
+    tool = command[0]
     try:
         subprocess.run(
-            ["pdftotext", "-bbox-layout", str(pdf), str(xml_out)],
-            check=True,
-            capture_output=True,
+            [*command, str(pdf), str(xml_out)], check=True, capture_output=True
         )
     except FileNotFoundError:
         raise ConversionError(
-            "pdftotext is not on PATH. It ships with poppler-utils, and is "
+            f"{tool} is not on PATH. It ships with poppler-utils, and is "
             f"needed only when regenerating {xml_out.name} from a PDF."
         ) from None
     except subprocess.CalledProcessError as error:
-        raise ConversionError(f"pdftotext failed: {error.stderr.decode()}") from None
-    return hashlib.sha256(pdf.read_bytes()).hexdigest()
+        raise ConversionError(f"{tool} failed: {error.stderr.decode()}") from None
 
 
 def read_pages(xml_path: Path) -> list[list[Line]]:
@@ -173,6 +202,107 @@ def read_pages(xml_path: Path) -> list[list[Line]]:
                 )
         pages.append(lines)
     return pages
+
+
+# --------------------------------------------------------------------------
+# Fonts
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class FontRun:
+    """A run of text on one line, and how each of its characters is set."""
+
+    x0: float
+    y0: float
+    height: float
+    # The run's characters, without its whitespace.
+    chars: list[tuple[str, Style]]
+
+    @property
+    def middle(self) -> float:
+        return self.y0 + self.height / 2
+
+
+def read_font_runs(xml_path: Path) -> list[list[FontRun]]:
+    """Parse ``extract_fonts``' XML into one list of runs per page."""
+
+    def styled(element: ET.Element, style: Style) -> list[tuple[str, Style]]:
+        style |= {"b": Style.BOLD, "i": Style.ITALIC}.get(element.tag, Style.PLAIN)
+        chars = [(char, style) for char in element.text or ""]
+        for child in element:
+            # A child's tail is outside it, so it is set as this element is.
+            chars += styled(child, style)
+            chars += [(char, style) for char in child.tail or ""]
+        return chars
+
+    pages = []
+    for page in ET.parse(xml_path).getroot().iter("page"):
+        runs = []
+        for text in page.iter("text"):
+            chars = [
+                (char, style)
+                for char, style in styled(text, Style.PLAIN)
+                if not char.isspace()
+            ]
+            if chars:
+                runs.append(
+                    FontRun(
+                        x0=float(text.get("left")),
+                        y0=float(text.get("top")),
+                        height=float(text.get("height")),
+                        chars=chars,
+                    )
+                )
+        pages.append(runs)
+    return pages
+
+
+def join_fonts(lines: list[Line], runs: list[FontRun], page: int) -> None:
+    """Set the styles of every word in ``lines`` from the page's font runs.
+
+    A run belongs to the line whose middle is nearest its own, among those it
+    starts within. The two files must then spell each line alike, character by
+    character, but for two differences: the geometry doubles a list marker, and
+    keeps a non-breaking hyphen that the runs give as a plain one. A line that
+    differs in any other way aborts, as does a run on no line, so emphasis is
+    never lost or misplaced silently.
+    """
+    by_line: list[list[FontRun]] = [[] for _ in lines]
+    for run in runs:
+        within = [
+            (abs((line.y0 + line.y1) / 2 - run.middle), index)
+            for index, line in enumerate(lines)
+            if line.x0 - 1 <= run.x0 <= line.x1 and line.y0 <= run.middle <= line.y1
+        ]
+        if not within:
+            text = "".join(char for char, _ in run.chars)
+            raise ConversionError(
+                f"page {page}: the font run {text[:70]!r} is on no line of the geometry"
+            )
+        by_line[min(within)[1]].append(run)
+
+    for line, on_line in zip(lines, by_line):
+        chars = [
+            char
+            for run in sorted(on_line, key=lambda run: run.x0)
+            for char in run.chars
+        ]
+        # The doubled marker is two words of the geometry and one character here.
+        texts = [word.text for word in line.words]
+        if texts[:2] in ([BULLET] * 2, [SUB_BULLET] * 2):
+            chars = chars[:1] + chars
+        spelled = "".join(char for char, _ in chars)
+        if spelled != "".join(texts).replace("\u2011", "-"):
+            raise ConversionError(
+                f"page {page}: the geometry reads {line.text[:70]!r} where the "
+                f"font runs read {spelled[:70]!r}"
+            )
+        at = 0
+        for word in line.words:
+            end = at + len(word.text)
+            word.styles = [style for _, style in chars[at:end]]
+            at = end
 
 
 def drop_furniture(lines: list[Line], page: int, layout: Layout) -> list[Line]:
