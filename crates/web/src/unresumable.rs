@@ -65,7 +65,7 @@ fn this_games_summary(state: &ClientState) -> Option<UnresumableSummary> {
         .as_ref()?
         .iter()
         .find(|entry| entry.campaign_id == *campaign_id)?;
-    let CampaignEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable { summary, .. } = &entry.state else {
         return None;
     };
     Some(summary.clone())

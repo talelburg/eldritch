@@ -1216,7 +1216,7 @@ pub struct CampaignPageView {
     pub ended: bool,
     /// Where the campaign's current game stopped and why, when this build
     /// can't resume it: the page then takes no command but the creator's
-    /// abandon. The home page's row shows the same value. `None` with no
+    /// abandon. The listing's entry carries the same value. `None` with no
     /// current game.
     pub unresumable: Option<UnresumableSummary>,
 }

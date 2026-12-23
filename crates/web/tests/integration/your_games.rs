@@ -6,14 +6,15 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
-use game_core::state::{InvestigatorId, Phase};
+use game_core::scenario::ScenarioId;
+use game_core::state::{Difficulty, InvestigatorFate, Phase};
 use leptos::prelude::Update as _;
 use leptos::task;
-use protocol::live::{LiveSummary, WaitedOn};
+use protocol::live::LiveSummary;
 use protocol::lobby::Member;
+use protocol::waiting::{Need, WaitsOn};
 use protocol::{
-    AccountId, CampaignEntry, CampaignEntryState, CampaignId, EntryInvestigator, ReplayCause,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, EntryInvestigator, HowItEnded,
     SignedIn, UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsCast as _;
@@ -30,41 +31,102 @@ use crate::more_menu::{choose, open_menu};
 const TAL: AccountId = AccountId(1);
 /// Sam, signed in and looking at the page.
 const SAM: AccountId = AccountId(2);
+/// Alex, another member.
+const ALEX: AccountId = AccountId(3);
 /// Daisy Walker 01002.
 const DAISY: &str = "01002";
 /// Roland Banks 01001.
 const ROLAND: &str = "01001";
+/// Agnes Baker 01004.
+const AGNES: &str = "01004";
+/// Wendy Adams 01005.
+const WENDY: &str = "01005";
+/// Lita Chantler 01117.
+const LITA: &str = "01117";
 
-/// A lobby of The Gathering created by `creator`, named `creator_name`, at
-/// `created_at`, in which Sam has taken Daisy. A lobby has no lead yet.
-fn lobby(
-    campaign_id: &str,
-    creator: AccountId,
-    creator_name: &str,
-    created_at: i64,
-) -> CampaignEntry {
+/// Night of the Zealot at Standard, created by Tal, with Sam's Daisy leading and
+/// Tal's Roland, last played at `at` and standing at `state`.
+fn campaign(campaign_id: &str, at: i64, state: CampaignEntryState) -> CampaignEntry {
     CampaignEntry {
         campaign_id: CampaignId::new(campaign_id),
-        scenario_id: ScenarioId::new("the-gathering"),
-        creator,
-        investigators: vec![EntryInvestigator {
-            investigator: CardCode::new(DAISY),
-            holder: Some(SAM),
-            lead: false,
-        }],
-        names: vec![
-            Member {
-                account: creator,
-                display_name: creator_name.to_string(),
+        campaign: "night-of-the-zealot".to_string(),
+        difficulty: Some(Difficulty::Standard),
+        creator: TAL,
+        investigators: vec![
+            EntryInvestigator {
+                lead: true,
+                ..investigator(DAISY, SAM)
             },
-            Member {
-                account: SAM,
-                display_name: "Sam".to_string(),
-            },
+            investigator(ROLAND, TAL),
         ],
-        last_activity: created_at,
-        state: CampaignEntryState::Lobby,
+        names: [(TAL, "Tal"), (SAM, "Sam"), (ALEX, "Alex")]
+            .map(|(account, name)| Member {
+                account,
+                display_name: name.to_string(),
+            })
+            .to_vec(),
+        last_activity: at,
+        state,
     }
+}
+
+/// The investigator `code`, held by `holder`, alive and playing.
+fn investigator(code: &str, holder: AccountId) -> EntryInvestigator {
+    EntryInvestigator {
+        investigator: CardCode::new(code),
+        holder,
+        lead: false,
+        sitting_out: false,
+        fate: Some(InvestigatorFate::Alive),
+    }
+}
+
+fn the_gathering() -> ScenarioId {
+    ScenarioId::new("the-gathering")
+}
+
+/// In its lobby, waiting on `waits_on`.
+fn lobby(campaign_id: &str, at: i64, waits_on: WaitsOn) -> CampaignEntry {
+    campaign(campaign_id, at, CampaignEntryState::Lobby(waits_on))
+}
+
+/// Before The Midnight Masks, waiting on `waits_on`.
+fn between_scenarios(campaign_id: &str, at: i64, waits_on: WaitsOn) -> CampaignEntry {
+    let next = ScenarioId::new("the-midnight-masks");
+    campaign(
+        campaign_id,
+        at,
+        CampaignEntryState::BetweenScenarios { next, waits_on },
+    )
+}
+
+/// In round 3's Investigation phase of The Gathering, waiting on `waits_on`.
+fn playing(campaign_id: &str, at: i64, waits_on: WaitsOn) -> CampaignEntry {
+    let state = CampaignEntryState::Playing {
+        scenario: the_gathering(),
+        summary: LiveSummary {
+            round: 3,
+            phase: Phase::Investigation,
+            waits_on,
+        },
+    };
+    campaign(campaign_id, at, state)
+}
+
+/// Ended `how`, after The Gathering.
+fn ended(campaign_id: &str, at: i64, how: HowItEnded) -> CampaignEntry {
+    let after = Some(the_gathering());
+    campaign(campaign_id, at, CampaignEntryState::Ended { after, how })
+}
+
+/// Waiting for Tal alone.
+fn for_tal() -> WaitsOn {
+    WaitsOn::Others(vec![TAL])
+}
+
+/// Waiting for the reader's Daisy to answer a prompt.
+fn for_daisy() -> WaitsOn {
+    WaitsOn::You(vec![Need::Prompt(CardCode::new(DAISY))])
 }
 
 /// Mount the page at `Home` with `listing` in the store.
@@ -101,43 +163,6 @@ fn texts(handle: &BoardHandle, sel: &str) -> Vec<String> {
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn lobbies_are_listed_under_lobby_newest_first_each_waiting_for_its_creator() {
-    let mut tals = lobby("g-tal", TAL, "Tal", 1_000);
-    tals.investigators.push(EntryInvestigator {
-        investigator: CardCode::new(ROLAND),
-        holder: Some(TAL),
-        lead: false,
-    });
-    let handle = mount_page(Some(vec![
-        tals,
-        lobby("g-newer", AccountId(3), "Alex", 2_000),
-    ]))
-    .await;
-
-    assert_eq!(texts(&handle, ".games-group-title"), ["Lobby"]);
-    assert_eq!(
-        texts(&handle, ".games-group .game-row .row-status"),
-        ["Waiting for Alex to begin", "Waiting for Tal to begin"],
-        "newest first"
-    );
-    let row = handle
-        .root
-        .query_selector(r#".game-row[href="/campaigns/g-tal"]"#)
-        .expect("query")
-        .expect("Tal's row links to the game");
-    let text = row.text_content().unwrap_or_default();
-    for shown in [
-        "The Gathering",
-        "Daisy Walker",
-        "Sam",
-        "Roland Banks",
-        "Tal",
-    ] {
-        assert!(text.contains(shown), "the row shows {shown}: {text}");
-    }
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
 async fn new_campaign_sits_in_the_heading_and_an_empty_listing_shows_no_group() {
     let handle = mount_page(Some(vec![])).await;
 
@@ -152,334 +177,271 @@ async fn new_campaign_sits_in_the_heading_and_an_empty_listing_shows_no_group() 
     assert!(texts(&handle, ".games-group").is_empty(), "no empty group");
 }
 
-/// Thursday's game, created by Tal, with Sam's Daisy leading and Tal's
-/// Roland, in round 3's Investigation phase, last moving at `at`, waiting on
-/// each of `waiting_on` as Sam sees it.
-fn thursday(campaign_id: &str, at: i64, waiting_on: &[(u32, &str, AccountId)]) -> CampaignEntry {
-    let mut entry = lobby(campaign_id, TAL, "Tal", at);
-    entry.investigators[0].lead = true;
-    entry.investigators.push(EntryInvestigator {
-        investigator: CardCode::new(ROLAND),
-        holder: Some(TAL),
-        lead: false,
-    });
-    entry.state = CampaignEntryState::Live(LiveSummary {
-        round: 3,
-        phase: Phase::Investigation,
-        waiting_on: waiting_on
-            .iter()
-            .map(|&(id, card, holder)| WaitedOn {
-                investigator: InvestigatorId(id),
-                card: CardCode::new(card),
-                holder: Some(holder),
-                yours: holder == SAM,
-            })
-            .collect(),
-        finished: None,
-    });
-    entry
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn the_lead_investigator_alone_wears_the_star() {
-    let handle = mount_page(Some(vec![thursday(
-        "g-thursday",
-        1_000,
-        &[(2, ROLAND, TAL)],
-    )]))
-    .await;
-
-    let seats = handle
+/// The campaigns listed, by id, in the order the page shows them.
+fn listed(handle: &BoardHandle) -> Vec<String> {
+    let rows = handle
         .root
-        .query_selector_all(".game-row .row-investigator")
+        .query_selector_all(".game-row-item")
         .expect("query");
-    let starred: Vec<(String, bool)> = (0..seats.length())
-        .filter_map(|i| seats.item(i))
+    (0..rows.length())
+        .filter_map(|i| rows.item(i))
         .filter_map(|node| node.dyn_into::<Element>().ok())
-        .map(|seat| {
-            let star = seat.query_selector(".lead-star").expect("query");
-            (seat.text_content().unwrap_or_default(), star.is_some())
-        })
-        .collect();
-    assert_eq!(
-        starred.len(),
-        2,
-        "both investigators are listed: {starred:?}"
-    );
-    assert!(
-        starred[0].0.contains("Daisy Walker") && starred[0].1,
-        "Daisy, who leads, wears the star: {starred:?}"
-    );
-    assert!(
-        starred[1].0.contains("Roland Banks") && !starred[1].1,
-        "Roland, who doesn't, does not: {starred:?}"
-    );
-}
-
-/// Thursday's campaign between Begin campaign and Start: Sam's Daisy leads,
-/// Tal's Roland after her, last moving at `at`.
-fn between_scenarios(campaign_id: &str, at: i64) -> CampaignEntry {
-    let mut entry = thursday(campaign_id, at, &[]);
-    entry.state = CampaignEntryState::CampaignPage;
-    entry
+        .filter_map(|item| item.get_attribute("data-game"))
+        .collect()
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_campaign_between_scenarios_is_in_progress_saying_which_scenario_is_next() {
+async fn campaigns_are_listed_in_three_groups_newest_first_with_those_that_need_you_on_top() {
     let handle = mount_page(Some(vec![
-        between_scenarios("g-between", 2_000),
-        lobby("g-lobby", TAL, "Tal", 1_000),
+        stale("c-stale", 9_000, UnresumableCause::Version),
+        ended("c-ended", 7_000, HowItEnded::ByThePlayers),
+        playing("c-tals", 6_000, for_tal()),
+        playing("c-mine", 1_000, for_daisy()),
+        ended("c-lost", 8_000, HowItEnded::Lost),
+        lobby("c-lobby", 5_000, WaitsOn::Investigator),
+        between_scenarios(
+            "c-ready",
+            2_000,
+            WaitsOn::You(vec![Need::NotReady(CardCode::new(DAISY))]),
+        ),
     ]))
     .await;
 
     assert_eq!(
         texts(&handle, ".games-group-title"),
-        ["Lobby", "In progress"]
+        ["In progress", "Finished", "Can't resume"]
     );
     assert_eq!(
-        texts(&handle, ".games-group:last-of-type .row-status"),
-        ["Between scenarios · The Gathering is next"]
+        listed(&handle),
+        ["c-ready", "c-mine", "c-tals", "c-lobby", "c-lost", "c-ended", "c-stale"]
     );
     assert_eq!(
-        texts(&handle, ".games-group:last-of-type .lead-star").len(),
+        texts(&handle, ".game-row.needs-you .row-pill"),
+        ["Daisy Walker isn't ready", "Daisy Walker needs you"],
+        "only the rows that need the reader are highlighted"
+    );
+    assert_eq!(texts(&handle, ".game-row.needs-you").len(), 2);
+    assert_eq!(
+        handle
+            .root
+            .query_selector_all(r#".game-row[href="/campaigns/c-tals"]"#)
+            .expect("query")
+            .length(),
         1,
-        "the lead Begin campaign chose wears the star"
+        "a row opens its campaign's link"
     );
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn an_ended_campaign_is_listed_under_finished_saying_it_ended() {
-    let mut ended = between_scenarios("g-ended", 2_000);
-    ended.state = CampaignEntryState::Ended;
-    let handle = mount_page(Some(vec![ended, between_scenarios("g-between", 1_000)])).await;
+async fn a_group_with_no_campaign_is_left_out() {
+    let handle = mount_page(Some(vec![ended("c-lost", 1_000, HowItEnded::Lost)])).await;
 
-    assert_eq!(
-        texts(&handle, ".games-group-title"),
-        ["In progress", "Finished"]
-    );
-    assert_eq!(
-        texts(&handle, ".games-group:last-of-type .row-status"),
-        ["Ended"]
-    );
-}
-
-/// Thursday's game, finished at `ending`, its last action at `at`.
-fn finished(campaign_id: &str, at: i64, ending: ScenarioEnding) -> CampaignEntry {
-    let mut entry = thursday(campaign_id, at, &[]);
-    if let CampaignEntryState::Live(summary) = &mut entry.state {
-        summary.finished = Some(ending);
-    }
-    entry
+    assert_eq!(texts(&handle, ".games-group-title"), ["Finished"]);
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn finished_games_are_listed_last_under_finished_with_the_ending_reached() {
-    let handle = mount_page(Some(vec![
-        finished("g-no-resolution", 4_000, ScenarioEnding::NoResolution),
-        thursday("g-thursday", 1_000, &[(1, DAISY, SAM)]),
-        finished(
-            "g-resolved",
-            5_000,
-            ScenarioEnding::Resolution(ResolutionId::new(1)),
-        ),
-        thursday("g-tals-turn", 2_000, &[(2, ROLAND, TAL)]),
-    ]))
-    .await;
-
-    assert_eq!(
-        texts(&handle, ".games-group-title"),
-        ["Needs you", "In progress", "Finished"]
-    );
-    assert_eq!(
-        texts(&handle, ".games-group:last-of-type .row-status"),
-        ["Resolution 1", "No resolution reached"],
-        "each finished game says the ending it reached, newest first"
-    );
-    assert_eq!(
-        texts(&handle, ".game-row .row-status").len(),
-        4,
-        "a finished game is listed under no other group"
-    );
-    assert_eq!(texts(&handle, ".row-pill"), ["Daisy Walker needs you"]);
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_game_waiting_on_your_investigator_is_listed_first_under_needs_you_naming_it() {
-    let handle = mount_page(Some(vec![
-        lobby("g-lobby", TAL, "Tal", 3_000),
-        thursday("g-tals-turn", 2_000, &[(2, ROLAND, TAL)]),
-        thursday("g-thursday", 1_000, &[(1, DAISY, SAM)]),
-    ]))
-    .await;
-
-    assert_eq!(
-        texts(&handle, ".games-group-title"),
-        ["Needs you", "Lobby", "In progress"]
-    );
-    let needs_you = handle
-        .root
-        .query_selector(r#".game-row[href="/campaigns/g-thursday"]"#)
-        .expect("query")
-        .expect("Thursday's game is listed");
-    assert_eq!(texts(&handle, ".row-pill"), ["Daisy Walker needs you"]);
-    let text = needs_you.text_content().unwrap_or_default();
-    assert!(
-        text.contains("Round 3 · Investigation · waiting for Sam"),
-        "{text}"
-    );
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_game_waiting_on_another_account_is_in_progress_with_its_round_phase_and_who() {
-    let handle = mount_page(Some(vec![thursday(
-        "g-tals-turn",
-        2_000,
-        &[(2, ROLAND, TAL)],
-    )]))
-    .await;
-
-    assert_eq!(texts(&handle, ".games-group-title"), ["In progress"]);
-    assert_eq!(
-        texts(&handle, ".game-row .row-status"),
-        ["Round 3 · Investigation · waiting for Tal"]
-    );
-    assert!(texts(&handle, ".row-pill").is_empty(), "nothing is Sam's");
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn a_window_waiting_on_two_accounts_names_both_and_needs_you() {
-    let handle = mount_page(Some(vec![thursday(
-        "g-window",
-        2_000,
-        &[(1, DAISY, SAM), (2, ROLAND, TAL)],
-    )]))
-    .await;
-
-    assert_eq!(texts(&handle, ".games-group-title"), ["Needs you"]);
-    assert_eq!(
-        texts(&handle, ".game-row .row-status"),
-        ["Round 3 · Investigation · waiting for Sam and Tal"]
-    );
-    assert_eq!(texts(&handle, ".row-pill"), ["Daisy Walker needs you"]);
-}
-
-/// Thursday's game, last moving at `at`, which this build can't replay for
-/// `reason`, with 340 answers logged, created on build `"older-build"` and
-/// listed by a server running `"newer-build"`.
-pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> CampaignEntry {
-    let mut entry = thursday(campaign_id, at, &[]);
-    entry.state = CampaignEntryState::Unresumable(UnresumableSummary {
-        reason,
-        logged_answers: 340,
-        created_build: Some("older-build".to_string()),
-        server_build: "newer-build".to_string(),
-    });
-    entry
-}
-
-/// The cause of a game stopped by its answer at zero-based `seq` failing
-/// `cause`.
-fn replay(seq: u32, cause: ReplayCause) -> UnresumableCause {
-    UnresumableCause::Replay { seq, cause }
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn an_unresumable_game_is_listed_last_with_where_it_stopped_and_why() {
-    let label = "Investigate: Hallway";
-    let not_found = ReplayCause::OptionNotFound {
-        label: label.to_string(),
-        matches: 0,
+async fn a_row_is_titled_with_its_campaign_and_says_where_it_stands() {
+    let mut never_finished_one = ended("c-6", 1_000, HowItEnded::ByThePlayers);
+    never_finished_one.state = CampaignEntryState::Ended {
+        after: None,
+        how: HowItEnded::ByThePlayers,
     };
     let handle = mount_page(Some(vec![
-        stale("g-stale", 3_000, replay(214, not_found)),
-        thursday("g-tals-turn", 2_000, &[(2, ROLAND, TAL)]),
-        lobby("g-lobby", TAL, "Tal", 1_000),
+        lobby("c-1", 6_000, for_tal()),
+        between_scenarios("c-2", 5_000, for_tal()),
+        playing("c-3", 4_000, for_tal()),
+        ended("c-4", 3_000, HowItEnded::Lost),
+        never_finished_one,
+        stale("c-7", 1_000, UnresumableCause::Version),
     ]))
     .await;
 
     assert_eq!(
-        texts(&handle, ".games-group-title"),
-        ["Lobby", "In progress", "Can't resume on this build"]
+        texts(&handle, ".row-title"),
+        ["Night of the Zealot · Standard"; 6]
     );
-    let row = handle
-        .root
-        .query_selector(r#".game-row[href="/campaigns/g-stale"]"#)
-        .expect("query")
-        .expect("the unresumable game is listed, at its link");
-    let text = row.text_content().unwrap_or_default();
-    for shown in [
-        r#"Stopped at action 215 of 340: no option labelled "Investigate: Hallway""#,
-        "The Gathering",
-        "Created by Tal",
-        "Daisy Walker",
-        "Roland Banks",
-    ] {
-        assert!(text.contains(shown), "the row shows {shown}: {text}");
-    }
-}
-
-#[wasm_bindgen_test::wasm_bindgen_test]
-async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
-    let option = |matches| ReplayCause::OptionNotFound {
-        label: "Investigate: Hallway".to_string(),
-        matches,
-    };
-    let handle = mount_page(Some(vec![
-        stale("g-1", 9_000, replay(0, option(2))),
-        stale("g-2", 8_000, replay(1, ReplayCause::PromptChanged)),
-        stale("g-3", 7_000, replay(2, ReplayCause::Rejected)),
-        stale("g-9", 6_500, replay(4, ReplayCause::Panicked)),
-        stale("g-4", 6_000, replay(3, ReplayCause::Draws)),
-        stale("g-5", 5_000, UnresumableCause::Fingerprint),
-        stale(
-            "g-6",
-            4_000,
-            UnresumableCause::Start("unknown scenario: the-gathering".to_string()),
-        ),
-        stale("g-7", 3_000, UnresumableCause::Version),
-    ]))
-    .await;
-
     assert_eq!(
-        texts(&handle, ".game-row .row-status"),
+        texts(&handle, ".row-place"),
         [
-            r#"Stopped at action 1 of 340: more than one option labelled "Investigate: Hallway""#,
-            "Stopped at action 2 of 340: the game now asks something else here",
-            "Stopped at action 3 of 340: the engine now refuses that answer",
-            "Stopped at action 5 of 340: this build crashes on that answer",
-            "Stopped at action 4 of 340: the shuffle now comes out differently",
-            "The start or setup now comes out differently",
-            "The game no longer starts: unknown scenario: the-gathering",
-            "Stored by an older version of the server",
+            "In the lobby",
+            "Between scenarios · The Midnight Masks is next",
+            "The Gathering · Round 3 · Investigation",
+            "Stopped after The Gathering",
+            "No scenario finished",
+            "The Gathering",
         ]
     );
 }
 
-/// An unresumable game's stored roster can seat investigators its campaign
-/// has none of, which no account holds.
+/// An unknown campaign shows its id, and a record this build can't read leaves
+/// the difficulty and the fates out.
 #[wasm_bindgen_test::wasm_bindgen_test]
-async fn an_unresumable_game_with_no_holders_still_lists_its_investigators() {
-    let mut entry = stale("g-old", 1_000, UnresumableCause::Version);
-    for seat in &mut entry.investigators {
-        seat.holder = None;
+async fn what_this_build_cant_read_is_left_out_of_the_row() {
+    let mut unreadable = stale("c-stale", 1_000, UnresumableCause::Version);
+    unreadable.campaign = "a-later-campaign".to_string();
+    unreadable.difficulty = None;
+    for seated in &mut unreadable.investigators {
+        seated.fate = None;
     }
-    let handle = mount_page(Some(vec![entry])).await;
+    if let CampaignEntryState::Unresumable { scenario, .. } = &mut unreadable.state {
+        *scenario = None;
+    }
+    let handle = mount_page_as(TAL, vec![unreadable]).await;
 
-    assert!(
-        texts(&handle, ".row-holder").is_empty(),
-        "no holder is shown"
-    );
-    let text = texts(&handle, ".game-row").concat();
-    assert!(text.contains("Daisy Walker"), "{text}");
+    assert_eq!(texts(&handle, ".row-title"), ["a-later-campaign"]);
+    assert!(texts(&handle, ".row-place").is_empty());
+    assert_eq!(texts(&handle, ".row-status"), ["Can't be resumed"]);
+    assert_eq!(texts(&handle, ".row-investigator").len(), 2);
+    assert_eq!(rows_with_a_menu(&handle), ["c-stale"], "still deletable");
 }
 
-/// One game of every kind Tal created, and a lobby Alex did.
+/// One pill for each thing the reader can do, and nobody else is named beside
+/// them.
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn a_row_that_needs_you_has_a_pill_for_each_thing_you_can_do() {
+    let (daisy, roland, lita) = (
+        CardCode::new(DAISY),
+        CardCode::new(ROLAND),
+        CardCode::new(LITA),
+    );
+    for (needs, pills) in [
+        (
+            vec![Need::Prompt(daisy.clone()), Need::Prompt(roland.clone())],
+            vec!["Daisy Walker needs you", "Roland Banks needs you"],
+        ),
+        (
+            vec![
+                Need::NotReady(daisy),
+                Need::Offer {
+                    card: lita.clone(),
+                    investigator: roland,
+                },
+            ],
+            vec![
+                "Daisy Walker isn't ready",
+                "Lita Chantler is offered to Roland Banks",
+            ],
+        ),
+        (
+            vec![Need::ChooseWhoEarns(lita)],
+            vec!["Choose who earns Lita Chantler"],
+        ),
+        (vec![Need::Begin], vec!["Ready to begin"]),
+        (vec![Need::Start], vec!["Ready to start"]),
+    ] {
+        let handle = mount_page(Some(vec![between_scenarios(
+            "c-1",
+            1_000,
+            WaitsOn::You(needs),
+        )]))
+        .await;
+
+        assert_eq!(texts(&handle, ".row-pill"), pills);
+        assert!(texts(&handle, ".row-status").is_empty(), "{pills:?}");
+    }
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn a_row_that_doesnt_need_you_says_whom_or_what_it_waits_for() {
+    for (waits_on, says) in [
+        (WaitsOn::Others(vec![TAL]), "Waiting for Tal"),
+        (WaitsOn::Others(vec![TAL, ALEX]), "Waiting for Tal and Alex"),
+        (
+            WaitsOn::Others(vec![AccountId(9)]),
+            "Waiting for a holder who has left",
+        ),
+        (WaitsOn::CreatorToBegin, "Waiting for Tal to begin"),
+        (WaitsOn::CreatorToStart, "Waiting for Tal to start"),
+        (WaitsOn::Investigator, "Waiting for an investigator to join"),
+        (WaitsOn::NextScenario, "The Midnight Masks isn't built yet"),
+    ] {
+        let handle = mount_page(Some(vec![between_scenarios("c-1", 1_000, waits_on)])).await;
+
+        assert_eq!(texts(&handle, ".row-status"), [says]);
+        assert!(texts(&handle, ".row-pill").is_empty(), "{says}");
+        assert!(texts(&handle, ".game-row.needs-you").is_empty(), "{says}");
+    }
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn a_finished_row_says_how_it_ended_and_an_unresumable_one_only_that_it_cant_be() {
+    let handle = mount_page(Some(vec![
+        ended("c-1", 3_000, HowItEnded::ByThePlayers),
+        ended("c-2", 2_000, HowItEnded::Lost),
+        stale("c-3", 1_000, UnresumableCause::Fingerprint),
+    ]))
+    .await;
+
+    assert_eq!(
+        texts(&handle, ".row-status"),
+        ["Ended by the players", "Lost", "Can't be resumed"]
+    );
+}
+
+/// Daisy leads, Roland sits out, Agnes was killed and Wendy driven insane,
+/// held by a member who has left.
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn a_row_names_each_investigator_with_their_holder_and_whether_they_are_still_in_it() {
+    let mut entry = between_scenarios("c-1", 1_000, for_tal());
+    entry.investigators[1].sitting_out = true;
+    entry.investigators.push(EntryInvestigator {
+        fate: Some(InvestigatorFate::Killed),
+        ..investigator(AGNES, ALEX)
+    });
+    entry.investigators.push(EntryInvestigator {
+        fate: Some(InvestigatorFate::Insane),
+        sitting_out: true,
+        ..investigator(WENDY, AccountId(9))
+    });
+    let handle = mount_page(Some(vec![entry])).await;
+
+    assert_eq!(
+        texts(&handle, ".row-investigator"),
+        [
+            "Daisy Walker★Sam",
+            "Roland BanksSitting outTal",
+            "Agnes BakerKilledAlex",
+            "Wendy AdamsDriven insaneholder has left",
+        ]
+    );
+    assert_eq!(
+        texts(&handle, ".row-investigator.sitting-out"),
+        ["Roland BanksSitting outTal"],
+        "one no longer alive is struck, not muted"
+    );
+    assert_eq!(
+        texts(&handle, ".row-investigator s"),
+        ["Agnes Baker", "Wendy Adams"]
+    );
+}
+
+/// A game of The Gathering, last played at `at`, which this build can't replay for
+/// `reason`, with 340 answers logged, created on build `"older-build"` and
+/// listed by a server running `"newer-build"`.
+pub(crate) fn stale(campaign_id: &str, at: i64, reason: UnresumableCause) -> CampaignEntry {
+    let state = CampaignEntryState::Unresumable {
+        scenario: Some(the_gathering()),
+        summary: UnresumableSummary {
+            reason,
+            logged_answers: 340,
+            created_build: Some("older-build".to_string()),
+            server_build: "newer-build".to_string(),
+        },
+    };
+    campaign(campaign_id, at, state)
+}
+
+/// One campaign of every kind Tal created, and a lobby Alex did.
 fn tals_games_and_alexs_lobby() -> Vec<CampaignEntry> {
+    let alexs = CampaignEntry {
+        creator: ALEX,
+        ..lobby("g-alex", 4_000, for_tal())
+    };
     vec![
-        lobby("g-lobby", TAL, "Tal", 5_000),
-        lobby("g-alex", AccountId(3), "Alex", 4_000),
-        thursday("g-live", 3_000, &[(1, DAISY, SAM)]),
-        finished("g-done", 2_000, ScenarioEnding::NoResolution),
+        lobby("g-lobby", 5_000, for_tal()),
+        alexs,
+        playing("g-live", 3_000, for_daisy()),
+        ended("g-done", 2_000, HowItEnded::Lost),
         stale("g-stale", 1_000, UnresumableCause::Version),
     ]
 }

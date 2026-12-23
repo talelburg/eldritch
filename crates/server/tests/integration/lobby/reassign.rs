@@ -202,7 +202,7 @@ async fn after_a_restart_the_home_page_names_the_new_holder() {
     let [entry] = listing.as_slice() else {
         panic!("Sam is a member of one campaign: {listing:?}");
     };
-    let holders: Vec<(CardCode, Option<AccountId>)> = entry
+    let holders: Vec<(CardCode, AccountId)> = entry
         .investigators
         .iter()
         .map(|investigator| (investigator.investigator.clone(), investigator.holder))
@@ -210,9 +210,9 @@ async fn after_a_restart_the_home_page_names_the_new_holder() {
     assert_eq!(
         holders,
         [
-            (daisy_walker::CODE, Some(members.tal)),
-            (roland_banks::CODE, Some(members.tal)),
-            (agnes_baker::CODE, Some(members.tal)),
+            (daisy_walker::CODE, members.tal),
+            (roland_banks::CODE, members.tal),
+            (agnes_baker::CODE, members.tal),
         ]
     );
 }

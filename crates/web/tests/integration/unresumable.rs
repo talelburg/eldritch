@@ -129,11 +129,70 @@ async fn a_members_unresumable_game_adds_where_it_stopped_both_builds_and_that_i
     );
 }
 
+/// The card gives each reason in plain words, one campaign at a time.
+#[wasm_bindgen_test]
+async fn each_reason_a_game_cannot_resume_reads_in_plain_words() {
+    let replay = |seq, cause| UnresumableCause::Replay { seq, cause };
+    let option = |matches| ReplayCause::OptionNotFound {
+        label: "Investigate: Hallway".to_string(),
+        matches,
+    };
+    for (reason, words) in [
+        (
+            replay(214, option(0)),
+            r#"Stopped at action 215 of 340: no option labelled "Investigate: Hallway""#,
+        ),
+        (
+            replay(0, option(2)),
+            r#"Stopped at action 1 of 340: more than one option labelled "Investigate: Hallway""#,
+        ),
+        (
+            replay(1, ReplayCause::PromptChanged),
+            "Stopped at action 2 of 340: the game now asks something else here",
+        ),
+        (
+            replay(2, ReplayCause::Rejected),
+            "Stopped at action 3 of 340: the engine now refuses that answer",
+        ),
+        (
+            replay(4, ReplayCause::Panicked),
+            "Stopped at action 5 of 340: this build crashes on that answer",
+        ),
+        (
+            replay(3, ReplayCause::Draws),
+            "Stopped at action 4 of 340: the shuffle now comes out differently",
+        ),
+        (
+            UnresumableCause::Fingerprint,
+            "The start or setup now comes out differently",
+        ),
+        (
+            UnresumableCause::Start("unknown scenario: the-gathering".to_string()),
+            "The game no longer starts: unknown scenario: the-gathering",
+        ),
+        (
+            UnresumableCause::Version,
+            "Stored by an older version of the server",
+        ),
+    ] {
+        let client = ClientState {
+            status: ConnStatus::Unresumable,
+            campaign_id: Some(CampaignId::new("g-stale")),
+            campaigns: Some(vec![your_games::stale("g-stale", 1_000, reason)]),
+            ..ClientState::default()
+        };
+        let handle = common::mount_board(client, cards::TEST_REGISTRIES).await;
+        task::tick().await;
+
+        assert_eq!(common::texts_in(&handle.root, ".ur-reason"), [words]);
+    }
+}
+
 /// A campaign this build can't read stores no build it was created on.
 #[wasm_bindgen_test]
 async fn an_unreadable_campaign_says_why_and_names_no_builds() {
     let mut stale = your_games::stale("g-stale", 1_000, UnresumableCause::Version);
-    if let CampaignEntryState::Unresumable(summary) = &mut stale.state {
+    if let CampaignEntryState::Unresumable { summary, .. } = &mut stale.state {
         summary.created_build = None;
     }
     let client = ClientState {

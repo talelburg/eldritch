@@ -290,8 +290,10 @@ async fn the_home_page_lists_a_begun_campaign_between_scenarios_with_its_next_sc
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
-    assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
+    let CampaignEntryState::BetweenScenarios { next, .. } = &entry.state else {
+        panic!("listed between scenarios, got {:?}", entry.state);
+    };
+    assert_eq!(next.as_str(), TEST_SCENARIO_ID);
     let holders: Vec<_> = entry
         .investigators
         .iter()
@@ -306,9 +308,9 @@ async fn the_home_page_lists_a_begun_campaign_between_scenarios_with_its_next_sc
     assert_eq!(
         holders,
         [
-            (daisy_walker::CODE, Some(members.sam), true),
-            (roland_banks::CODE, Some(members.tal), false),
-            (agnes_baker::CODE, Some(members.tal), false)
+            (daisy_walker::CODE, members.sam, true),
+            (roland_banks::CODE, members.tal, false),
+            (agnes_baker::CODE, members.tal, false)
         ]
     );
 }

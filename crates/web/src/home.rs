@@ -10,17 +10,18 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use game_core::card_registry::CardRegistry;
+use game_core::scenario::ScenarioId;
 use game_core::state::Phase;
 use js_sys::Date;
 use leptos::prelude::*;
-use protocol::live::LiveSummary;
 use protocol::permission;
-use protocol::{AccountId, CampaignEntry, CampaignEntryState};
+use protocol::waiting::{Need, WaitsOn};
+use protocol::{CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded};
 use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, ConnStatus, Screen};
-use crate::{delete_campaign, names, registry, transport, unresumable_summary, url};
+use crate::{campaign_page, delete_campaign, names, registry, transport, url};
 
 /// The "Your campaigns" page. Renders only at [`Screen::Home`], and is
 /// `inert` while the sign-in card covers it.
@@ -58,49 +59,44 @@ pub fn HomeView() -> impl IntoView {
 /// A group of the page, in the order the page shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
-    /// Started games waiting on an investigator the account holds.
-    NeedsYou,
-    /// Games still in their lobby.
-    Lobby,
-    /// Started games waiting on someone else, or on nobody, and campaigns
-    /// between scenarios.
+    /// Campaigns in their lobby, between scenarios or playing a game.
     InProgress,
-    /// Finished games: their scenario reached an ending and finished
-    /// resolving it. Ended campaigns too, their row saying "Ended".
+    /// Ended campaigns.
     Finished,
-    /// Started games this build can't replay.
+    /// Campaigns this build can't play on.
     Unresumable,
 }
 
 impl Group {
-    /// The group an entry is listed under. A finished game is listed only
-    /// under [`Group::Finished`].
+    /// The group an entry is listed under.
     fn of(entry: &CampaignEntry) -> Self {
         match &entry.state {
-            CampaignEntryState::Lobby => Group::Lobby,
-            CampaignEntryState::Live(summary) if summary.finished.is_some() => Group::Finished,
-            // TODO(#1670): an ended campaign's own place in the groups.
-            CampaignEntryState::Ended => Group::Finished,
-            CampaignEntryState::Live(summary) if summary.needs_you() => Group::NeedsYou,
-            CampaignEntryState::Live(_) | CampaignEntryState::CampaignPage => Group::InProgress,
-            CampaignEntryState::Unresumable(_) => Group::Unresumable,
+            CampaignEntryState::Lobby(_)
+            | CampaignEntryState::BetweenScenarios { .. }
+            | CampaignEntryState::Playing { .. } => Group::InProgress,
+            CampaignEntryState::Ended { .. } => Group::Finished,
+            CampaignEntryState::Unresumable { .. } => Group::Unresumable,
         }
     }
 
     /// The group's heading.
     fn title(self) -> &'static str {
         match self {
-            Group::NeedsYou => "Needs you",
-            Group::Lobby => "Lobby",
             Group::InProgress => "In progress",
             Group::Finished => "Finished",
-            Group::Unresumable => "Can't resume on this build",
+            Group::Unresumable => "Can't resume",
         }
     }
 }
 
-/// `entries` in their groups, in group order, each group's newest first. A
-/// group with no entry is absent.
+/// Whether `entry`'s campaign needs the account it is listed to (GLOSSARY
+/// **Needs you**).
+fn needs_you(entry: &CampaignEntry) -> bool {
+    entry.state.waits_on().is_some_and(WaitsOn::needs_you)
+}
+
+/// `entries` in their groups, in group order. In each, those that need the
+/// account come first, then the newest. A group with no entry is absent.
 fn grouped(entries: &[CampaignEntry]) -> Vec<(Group, Vec<CampaignEntry>)> {
     let mut groups: BTreeMap<Group, Vec<CampaignEntry>> = BTreeMap::new();
     for entry in entries {
@@ -112,7 +108,7 @@ fn grouped(entries: &[CampaignEntry]) -> Vec<(Group, Vec<CampaignEntry>)> {
     groups
         .into_iter()
         .map(|(group, mut entries)| {
-            entries.sort_by_key(|entry| Reverse(entry.last_activity));
+            entries.sort_by_key(|entry| Reverse((needs_you(entry), entry.last_activity)));
             (group, entries)
         })
         .collect()
@@ -150,87 +146,168 @@ fn GameRow(entry: CampaignEntry) -> impl IntoView {
         })
     });
     let cards = registry::use_cards();
-    let name = |account: AccountId| entry.name(account).unwrap_or("Unknown").to_owned();
     let investigators = entry
         .investigators
         .iter()
-        .map(|seat| {
-            let investigator = names::card_name(cards, &seat.investigator);
-            let holder = seat.holder.map(name);
-            view! {
-                <li class="row-investigator">
-                    {investigator}
-                    {seat.lead.then(|| view! { <span class="lead-star">"★"</span> })}
-                    {holder.map(|holder| view! { <span class="row-holder">{holder}</span> })}
-                </li>
-            }
-        })
+        .map(|seated| investigator(cards, &entry, seated))
         .collect_view();
     view! {
         <div class="game-row-item" data-game=entry.campaign_id.as_str().to_owned()>
-        <a class="game-row" href=url::campaign_path(&entry.campaign_id)>
-            <span class="row-scenario">{names::scenario_name(&entry.scenario_id).to_owned()}</span>
-            <span class="row-creator">{format!("Created by {}", name(creator))}</span>
+        <a
+            class="game-row"
+            class:needs-you=needs_you(&entry)
+            href=url::campaign_path(&entry.campaign_id)
+        >
+            <div class="row-campaign">
+                <span class="row-title">{title(&entry)}</span>
+                {place(&entry).map(|place| view! { <span class="row-place">{place}</span> })}
+            </div>
             <ul class="row-investigators">{investigators}</ul>
-            {pills(cards, &entry)}
-            <span class="row-status">{status_line(&entry)}</span>
-            <span class="row-activity">{local_time(entry.last_activity)}</span>
+            <div class="row-right">
+                {right_side(cards, &entry)}
+                <span class="row-activity">{local_time(entry.last_activity)}</span>
+            </div>
         </a>
         <MoreMenu entries=entries/>
         </div>
     }
 }
 
-/// A pill for each waited-on investigator the account holds, naming it:
-/// "Daisy Walker needs you". None for a game that doesn't need the account.
-fn pills(cards: &'static CardRegistry, entry: &CampaignEntry) -> impl IntoView {
-    let CampaignEntryState::Live(summary) = &entry.state else {
-        return Vec::new();
+/// `seated`, an investigator of `entry`: their name, struck through with their
+/// fate beside it once they are killed or insane, muted while they sit out,
+/// the ★ if they lead, and their holder's name.
+fn investigator(
+    cards: &'static CardRegistry,
+    entry: &CampaignEntry,
+    seated: &EntryInvestigator,
+) -> impl IntoView {
+    let name = names::card_name(cards, &seated.investigator);
+    let fate = seated.fate.and_then(campaign_page::fate_words);
+    let sitting_out = seated.sitting_out && fate.is_none();
+    let name = if fate.is_some() {
+        view! { <s>{name}</s> }.into_any()
+    } else {
+        name.into_any()
     };
-    summary
-        .yours()
-        .map(|waited| {
-            let text = format!("{} needs you", names::card_name(cards, &waited.card));
-            view! { <span class="row-pill">{text}</span> }
-        })
-        .collect()
-}
-
-/// What a row says of where its game stands.
-fn status_line(entry: &CampaignEntry) -> String {
-    match &entry.state {
-        CampaignEntryState::Lobby => format!(
-            "Waiting for {} to begin",
-            entry.name(entry.creator).unwrap_or("its creator")
-        ),
-        CampaignEntryState::CampaignPage => format!(
-            "Between scenarios · {} is next",
-            names::scenario_name(&entry.scenario_id)
-        ),
-        CampaignEntryState::Live(LiveSummary {
-            finished: Some(ending),
-            ..
-        }) => names::ending_title(*ending),
-        CampaignEntryState::Live(summary) => live_status(entry, summary),
-        CampaignEntryState::Ended => "Ended".to_owned(),
-        CampaignEntryState::Unresumable(summary) => unresumable_summary::stopped(summary),
+    // The listing names members only, and a holder who left still holds
+    // their used investigators.
+    let holder = entry
+        .name(seated.holder)
+        .unwrap_or("holder has left")
+        .to_owned();
+    view! {
+        <li class="row-investigator" class:sitting-out=sitting_out>
+            {name}
+            {fate.map(|fate| view! { <span class="row-fate">{fate}</span> })}
+            {sitting_out.then(|| view! { <span class="row-sitting-out">"Sitting out"</span> })}
+            {seated.lead.then(|| view! { <span class="lead-star">"★"</span> })}
+            <span class="row-holder">{holder}</span>
+        </li>
     }
 }
 
-/// "Round {n} · {Phase} · waiting for {accounts}", the accounts holding the
-/// investigators the live prompt waits on, joined with "and". The last part
-/// is left off when nobody is waited on.
-fn live_status(entry: &CampaignEntry, summary: &LiveSummary) -> String {
-    let place = format!("Round {} · {}", summary.round, phase_name(summary.phase));
-    let waiting_for: Vec<&str> = summary
-        .waiting_for()
-        .into_iter()
-        .map(|account| entry.name(account).unwrap_or("Unknown"))
-        .collect();
-    if waiting_for.is_empty() {
-        place
-    } else {
-        format!("{place} · waiting for {}", joined_with_and(&waiting_for))
+/// "Night of the Zealot · Standard", or the campaign alone when its difficulty
+/// can't be read.
+fn title(entry: &CampaignEntry) -> String {
+    let campaign = names::campaign_name(&entry.campaign);
+    match entry.difficulty {
+        Some(difficulty) => format!("{campaign} · {}", names::difficulty_name(difficulty)),
+        None => campaign.to_owned(),
+    }
+}
+
+/// Where the campaign stands, under its title: `None` for an unresumable one
+/// that names no scenario.
+fn place(entry: &CampaignEntry) -> Option<String> {
+    match &entry.state {
+        CampaignEntryState::Lobby(_) => Some("In the lobby".to_owned()),
+        CampaignEntryState::BetweenScenarios { next, .. } => Some(format!(
+            "Between scenarios · {} is next",
+            names::scenario_name(next)
+        )),
+        CampaignEntryState::Playing { scenario, summary } => Some(format!(
+            "{} · Round {} · {}",
+            names::scenario_name(scenario),
+            summary.round,
+            phase_name(summary.phase)
+        )),
+        CampaignEntryState::Ended { after, .. } => Some(after.as_ref().map_or_else(
+            || "No scenario finished".to_owned(),
+            |after| format!("Stopped after {}", names::scenario_name(after)),
+        )),
+        CampaignEntryState::Unresumable { scenario, .. } => scenario
+            .as_ref()
+            .map(|scenario| names::scenario_name(scenario).to_owned()),
+    }
+}
+
+/// What a pill says of `need`: one thing the account can do.
+fn need_words(cards: &'static CardRegistry, need: &Need) -> String {
+    let name = |code| names::card_name(cards, code);
+    match need {
+        Need::Prompt(investigator) => format!("{} needs you", name(investigator)),
+        Need::NotReady(investigator) => format!("{} isn't ready", name(investigator)),
+        Need::Offer { card, investigator } => {
+            format!("{} is offered to {}", name(card), name(investigator))
+        }
+        Need::ChooseWhoEarns(card) => format!("Choose who earns {}", name(card)),
+        Need::Begin => "Ready to begin".to_owned(),
+        Need::Start => "Ready to start".to_owned(),
+    }
+}
+
+/// What the row says on the right: what the campaign waits on, how it ended, or
+/// that it can't be resumed.
+fn right_side(cards: &'static CardRegistry, entry: &CampaignEntry) -> AnyView {
+    match &entry.state {
+        CampaignEntryState::Lobby(waits_on) => waiting(cards, entry, waits_on, None),
+        CampaignEntryState::BetweenScenarios { next, waits_on } => {
+            waiting(cards, entry, waits_on, Some(next))
+        }
+        CampaignEntryState::Playing { summary, .. } => {
+            waiting(cards, entry, &summary.waits_on, None)
+        }
+        CampaignEntryState::Ended { how, .. } => status(match how {
+            HowItEnded::ByThePlayers => "Ended by the players",
+            HowItEnded::Lost => "Lost",
+        }),
+        CampaignEntryState::Unresumable { .. } => status("Can't be resumed"),
+    }
+}
+
+/// The one line of a row that doesn't need the account.
+fn status(words: impl Into<String>) -> AnyView {
+    view! { <span class="row-status">{words.into()}</span> }.into_any()
+}
+
+/// What `entry`'s campaign, whose next scenario is `next`, waits on: a pill for
+/// each thing the account can do, or else whom or what it waits for. Nothing
+/// for a game that waits on nobody.
+fn waiting(
+    cards: &'static CardRegistry,
+    entry: &CampaignEntry,
+    waits_on: &WaitsOn,
+    next: Option<&ScenarioId>,
+) -> AnyView {
+    let name = |account| entry.name(account).unwrap_or("a holder who has left");
+    match waits_on {
+        WaitsOn::You(needs) => needs
+            .iter()
+            .map(|need| view! { <span class="row-pill">{need_words(cards, need)}</span> })
+            .collect_view()
+            .into_any(),
+        WaitsOn::Others(accounts) if accounts.is_empty() => ().into_any(),
+        WaitsOn::Others(accounts) => {
+            let accounts: Vec<&str> = accounts.iter().map(|account| name(*account)).collect();
+            status(format!("Waiting for {}", joined_with_and(&accounts)))
+        }
+        WaitsOn::CreatorToBegin => status(format!("Waiting for {} to begin", name(entry.creator))),
+        WaitsOn::CreatorToStart => status(format!("Waiting for {} to start", name(entry.creator))),
+        WaitsOn::Investigator => status("Waiting for an investigator to join"),
+        WaitsOn::NextScenario => status(format!(
+            "{} isn't built yet",
+            next.map_or("The next scenario", names::scenario_name)
+        )),
     }
 }
 

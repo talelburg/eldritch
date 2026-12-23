@@ -7,6 +7,7 @@
 //! starting the server afresh.
 
 use cards::impls::{daisy_walker, roland_banks};
+use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
 use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::{
@@ -194,8 +195,11 @@ async fn an_unresumable_game_opens_the_page_with_the_notice_and_start_works_afte
     let listing = your_games::listing_for(members.addr, TEST_ACCOUNT).await;
     assert_eq!(
         listing[0].state,
-        CampaignEntryState::Unresumable(summary),
-        "the home page's row says the same"
+        CampaignEntryState::Unresumable {
+            scenario: Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
+            summary
+        },
+        "the listing's entry says the same"
     );
 
     let (scenario, view) = abandon_seen_by_both(&mut members).await;

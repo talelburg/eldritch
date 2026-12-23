@@ -49,7 +49,8 @@ Then in any order, as their blockers allow:
 | [#1761](https://github.com/talelburg/eldritch/issues/1761) — the guide's text leaves out the encounter-set icons and the words that point to them | ✅ PR #1768 |
 | [#1767](https://github.com/talelburg/eldritch/issues/1767) — the guide's bold and italics, as printed; before #1684 | ✅ PR #1769 |
 | [#1669](https://github.com/talelburg/eldritch/issues/1669) — the campaign log drawer | ✅ PR #1770 |
-| [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ⏳ |
+| [#1670](https://github.com/talelburg/eldritch/issues/1670) — the home page lists campaigns | ✅ PR #1772 |
+| [#1771](https://github.com/talelburg/eldritch/issues/1771) — after Resolution 3, Lita can join any living investigator, used or not | ⏳ |
 | [#1671](https://github.com/talelburg/eldritch/issues/1671) — a finished campaign's page | ⏳ |
 | [#1672](https://github.com/talelburg/eldritch/issues/1672) — the dev start | ⏳ |
 | [#1063](https://github.com/talelburg/eldritch/issues/1063) — taboo versions (Elusive 01050, Dr. Milan Christopher 01033) | ⏳ |

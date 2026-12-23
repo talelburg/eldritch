@@ -1,8 +1,7 @@
 //! What the client says of a game the server can't resume.
 //!
-//! Where it stopped and why, the builds, and that it is kept. The "Your
-//! campaigns" row, the campaign page's notice and the unresumable-game overlay
-//! share it.
+//! Where it stopped and why, the builds, and that it is kept. The campaign
+//! page's notice and the unresumable-game overlay share it.
 
 use leptos::prelude::*;
 use protocol::{ReplayCause, UnresumableCause, UnresumableSummary};
@@ -10,7 +9,7 @@ use protocol::{ReplayCause, UnresumableCause, UnresumableSummary};
 /// Where an unresumable game stopped and why, in plain words: "Stopped at
 /// action {n} of {count}: {why}" for a logged answer that no longer
 /// replays, and a sentence of its own for a game that stopped before any.
-pub(crate) fn stopped(summary: &UnresumableSummary) -> String {
+fn stopped(summary: &UnresumableSummary) -> String {
     match &summary.reason {
         UnresumableCause::Replay { seq, cause } => format!(
             "Stopped at action {} of {}: {}",
