@@ -149,7 +149,11 @@ async fn entry(
     account: AccountId,
     campaign: MemberCampaign,
 ) -> Result<Option<CampaignEntry>, StatusCode> {
-    let Some((stands, lead)) = stands(state, account, &campaign).await? else {
+    let Some(Standing {
+        state: stands_at,
+        lead,
+    }) = standing(state, account, &campaign).await?
+    else {
         return Ok(None);
     };
     let MemberCampaign {
@@ -161,7 +165,7 @@ async fn entry(
     let members = campaign::named_members(&state.db, &campaign_id)
         .await
         .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
-    let investigators = campaign::investigators(&state.db, &campaign_id)
+    let investigators = campaign::listed_investigators(&state.db, &campaign_id)
         .await
         .map_err(|error| auth::internal_error("reading a campaign's investigators", &error))?;
     // A lobby stores no record: nobody in it has a fate yet, and it will be
@@ -176,12 +180,15 @@ async fn entry(
     };
     let investigators = investigators
         .into_iter()
-        .map(|seated| EntryInvestigator {
-            fate: fate(&seated.investigator),
-            lead: lead.as_ref() == Some(&seated.investigator),
-            investigator: seated.investigator,
-            holder: seated.holder,
-            sitting_out: seated.sitting_out,
+        .map(|seated| {
+            let investigator = CardCode::new(seated.investigator);
+            EntryInvestigator {
+                fate: fate(&investigator),
+                lead: lead.as_ref() == Some(&investigator),
+                investigator,
+                holder: AccountId(seated.holder),
+                sitting_out: seated.sitting_out,
+            }
         })
         .collect();
     let difficulty = match &record {
@@ -197,24 +204,30 @@ async fn entry(
             investigators,
             last_activity,
         },
-        stands,
+        stands_at,
     )))
 }
 
-/// Where `campaign` stands, as `account` is told it, and who leads it: `None`
-/// if its current game is gone, or fails to load.
+/// Where a listed campaign stands, and who leads it.
+struct Standing {
+    state: CampaignEntryState,
+    /// `None` in a lobby, and for a game that doesn't load.
+    lead: Option<CardCode>,
+}
+
+/// Where `campaign` stands, as `account` is told it: `None` if its current game is gone, or fails to load.
 ///
-/// A campaign its players ended is finished whatever else is true of it, so
+/// A campaign its players ended stays ended whatever else is true of it, so
 /// nothing more of it is read, and no deploy moves it.
 ///
 /// # Errors
 ///
 /// `500` if the database failed.
-async fn stands(
+async fn standing(
     state: &AppState,
     account: AccountId,
     campaign: &MemberCampaign,
-) -> Result<Option<(CampaignEntryState, Option<CardCode>)>, StatusCode> {
+) -> Result<Option<Standing>, StatusCode> {
     let MemberCampaign {
         campaign_id,
         row,
@@ -222,7 +235,7 @@ async fn stands(
         last_finished,
         ..
     } = campaign;
-    let finished = |how| CampaignEntryState::Finished {
+    let ended = |how| CampaignEntryState::Ended {
         after: last_finished.clone(),
         how,
     };
@@ -231,13 +244,16 @@ async fn stands(
         summary: session::unresumable_summary(reason.cause(), 0, None),
     };
     if row.ended_at.is_some() {
-        return Ok(Some((finished(HowItEnded::ByThePlayers), lead.clone())));
+        return Ok(Some(Standing {
+            state: ended(HowItEnded::ByThePlayers),
+            lead: lead.clone(),
+        }));
     }
     let found = row.find_campaign(state.campaigns);
-    Ok(Some(match row.stage() {
+    let (state, lead) = match row.stage() {
         RowStage::Lobby => {
             let first = found.and_then(|campaign| campaign::first_scenario(&campaign));
-            let stands = match first {
+            let state = match first {
                 Ok(_) => {
                     let picks = campaign::picks(&state.db, campaign_id)
                         .await
@@ -246,7 +262,7 @@ async fn stands(
                 }
                 Err(reason) => unreadable(&reason),
             };
-            (stands, None)
+            (state, None)
         }
         RowStage::CampaignPage => {
             let page = match found {
@@ -262,7 +278,7 @@ async fn stands(
                 Err(reason) => Err(reason),
             };
             match page.map(|page| page.view()) {
-                Ok(page) if page.ended => (finished(HowItEnded::Lost), lead.clone()),
+                Ok(page) if page.ended => (ended(HowItEnded::Lost), lead.clone()),
                 Ok(page) => {
                     let waits_on = waiting::between_scenarios(
                         &page.membership,
@@ -285,12 +301,16 @@ async fn stands(
         RowStage::Game(game_id) => {
             return Ok(playing(state, account, campaign_id, game_id)
                 .await?
-                .map(|(stands, leads)| (stands, leads.or_else(|| lead.clone()))));
+                .map(|standing| Standing {
+                    lead: standing.lead.or_else(|| lead.clone()),
+                    ..standing
+                }));
         }
-    }))
+    };
+    Ok(Some(Standing { state, lead }))
 }
 
-/// [`stands`] for a campaign whose current game is `game_id`, loaded through
+/// [`standing`] for a campaign whose current game is `game_id`, loaded through
 /// the room registry: being played, with who leads it, or unresumable with the
 /// reason its room holds and the scenario its stored inputs name.
 ///
@@ -302,7 +322,7 @@ async fn playing(
     account: AccountId,
     campaign_id: &CampaignId,
     game_id: &GameId,
-) -> Result<Option<(CampaignEntryState, Option<CardCode>)>, StatusCode> {
+) -> Result<Option<Standing>, StatusCode> {
     let connection = match state.rooms.get_or_load(campaign_id).await {
         Ok(connection) => connection,
         // Gone since the listing was read.
@@ -323,11 +343,13 @@ async fn playing(
             let scenario = live.state().scenario_id.clone();
             let scenario =
                 scenario.expect("playing: a game started from its inputs has a scenario");
-            let stands = CampaignEntryState::Playing {
-                scenario,
-                summary: live.summary_for(account),
-            };
-            (stands, live.lead().cloned())
+            Standing {
+                state: CampaignEntryState::Playing {
+                    scenario,
+                    summary: live.summary_for(account),
+                },
+                lead: live.lead().cloned(),
+            }
         })
         .await;
     let cause = match live {
@@ -339,16 +361,16 @@ async fn playing(
     let game = store::started_game(&state.db, game_id)
         .await
         .map_err(|error| auth::internal_error("reading an unresumable game", &error))?;
-    Ok(game.map(|game| {
-        let stands = CampaignEntryState::Unresumable {
+    Ok(game.map(|game| Standing {
+        state: CampaignEntryState::Unresumable {
             scenario: scenario_of(&game.inputs),
             summary: session::unresumable_summary(
                 cause,
                 game.logged_answers,
                 Some(game.created_build),
             ),
-        };
-        (stands, None)
+        },
+        lead: None,
     }))
 }
 

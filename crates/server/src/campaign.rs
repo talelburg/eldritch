@@ -318,30 +318,28 @@ pub(crate) async fn read(
     Ok(row.map(campaign_row))
 }
 
-/// A `campaigns` row's columns as [`read`] selects them: the campaign, the
-/// creator, the record's format and JSON, the current game and when its players
-/// ended it.
-type RowColumns = (
-    String,
-    i64,
-    Option<i64>,
-    Option<String>,
-    Option<String>,
-    Option<i64>,
-);
+/// The columns of a `campaigns` row that a [`CampaignRow`] holds.
+#[derive(sqlx::FromRow)]
+struct RowColumns {
+    campaign: String,
+    creator: i64,
+    record_format: Option<i64>,
+    record: Option<String>,
+    current_game: Option<String>,
+    ended_at: Option<i64>,
+}
 
 /// The row `columns` hold.
-fn campaign_row(
-    (campaign, creator, record_format, record, current_game, ended_at): RowColumns,
-) -> CampaignRow {
+fn campaign_row(columns: RowColumns) -> CampaignRow {
     CampaignRow {
-        campaign,
-        creator: AccountId(creator),
-        record: record_format
-            .zip(record)
+        campaign: columns.campaign,
+        creator: AccountId(columns.creator),
+        record: columns
+            .record_format
+            .zip(columns.record)
             .map(|(format, json)| StoredRecord { format, json }),
-        current_game: current_game.map(GameId::new),
-        ended_at,
+        current_game: columns.current_game.map(GameId::new),
+        ended_at: columns.ended_at,
     }
 }
 
@@ -385,7 +383,7 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
 /// # Errors
 ///
 /// The database failed, or an investigator's stored deck doesn't read.
-pub(crate) async fn page_view(
+async fn page_view(
     db: &SqlitePool,
     campaign_id: &CampaignId,
     scenario_id: ScenarioId,
@@ -467,6 +465,36 @@ pub(crate) async fn investigators(
             fate: InvestigatorFate::default(),
         })
         .collect())
+}
+
+/// One of a campaign's investigators, as a row of "Your campaigns" shows them.
+#[derive(sqlx::FromRow)]
+pub(crate) struct ListedInvestigator {
+    /// Their card code.
+    pub(crate) investigator: String,
+    /// The account holding them.
+    pub(crate) holder: i64,
+    /// Whether they sit out.
+    pub(crate) sitting_out: bool,
+}
+
+/// The campaign `campaign_id`'s investigators, in seating order, without their
+/// decks: a deck that doesn't read keeps nobody out of the listing.
+///
+/// # Errors
+///
+/// The database failed.
+pub(crate) async fn listed_investigators(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Vec<ListedInvestigator>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT investigator, holder, sitting_out FROM campaign_investigators \
+         WHERE campaign_id = ? ORDER BY position",
+    )
+    .bind(campaign_id.as_str())
+    .fetch_all(db)
+    .await
 }
 
 /// A `campaign_investigators` row's columns as [`investigator_rows`] selects
@@ -687,12 +715,8 @@ pub(crate) struct MemberCampaign {
 #[derive(sqlx::FromRow)]
 struct MemberColumns {
     campaign_id: String,
-    campaign: String,
-    creator: i64,
-    record_format: Option<i64>,
-    record: Option<String>,
-    current_game: Option<String>,
-    ended_at: Option<i64>,
+    #[sqlx(flatten)]
+    row: RowColumns,
     lead: Option<String>,
     last_finished: Option<String>,
     last_activity: i64,
@@ -730,14 +754,7 @@ pub(crate) async fn all_of(
         .into_iter()
         .map(|columns| MemberCampaign {
             campaign_id: CampaignId::new(columns.campaign_id),
-            row: campaign_row((
-                columns.campaign,
-                columns.creator,
-                columns.record_format,
-                columns.record,
-                columns.current_game,
-                columns.ended_at,
-            )),
+            row: campaign_row(columns.row),
             lead: columns.lead.map(CardCode::new),
             last_finished: columns.last_finished.map(ScenarioId::new),
             last_activity: columns.last_activity,

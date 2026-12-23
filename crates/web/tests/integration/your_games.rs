@@ -114,9 +114,9 @@ fn playing(campaign_id: &str, at: i64, waits_on: WaitsOn) -> CampaignEntry {
 }
 
 /// Ended `how`, after The Gathering.
-fn finished(campaign_id: &str, at: i64, how: HowItEnded) -> CampaignEntry {
+fn ended(campaign_id: &str, at: i64, how: HowItEnded) -> CampaignEntry {
     let after = Some(the_gathering());
-    campaign(campaign_id, at, CampaignEntryState::Finished { after, how })
+    campaign(campaign_id, at, CampaignEntryState::Ended { after, how })
 }
 
 /// Waiting for Tal alone.
@@ -194,10 +194,10 @@ fn listed(handle: &BoardHandle) -> Vec<String> {
 async fn campaigns_are_listed_in_three_groups_newest_first_with_those_that_need_you_on_top() {
     let handle = mount_page(Some(vec![
         stale("c-stale", 9_000, UnresumableCause::Version),
-        finished("c-ended", 7_000, HowItEnded::ByThePlayers),
+        ended("c-ended", 7_000, HowItEnded::ByThePlayers),
         playing("c-tals", 6_000, for_tal()),
         playing("c-mine", 1_000, for_daisy()),
-        finished("c-lost", 8_000, HowItEnded::Lost),
+        ended("c-lost", 8_000, HowItEnded::Lost),
         lobby("c-lobby", 5_000, WaitsOn::Investigator),
         between_scenarios(
             "c-ready",
@@ -234,15 +234,15 @@ async fn campaigns_are_listed_in_three_groups_newest_first_with_those_that_need_
 
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn a_group_with_no_campaign_is_left_out() {
-    let handle = mount_page(Some(vec![finished("c-lost", 1_000, HowItEnded::Lost)])).await;
+    let handle = mount_page(Some(vec![ended("c-lost", 1_000, HowItEnded::Lost)])).await;
 
     assert_eq!(texts(&handle, ".games-group-title"), ["Finished"]);
 }
 
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn a_row_is_titled_with_its_campaign_and_says_where_it_stands() {
-    let mut never_finished_one = finished("c-6", 1_000, HowItEnded::ByThePlayers);
-    never_finished_one.state = CampaignEntryState::Finished {
+    let mut never_finished_one = ended("c-6", 1_000, HowItEnded::ByThePlayers);
+    never_finished_one.state = CampaignEntryState::Ended {
         after: None,
         how: HowItEnded::ByThePlayers,
     };
@@ -250,7 +250,7 @@ async fn a_row_is_titled_with_its_campaign_and_says_where_it_stands() {
         lobby("c-1", 6_000, for_tal()),
         between_scenarios("c-2", 5_000, for_tal()),
         playing("c-3", 4_000, for_tal()),
-        finished("c-4", 3_000, HowItEnded::Lost),
+        ended("c-4", 3_000, HowItEnded::Lost),
         never_finished_one,
         stale("c-7", 1_000, UnresumableCause::Version),
     ]))
@@ -366,8 +366,8 @@ async fn a_row_that_doesnt_need_you_says_whom_or_what_it_waits_for() {
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn a_finished_row_says_how_it_ended_and_an_unresumable_one_only_that_it_cant_be() {
     let handle = mount_page(Some(vec![
-        finished("c-1", 3_000, HowItEnded::ByThePlayers),
-        finished("c-2", 2_000, HowItEnded::Lost),
+        ended("c-1", 3_000, HowItEnded::ByThePlayers),
+        ended("c-2", 2_000, HowItEnded::Lost),
         stale("c-3", 1_000, UnresumableCause::Fingerprint),
     ]))
     .await;
@@ -441,7 +441,7 @@ fn tals_games_and_alexs_lobby() -> Vec<CampaignEntry> {
         lobby("g-lobby", 5_000, for_tal()),
         alexs,
         playing("g-live", 3_000, for_daisy()),
-        finished("g-done", 2_000, HowItEnded::Lost),
+        ended("g-done", 2_000, HowItEnded::Lost),
         stale("g-stale", 1_000, UnresumableCause::Version),
     ]
 }

@@ -199,7 +199,7 @@ async fn an_unresumable_game_opens_the_page_with_the_notice_and_start_works_afte
             scenario: Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
             summary
         },
-        "the home page's row says the same"
+        "the listing's entry says the same"
     );
 
     let (scenario, view) = abandon_seen_by_both(&mut members).await;

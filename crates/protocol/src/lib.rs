@@ -876,7 +876,7 @@ pub enum CampaignEntryState {
         summary: LiveSummary,
     },
     /// Ended (GLOSSARY **Ended campaign**): it takes no command.
-    Finished {
+    Ended {
         /// The last scenario it finished, or `None` when it finished none.
         after: Option<ScenarioId>,
         /// How it ended.
@@ -899,7 +899,7 @@ impl CampaignEntryState {
         match self {
             Self::Lobby(waits_on) | Self::BetweenScenarios { waits_on, .. } => Some(waits_on),
             Self::Playing { summary, .. } => Some(&summary.waits_on),
-            Self::Finished { .. } | Self::Unresumable { .. } => None,
+            Self::Ended { .. } | Self::Unresumable { .. } => None,
         }
     }
 }

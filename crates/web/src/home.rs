@@ -74,7 +74,7 @@ impl Group {
             CampaignEntryState::Lobby(_)
             | CampaignEntryState::BetweenScenarios { .. }
             | CampaignEntryState::Playing { .. } => Group::InProgress,
-            CampaignEntryState::Finished { .. } => Group::Finished,
+            CampaignEntryState::Ended { .. } => Group::Finished,
             CampaignEntryState::Unresumable { .. } => Group::Unresumable,
         }
     }
@@ -151,14 +151,6 @@ fn GameRow(entry: CampaignEntry) -> impl IntoView {
         .iter()
         .map(|seated| investigator(cards, &entry, seated))
         .collect_view();
-    let right = match entry.state.waits_on() {
-        Some(WaitsOn::You(needs)) => needs
-            .iter()
-            .map(|need| view! { <span class="row-pill">{need_words(cards, need)}</span> })
-            .collect_view()
-            .into_any(),
-        _ => view! { <span class="row-status">{status_line(&entry)}</span> }.into_any(),
-    };
     view! {
         <div class="game-row-item" data-game=entry.campaign_id.as_str().to_owned()>
         <a
@@ -172,7 +164,7 @@ fn GameRow(entry: CampaignEntry) -> impl IntoView {
             </div>
             <ul class="row-investigators">{investigators}</ul>
             <div class="row-right">
-                {right}
+                {right_side(cards, &entry)}
                 <span class="row-activity">{local_time(entry.last_activity)}</span>
             </div>
         </a>
@@ -239,7 +231,7 @@ fn place(entry: &CampaignEntry) -> Option<String> {
             summary.round,
             phase_name(summary.phase)
         )),
-        CampaignEntryState::Finished { after, .. } => Some(after.as_ref().map_or_else(
+        CampaignEntryState::Ended { after, .. } => Some(after.as_ref().map_or_else(
             || "No scenario finished".to_owned(),
             |after| format!("Stopped after {}", names::scenario_name(after)),
         )),
@@ -264,42 +256,58 @@ fn need_words(cards: &'static CardRegistry, need: &Need) -> String {
     }
 }
 
-/// What a row that doesn't need the account says on the right: whom or what
-/// the campaign waits for, or how it ended.
-fn status_line(entry: &CampaignEntry) -> String {
+/// What the row says on the right: what the campaign waits on, how it ended, or
+/// that it can't be resumed.
+fn right_side(cards: &'static CardRegistry, entry: &CampaignEntry) -> AnyView {
     match &entry.state {
-        CampaignEntryState::Lobby(waits_on) => waiting_line(entry, waits_on, None),
+        CampaignEntryState::Lobby(waits_on) => waiting(cards, entry, waits_on, None),
         CampaignEntryState::BetweenScenarios { next, waits_on } => {
-            waiting_line(entry, waits_on, Some(next))
+            waiting(cards, entry, waits_on, Some(next))
         }
-        CampaignEntryState::Playing { summary, .. } => waiting_line(entry, &summary.waits_on, None),
-        CampaignEntryState::Finished { how, .. } => match how {
-            HowItEnded::ByThePlayers => "Ended by the players".to_owned(),
-            HowItEnded::Lost => "Lost".to_owned(),
-        },
-        CampaignEntryState::Unresumable { .. } => "Can't be resumed".to_owned(),
+        CampaignEntryState::Playing { summary, .. } => {
+            waiting(cards, entry, &summary.waits_on, None)
+        }
+        CampaignEntryState::Ended { how, .. } => status(match how {
+            HowItEnded::ByThePlayers => "Ended by the players",
+            HowItEnded::Lost => "Lost",
+        }),
+        CampaignEntryState::Unresumable { .. } => status("Can't be resumed"),
     }
 }
 
-/// Whom or what `entry`'s campaign waits for, `waits_on` as the listing told
-/// it, whose next scenario is `next`. Nothing for a campaign that needs the
-/// account, whose pills say it, or waits on nobody.
-fn waiting_line(entry: &CampaignEntry, waits_on: &WaitsOn, next: Option<&ScenarioId>) -> String {
+/// The one line of a row that doesn't need the account.
+fn status(words: impl Into<String>) -> AnyView {
+    view! { <span class="row-status">{words.into()}</span> }.into_any()
+}
+
+/// What `entry`'s campaign, whose next scenario is `next`, waits on: a pill for
+/// each thing the account can do, or else whom or what it waits for. Nothing
+/// for a game that waits on nobody.
+fn waiting(
+    cards: &'static CardRegistry,
+    entry: &CampaignEntry,
+    waits_on: &WaitsOn,
+    next: Option<&ScenarioId>,
+) -> AnyView {
     let name = |account| entry.name(account).unwrap_or("a holder who has left");
     match waits_on {
-        WaitsOn::You(_) => String::new(),
-        WaitsOn::Others(accounts) if accounts.is_empty() => String::new(),
+        WaitsOn::You(needs) => needs
+            .iter()
+            .map(|need| view! { <span class="row-pill">{need_words(cards, need)}</span> })
+            .collect_view()
+            .into_any(),
+        WaitsOn::Others(accounts) if accounts.is_empty() => ().into_any(),
         WaitsOn::Others(accounts) => {
             let accounts: Vec<&str> = accounts.iter().map(|account| name(*account)).collect();
-            format!("Waiting for {}", joined_with_and(&accounts))
+            status(format!("Waiting for {}", joined_with_and(&accounts)))
         }
-        WaitsOn::CreatorToBegin => format!("Waiting for {} to begin", name(entry.creator)),
-        WaitsOn::CreatorToStart => format!("Waiting for {} to start", name(entry.creator)),
-        WaitsOn::Investigator => "Waiting for an investigator to join".to_owned(),
-        WaitsOn::NextScenario => format!(
+        WaitsOn::CreatorToBegin => status(format!("Waiting for {} to begin", name(entry.creator))),
+        WaitsOn::CreatorToStart => status(format!("Waiting for {} to start", name(entry.creator))),
+        WaitsOn::Investigator => status("Waiting for an investigator to join"),
+        WaitsOn::NextScenario => status(format!(
             "{} isn't built yet",
             next.map_or("The next scenario", names::scenario_name)
-        ),
+        )),
     }
 }
 

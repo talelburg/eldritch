@@ -100,9 +100,9 @@ async fn listed_state(members: &TwoMembers) -> CampaignEntryState {
     entry.state.clone()
 }
 
-/// Listed as finished `how`, after the finishing scenario.
-fn finished(how: HowItEnded) -> CampaignEntryState {
-    CampaignEntryState::Finished {
+/// Listed as ended `how`, after the finishing scenario.
+fn ended(how: HowItEnded) -> CampaignEntryState {
+    CampaignEntryState::Ended {
         after: Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
         how,
     }
@@ -146,7 +146,7 @@ async fn after_end_campaign_every_page_command_is_refused_across_a_restart() {
     assert_every_command_refused_as_ended(&mut members.tal_ws, members.sam).await;
     assert_eq!(
         listed_state(&members).await,
-        finished(HowItEnded::ByThePlayers)
+        ended(HowItEnded::ByThePlayers)
     );
 
     let (view, mut ws) = after_a_restart(&members).await;
@@ -206,7 +206,7 @@ async fn a_campaign_nobody_can_play_refuses_every_page_command_and_is_listed_as_
     let (view, mut ws) = after_a_restart(&members).await;
     assert!(view.ended);
     assert_every_command_refused_as_ended(&mut ws, members.sam).await;
-    assert_eq!(listed_state(&members).await, finished(HowItEnded::Lost));
+    assert_eq!(listed_state(&members).await, ended(HowItEnded::Lost));
 }
 
 /// With one investigator not yet used, a campaign whose investigators are all

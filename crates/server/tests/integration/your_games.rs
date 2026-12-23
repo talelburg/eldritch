@@ -547,6 +547,29 @@ async fn an_investigator_sitting_out_stays_listed_while_the_others_play() {
     );
 }
 
+/// The rows show no deck, so one that doesn't read hides neither the campaign
+/// being played nor the account's others.
+#[tokio::test]
+async fn a_deck_that_no_longer_reads_doesnt_hide_a_campaign_being_played() {
+    let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
+    let _ = scenario_result::start(&mut members).await;
+    sqlx::query("UPDATE campaign_investigators SET decklist = 'not JSON'")
+        .execute(&members.pool)
+        .await
+        .expect("break the stored decks");
+
+    let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
+
+    assert_eq!(playing(&entry).0, FINISHING_SCENARIO_ID);
+    assert_eq!(
+        investigators(&entry),
+        [
+            (roland_banks::CODE, members.tal, true),
+            (daisy_walker::CODE, members.sam, false),
+        ]
+    );
+}
+
 /// Nothing a deploy changes moves a campaign its players ended: neither its
 /// finished game's format nor its record's, which only leaves its difficulty
 /// and its investigators' fates out.
@@ -556,7 +579,7 @@ async fn an_ended_campaign_is_listed_finished_whatever_no_longer_reads() {
     let _ = scenario_result::finish(&mut members).await;
     common::send(&mut members.tal_ws, &ClientMessage::EndCampaign).await;
     let _ = lobby::recv_page(&mut members.tal_ws).await;
-    let finished = CampaignEntryState::Finished {
+    let ended = CampaignEntryState::Ended {
         after: Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
         how: HowItEnded::ByThePlayers,
     };
@@ -564,12 +587,12 @@ async fn an_ended_campaign_is_listed_finished_whatever_no_longer_reads() {
 
     common::set_format_version(&members.pool, &game_id, 99).await;
     let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
-    assert_eq!(entry.state, finished);
+    assert_eq!(entry.state, ended);
     assert_eq!(entry.difficulty, Some(Difficulty::Standard));
 
     lobby::store_record_json(&members.pool, &members.campaign_id, "not JSON").await;
     let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
-    assert_eq!(entry.state, finished);
+    assert_eq!(entry.state, ended);
     assert_eq!(entry.difficulty, None);
     assert_eq!(entry.investigators.len(), 2);
     assert!(entry

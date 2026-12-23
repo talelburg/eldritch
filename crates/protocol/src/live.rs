@@ -331,17 +331,25 @@ impl LiveGame {
 
     /// Where the game stands, as `account` sees it on "Your campaigns": the round
     /// and phase, and who the live prompt waits on.
+    ///
+    /// # Panics
+    ///
+    /// If the prompt waits on an investigator without a seat or a holder: Start
+    /// gives every seat both.
     #[must_use]
     pub fn summary_for(&self, account: AccountId) -> LiveSummary {
         let waited = match &self.outcome {
             EngineOutcome::AwaitingInput { request } => waited_on(request),
             _ => Vec::new(),
         };
-        let waited = waited.into_iter().filter_map(|investigator| {
-            Some((
-                self.assignment.holder(investigator)?,
-                self.investigator_code(investigator)?.clone(),
-            ))
+        let waited = waited.into_iter().map(|investigator| {
+            let holder = self.assignment.holder(investigator);
+            let code = self.investigator_code(investigator);
+            (
+                holder.expect("summary_for: Start gives every seat a holder"),
+                code.expect("summary_for: a prompt waits on a seated investigator")
+                    .clone(),
+            )
         });
         LiveSummary {
             round: self.state.round,
