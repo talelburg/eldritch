@@ -1,5 +1,7 @@
 use super::*;
 
+const HERE: LocationId = LocationId(3);
+
 /// A Magnifying-Glass-shaped card: *"+1 \[intellect\] while
 /// investigating."* Contributes during an Investigate test and
 /// nowhere else.
@@ -27,18 +29,12 @@ fn a_while_investigating_modifier_contributes_only_to_an_investigate_read() {
 /// test while an investigation is running, and must not count the bonus.
 #[test]
 fn an_outside_a_test_read_during_an_investigation_leaves_the_bonus_out() {
-    let mut state = state_with_test(DifficultyBasis::Shroud(LocationId(3)));
     let id = InvestigatorId(1);
-    state
-        .investigators
-        .get_mut(&id)
-        .expect("seated")
-        .cards_in_play
-        .push(CardInPlay::enter_play(
-            CardCode::new("intellect-plus-1-while-investigating"),
-            CardInstanceId(900),
-            Owner::Investigator(id),
-        ));
+    let state = state_with_test_at(
+        DifficultyBasis::Shroud(HERE),
+        seat(id.0).in_play(["intellect-plus-1-while-investigating"]),
+        location(HERE),
+    );
     let read = |context| {
         modified_value(
             &state,

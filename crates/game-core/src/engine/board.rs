@@ -14,14 +14,14 @@
 //! 3. each enemy by its id, then its attachments;
 //! 4. the current act, then the current agenda.
 //!
-//! The trigger scan, the modifier sweep, the grant sweep, reachability, the
+//! The trigger scan, the constant sweep, the grant sweep, reachability, the
 //! instance lookup and the uniqueness check all read it, and none keeps a zone
 //! list of its own, so a new kind of source (Dunwich's) is added here once and
 //! every one of them sees it
 //! (`docs/adr/0018-one-trigger-scan-walks-the-whole-board.md`).
 //!
 //! **The walk is unfiltered; each caller filters it.** An eliminated
-//! investigator's cards are on it. The modifier sweep and the grant sweep read
+//! investigator's cards are on it. The constant sweep and the grant sweep read
 //! `walk_active`, which skips them; the trigger scan skips them with
 //! [`Placement::in_eliminated_area`] itself, keeping one investigator's at
 //! elimination step 0; and the instance lookup and the uniqueness check do not
@@ -333,7 +333,7 @@ pub(crate) fn walk(state: &GameState) -> Vec<BoardCard<'_>> {
 
 /// The [`walk`] less the cards in an eliminated investigator's area
 /// ([`Placement::in_eliminated_area`]): the cards still acting on the game. The
-/// modifier sweep and the grant sweep read it. The trigger scan does not,
+/// constant sweep and the grant sweep read it. The trigger scan does not,
 /// because it keeps the cards of the investigator whose game-end weaknesses
 /// resolve at elimination step 0.
 pub(crate) fn walk_active(state: &GameState) -> Vec<BoardCard<'_>> {

@@ -68,17 +68,18 @@ pub fn enemy_can_enter_location(
     enemy: &Enemy,
     loc: LocationId,
 ) -> bool {
-    let blocks = abilities_in_effect::reaching_location(state, cards, loc, |effect| match effect {
-        LocationConstant::EnemyMovementBlocked { exempt } => {
-            // Exempt only when the card names a filter and this enemy matches it.
-            let is_exempt = exempt
-                .as_ref()
-                .is_some_and(|filter| card_registry::card_matches(cards, &enemy.code, filter));
-            (!is_exempt).then_some(())
-        }
-        _ => None,
-    });
-    blocks.is_empty()
+    let blocked =
+        abilities_in_effect::any_reaching_location(state, cards, loc, |effect| match effect {
+            LocationConstant::EnemyMovementBlocked { exempt } => {
+                // Exempt only when the card names a filter and this enemy matches it.
+                let is_exempt = exempt
+                    .as_ref()
+                    .is_some_and(|filter| card_registry::card_matches(cards, &enemy.code, filter));
+                !is_exempt
+            }
+            _ => false,
+        });
+    !blocked
 }
 
 /// Whether an investigator may move into `loc`. Blocked when a
@@ -97,8 +98,7 @@ pub fn investigator_can_enter_location(
     cards: &CardRegistry,
     loc: LocationId,
 ) -> bool {
-    let blocks = abilities_in_effect::reaching_location(state, cards, loc, |effect| {
-        (*effect == LocationConstant::InvestigatorMovementBlocked).then_some(())
-    });
-    blocks.is_empty()
+    !abilities_in_effect::any_reaching_location(state, cards, loc, |effect| {
+        *effect == LocationConstant::InvestigatorMovementBlocked
+    })
 }

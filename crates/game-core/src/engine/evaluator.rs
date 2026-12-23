@@ -2967,11 +2967,9 @@ pub fn play_is_prohibited(
     investigator: InvestigatorId,
     card_type: CardType,
 ) -> bool {
-    let bans =
-        abilities_in_effect::reaching_investigator(state, registry, investigator, |effect| {
-            (*effect == InvestigatorConstant::CannotPlay(card_type)).then_some(())
-        });
-    !bans.is_empty()
+    abilities_in_effect::any_reaching_investigator(state, registry, investigator, |effect| {
+        *effect == InvestigatorConstant::CannotPlay(card_type)
+    })
 }
 
 /// The extra action cost `investigator` pays to perform `action_class`,
@@ -3021,7 +3019,8 @@ pub fn pending_action_surcharge(
             }
         });
     for surcharge in surcharges {
-        if surcharge.found {
+        let first_each_round = surcharge.value;
+        if first_each_round {
             let instance = surcharge.marked_instance();
             if inv.action_surcharge_spent_this_round.contains(&instance) {
                 continue;

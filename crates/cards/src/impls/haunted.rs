@@ -13,7 +13,7 @@
 //! skill, since there is no all-skills [`Stat`]. They are aimed at the
 //! controller, which for a threat-area card is the investigator whose threat
 //! area it is in (`glossary/You_Your.md`: *"the investigator who has the card in
-//! his/her threat area"*), and read by the modifier sweep.
+//! his/her threat area"*), and read by the constant sweep.
 //!
 //! The `[action] [action]` discard needs nothing card-local to reach a second
 //! investigator. Its ruling (<https://arkhamdb.com/card/01098>): *"Any

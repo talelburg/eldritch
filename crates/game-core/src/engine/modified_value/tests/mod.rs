@@ -11,7 +11,8 @@ use crate::state::{
     LocationId, Owner, RecordedModifier, SkillTestId,
 };
 use crate::test_support::{
-    self, enemy, location, seat, BoardLookup as _, MockRegistry, StagedLocation, TEST_REGISTRIES,
+    self, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, StagedLocation,
+    TEST_REGISTRIES,
 };
 
 mod blank;
@@ -162,6 +163,18 @@ fn state_with_cards_in_play(codes: &[&str]) -> (GameState, InvestigatorId) {
     (state, id)
 }
 
+/// Make `investigator`'s card one that prints an elder sign. Set after the
+/// build: the seat builder reads a card's metadata from the registry, and the
+/// mock code prints only abilities.
+fn print_elder_sign(state: &mut GameState, investigator: InvestigatorId) {
+    state
+        .investigators
+        .get_mut(&investigator)
+        .expect("seated")
+        .investigator_card
+        .code = CardCode::new("elder-sign-clues-here");
+}
+
 /// `modified_value` for an investigator's skill, in a plain test.
 fn skill(state: &GameState, id: InvestigatorId, skill: SkillKind) -> i32 {
     modified_value(
@@ -201,14 +214,15 @@ fn recorded_for(
 /// A board carrying `test` in flight, one investigator, one location
 /// (printed shroud 2) and one enemy (printed fight 2, evade 2).
 fn state_with_test(basis: DifficultyBasis) -> GameState {
-    state_with_test_at(basis, location(3))
+    state_with_test_at(basis, seat(1), location(3))
 }
 
-/// [`state_with_test`], with its one location staged as `at`.
-fn state_with_test_at(basis: DifficultyBasis, at: StagedLocation) -> GameState {
+/// [`state_with_test`], with investigator 1 staged as `tester` and its one
+/// location as `at`.
+fn state_with_test_at(basis: DifficultyBasis, tester: Seat, at: StagedLocation) -> GameState {
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
-        .with_seat(seat(1))
+        .with_seat(tester)
         .with_location(at)
         .with_enemy(enemy(7))
         .build();

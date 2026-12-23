@@ -604,7 +604,7 @@ fn sweep(
             code: modifier.card.code().clone(),
             instance: modifier.card.source.instance(),
         },
-        delta: modifier.found,
+        delta: modifier.value,
     }));
 }
 

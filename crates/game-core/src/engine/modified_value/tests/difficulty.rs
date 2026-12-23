@@ -47,6 +47,7 @@ fn an_enemys_fight_and_evade_are_the_difficulties_of_attacking_and_evading_it() 
 fn a_recorded_row_on_a_location_composes_with_its_attachments() {
     let mut state = state_with_test_at(
         DifficultyBasis::Shroud(LocationId(3)),
+        seat(1),
         location(3).shroud(1).attachments([CardInPlay::enter_play(
             CardCode::new("shroud-plus-2"),
             CardInstanceId(0),
@@ -72,6 +73,7 @@ fn a_recorded_row_on_a_location_composes_with_its_attachments() {
 fn a_difficulty_reduced_below_zero_clamps_at_zero() {
     let mut state = state_with_test_at(
         DifficultyBasis::Shroud(LocationId(3)),
+        seat(1),
         location(3).shroud(1),
     );
     state.recorded_modifiers.push(RecordedModifier::targeting(

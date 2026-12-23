@@ -92,7 +92,7 @@ fn slot_grants(
     })
     .into_iter()
     .map(|grant| {
-        let (slot, count, only) = grant.found;
+        let (slot, count, only) = grant.value;
         SlotGrant {
             source: grant.card.source.instance(),
             slot,

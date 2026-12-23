@@ -344,7 +344,7 @@ fn additional_actions(
     );
     let mut pool: Vec<AdditionalAction> = constants
         .into_iter()
-        .map(|constant| (constant.marked_instance(), constant.found))
+        .map(|constant| (constant.marked_instance(), constant.value))
         .filter(|(instance, _)| !inv.grants_spent_this_turn.contains(instance))
         .map(|(instance, restriction)| AdditionalAction {
             restriction,

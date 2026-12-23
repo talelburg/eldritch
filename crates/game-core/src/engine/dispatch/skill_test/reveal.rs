@@ -144,7 +144,7 @@ pub(super) fn counted_token(
         }
     })
     .first()
-    .map_or(drawn, |substitution| substitution.found)
+    .map_or(drawn, |substitution| substitution.value)
 }
 
 /// The chaos symbol effect a revealed token initiates, with the context its

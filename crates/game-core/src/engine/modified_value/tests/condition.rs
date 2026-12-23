@@ -202,30 +202,26 @@ fn you_is_the_investigator_the_modifier_reaches() {
 
 /// An Investigate in flight at a location with a clue, investigator 1 there and
 /// controlling `in_play`, and one enemy.
-fn investigating_with(in_play: &str) -> GameState {
-    let mut state = state_with_test_at(DifficultyBasis::Shroud(HERE), location(HERE).clues(1));
-    let investigator = state.investigators.get_mut(&ID).expect("seated");
-    investigator.current_location = Some(HERE);
-    investigator.cards_in_play.push(CardInPlay::enter_play(
-        CardCode::new(in_play),
-        CardInstanceId(900),
-        Owner::Investigator(ID),
-    ));
-    state
+fn investigating_with(in_play: &[&str]) -> GameState {
+    state_with_test_at(
+        DifficultyBasis::Shroud(HERE),
+        seat(ID.0).at(HERE).in_play(in_play.iter().copied()),
+        location(HERE).clues(1),
+    )
 }
 
 /// A modifier on an enemy binds no "you", although an investigator controls the
 /// card it is printed on.
 #[test]
 fn a_condition_needing_a_you_does_not_hold_for_a_modifier_on_an_enemy() {
-    let state = investigating_with("enemy-fight-plus-1-while-clue-here");
+    let state = investigating_with(&["enemy-fight-plus-1-while-clue-here"]);
     assert_eq!(fight(&state, ReadContext::from_state(&state)), 2);
 }
 
 /// *"While investigating"* names no "you", so it holds on an enemy too.
 #[test]
 fn while_investigating_needs_no_you() {
-    let state = investigating_with("enemy-fight-plus-1-while-investigating");
+    let state = investigating_with(&["enemy-fight-plus-1-while-investigating"]);
     assert_eq!(fight(&state, ReadContext::from_state(&state)), 3);
     assert_eq!(fight(&state, ReadContext::OutsideTest), 2);
 }
@@ -234,17 +230,7 @@ fn while_investigating_needs_no_you() {
 /// modifier's is.
 #[test]
 fn an_outside_a_test_read_leaves_out_an_ability_granted_while_investigating() {
-    let mut state = investigating_with("grants-combat-while-investigating");
-    state
-        .investigators
-        .get_mut(&ID)
-        .expect("seated")
-        .cards_in_play
-        .push(CardInPlay::enter_play(
-            CardCode::new("grant-recipient"),
-            CardInstanceId(901),
-            Owner::Investigator(ID),
-        ));
+    let state = investigating_with(&["grants-combat-while-investigating", "grant-recipient"]);
     assert_eq!(combat(&state, ReadContext::from_state(&state)), 4);
     assert_eq!(combat(&state, ReadContext::OutsideTest), 3);
 }
@@ -302,14 +288,7 @@ fn has_elder_sign_beside_the_blanker(clues: u8) -> bool {
         .with_seat(seat(1).at(HERE).clues(clues))
         .with_enemy(blanker)
         .build();
-    // Set after the build: the seat builder reads a card's metadata from the
-    // registry, and the mock code prints only abilities.
-    state
-        .investigators
-        .get_mut(&ID)
-        .expect("seated")
-        .investigator_card
-        .code = CardCode::new("elder-sign-clues-here");
+    print_elder_sign(&mut state, ID);
     elder_sign_outcome(&state, mock_registry(), ID).is_some()
 }
 

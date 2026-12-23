@@ -25,20 +25,8 @@ fn board(blanker_at: LocationId, in_play: &[&str]) -> GameState {
         .with_seat(seat(ID.0).at(HERE).in_play(in_play.iter().copied()))
         .with_enemy(blanker)
         .build();
-    print_elder_sign(&mut state);
+    print_elder_sign(&mut state, ID);
     state
-}
-
-/// Make investigator 1's card one that prints an elder sign. Set after the
-/// build: the seat builder reads a card's metadata from the registry, and the
-/// mock code prints only abilities.
-fn print_elder_sign(state: &mut GameState) {
-    state
-        .investigators
-        .get_mut(&ID)
-        .expect("seated")
-        .investigator_card
-        .code = CardCode::new("elder-sign-clues-here");
 }
 
 fn elder_sign_modifier(state: &GameState) -> Option<IntExpr> {
@@ -75,7 +63,7 @@ fn has_elder_sign_with_blank_on(blanked: InvestigatorId) -> bool {
         .with_seat(holding(ID))
         .with_seat(holding(InvestigatorId(2)))
         .build();
-    print_elder_sign(&mut state);
+    print_elder_sign(&mut state, ID);
     elder_sign_modifier(&state).is_some()
 }
 

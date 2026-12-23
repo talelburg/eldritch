@@ -27,11 +27,14 @@
 //! to build effect trees readably:
 //!
 //! ```
-//! use card_dsl::dsl::{self, Stat};
+//! use card_dsl::dsl::{self, InvestigatorTarget};
 //!
-//! // Holy Rosary: "You get +1 [willpower]."
-//! let ability = dsl::constant(dsl::controller_gets(Stat::Willpower, 1));
+//! // Emergency Cache 01088: "Gain 3 resources."
+//! let ability = dsl::on_play(dsl::gain_resources(InvestigatorTarget::You, 3));
 //! ```
+//!
+//! The common [`ConstantEffect`] shapes have builders too, such as
+//! [`controller_gets`] and [`grant`].
 //!
 //! A card's list of abilities is built with [`abilities!`].
 
@@ -1787,7 +1790,16 @@ pub struct ConstantAbility {
     ///
     /// Every reader of a constant checks it, whatever the effect, and checks it
     /// **last**, once the effect and who it reaches both match. So a condition
-    /// may read a modified value other than the one its own constant modifies.
+    /// may read a modified value, except where the read would come back to it
+    /// and loop:
+    ///
+    /// - a modifier's may not read the quantity it modifies, nor one whose own
+    ///   modifier has a condition that reads this one's;
+    /// - a [`ConstantEffect::Grant`]'s, or an
+    ///   [`InvestigatorConstant::BlankText`]'s, may not read any modified value.
+    ///
+    /// `docs/adr/0014-a-granted-ability-is-a-constant-effect-swept-off-the-board.md`
+    /// says why. What the names in a condition mean:
     ///
     /// - **"You"** is the investigator the constant reaches, or the controller
     ///   of the card it reaches. An enemy, a location or a card nobody controls
@@ -2854,8 +2866,8 @@ pub enum ConstantEffect {
     ///
     /// `glossary/Gains.md`: *"If a card gains a characteristic (such as an
     /// icon, a trait, a keyword, or ability text), the card functions as if it
-    /// possesses the gained characteristic."* — and *"'Gained' characteristics
-    /// are not considered to be 'printed' on the card."* So the recipient
+    /// possesses the gained characteristic."* — and *""Gained" characteristics
+    /// are not considered to be "printed" on the card."* So the recipient
     /// **has** the granted ability: it is the source an activation names, and
     /// it is the recipient's ability that resolves. It is simply not printed
     /// there, which is why the sweep merges it in one layer above the registry

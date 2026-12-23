@@ -1,4 +1,11 @@
-//! Which side of a card is in effect right now.
+//! Which abilities each card has right now, and which constants reach an
+//! investigator, an enemy or a location.
+//!
+//! What a card has is the text printed on the side of it that is in effect, less
+//! a blanked text box, plus what other cards grant it. Each section below takes
+//! one part of that, then the constants.
+//!
+//! # The side in effect
 //!
 //! A double-sided card prints text on both faces, and only one of them is in
 //! effect at a time. For a location the switch is [`Location::revealed`], and
@@ -43,9 +50,8 @@
 //! not a licence: **02127's back carries a second clause this module does not
 //! serve** — *"Museum Entrance gains: '\[action\]: Test \[combat\] (5) to
 //! attempt to break down the door to the Museum. If you are successful,
-//! immediately advance to Act 1b.'"* — a granted ability, which is the *other*
-//! thing this module now answers (below), and which works without a special
-//! case: its back grants to a different location, and the side choice is
+//! immediately advance to Act 1b.'"* — a granted ability (below), which works
+//! without a special case: its back grants to a different location, and the side choice is
 //! already inside [`AbilityView::printed_in_effect`]. Its *restriction* clause is
 //! unconditional; the card is not.
 //!
@@ -71,12 +77,10 @@
 //!
 //! # Granted abilities
 //!
-//! This module answers a second question, and it is the same
-//! question: *what abilities does this card have right now?* A card can have
-//! abilities that are not printed on it — `glossary/Gains.md`: *"If a card
+//! A card can have abilities that are not printed on it — `glossary/Gains.md`: *"If a card
 //! gains a characteristic (such as an icon, a trait, a keyword, or ability
 //! text), the card functions as if it possesses the gained characteristic."*,
-//! and *"'Gained' characteristics are not considered to be 'printed' on the
+//! and *""Gained" characteristics are not considered to be "printed" on the
 //! card."*
 //!
 //! So [`for_source`] returns the side-in-effect **printed** abilities plus
@@ -90,14 +94,15 @@
 //!
 //! # Which constants reach something
 //!
-//! The third question is who a constant affects. One sweep answers it for every
-//! reader: [`AbilityView::reaching_investigator`],
+//! One sweep decides whom a constant affects, for every reader: [`AbilityView::reaching_investigator`],
 //! [`AbilityView::reaching_enemy`] and [`AbilityView::reaching_location`] ask
 //! every card on the [active walk](board::walk_active), so a constant on an
 //! enemy or a location reaches an investigator as one on their own card does.
 //! The sweep matches the effect first, then the audience, and the condition
-//! last. Two readers keep their own path: the text-box blank below, and
-//! [`cannot_leave_play`], which asks one card about itself.
+//! last. Three constants are read outside it: a grant, which the view collects
+//! as above because the sweep reads what a card has been granted; the text-box
+//! blank below; and *"cannot leave play"*, which [`cannot_leave_play`] asks one
+//! card about itself.
 //!
 //! # Blanked text
 //!
@@ -238,7 +243,7 @@ pub(crate) struct Reaching<'a, T> {
     /// The card that has the constant, printed on it or granted to it.
     pub(crate) card: BoardCard<'a>,
     /// What the reader's matcher made of the constant's effect.
-    pub(crate) found: T,
+    pub(crate) value: T,
 }
 
 impl<T> Reaching<'_, T> {
@@ -440,6 +445,9 @@ impl<'a> AbilityView<'a> {
     /// Folds the *"a condition needing a 'you' against `None` does not hold"*
     /// rule through [`try_condition`]: an unanswerable condition is a condition
     /// that does not hold, never one that silently holds.
+    ///
+    /// A [`Condition::Native`] gets no [`ReadContext`], so a modified value it
+    /// reads is read against the live game, not in this view's context.
     #[must_use]
     fn condition_holds(
         &self,
@@ -523,11 +531,11 @@ impl<'a> AbilityView<'a> {
                 let Some(constant) = ability.as_constant() else {
                     continue;
                 };
-                let Some(found) = matching(&constant.effect, card.placement) else {
+                let Some(value) = matching(&constant.effect, card.placement) else {
                     continue;
                 };
                 if self.condition_holds(constant.condition.as_ref(), you, card.source) {
-                    out.push(Reaching { card: *card, found });
+                    out.push(Reaching { card: *card, value });
                 }
             }
         }
@@ -763,15 +771,33 @@ pub(crate) fn reaching_investigator<'a, T>(
     AbilityView::new(state, reg).reaching_investigator(investigator, wanted)
 }
 
-/// [`AbilityView::reaching_location`] on a view built for the one question.
+/// Whether any constant that `wanted` takes reaches `investigator`, for a reader
+/// that asks yes or no.
 #[must_use]
-pub(crate) fn reaching_location<'a, T>(
-    state: &'a GameState,
-    reg: &'a CardRegistry,
+pub(crate) fn any_reaching_investigator(
+    state: &GameState,
+    reg: &CardRegistry,
+    investigator: InvestigatorId,
+    wanted: impl Fn(&InvestigatorConstant) -> bool,
+) -> bool {
+    !reaching_investigator(state, reg, investigator, |effect| {
+        wanted(effect).then_some(())
+    })
+    .is_empty()
+}
+
+/// Whether any constant that `wanted` takes affects `location`, for a reader
+/// that asks yes or no.
+#[must_use]
+pub(crate) fn any_reaching_location(
+    state: &GameState,
+    reg: &CardRegistry,
     location: LocationId,
-    wanted: impl Fn(&LocationConstant) -> Option<T>,
-) -> Vec<Reaching<'a, T>> {
-    AbilityView::new(state, reg).reaching_location(location, wanted)
+    wanted: impl Fn(&LocationConstant) -> bool,
+) -> bool {
+    !AbilityView::new(state, reg)
+        .reaching_location(location, |effect| wanted(effect).then_some(()))
+        .is_empty()
 }
 
 /// Whether the card instance `id` is currently forbidden from leaving play: an
@@ -827,10 +853,9 @@ pub(crate) fn events_go_to_bottom_of_deck(
     reg: &CardRegistry,
     owner: InvestigatorId,
 ) -> bool {
-    let redirects = reaching_investigator(state, reg, owner, |effect| {
-        (*effect == InvestigatorConstant::PlaceEventsOnBottomOfDeck).then_some(())
-    });
-    !redirects.is_empty()
+    any_reaching_investigator(state, reg, owner, |effect| {
+        *effect == InvestigatorConstant::PlaceEventsOnBottomOfDeck
+    })
 }
 
 /// [`AbilityView::discard_play_permission`] on a view built for the one
