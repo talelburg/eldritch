@@ -777,9 +777,11 @@ pub fn CommittedCardView(
 }
 
 /// A card outside play laid out whole, as the card modal, a choice row and the
-/// drawn card show it: its front as a card image, falling back to the whole
-/// [`Card`]. A taboo version is a `.card-over-words` of that image over its
-/// [`taboo_words`].
+/// drawn card show it.
+///
+/// It is the card's front as a card image, falling back to the whole [`Card`].
+/// A taboo version is a `.card-over-words`: that image over what the taboo
+/// lists say of it.
 pub fn whole_card_image(code: CardCode) -> impl IntoView {
     let words = taboo_words(&code);
     let image = CardImage::front(&code).view(Frame::Whole, view! { <Card code=code/> });
