@@ -1,7 +1,7 @@
 //! Schema migrations: a fresh database brought up by the embedded migrator,
 //! and one that already holds games.
 
-use cards::impls::{agnes_baker, daisy_walker, roland_banks};
+use cards::impls::{agnes_baker, daisy_walker, knife, roland_banks};
 use game_core::state::{CampaignRecord, InvestigatorRecord};
 use protocol::CLOSE_GAME_NOT_FOUND;
 use server::db::MIGRATOR;
@@ -460,9 +460,10 @@ async fn the_warning_that_a_taboo_list_isnt_applied_is_dropped_and_every_other_k
     let tester = common::test_account(&pool).await;
     let investigator = |code: &str, position: i64, taboo: &str, warnings: &str| {
         format!(
-            "('open', '{code}', {tester}, {position}, '{{\"01086\":2}}', {taboo}, 'a deck', \
+            "('open', '{code}', {tester}, {position}, '{{\"{knife}\":2}}', {taboo}, 'a deck', \
              '[{warnings}]')",
-            tester = tester.0
+            tester = tester.0,
+            knife = knife::CODE,
         )
     };
     let rows = format!(
