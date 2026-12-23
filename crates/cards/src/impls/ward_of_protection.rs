@@ -25,7 +25,7 @@
 //!
 //! [`Effect::Cancel`]: card_dsl::dsl::Effect::Cancel
 
-use card_dsl::card_data::{CardType, CardCode};
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 

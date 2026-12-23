@@ -20,8 +20,8 @@
 //! condition (e.g. Close Call), you can play that card during the same reaction
 //! window."* The open window adds it.
 
-use card_dsl::dsl::{self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Pickpocketing (original-Core printing).

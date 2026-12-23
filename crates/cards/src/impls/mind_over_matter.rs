@@ -15,7 +15,7 @@
 //! `CardMetadata::play_only_during_turn()`), enforced by the play-card gate —
 //! no per-card play-timing code here.
 
-use card_dsl::card_data::{SkillKind, CardCode};
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;

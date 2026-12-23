@@ -15,7 +15,7 @@
 //! resume the native re-runs, re-enumerates in the same order, and the engine
 //! function indexes the list by the threaded pick.
 
-use card_dsl::card_data::{CardKind, SkillKind, CardCode};
+use card_dsl::card_data::{CardCode, CardKind, SkillKind};
 use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::board::NotLeft;
@@ -152,11 +152,7 @@ mod tests {
         );
         let inv = &state.investigators[&InvestigatorId(1)];
         assert!(inv.cards_in_play.is_empty(), "the asset was discarded");
-        assert_eq!(
-            inv.discard,
-            vec![machete::CODE],
-            "asset moved to discard"
-        );
+        assert_eq!(inv.discard, vec![machete::CODE], "asset moved to discard");
     }
 
     #[test]

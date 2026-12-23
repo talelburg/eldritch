@@ -74,8 +74,8 @@
 //! prompt and returns, so the reverse completes and the prompt surfaces after
 //! it, with the Parlor revealed and Lita in it.
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
@@ -207,18 +207,12 @@ fn reverse(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
             reason: "01109 reverse: Parlor (01115) not in play".into(),
         };
     };
-    if !cx
-        .state()
-        .set_aside_cards.contains(&codes::GHOUL_PRIEST)
-    {
+    if !cx.state().set_aside_cards.contains(&codes::GHOUL_PRIEST) {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Ghoul Priest (01116) is not set aside".into(),
         };
     }
-    if !cx
-        .state()
-        .set_aside_cards.contains(&lita_chantler::CODE)
-    {
+    if !cx.state().set_aside_cards.contains(&lita_chantler::CODE) {
         return EngineOutcome::Rejected {
             reason: "01109 reverse: Lita Chantler (01117) is not set aside".into(),
         };

@@ -42,11 +42,11 @@
 //!
 //! [`Effect::DrawCards`]: card_dsl::dsl::Effect::DrawCards
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, AdditionalActionRestriction, CardFilter, IntExpr, InvestigatorConstant,
     InvestigatorTarget, Quantity, TokenOutcome,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::TOME;

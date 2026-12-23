@@ -43,8 +43,8 @@
 //!
 //! All rulings: <https://arkhamdb.com/card/01050>.
 
-use card_dsl::dsl::{self, Ability, EnemyScope, EnemyTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EnemyScope, EnemyTarget};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
@@ -90,7 +90,10 @@ pub fn abilities() -> Vec<Ability> {
 /// A version of Elusive's one ability, naming the version's own native `tags`.
 pub(super) fn abilities_with(tags: Tags) -> Vec<Ability> {
     dsl::abilities![dsl::on_play(dsl::seq([
-        dsl::for_each(EnemyScope::engaged_with_you(), dsl::disengage(EnemyTarget::Each)),
+        dsl::for_each(
+            EnemyScope::engaged_with_you(),
+            dsl::disengage(EnemyTarget::Each)
+        ),
         dsl::native(tags.move_you),
         dsl::native(tags.engage),
     ]))

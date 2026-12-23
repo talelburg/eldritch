@@ -22,8 +22,8 @@
 //! asks only for a revealed location, never for clues, so that holds without
 //! anything here.
 
-use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Burglary (original-Core printing).

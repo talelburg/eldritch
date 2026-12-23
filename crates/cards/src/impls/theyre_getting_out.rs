@@ -112,8 +112,8 @@
 //! `LocationId`, where the rules have the controlling player choose (RR p.12).
 //! A player's choice on a tie is not modelled; The Gathering's map has no tie.
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Phase};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Phase};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};

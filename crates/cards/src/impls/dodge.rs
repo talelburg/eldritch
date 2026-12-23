@@ -30,8 +30,8 @@
 //! [`Trigger::OnEvent`]: card_dsl::dsl::Trigger::OnEvent
 //! [`Effect::Cancel`]: card_dsl::dsl::Effect::Cancel
 
-use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

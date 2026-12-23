@@ -25,7 +25,7 @@
 //! its soak already available, before the search runs. The card has no rulings
 //! (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::{CardType, CardCode};
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{
     self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };

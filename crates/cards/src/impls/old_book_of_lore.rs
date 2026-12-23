@@ -14,8 +14,8 @@
 //! a move to hand (the search primitive's destination); the search shuffles on
 //! completion. In solo with one investigator the target auto-binds.
 
-use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget, SearchScope};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget, SearchScope};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

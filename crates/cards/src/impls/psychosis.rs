@@ -29,10 +29,10 @@
 //! `after` cell. No vendored source settles this pair: the order is the one the
 //! nesting gives, a project choice rather than a rule.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, HarmKind, HarmTakenScope, IntExpr, InvestigatorTarget,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Psychosis.

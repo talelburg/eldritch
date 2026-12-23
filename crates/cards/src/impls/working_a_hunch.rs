@@ -13,8 +13,8 @@
 //! offered in fast-play windows). `abilities()` only describes what the
 //! `OnPlay` trigger does.
 
-use card_dsl::dsl::{self, Ability, LocationTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, LocationTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

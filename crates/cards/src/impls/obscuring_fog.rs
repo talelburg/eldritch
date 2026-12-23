@@ -29,11 +29,11 @@
 //! another copy already attached to your location, discard the copy that you
 //! just drew."* (<https://arkhamdb.com/card/01168>).
 
-use card_dsl::dsl::{
-    self, Ability, ConstantEffect, EventPattern, EventTiming, LocationConstant, SkillTestKind, Stat,
-    TestOutcome, TestedLocationScope,
-};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{
+    self, Ability, ConstantEffect, EventPattern, EventTiming, LocationConstant, SkillTestKind,
+    Stat, TestOutcome, TestedLocationScope,
+};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

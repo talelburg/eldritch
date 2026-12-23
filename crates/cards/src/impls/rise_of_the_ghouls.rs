@@ -49,7 +49,7 @@
 //! one. With no printed word to read against, nothing contests the cell. The
 //! card has no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::{CardType, CardCode};
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
@@ -104,7 +104,6 @@ fn reverse(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 
 #[cfg(test)]
 mod tests {
-    
 
     use crate::codes;
     use crate::impls::whats_going_on;

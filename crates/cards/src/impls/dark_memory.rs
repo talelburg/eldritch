@@ -29,8 +29,8 @@
 //! cards in hand, …"* is the engine's, not this card's: the upkeep hand-size
 //! discard refuses any weakness.
 
-use card_dsl::dsl::{self, Ability, AbilityZone, EventPattern, EventTiming, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, AbilityZone, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Dark Memory.

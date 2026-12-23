@@ -16,8 +16,8 @@
 //! (not the other player)."* `dsl::adds_result` makes the addition its
 //! committer's, so `You` is whoever committed the card.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

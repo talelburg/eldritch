@@ -28,8 +28,8 @@
 //! against the card's abilities in effect, rejecting any non-`Activated`
 //! trigger.
 
-use card_dsl::dsl::{self, Ability, Cost};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Knife (original-Core printing).

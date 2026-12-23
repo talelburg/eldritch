@@ -6,8 +6,8 @@
 //!
 //! A plain `OnPlay` resource gain — the simplest player event.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

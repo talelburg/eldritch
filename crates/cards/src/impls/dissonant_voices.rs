@@ -23,7 +23,7 @@
 //! gets its clue-spend in first, and this self-discard follows it. The card has
 //! no rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::card_data::{CardType, CardCode};
+use card_dsl::card_data::{CardCode, CardType};
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
@@ -37,8 +37,12 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
-        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(CardType::Asset))),
-        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(CardType::Event))),
+        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(
+            CardType::Asset
+        ))),
+        dsl::constant(dsl::controller(InvestigatorConstant::CannotPlay(
+            CardType::Event
+        ))),
         dsl::forced_on_event(
             EventPattern::RoundEnded,
             EventTiming::At,

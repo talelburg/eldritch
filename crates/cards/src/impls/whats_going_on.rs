@@ -49,10 +49,10 @@
 //! choose the first option even if one of the investigators has no cards in
 //! hand (but at least one does)."* (<https://arkhamdb.com/card/01105>).
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, InvestigatorTarget, InvestigatorTargetSet,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

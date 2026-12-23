@@ -16,8 +16,8 @@
 //! The willpower ability is at `ability_index: 0`, the intellect ability at
 //! `ability_index: 1`, in printed order.
 
-use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

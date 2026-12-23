@@ -40,8 +40,8 @@
 //! printed word to read against, nothing contests the cell. The card has no
 //! rulings (recorded in `data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{EngineOutcome, NativeCx};
@@ -86,10 +86,7 @@ pub fn abilities() -> Vec<Ability> {
 fn board_build(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     // Validate-first: all four rooms set aside, and 01111 in play.
     for code in [codes::HALLWAY].into_iter().chain(OTHER_ROOMS) {
-        if !cx
-            .state()
-            .set_aside_cards.contains(&code)
-        {
+        if !cx.state().set_aside_cards.contains(&code) {
             return EngineOutcome::Rejected {
                 reason: format!("01108 board-build: {code} is not set aside").into(),
             };

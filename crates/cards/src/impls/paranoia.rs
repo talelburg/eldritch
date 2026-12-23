@@ -19,8 +19,8 @@
 //! upkeep's order: every investigator's step-4.4 draw, its Revelation included,
 //! resolves before the resource is gained.
 
-use card_dsl::dsl::{self, Ability};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

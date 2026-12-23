@@ -17,11 +17,11 @@
 //! with the same triggering condition (e.g. "Look what I found!"), you can play
 //! that card during the same reaction window."* The open window adds it.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, Cost, EventPattern, EventTiming, InvestigatorTarget, TestOutcome,
     TestedLocationScope,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

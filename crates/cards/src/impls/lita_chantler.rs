@@ -132,11 +132,11 @@
 //! the control is temporary, and that she is removed from the game if she leaves
 //! play — belong to the take-control transition, not to this card's abilities.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, ControlStatus, EventPattern, EventTiming, GrantTarget, InvestigatorAudience,
     InvestigatorConstant, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::{GameState, InvestigatorId, LocationId, SkillTestFollowUp};

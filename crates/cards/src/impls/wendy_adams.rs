@@ -45,11 +45,11 @@
 //! [`Determination::AutomaticSuccess`]: card_dsl::dsl::Determination::AutomaticSuccess
 //! [`ControlStatus::ByAPlayer`]: card_dsl::dsl::ControlStatus::ByAPlayer
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, ControlStatus, Cost, Determination, EventPattern, EventTiming, IntExpr,
     TokenOutcome, UsageLimit, UsagePeriod,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::impls::wendys_amulet;

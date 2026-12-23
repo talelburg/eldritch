@@ -19,8 +19,8 @@
 //! The Ally slot and the `health: 2, sanity: 2` soak are corpus metadata, which
 //! the engine models without anything declared here.
 
-use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

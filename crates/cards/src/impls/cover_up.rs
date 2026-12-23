@@ -41,8 +41,8 @@
 //! effect is opaque, so without the tag nothing could tell that it would change
 //! nothing, and interactive play would prompt the player to resolve it.
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{board, EngineOutcome, NativeCx};
@@ -168,7 +168,9 @@ mod tests {
     /// source instance holds clues, and false at 0.
     #[test]
     fn has_clues_predicate_gates_on_source_instance_clues() {
-        let pred = crate::REGISTRY.native_condition_for("01007:has-clues").expect("registered");
+        let pred = crate::REGISTRY
+            .native_condition_for("01007:has-clues")
+            .expect("registered");
         let mut state = GameStateBuilder::new()
             .with_registries(crate::TEST_REGISTRIES)
             .with_seat(seat(1).threat_area([(CODE, clues(3))]))
@@ -185,6 +187,9 @@ mod tests {
             .unwrap()
             .threat_area[0]
             .clues = 0;
-        assert!(!pred(&state, &crate::REGISTRY, &ctx), "0 clues → ineligible");
+        assert!(
+            !pred(&state, &crate::REGISTRY, &ctx),
+            "0 clues → ineligible"
+        );
     }
 }

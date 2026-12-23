@@ -35,10 +35,10 @@
 //!
 //! The Fast/cost metadata comes from the generated corpus.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, ModifierScope, Stat, TestOutcome, TestedLocationScope,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

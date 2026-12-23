@@ -17,7 +17,7 @@
 //! (not its Evade value)."* The Fight grounding reads the enemy's fight value
 //! whatever skill the designator tests.
 
-use card_dsl::card_data::{SkillKind, CardCode};
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 

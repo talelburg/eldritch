@@ -46,11 +46,11 @@
 //! [`LocationTarget::YourLocation`]: card_dsl::dsl::LocationTarget::YourLocation
 //! [`UsageLimit`]: card_dsl::dsl::UsageLimit
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, IntExpr, LocationTarget, Quantity, UsageLimit,
     UsagePeriod,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
