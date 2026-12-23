@@ -128,7 +128,7 @@ fn the_unique_flag_says_whether_a_card_is_unique() {
     });
     for (entry, expected) in [(herman_collins, true), (wizard_of_the_order, false)] {
         let raw = serde_json::from_value(entry).expect("a snapshot entry deserializes");
-        // Built alone, each gives a note for its Spawn line.
+        // Built alone, Herman gives a note: no Graveyard is in the corpus.
         let (card, _notes) = build_with_notes(raw);
         assert_eq!(card.is_unique, expected, "{}", card.name);
     }

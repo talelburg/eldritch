@@ -1,8 +1,8 @@
 //! Every prompt is a function of its frame: a prompt frame staged on top of a
 //! state settles into a session showing its prompt.
 //!
-//! The kinds a step pushes and then returns from — a hunter's tie, a spawn's
-//! tie, a slot make-room pick, an additional-action choice, an attack-order
+//! The kinds a step pushes and then returns from — a hunter's tie, an
+//! engagement tie, a spawn choice, a slot make-room pick, an additional-action choice, an attack-order
 //! pick, and the substitution offer (in `test_session.rs`) — are staged here
 //! first, then the kinds that do work before they rest. Each test stages the frame with
 //! [`GameStateBuilder::with_frame`] and reads only the prompt and the board.
@@ -31,8 +31,8 @@ use game_core::state::{
     EffectFrame, EffectPrompt, EncounterDrawFrame, EnemyAttackSource, EnemyId, EngagementTieFrame,
     FastWindowKind, GameStateBuilder, HandDiscardCostFrame, HunterChoice, InvestigatorId,
     LocationId, MulliganFrame, Owner, PhaseStep, ResolutionCandidate, SkillKind, SkillTestId,
-    SlotDiscardFrame, Status, SubstitutionPromptFrame, TiedEngagement, TimingMode,
-    TimingPointFrame, TimingPointWindowFrame, TimingSub,
+    SlotDiscardFrame, SpawnCandidates, SpawnChoiceFrame, Status, SubstitutionPromptFrame,
+    TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
 };
 use game_core::test_support::{
     self, act, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, TestSession,
@@ -269,6 +269,55 @@ fn a_staged_hunter_move_asks_for_its_destination() {
         ],
     );
     assert_eq!(session.prompt().responder, Responder::Lead(INV));
+}
+
+/// A drawn enemy's choice of location asks its drawer, on the map, naming the
+/// enemy, which isn't on the board. A stored game reopened there asks it again.
+#[test]
+fn a_staged_spawn_choice_of_location_asks_the_drawer_and_survives_storing() {
+    let session = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
+        .open_turn(INV)
+        .with_frame(SpawnChoiceFrame::new(
+            LAMP.into(),
+            Owner::EncounterDeck,
+            SpawnCandidates::Locations {
+                spawner: INV,
+                locations: vec![NORTH, SOUTH],
+            },
+        ))
+        .session();
+    assert_reads_as_a_game(&session);
+    assert_eq!(session.prompt().prompt, "Choose where Lamp spawns.");
+    assert_eq!(
+        anchors(&session),
+        [
+            Some(OptionTarget::Location(NORTH)),
+            Some(OptionTarget::Location(SOUTH))
+        ],
+    );
+    assert_eq!(session.prompt().responder, Responder::Investigator(INV));
+
+    let stored = serde_json::to_string(session.state()).expect("a state serializes");
+    let reopened = TestSession::new(
+        serde_json::from_str(&stored).expect("a stored state deserializes"),
+        registries(),
+    );
+    assert_eq!(reopened.prompt(), session.prompt());
+}
+
+/// A drawn enemy's choice among tied prey asks the lead, on their cards.
+#[test]
+fn a_staged_spawn_choice_of_prey_asks_the_lead_on_the_tied_cards() {
+    let session = led_by_other(seat(1).at(HERE), seat(2).at(HERE))
+        .open_turn(INV)
+        .with_frame(SpawnChoiceFrame::new(
+            LAMP.into(),
+            Owner::EncounterDeck,
+            SpawnCandidates::Investigators(vec![OTHER, INV]),
+        ))
+        .session();
+    assert_reads_as_a_game(&session);
+    session.assert_lead_asked_between(OTHER, &[OTHER, INV]);
 }
 
 /// An enemy tied between `INV` and `OTHER`, the lead.

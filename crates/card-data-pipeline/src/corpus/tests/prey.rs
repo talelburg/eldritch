@@ -38,6 +38,16 @@ fn lowest_remaining_health_ranks_by_remaining_health() {
     );
 }
 
+/// The Masked Hunter 01121b.
+#[test]
+fn most_clues_ranks_by_clues() {
+    let expected = Prey::Ranked {
+        direction: PreyDirection::Highest,
+        measure: PreyMeasure::Clues,
+    };
+    assert_eq!(prey_of("<b>Prey</b> - Most clues."), (expected, vec![]));
+}
+
 /// Mob Enforcer 01101, Silver Twilight Acolyte 01102 and Stubborn Detective
 /// 01103 all print *"<b>Prey</b> - Bearer only."*
 #[test]

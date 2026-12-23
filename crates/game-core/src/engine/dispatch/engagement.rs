@@ -19,8 +19,8 @@
 //! elimination's re-engage, and an investigator entering.
 //!
 //! The Engage action (`actions/engage.rs`) and an enemy that spawns engaged
-//! with its drawer (`encounter.rs`) name their investigator outright and call
-//! [`engage`] directly. Leaving play (`board::leave_play`) ends an engagement by
+//! with its drawer or its prey (`encounter.rs`) name their investigator outright
+//! and call [`engage`] directly. Leaving play (`board::leave_play`) ends an engagement by
 //! removing the enemy, with no [`Event::EnemyDisengaged`]; that is the
 //! documented contract of the events that announce the removal.
 
@@ -34,8 +34,7 @@ use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    Enemy, EnemyId, EngagementTieFrame, GameState, InvestigatorId, LocationId, Owner,
-    TiedEngagement,
+    EnemyId, EngagementTieFrame, GameState, InvestigatorId, LocationId, Owner, TiedEngagement,
 };
 
 /// Engage `enemy_id` with `investigator`, logging [`Event::EnemyEngaged`].
@@ -104,8 +103,8 @@ pub(crate) fn disengage_from(cx: &mut Cx, enemy_id: EnemyId, investigator: Inves
     }
 }
 
-/// Whether `enemy`'s prey lets it move toward or engage `investigator` at all,
-/// before any ranking: false only for a [`Prey::BearerOnly`] enemy and an
+/// Whether `prey` lets an enemy that `owner` owns move toward or engage
+/// `investigator` at all, before any ranking: false only for a [`Prey::BearerOnly`] enemy and an
 /// investigator other than its bearer.
 ///
 /// `glossary/Prey.md`: *"If an enemy's prey instructions contain the word
@@ -121,8 +120,8 @@ pub(crate) fn disengage_from(cx: &mut Cx, enemy_id: EnemyId, investigator: Inves
 /// investigator in play" rules the others out of *nearest* too, so a hunter
 /// applies it before the distance calculation, not inside
 /// [`hunters::resolve_prey`].
-pub(super) fn pursues(enemy: &Enemy, investigator: InvestigatorId) -> bool {
-    match (enemy.prey, enemy.owner) {
+pub(super) fn pursues(prey: Prey, owner: Owner, investigator: InvestigatorId) -> bool {
+    match (prey, owner) {
         (Prey::BearerOnly, Owner::Investigator(bearer)) => investigator == bearer,
         _ => true,
     }
@@ -145,7 +144,7 @@ pub(super) fn candidates(state: &GameState, enemy_id: EnemyId) -> Vec<Investigat
     };
     cursor::active_investigators_at(state, location)
         .into_iter()
-        .filter(|id| pursues(enemy, *id))
+        .filter(|id| pursues(enemy.prey, enemy.owner, *id))
         .collect()
 }
 
@@ -350,7 +349,7 @@ pub(super) fn engage_ready_enemies_on_enter(
             e.current_location == Some(location)
                 && !e.exhausted
                 && !state.is_engaged(**id)
-                && pursues(e, investigator)
+                && pursues(e.prey, e.owner, investigator)
         })
         .map(|(id, _)| *id)
         .collect();

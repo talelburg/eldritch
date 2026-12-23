@@ -25,6 +25,7 @@ Full Core + Dunwich coverage; ongoing polish.
 | — | [#579](https://github.com/talelburg/eldritch/issues/579) — the rest of the corpus ingestion-gaps umbrella | ⏳ |
 | — | [#648](https://github.com/talelburg/eldritch/issues/648) — a victory-point card that is neither an enemy nor a location | ⏳ |
 | — | [#1133](https://github.com/talelburg/eldritch/issues/1133) — Amnesia 01096 with two weaknesses in hand (a rules call) | ⏳ |
+| — | [#1794](https://github.com/talelburg/eldritch/issues/1794) — the five spawn clauses still refused (Thrall 02086, Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed Shoggoth 02295, Interstellar Traveler 02329) | ⏳ |
 | — | [#1691](https://github.com/talelburg/eldritch/issues/1691) — vendor the Dunwich Legacy campaign guide, before the phase is scoped | ⏳ |
 
 ## Open questions

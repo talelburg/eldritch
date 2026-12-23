@@ -184,6 +184,21 @@
     }
   },
   {
+    "SpawnChoice": {
+      "card": "01169",
+      "owner": "EncounterDeck",
+      "candidates": {
+        "Locations": {
+          "spawner": 1,
+          "locations": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  {
     "HandDiscardCost": {
       "investigator": 1,
       "code": "01005"

@@ -156,35 +156,37 @@ pub enum SkillKind {
 
 /// Where on the location map an encounter enemy spawns.
 ///
-/// A printed location code, plus an explicit
-/// [`Unrepresented`](Self::Unrepresented) marker for spawn clauses the
-/// pipeline could not model. Spawn instructions that leave the spawning
-/// investigator a choice among several valid locations (`AnyEmptyLocation`,
-/// `FarthestFromYou`, `NearestWithTrait`, `MostClues`, `EngagedWithPrey`) are
-/// not modelled.
+/// Each shape but [`Unrepresented`](Self::Unrepresented) gives a list of
+/// candidates. `glossary/Spawn.md`: *"If an enemy has no legal location to
+/// spawn at […], it does not spawn, and is discarded instead."* and *"If an
+/// enemy's spawn instruction has multiple valid locations, the investigator
+/// spawning that enemy decides among those locations."*
 ///
 /// **Why `Unrepresented` is a variant rather than `spawn: None`.**
 /// `spawn: None` is the *positive* rule "this enemy prints no Spawn line",
 /// which [`Spawn`] documents as "spawns engaged with the drawing
 /// investigator". Folding an unparsed clause into it makes the engine apply
-/// a different, valid rule to the wrong enemy — Acolyte 01169's "**Spawn** -
-/// Any empty location." would spawn it at the one location guaranteed *not*
-/// to be empty. Keeping the two apart lets the engine refuse loudly on
-/// unmodelled content, the way `PlayCard` refuses an unimplemented card.
-///
-/// **Why a [`CardCode`] rather than a `LocationCode` newtype.**
-/// Locations in Arkham are cards with `ArkhamDB` codes; the namespace
-/// is shared at the data level. Introducing a distinct
-/// `LocationCode` newtype would block accidental cross-use at the
-/// engine level without a concrete consumer asking for that
-/// distinction.
+/// a different, valid rule to the wrong enemy: Lupine Thrall 02095's
+/// "**Spawn** - Farthest location from you." would spawn it at the drawer's
+/// own. Keeping the two apart lets the engine refuse loudly on unmodelled
+/// content, the way `PlayCard` refuses an unimplemented card.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SpawnLocation {
-    /// Fixed-location spawn — the named location's printed code.
-    Specific(CardCode),
+    /// The location with this printed name: "Wolf-Man" Drew 01137's
+    /// *"**Spawn** - Downtown."* A name rather than a [`CardCode`], because
+    /// several locations can share one (01130 and 01131 are both Downtown) and
+    /// the clause means whichever is in play.
+    Named(String),
+    /// *"Any empty location"* (Acolyte 01169). `glossary/Empty_Location.md`:
+    /// *"An empty location is a location with no enemies or investigators at
+    /// it."*
+    AnyEmptyLocation,
+    /// *"Engaged with Prey"* (The Masked Hunter 01121b): engaged with the
+    /// investigator who best meets the enemy's [`Prey`], at their location.
+    EngagedWithPrey,
     /// The card prints a spawn instruction the pipeline could not model,
-    /// carrying the clause as the pipeline parsed it (e.g. `"Any empty
-    /// location"`) so the refusal names what is missing.
+    /// carrying the clause as the pipeline parsed it (e.g. `"Farthest location
+    /// from you"`) so the refusal names what is missing.
     Unrepresented(String),
 }
 
@@ -259,8 +261,8 @@ pub enum PreyDirection {
 /// The quantity a [`Prey::Ranked`] instruction ranks investigators by.
 ///
 /// New printed measures land here with their first card consumer —
-/// `RemainingSanity` (Lowest remaining sanity), `Clues` (Most clues),
-/// `CardsInHand` (Fewest cards in hand), ….
+/// `RemainingSanity` (Lowest remaining sanity), `CardsInHand` (Fewest cards in
+/// hand), ….
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PreyMeasure {
     /// One of the four skills (Rules Reference p.17). Ghoul Priest's
@@ -269,6 +271,9 @@ pub enum PreyMeasure {
     /// Remaining health = base health − damage (Rules Reference p.12).
     /// Ravenous Ghoul's "Lowest remaining health".
     RemainingHealth,
+    /// The clues on the investigator. The Masked Hunter 01121b's "Most clues"
+    /// is `Highest` of it.
+    Clues,
 }
 
 /// Static metadata for one card as printed: an identity core shared by

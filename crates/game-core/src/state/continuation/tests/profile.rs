@@ -335,6 +335,18 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             }),
             profile(PROMPT, COMPLETE),
         ),
+        // A drawn enemy in limbo, unlike an engagement tie's.
+        (
+            Continuation::SpawnChoice(SpawnChoiceFrame::new(
+                CardCode::new("01169"),
+                Owner::EncounterDeck,
+                SpawnCandidates::Locations {
+                    spawner: InvestigatorId(1),
+                    locations: vec![LocationId(1), LocationId(2)],
+                },
+            )),
+            profile(PROMPT, COMPLETE),
+        ),
         (
             Continuation::HandDiscardCost(HandDiscardCostFrame {
                 investigator: InvestigatorId(1),

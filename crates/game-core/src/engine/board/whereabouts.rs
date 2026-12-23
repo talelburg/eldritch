@@ -36,7 +36,7 @@ use crate::engine::board::{walk, Placement};
 use crate::engine::NativeOp;
 use crate::state::{
     ActionResolutionFrame, ActionResume, Continuation, EncounterCardFrame, GameState,
-    InvestigatorId, NativeTailFrame, PlayFromHandFrame, SlotDiscardFrame,
+    InvestigatorId, NativeTailFrame, PlayFromHandFrame, SlotDiscardFrame, SpawnChoiceFrame,
 };
 
 /// Where a card the state holds is: a zone, a place on the board, or limbo on
@@ -96,6 +96,8 @@ pub(crate) enum LimboFrame {
     SlotDiscard,
     /// A resolving encounter card, whoever owns it ([`EncounterCardFrame`]).
     EncounterCard,
+    /// A drawn enemy waiting for its spawn choice ([`SpawnChoiceFrame`]).
+    SpawnChoice,
     /// A card committed to a skill test
     /// ([`InFlightSkillTest::committed`](crate::state::InFlightSkillTest::committed)).
     SkillTest,
@@ -193,6 +195,9 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
         Continuation::EncounterCard(EncounterCardFrame { card, .. }) => {
             (LimboFrame::EncounterCard, card.iter().collect())
         }
+        Continuation::SpawnChoice(SpawnChoiceFrame { card, .. }) => {
+            (LimboFrame::SpawnChoice, card.iter().collect())
+        }
         Continuation::SkillTest(test) => (
             LimboFrame::SkillTest,
             test.committed.iter().map(|card| &card.code).collect(),
@@ -289,8 +294,8 @@ mod tests {
     use super::*;
     use crate::state::{
         AssetEntry, CardInPlay, CardInstanceId, CommittedCard, EncounterDisposition, EnemyId,
-        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, TailSource,
-        Zone,
+        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, SpawnCandidates,
+        TailSource, Zone,
     };
     use crate::test_support::{
         act, agenda, enemy, from_frames_unchecked, location, seat, test_skill_test, TEST_INV,
@@ -602,6 +607,20 @@ mod tests {
             &state,
             "_entering",
             Whereabouts::Limbo(LimboFrame::SlotDiscard),
+        );
+    }
+
+    #[test]
+    fn a_drawn_enemy_waiting_for_its_spawn_choice_is_walked_in_limbo() {
+        let state = in_limbo(Continuation::SpawnChoice(SpawnChoiceFrame::new(
+            CardCode::new("_drawn"),
+            Owner::EncounterDeck,
+            SpawnCandidates::Investigators(vec![ROLAND, InvestigatorId(2)]),
+        )));
+        assert_walked_once(
+            &state,
+            "_drawn",
+            Whereabouts::Limbo(LimboFrame::SpawnChoice),
         );
     }
 

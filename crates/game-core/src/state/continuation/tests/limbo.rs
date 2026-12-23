@@ -51,6 +51,15 @@ fn encounter_card(card: Option<CardCode>, owner: Owner) -> Continuation {
     })
 }
 
+/// A drawn enemy waiting for its spawn choice.
+fn spawn_choice(card: Option<CardCode>, owner: Owner) -> Continuation {
+    Continuation::SpawnChoice(SpawnChoiceFrame {
+        card,
+        owner,
+        candidates: SpawnCandidates::Investigators(vec![MINE, OTHER]),
+    })
+}
+
 #[test]
 fn taking_limbo_cards_empties_a_play_parked_on_an_action_resolution() {
     let mut frame = parked_play(Some(limbo_card()));
@@ -158,4 +167,18 @@ fn taking_limbo_cards_takes_only_the_named_committers_cards() {
         ],
     );
     assert_eq!(frame, test_holding(vec![]));
+}
+
+/// As on the encounter-card frame it came from: a weakness its bearer owns is
+/// taken, and the encounter deck's card stays.
+#[test]
+fn taking_limbo_cards_takes_only_the_bearers_enemy_off_a_spawn_choice() {
+    let owner = Owner::Investigator(MINE);
+    let mut frame = spawn_choice(Some(limbo_card()), owner);
+    assert_eq!(frame.take_limbo_cards(OTHER), vec![]);
+    assert_eq!(frame.take_limbo_cards(MINE), vec![(limbo_card(), owner)]);
+    assert_eq!(frame, spawn_choice(None, owner));
+
+    let mut frame = spawn_choice(Some(limbo_card()), Owner::EncounterDeck);
+    assert_eq!(frame.take_limbo_cards(MINE), vec![]);
 }

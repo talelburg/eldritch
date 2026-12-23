@@ -57,6 +57,13 @@ pub const FLESH_EATER: CardCode = CardCode::from_static("01118");
 /// Icy Ghoul (01119), an enemy in The Gathering's encounter set.
 pub const ICY_GHOUL: CardCode = CardCode::from_static("01119");
 
+/// The Masked Hunter (01121b), the enemy on the back of The Midnight Masks'
+/// first agenda.
+pub const THE_MASKED_HUNTER: CardCode = CardCode::from_static("01121b");
+
+/// Downtown (01131), Arkham Asylum: one of The Midnight Masks' two Downtowns.
+pub const DOWNTOWN_ARKHAM_ASYLUM: CardCode = CardCode::from_static("01131");
+
 /// Hunting Shadow (01135), a treachery.
 pub const HUNTING_SHADOW: CardCode = CardCode::from_static("01135");
 
@@ -94,6 +101,10 @@ pub const JENNYS_TWIN_45S: CardCode = CardCode::from_static("02010");
 /// Fire Axe (02032), a Survivor asset from The Dunwich Legacy,
 /// deliberately left unimplemented.
 pub const UNIMPLEMENTED_FIRE_AXE: CardCode = CardCode::from_static("02032");
+
+/// Thrall (02086), an enemy from The Dunwich Legacy whose Spawn clause isn't
+/// modelled. TODO(#1794): model it.
+pub const THRALL: CardCode = CardCode::from_static("02086");
 
 /// Finding A Way Inside (02122), an act from The Miskatonic Museum.
 pub const FINDING_A_WAY_INSIDE: CardCode = CardCode::from_static("02122");

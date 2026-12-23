@@ -1,11 +1,6 @@
-01121b The Masked Hunter: prey "Most clues" not modelled, emitted Prey::Default
-01121b The Masked Hunter: spawn "Engaged with Prey" not resolved, emitted SpawnLocation::Unrepresented
 01135 Hunting Shadow: keyword "Peril" not modelled, emitted peril: false
-01137 "Wolf-Man" Drew: spawn "Downtown" names 01130 and 01131, emitted 01131
-01141 Ruth Turner: spawn "St" not resolved, emitted SpawnLocation::Unrepresented
+01141 Ruth Turner: spawn "St" not modelled, emitted SpawnLocation::Unrepresented
 01157 Umôrdhoth: keyword "Massive" not modelled, emitted nothing
-01169 Acolyte: spawn "Any empty location" not resolved, emitted SpawnLocation::Unrepresented
-01170 Wizard of the Order: spawn "Any empty location" not resolved, emitted SpawnLocation::Unrepresented
 01175 Screeching Byakhee: prey "Lowest remaining sanity" not modelled, emitted Prey::Default
 01177 Yithian Observer: prey "Fewest cards in hand" not modelled, emitted Prey::Default
 01178 Offer of Power: keyword "Peril" not modelled, emitted peril: false
@@ -16,34 +11,33 @@
 02081 Something in the Drinks: keyword "Surge" not modelled, emitted surge: false
 02084 Beyond the Veil: keyword "Surge" not modelled, emitted surge: false
 02085 Light of Aforgomon: keyword "Peril" not modelled, emitted peril: false
-02086 Thrall: spawn "Location with the most clues" not resolved, emitted SpawnLocation::Unrepresented
+02086 Thrall: spawn "Location with the most clues" not modelled, emitted SpawnLocation::Unrepresented
 02087 Wizard of Yog-Sothoth: prey "Least cards in hand" not modelled, emitted Prey::Default
 02090 Whippoorwill: keyword "Aloof" not modelled, emitted nothing
 02094 Avian Thrall: prey "Lowest [intellect]" not modelled, emitted Prey::Default
 02095 Lupine Thrall: prey "Lowest [agility]" not modelled, emitted Prey::Default
-02095 Lupine Thrall: spawn "Farthest location from you" not resolved, emitted SpawnLocation::Unrepresented
+02095 Lupine Thrall: spawn "Farthest location from you" not modelled, emitted SpawnLocation::Unrepresented
 02101 Terror from Beyond: keyword "Peril" not modelled, emitted peril: false
 02103 Conglomeration of Spheres: prey "Lowest [willpower]" not modelled, emitted Prey::Default
 02104 Servant of the Lurker: prey "Lowest [agility]" not modelled, emitted Prey::Default
 02111 Delve Too Deep: victory 1 not modelled, emitted nothing
 02179 Helpless Passenger: keyword "Surge" not modelled, emitted nothing
 02179 Helpless Passenger: quantity 3 not modelled, emitted nothing
-02183 Emergent Monstrosity: spawn "The location to your right (or your location if there is no location to your right)" not resolved, emitted SpawnLocation::Unrepresented
+02183 Emergent Monstrosity: spawn "The location to your right (or your location if there is no location to your right)" not modelled, emitted SpawnLocation::Unrepresented
 02192 Rise to the Occasion: commit only "to a skill test you are performing, and only if the difficulty of that test is at least 2 higher than your base skill value" not modelled, emitted commit_only_to_own_test: true
 02216 Silas Bishop: keyword "Massive" not modelled, emitted nothing
 02221 Psychopomp's Song: keyword "Peril" not modelled, emitted peril: false
 02221 Psychopomp's Song: keyword "Surge" not modelled, emitted surge: false
-02224 Servant of Many Mouths: spawn "Any empty location" not resolved, emitted SpawnLocation::Unrepresented
 02254 Esoteric Formula: quantity 4 not modelled, emitted nothing
 02255 Brood of Yog-Sothoth: keyword "Massive" not modelled, emitted nothing
 02256 Towering Beasts: keyword "Peril" not modelled, emitted peril: false
 02258 Attracting Attention: keyword "Surge" not modelled, emitted surge: false
 02259 The Creatures' Tracks: keyword "Peril" not modelled, emitted peril: false
-02295 Crazed Shoggoth: spawn "Nearest [[Altered]] location" not resolved, emitted SpawnLocation::Unrepresented
+02295 Crazed Shoggoth: spawn "Nearest [[Altered]] location" not modelled, emitted SpawnLocation::Unrepresented
 02323 Yog-Sothoth: keyword "Massive" not modelled, emitted nothing
 02323 Yog-Sothoth: evade printed as a dash, emitted 0
 02324 Tear Through Space: keyword "Surge" not modelled, emitted nothing
 02324 Tear Through Space: quantity 4 not modelled, emitted nothing
 02325 Prismatic Cascade: quantity 2 not modelled, emitted nothing
 02326 Endless Bridge: quantity 2 not modelled, emitted nothing
-02329 Interstellar Traveler: spawn "Any [[Extradimensional]] location" not resolved, emitted SpawnLocation::Unrepresented
+02329 Interstellar Traveler: spawn "Any [[Extradimensional]] location" not modelled, emitted SpawnLocation::Unrepresented

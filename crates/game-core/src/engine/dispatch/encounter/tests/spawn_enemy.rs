@@ -111,7 +111,7 @@ fn spawn_enemy_at_places_enemy_at_the_given_location_not_the_drawers() {
 
 #[test]
 fn spawn_enemy_reads_combat_stats_and_keywords_from_metadata() {
-    let loc = location(HERE).code(CardCode::new("_l"));
+    let loc = location(HERE).name("_l");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -151,7 +151,7 @@ fn spawn_enemy_reads_combat_stats_and_keywords_from_metadata() {
 
 #[test]
 fn spawn_enemy_scales_per_investigator_health_by_investigator_count() {
-    let loc = location(HERE).code(CardCode::new("_l"));
+    let loc = location(HERE).name("_l");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -186,7 +186,7 @@ fn spawn_enemy_scales_per_investigator_health_by_investigator_count() {
 
 #[test]
 fn spawn_enemy_reads_victory_from_metadata() {
-    let loc = location(HERE).code(CardCode::new("_l"));
+    let loc = location(HERE).name("_l");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -219,8 +219,8 @@ fn spawn_enemy_reads_victory_from_metadata() {
 }
 
 #[test]
-fn spawn_at_specific_location_with_one_investigator_engages_them() {
-    let loc = location(HERE).code(CardCode::new("_synth_loc"));
+fn spawn_at_a_named_location_with_one_investigator_engages_them() {
+    let loc = location(HERE).name("_synth_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
@@ -229,7 +229,7 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
     // Place investigator 1 at location 10.
 
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_synth_loc".into()),
+        location: SpawnLocation::Named("_synth_loc".into()),
     }));
     let mut events = Vec::new();
 
@@ -262,8 +262,8 @@ fn spawn_at_specific_location_with_one_investigator_engages_them() {
 }
 
 #[test]
-fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
-    let loc = location(HERE).code(CardCode::new("_synth_loc"));
+fn spawn_at_a_named_location_with_no_investigators_leaves_unengaged() {
+    let loc = location(HERE).name("_synth_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))
@@ -272,7 +272,7 @@ fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
     // Investigator 1 is NOT at location 10 (current_location is None).
 
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_synth_loc".into()),
+        location: SpawnLocation::Named("_synth_loc".into()),
     }));
     let mut events = Vec::new();
 
@@ -292,10 +292,10 @@ fn spawn_at_specific_location_with_no_investigators_leaves_unengaged() {
 }
 
 #[test]
-fn spawn_at_specific_location_discards_when_location_not_in_play() {
-    // Rules Reference p.24: "If an enemy has no legal location to spawn at
+fn spawn_at_a_named_location_discards_when_location_not_in_play() {
+    // `glossary/Spawn.md`: "If an enemy has no legal location to spawn at
     // (for example, if its spawn instruction directs it to a specific
-    // location that is not in play …), it does not spawn, and is discarded
+    // location that is not in play, …), it does not spawn, and is discarded
     // instead." Flesh-Eater FAQ: "place that enemy card into the encounter
     // discard pile without any further effects." So the draw does NOT reject.
     let mut state = GameStateBuilder::new()
@@ -303,7 +303,7 @@ fn spawn_at_specific_location_discards_when_location_not_in_play() {
         .with_seat(test_support::seat(1))
         .build();
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_nonexistent_loc".into()),
+        location: SpawnLocation::Named("_nonexistent_loc".into()),
     }));
     let mut events = Vec::new();
     let outcome = spawn_enemy(
@@ -326,11 +326,8 @@ fn spawn_at_specific_location_discards_when_location_not_in_play() {
 /// refuses loudly rather than falling through to the no-instruction rule.
 #[test]
 fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
-    // Acolyte 01169
-    // prints "Spawn - Any empty location."; the drawer's own location is
-    // the one location guaranteed *not* to be empty, so the fallback
-    // placement would be doubly wrong (wrong location, plus an engagement
-    // that should not happen).
+    // Spawning at the drawer's own location, engaged with them, is the
+    // fallback a "Farthest location from you" must never fall into.
     let loc = location(HERE).code(CardCode::new("_demo_loc"));
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
@@ -338,7 +335,7 @@ fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
         .with_location(loc)
         .build();
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Unrepresented("Any empty location".into()),
+        location: SpawnLocation::Unrepresented("Farthest location from you".into()),
     }));
     let mut events = Vec::new();
 
@@ -354,7 +351,7 @@ fn spawn_with_unrepresented_instruction_rejects_without_mutating() {
         panic!("an unmodelled spawn instruction must reject, got {outcome:?}");
     };
     assert!(
-        reason.contains("Any empty location"),
+        reason.contains("Farthest location from you"),
         "the rejection must name the clause it could not model: {reason}",
     );
     assert!(
@@ -433,7 +430,7 @@ fn spawn_with_no_instruction_rejects_when_drawing_investigator_has_no_location()
 fn spawn_engages_sole_colocated_investigator() {
     // The single-investigator engage-on-spawn path resolves inline under the
     // shared prey resolver.
-    let loc = location(HALL).code(CardCode::new("_loc"));
+    let loc = location(HALL).name("_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -465,7 +462,7 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
     // instruction, the investigator drawing the enemy spawns it engaged with
     // him/her". Two investigators share the location and the drawer is not the
     // lead, so a prey resolution would tie and prompt the lead.
-    let loc = location(HALL).code(CardCode::new("_loc"));
+    let loc = location(HALL).name("_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -508,7 +505,7 @@ fn no_instruction_spawn_engages_the_drawer_without_resolving_prey() {
 
 #[test]
 fn spawn_tie_suspends_for_lead_pick() {
-    let loc = location(HALL).code(CardCode::new("_loc"));
+    let loc = location(HALL).name("_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -517,10 +514,10 @@ fn spawn_tie_suspends_for_lead_pick() {
         .with_seat(test_support::seat(2).at(HALL))
         .with_mythos_draw_remaining([InvestigatorId(1)])
         .build();
-    // A `Specific` spawn: only an enemy that spawns *at a location* resolves
+    // A named spawn: only an enemy that spawns *at a location* resolves
     // prey among the investigators there.
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_loc".into()),
+        location: SpawnLocation::Named("_loc".into()),
     }));
     let mut events = Vec::new();
     let outcome = spawn_enemy(
@@ -545,7 +542,7 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
     // Validate-first: a pick outside the stored candidate set rejects
     // and leaves the EngagementTie frame intact for retry, with the
     // enemy still unengaged.
-    let loc = location(HALL).code(CardCode::new("_loc"));
+    let loc = location(HALL).name("_loc");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_phase(Phase::Mythos)
@@ -554,10 +551,10 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
         .with_seat(test_support::seat(2).at(HALL))
         .with_mythos_draw_remaining([InvestigatorId(1)])
         .build();
-    // A `Specific` spawn: only an enemy that spawns *at a location* resolves
+    // A named spawn: only an enemy that spawns *at a location* resolves
     // prey among the investigators there.
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_loc".into()),
+        location: SpawnLocation::Named("_loc".into()),
     }));
     let mut events = Vec::new();
     let _ = spawn_enemy(
@@ -600,14 +597,14 @@ fn a_spawned_enemys_engagement_tie_rejects_a_bad_pick_and_keeps_the_tie_pending(
 
 #[test]
 fn spawn_mints_distinct_enemy_ids() {
-    let loc = location(HERE).code(CardCode::new("_l"));
+    let loc = location(HERE).name("_l");
     let mut state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1).at(HERE))
         .with_location(loc)
         .build();
     let metadata = synth_enemy_metadata(Some(Spawn {
-        location: SpawnLocation::Specific("_l".into()),
+        location: SpawnLocation::Named("_l".into()),
     }));
     let mut events = Vec::new();
 

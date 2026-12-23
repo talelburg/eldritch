@@ -6,8 +6,8 @@
 //! with him/her, unless it is aloof."* and *"The only time "Prey –"
 //! instructions will impact this process is when an enemy spawns unengaged at a
 //! location with multiple investigators"*. So a second investigator at the
-//! drawer's location neither ties the spawn nor wins it on prey. The `Specific`
-//! spawn, which does resolve prey there, is `encounter_spawn.rs`'s.
+//! drawer's location neither ties the spawn nor wins it on prey. A spawn at
+//! a named location, which does resolve prey there, is `encounter_spawn.rs`'s.
 //!
 //! The card, verified against `data/arkhamdb-snapshot/pack/core/`:
 //!

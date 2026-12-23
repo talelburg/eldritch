@@ -1045,8 +1045,9 @@ impl GameState {
     /// `remaining[0]` — the continuation stack is the single source of truth
     /// for "an encounter draw is pending". Topmost (not the top) because the
     /// drawer's [`PlayerDraw`](Continuation::PlayerDraw) chain frame — and a
-    /// mid-chain [`EngagementTie`](Continuation::EngagementTie) above it while a
-    /// spawn-engagement tie is resolved — sit above the loop frame.
+    /// mid-chain [`SpawnChoice`](Continuation::SpawnChoice) or
+    /// [`EngagementTie`](Continuation::EngagementTie) above it while a drawn
+    /// enemy's is answered — sit above the loop frame.
     #[must_use]
     pub fn current_encounter_drawer(&self) -> Option<InvestigatorId> {
         self.continuations

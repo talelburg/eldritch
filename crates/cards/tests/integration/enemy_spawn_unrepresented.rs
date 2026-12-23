@@ -10,15 +10,9 @@
 //! > If an enemy has no spawn instruction, it spawns engaged with the
 //! > investigator who drew it.
 //!
-//! > If an enemy's spawn instruction has multiple valid locations, the
-//! > investigator spawning that enemy decides among those locations.
-//!
-//! Acolyte 01169 prints "**Spawn** - Any empty location.", and
-//! `Empty_Location.md` defines an empty location as "a location with no
-//! enemies or investigators at it" — so the drawer's own location is the one
-//! location that can never satisfy the clause. Modelling the choice among
-//! empty locations is deliberately out of scope here; the engine refuses
-//! until it lands.
+//! Thrall 02086 prints *"**Spawn** - Location with the most clues."* The drawer's
+//! own location may be the wrong one, so the engine refuses until the clause is
+//! modelled. TODO(#1794): model it.
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
@@ -28,7 +22,7 @@ use game_core::state::{
 };
 use game_core::test_support::{self, seat, TestSession};
 
-// Acolyte (01169) — Core enemy, "Spawn - Any empty location".
+// Thrall (02086) — Dunwich enemy, "Spawn - Location with the most clues".
 // Ghoul Minion (01160) — Core enemy printing no Spawn line at all.
 // The Study (01111) — The Gathering's starting location.
 
@@ -57,24 +51,23 @@ fn reveal_top(state: GameState) -> TestSession {
 }
 
 #[test]
-fn acolyte_refuses_rather_than_spawning_at_the_drawers_location() {
-    let session = reveal_top(state_with_top_encounter(&codes::ACOLYTE));
+fn thrall_refuses_rather_than_spawning_at_the_drawers_location() {
+    let session = reveal_top(state_with_top_encounter(&codes::THRALL));
 
     let reason = session.expect_rejected();
     assert!(
-        reason.contains("Any empty location"),
+        reason.contains("Location with the most clues"),
         "the rejection must name the clause it could not model: {reason}",
     );
     assert!(
         session.state().enemies.is_empty(),
-        "the Acolyte must not be placed anywhere — least of all at the \
-         drawing investigator's (non-empty) location",
+        "the Thrall must not be placed anywhere",
     );
     // The remaining rejection invariants (no discard, no events, pristine
     // state) belong to the engine seam and are asserted there, in
     // `encounter.rs`'s `spawn_with_unrepresented_instruction_rejects_without_mutating`.
     // What only this test can show is that the *shipped corpus entry* for
-    // 01169 carries a clause that reaches that refusal at all.
+    // 02086 carries a clause that reaches that refusal at all.
 }
 
 #[test]

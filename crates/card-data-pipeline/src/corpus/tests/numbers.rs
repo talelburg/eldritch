@@ -93,13 +93,14 @@ fn a_victory_value_is_noted_where_the_kind_has_none() {
 
 #[test]
 fn notes_are_sorted_by_card_with_a_fixed_order_within_one() {
-    let text = "Surge. Peril.\n<b>Prey</b> - Most clues.\n<b>Spawn</b> - Any empty location.";
+    let text = "Surge. Peril.\n<b>Prey</b> - Lowest remaining sanity.\n\
+                <b>Spawn</b> - Location with the most clues.";
     let enemies = ["01002", "01001"].map(|code| raw_with_text(code, "enemy", text));
     let notes = build_corpus(enemies).expect("both build").notes;
     let lines: Vec<String> = notes.iter().map(ToString::to_string).collect();
     let facts = [
-        "prey \"Most clues\" not modelled, emitted Prey::Default",
-        "spawn \"Any empty location\" not resolved, emitted SpawnLocation::Unrepresented",
+        "prey \"Lowest remaining sanity\" not modelled, emitted Prey::Default",
+        "spawn \"Location with the most clues\" not modelled, emitted SpawnLocation::Unrepresented",
         "keyword \"Peril\" not modelled, emitted peril: false",
         "keyword \"Surge\" not modelled, emitted surge: false",
     ];
