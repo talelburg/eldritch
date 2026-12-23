@@ -47,14 +47,14 @@ fn for_each_runs_body_per_target() {
     ));
 }
 
-/// `for_each` takes an enemy set as an enemy fan-out (Elusive 01050).
+/// `for_each` takes an enemy scope as an enemy fan-out (Elusive 01050).
 #[test]
-fn for_each_over_an_enemy_set_is_an_enemy_fan_out() {
-    let effect = for_each(EnemySet::EngagedWithYou, disengage(EnemyTarget::Each));
+fn for_each_over_an_enemy_scope_is_an_enemy_fan_out() {
+    let effect = for_each(EnemyScope::engaged_with_you(), disengage(EnemyTarget::Each));
     assert_eq!(
         effect,
         Effect::ForEach {
-            targets: ForEachTargets::Enemies(EnemySet::EngagedWithYou),
+            targets: ForEachTargets::Enemies(EnemyScope::engaged_with_you()),
             body: Box::new(Effect::Disengage {
                 target: EnemyTarget::Each
             }),

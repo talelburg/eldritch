@@ -463,7 +463,7 @@ fn restrictions_met(
     let ctx = EvalContext::for_controller_with_optional_source(controller, source.ability());
     if applies(Check::StateChange, kind)
         && !performs_an_action(ability)
-        && !evaluator::effect_can_change_state(state, &ctx, &ability.effect)
+        && !evaluator::effect_can_change_state(state, reg, &ctx, &ability.effect)
     {
         return Err(Refusal::NoStateChange);
     }

@@ -172,9 +172,8 @@ fn damage_chosen_enemy_here_with(exhausted: Option<bool>) -> Effect {
     dsl::deal_damage_to_enemy(
         EnemyTarget::Chosen(Choose {
             scope: EnemyScope {
-                at: LocationSet::Here,
                 exhausted,
-                exempt: None,
+                ..EnemyScope::at(LocationSet::Here)
             },
         }),
         1,

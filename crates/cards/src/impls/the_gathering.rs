@@ -20,15 +20,12 @@
 //! symbol. The card prints no `[elder_thing]`, so that token is a 0 with no
 //! effect.
 //!
-//! - **`[skull]`**: its modifier is a native number, read when ST.5 determines
-//!   the skill value. A Ghoul defeated between the reveal and ST.5 is not
-//!   counted.
+//! - **`[skull]`**: its modifier is minus a live count, read when ST.5
+//!   determines the skill value. A Ghoul defeated between the reveal and ST.5 is
+//!   not counted.
 //! - **`[cultist]`**: *"If you fail"* is a skill test result, applied at ST.7.
-//! - **`[tablet]`**: the damage is dealt at ST.4, gated on a native condition
-//!   read as it resolves.
-//!
-//! TODO(#1138): both natives become the `Quantity` that counts Ghouls at the
-//! performer's location.
+//! - **`[tablet]`**: the damage is dealt at ST.4, gated on the same
+//!   count, read as it resolves.
 //!
 //! # Module gap
 //!
@@ -39,10 +36,11 @@
 //! [`Trigger::ScenarioSymbol`]: card_dsl::dsl::Trigger::ScenarioSymbol
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{self, Ability, IntExpr, InvestigatorTarget, ScenarioSymbol, TokenOutcome};
-use game_core::card_registry::{CardRecord, CardRegistry};
-use game_core::engine::evaluator::EvalContext;
-use game_core::state::GameState;
+use card_dsl::dsl::{
+    self, Ability, CardFilter, EnemyScope, IntExpr, InvestigatorTarget, LocationSet,
+    ScenarioSymbol, TokenOutcome,
+};
+use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::GHOUL;
 
@@ -50,14 +48,7 @@ use crate::generated::traits::GHOUL;
 pub const CODE: CardCode = CardCode::from_static("01104");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
-pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
-    .conditions(&[(GHOUL_HERE, is_ghoul_here)])
-    .numbers(&[(MINUS_GHOULS_HERE, minus_ghouls_here)]);
-
-/// Native-number tag: the `[skull]`'s -X.
-const MINUS_GHOULS_HERE: &str = "01104:minus-ghouls-here";
-/// Native-condition tag: the `[tablet]`'s Ghoul check.
-const GHOUL_HERE: &str = "01104:ghoul-here";
+pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 /// The three symbols the Easy / Standard face prints.
 #[must_use]
@@ -65,7 +56,7 @@ pub fn abilities() -> Vec<Ability> {
     vec![
         dsl::scenario_symbol(
             ScenarioSymbol::Skull,
-            TokenOutcome::modifier(dsl::native_number(MINUS_GHOULS_HERE)),
+            TokenOutcome::modifier(dsl::minus(dsl::enemy_count(ghouls_here()))),
         ),
         dsl::scenario_symbol(
             ScenarioSymbol::Cultist,
@@ -78,7 +69,7 @@ pub fn abilities() -> Vec<Ability> {
             ScenarioSymbol::Tablet,
             TokenOutcome {
                 immediate: Some(dsl::if_(
-                    dsl::native_condition(GHOUL_HERE),
+                    dsl::there_is_an_enemy(ghouls_here()),
                     dsl::deal_damage(InvestigatorTarget::You, 1u8),
                 )),
                 ..TokenOutcome::modifier(IntExpr::Lit(-2))
@@ -87,29 +78,8 @@ pub fn abilities() -> Vec<Ability> {
     ]
 }
 
-/// The number of Ghoul enemies at the performer's location, 0 when they are at
-/// none.
-fn ghouls_here(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> usize {
-    let Some(here) = state
-        .investigators
-        .get(&ctx.controller)
-        .and_then(|inv| inv.current_location)
-    else {
-        return 0;
-    };
-    state
-        .enemies
-        .values()
-        .filter(|enemy| {
-            enemy.current_location == Some(here) && crate::has_trait(cards, &enemy.code, GHOUL)
-        })
-        .count()
-}
-
-fn minus_ghouls_here(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> i8 {
-    -i8::try_from(ghouls_here(state, cards, ctx)).unwrap_or(i8::MAX)
-}
-
-fn is_ghoul_here(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
-    ghouls_here(state, cards, ctx) > 0
+/// *"\[\[Ghoul\]\] enemies at your location"*, where "you" is the test's
+/// performer.
+fn ghouls_here() -> EnemyScope {
+    EnemyScope::at(LocationSet::Here).only(CardFilter::with_trait(GHOUL))
 }

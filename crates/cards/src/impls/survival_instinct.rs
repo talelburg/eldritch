@@ -19,7 +19,7 @@
 //! its committer's, so *"the evading investigator"* is who acts and is asked
 //! each "may" even when someone else committed the card. The evasion's own
 //! follow-up resolves before the card's ability, so by then the evaded enemy
-//! is already disengaged and exhausted, and [`EnemySet::EngagedWithYou`] is
+//! is already disengaged and exhausted, and [`EnemyScope::engaged_with_you`] is
 //! exactly *"each other enemy"*.
 //!
 //! Three steps, in order:
@@ -29,7 +29,7 @@
 //!    immediately disengage from each other enemy" gives you the choice whether
 //!    or not to disengage from "each other enemy", but doesn't allow you to
 //!    pick and choose which to disengage from."* So the choice is all-or-none,
-//!    a [`for_each`](dsl::for_each) over [`EnemySet::EngagedWithYou`] or
+//!    a [`for_each`](dsl::for_each) over [`EnemyScope::engaged_with_you`] or
 //!    nothing.
 //! 2. **Move** — a second Decision between moving to a connecting location
 //!    and not, asked only when the evader's location has a connection. The
@@ -55,7 +55,7 @@
 //!
 //! [`Trigger::OnSkillTestResolution`]: card_dsl::dsl::Trigger::OnSkillTestResolution
 
-use card_dsl::dsl::{self, Ability, Condition, EnemySet, EnemyTarget, SkillTestKind, TestOutcome};
+use card_dsl::dsl::{self, Ability, Condition, EnemyScope, EnemyTarget, SkillTestKind, TestOutcome};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
@@ -104,7 +104,10 @@ pub fn abilities() -> Vec<Ability> {
                 dsl::choose_one([
                     (
                         DISENGAGE_LABEL,
-                        dsl::for_each(EnemySet::EngagedWithYou, dsl::disengage(EnemyTarget::Each)),
+                        dsl::for_each(
+                            EnemyScope::engaged_with_you(),
+                            dsl::disengage(EnemyTarget::Each),
+                        ),
                     ),
                     (STAY_ENGAGED_LABEL, dsl::native(DECLINE)),
                 ]),

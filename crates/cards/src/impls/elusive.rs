@@ -9,7 +9,7 @@
 //! Three steps on play, in order:
 //!
 //! 1. **Disengage** — a typed fan-out, [`for_each`](dsl::for_each) over
-//!    [`EnemySet::EngagedWithYou`] running [`disengage`](dsl::disengage) on
+//!    [`EnemyScope::engaged_with_you`] running [`disengage`](dsl::disengage) on
 //!    each. Ruling: *"Disengaging does not exhaust an enemy."*
 //! 2. **Move** — a card-local native. The candidates are every revealed
 //!    location with no enemies other than your own, in id order, connecting or
@@ -43,7 +43,7 @@
 //!
 //! All rulings: <https://arkhamdb.com/card/01050>.
 
-use card_dsl::dsl::{self, Ability, EnemySet, EnemyTarget};
+use card_dsl::dsl::{self, Ability, EnemyScope, EnemyTarget};
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
@@ -90,7 +90,7 @@ pub fn abilities() -> Vec<Ability> {
 /// A version of Elusive's one ability, naming the version's own native `tags`.
 pub(super) fn abilities_with(tags: Tags) -> Vec<Ability> {
     vec![dsl::on_play(dsl::seq([
-        dsl::for_each(EnemySet::EngagedWithYou, dsl::disengage(EnemyTarget::Each)),
+        dsl::for_each(EnemyScope::engaged_with_you(), dsl::disengage(EnemyTarget::Each)),
         dsl::native(tags.move_you),
         dsl::native(tags.engage),
     ]))
