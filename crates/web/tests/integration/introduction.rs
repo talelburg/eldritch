@@ -395,8 +395,8 @@ async fn a_scenario_with_no_introduction_has_no_overlay_and_no_entry() {
     assert!(texts(&jo, ".board-menu .more-menu-toggle").is_empty());
 }
 
-/// The id of a made-up scenario whose page mixes every kind of line, one of them
-/// with a symbol token, whose glyph's codepoint is `m`.
+/// The id of a made-up scenario whose page mixes every kind of line and of
+/// emphasis, and symbol tokens beside both. The skull glyph's codepoint is `m`.
 const MIXED: &str = "_introduction_mixed";
 
 static MIXED_MODULE: ScenarioModule = ScenarioModule {
@@ -411,6 +411,9 @@ static MIXED_MODULE: ScenarioModule = ScenarioModule {
             GuideLine::Step("1. Draw the [skull]."),
             GuideLine::SubBullet("Then the rest."),
             GuideLine::Bullet("Begin."),
+            GuideLine::Paragraph("*A story of **dread** and* [skull]*, told.*"),
+            GuideLine::SubBullet("**Easy (*a story*):** +1, [skull]."),
+            GuideLine::Bullet("Find a ***Madness*** weakness, **[skull] or *worse***."),
         ]]
     },
     ..NO_OP_MODULE
@@ -448,9 +451,60 @@ async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols
         ("LI.guide-step", "1. Draw the m."),
         ("LI.sub-bullet", "Then the rest."),
         ("LI.", "Begin."),
+        ("P.", "A story of dread and m, told."),
+        ("LI.sub-bullet", "Easy (a story): +1, m."),
+        ("LI.", "Find a Madness weakness, m or worse."),
     ]
     .map(|(kind, text)| (kind.to_owned(), text.to_owned()));
     assert_eq!(lines, printed);
+}
+
+#[wasm_bindgen_test]
+async fn a_page_sets_its_bold_and_italics_one_inside_the_other_and_beside_symbols() {
+    common::inject_style();
+    let registries = Registries {
+        scenarios: &MIXED_SCENARIOS,
+        ..cards::TEST_REGISTRIES
+    };
+    let waiting = at_the_last_mulligan(MIXED, registries).choose_from_hand(&[]);
+
+    let handle = mount_as(SAM, waiting.state(), resting_at(&waiting), registries).await;
+
+    let lines = common::all(&handle.root, &format!("{OVERLAY} :is(p, li)"));
+    let runs: Vec<Vec<(String, &str)>> = lines.iter().map(common::styled_runs).collect();
+    let set = |line: &[(&str, &'static str)]| -> Vec<(String, &'static str)> {
+        line.iter()
+            .map(|&(text, style)| (text.to_owned(), style))
+            .collect()
+    };
+    assert_eq!(
+        runs[runs.len() - 3..],
+        [
+            set(&[
+                ("A story of ", "italic"),
+                ("dread", "bold italic"),
+                (" and", "italic"),
+                (" m", "upright"),
+                (", told.", "italic"),
+            ]),
+            set(&[
+                ("Easy (", "bold"),
+                ("a story", "bold italic"),
+                ("):", "bold"),
+                (" +1, m.", "upright"),
+            ]),
+            set(&[
+                ("Find a ", "upright"),
+                ("Madness", "bold italic"),
+                (" weakness, m", "upright"),
+                (" or ", "bold"),
+                ("worse", "bold italic"),
+                (".", "upright"),
+            ]),
+        ]
+    );
+    let icons = common::all(&handle.root, &format!("{OVERLAY} .glyph"));
+    assert_eq!(icons.len(), 4, "each symbol is drawn, in bold too");
 }
 
 /// The id of a made-up scenario with two introductions, of which the campaign
