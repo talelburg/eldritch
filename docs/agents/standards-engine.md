@@ -20,7 +20,11 @@ A new `Effect` (or `EventPattern`) variant waits until **two or more hand-writte
 
 **An upgrade counts as a second card.** Two versions of one card at different levels are two printings with their own codes and modules, so a pattern both print meets the threshold: Blinding Light 01066 and 01069 share `Effect::LoseActions` and `EnemyTarget::JustEvaded`.
 
-**The threshold covers executed effects, where a native is the cheap alternative.** A constant the engine *reads* has no such alternative: `Condition::Native` is the only read-only native kind, so no card-local tag can tell the engine what an additional action may pay for. Such a constant gets the smallest declarative variant at its first consumer. The variants under this clause: `AdditionalActionRestriction::ActivatedAbilityOn` (Daisy Walker 01002), `Effect::AdditionalSlots` (Daisy's Tote Bag 01008), `Effect::TreatRevealedToken` and `Restriction::CannotLeavePlay` (both The Necronomicon 01009), `Effect::PlaceEventsOnBottomOfDeck` and `Effect::PlayTopmostEventInDiscardPile` (both Wendy's Amulet 01014), and `Effect::BlankText` (Stubborn Detective 01103).
+**A native that would be a single engine exit is declared in the DSL at its first consumer.** When a new card's native would call one exit, with only literals or targets the DSL already names as arguments, it gets an `Effect` variant instead of the native. Anything compound still waits for two consumers. Existing natives are not swept. A scenario reference card's symbols follow the same rule as any card.
+
+**Why:** such a native adds a tag, a registration and a function that only repeat the exit's name, and the exit already fixes the shape the threshold guards against guessing.
+
+**The threshold covers executed effects, where a native is the cheap alternative.** A constant the engine *reads* has no such alternative: the read-only native kinds are `Condition::Native`, a yes or no, and `IntExpr::Native`, a number, so no card-local tag can tell the engine what an additional action may pay for. Such a constant gets the smallest declarative variant at its first consumer. The variants under this clause: `AdditionalActionRestriction::ActivatedAbilityOn` (Daisy Walker 01002), `Effect::AdditionalSlots` (Daisy's Tote Bag 01008), `Effect::TreatRevealedToken` and `Restriction::CannotLeavePlay` (both The Necronomicon 01009), `Effect::PlaceEventsOnBottomOfDeck` and `Effect::PlayTopmostEventInDiscardPile` (both Wendy's Amulet 01014), and `Effect::BlankText` (Stubborn Detective 01103).
 
 ### A native changes the game only through an engine exit
 

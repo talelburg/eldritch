@@ -43,7 +43,7 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{board, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
@@ -104,7 +104,7 @@ pub fn abilities() -> Vec<Ability> {
 /// True while the Cover Up instance (the firing source) still holds clues to
 /// discard, wherever it sits — so a co-located investigator is offered the
 /// reaction on Roland's Cover Up too.
-fn has_clues(state: &GameState, ctx: &EvalContext) -> bool {
+fn has_clues(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     ctx.source_instance()
         .and_then(|source| board::find_instance(state, source))
         .is_some_and(|(card, _)| card.clues > 0)
@@ -177,7 +177,7 @@ mod tests {
             InvestigatorId(1),
             AbilitySource::InPlay(state.in_play(InvestigatorId(1), CODE)),
         );
-        assert!(pred(&state, &ctx), "3 clues → eligible");
+        assert!(pred(&state, &crate::REGISTRY, &ctx), "3 clues → eligible");
 
         state
             .investigators
@@ -185,6 +185,6 @@ mod tests {
             .unwrap()
             .threat_area[0]
             .clues = 0;
-        assert!(!pred(&state, &ctx), "0 clues → ineligible");
+        assert!(!pred(&state, &crate::REGISTRY, &ctx), "0 clues → ineligible");
     }
 }

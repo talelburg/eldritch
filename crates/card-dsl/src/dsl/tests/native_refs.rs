@@ -16,6 +16,14 @@ fn condition_ref(tag: &str) -> NativeRef<'_> {
     }
 }
 
+/// A tag the walker should report as an [`IntExpr::Native`].
+fn number_ref(tag: &str) -> NativeRef<'_> {
+    NativeRef {
+        kind: NativeKind::Number,
+        tag,
+    }
+}
+
 #[test]
 fn an_effect_native_inside_a_seq_is_reported_as_an_effect() {
     let ability = on_play(seq([
@@ -167,6 +175,41 @@ fn an_elder_signs_modifier_and_effect_arms_are_all_walked() {
         ability.native_refs(),
         [
             condition_ref("x:in-modifier"),
+            effect_ref("x:immediate"),
+            effect_ref("x:on-success"),
+            effect_ref("x:on-fail"),
+        ]
+    );
+}
+
+#[test]
+fn a_native_number_is_reported_as_a_number() {
+    let ability = on_play(draw_cards(
+        InvestigatorTarget::You,
+        native_number("x:in-draw"),
+    ));
+    assert_eq!(ability.native_refs(), [number_ref("x:in-draw")]);
+}
+
+#[test]
+fn a_scenario_symbols_modifier_and_effect_arms_are_all_walked() {
+    let ability = scenario_symbol(
+        ScenarioSymbol::Skull,
+        TokenOutcome {
+            modifier: native_number("x:modifier"),
+            immediate: Some(if_(
+                native_condition("x:in-immediate"),
+                native("x:immediate"),
+            )),
+            on_success: Some(native("x:on-success")),
+            on_fail: Some(native("x:on-fail")),
+        },
+    );
+    assert_eq!(
+        ability.native_refs(),
+        [
+            number_ref("x:modifier"),
+            condition_ref("x:in-immediate"),
             effect_ref("x:immediate"),
             effect_ref("x:on-success"),
             effect_ref("x:on-fail"),

@@ -57,7 +57,7 @@
 
 use card_dsl::dsl::{self, Ability, Condition, EnemySet, EnemyTarget, SkillTestKind, TestOutcome};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
 use game_core::state::{GameState, LocationId};
@@ -135,10 +135,9 @@ fn connections(state: &GameState, ctx: &EvalContext) -> Vec<LocationId> {
 
 /// Whether the move is worth asking about.
 ///
-/// TODO(#1083): reads [`connections`] without the enter check: a native
-/// condition gets no card registry. That errs the conservative way — the move is offered, and
+/// TODO(#1083): reads [`connections`] without the enter check. That errs the conservative way — the move is offered, and
 /// finds nowhere to go — as Elusive's eligibility does.
-fn has_connection(state: &GameState, ctx: &EvalContext) -> bool {
+fn has_connection(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     !connections(state, ctx).is_empty()
 }
 

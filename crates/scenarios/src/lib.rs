@@ -140,15 +140,30 @@ mod tests {
     #[test]
     fn registry_resolves_the_gathering_and_rejects_unknown() {
         let id = ScenarioId::new(the_gathering::ID);
-        let module = (REGISTRY.module_for)(&id).expect("the-gathering resolves");
-        assert!(
-            module.resolve_symbol.is_some(),
-            "the-gathering must have a symbol hook"
-        );
+        assert!((REGISTRY.module_for)(&id).is_some());
         let unknown = ScenarioId::new("does-not-exist");
         assert!(
             (REGISTRY.module_for)(&unknown).is_none(),
             "unknown id resolves to None"
         );
+    }
+
+    /// The engine looks a scenario's reference card up in the card registry
+    /// when a symbol is revealed, and panics on a code with no record.
+    #[test]
+    fn every_reference_card_has_a_record() {
+        for scenario in SCENARIOS {
+            let Some(module) = scenario.module else {
+                continue;
+            };
+            let code = module
+                .reference_card
+                .unwrap_or_else(|| panic!("{} names no reference card", scenario.name));
+            assert!(
+                cards::REGISTRY.abilities_for(code).is_some(),
+                "{}: reference card {code} has no record",
+                scenario.name,
+            );
+        }
     }
 }

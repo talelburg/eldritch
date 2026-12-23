@@ -4,7 +4,8 @@ use card_dsl::card_data::{CardCode, CardMetadata};
 use card_dsl::dsl::Ability;
 
 use crate::card_registry::{
-    CardRecord, CardRegistry, MetadataSource, NativeConditionFn, NativeEffectFn, Playability,
+    CardRecord, CardRegistry, MetadataSource, NativeConditionFn, NativeEffectFn, NativeNumberFn,
+    Playability,
 };
 use crate::test_support::TEST_REGISTRY;
 
@@ -54,6 +55,7 @@ pub struct MockRegistry {
     records: Vec<CardRecord>,
     native_effects: Vec<(String, NativeEffectFn)>,
     native_conditions: Vec<(String, NativeConditionFn)>,
+    native_numbers: Vec<(String, NativeNumberFn)>,
     playability: Playability,
     weakness_pool: fn() -> &'static [CardCode],
 }
@@ -65,6 +67,7 @@ impl Default for MockRegistry {
             records: Vec::new(),
             native_effects: Vec::new(),
             native_conditions: Vec::new(),
+            native_numbers: Vec::new(),
             playability: Playability::AnyCode,
             weakness_pool: || &[],
         }
@@ -166,6 +169,15 @@ impl MockRegistry {
         self
     }
 
+    /// Register the number served for the
+    /// [`IntExpr::Native`](card_dsl::dsl::IntExpr::Native) `tag`. Like
+    /// [`with_native_effect`](Self::with_native_effect), it adds no code.
+    #[must_use]
+    pub fn with_native_number(mut self, tag: impl Into<String>, number: NativeNumberFn) -> Self {
+        self.native_numbers.push((tag.into(), number));
+        self
+    }
+
     /// Serve `pool` as the built registry's weakness pool
     /// ([`CardRegistry::weakness_pool`]) — the layer's own, replacing its
     /// base's. Without this the pool is empty.
@@ -241,11 +253,18 @@ impl MockRegistry {
                 "MockRegistry: the base already serves the native condition `{tag}`"
             );
         }
+        for (tag, _) in &self.native_numbers {
+            assert!(
+                base.native_number_for(tag).is_none(),
+                "MockRegistry: the base already serves the native number `{tag}`"
+            );
+        }
         let layer = CardRegistry::EMPTY
             .with_records(self.records.leak())
             .with_metadata(MetadataSource::Slice(self.metadata.leak()))
             .with_native_effects(leak_tags(self.native_effects))
             .with_native_conditions(leak_tags(self.native_conditions))
+            .with_native_numbers(leak_tags(self.native_numbers))
             .over(base)
             .with_playability(self.playability)
             .with_weakness_pool(self.weakness_pool);

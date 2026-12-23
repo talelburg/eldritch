@@ -139,7 +139,7 @@ use card_dsl::dsl::{
     ModifierScope, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::{GameState, InvestigatorId, LocationId, SkillTestFollowUp};
 
@@ -202,7 +202,7 @@ pub fn abilities() -> Vec<Ability> {
 /// hers, she is gained only while a player controls her, and a controlled ally
 /// asset sits in that player's play area. So the same location the `+1 [combat]`
 /// audience resolves against answers this too — the two halves cannot disagree.
-fn monster_attacked_here(state: &GameState, ctx: &EvalContext) -> bool {
+fn monster_attacked_here(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
     let Some(here) = investigator_location(state, ctx.controller) else {
         return false;
     };
@@ -218,7 +218,7 @@ fn monster_attacked_here(state: &GameState, ctx: &EvalContext) -> bool {
     state
         .enemies
         .get(&enemy)
-        .is_some_and(|e| crate::has_trait(&e.code, MONSTER))
+        .is_some_and(|e| crate::has_trait(cards, &e.code, MONSTER))
 }
 
 fn investigator_location(state: &GameState, id: InvestigatorId) -> Option<LocationId> {
@@ -314,6 +314,7 @@ mod tests {
             .expect("registered");
         pred(
             state,
+            &crate::REGISTRY,
             &EvalContext::for_controller_with_source(
                 InvestigatorId(1),
                 AbilitySource::InPlay(state.in_play(InvestigatorId(1), super::CODE)),

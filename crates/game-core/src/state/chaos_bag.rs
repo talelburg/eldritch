@@ -1,6 +1,6 @@
 //! The chaos bag: pool of tokens drawn during skill tests.
 
-use card_dsl::dsl::ChaosSymbol;
+use card_dsl::dsl::{ChaosSymbol, ScenarioSymbol};
 use serde::{Deserialize, Serialize};
 
 /// One token in the chaos bag.
@@ -48,6 +48,20 @@ impl ChaosToken {
             Self::ElderThing => Some(ChaosSymbol::ElderThing),
             Self::AutoFail => Some(ChaosSymbol::AutoFail),
             Self::ElderSign => Some(ChaosSymbol::ElderSign),
+        }
+    }
+
+    /// The symbol this token shows if it is one a scenario reference card has
+    /// an ability for, or `None` for a numeric token, `[auto_fail]` and
+    /// `[elder_sign]`.
+    #[must_use]
+    pub fn scenario_symbol(self) -> Option<ScenarioSymbol> {
+        match self {
+            Self::Skull => Some(ScenarioSymbol::Skull),
+            Self::Cultist => Some(ScenarioSymbol::Cultist),
+            Self::Tablet => Some(ScenarioSymbol::Tablet),
+            Self::ElderThing => Some(ScenarioSymbol::ElderThing),
+            Self::Numeric(_) | Self::AutoFail | Self::ElderSign => None,
         }
     }
 }

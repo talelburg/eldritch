@@ -11,6 +11,7 @@ use card_dsl::dsl::{
     self, Cost, Effect, EventPattern, EventTiming, IntExpr, InvestigatorTarget, LocationTarget,
     ModifierScope, Stat, UsageLimit, UsagePeriod,
 };
+use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{OptionTarget, Registries};
@@ -69,7 +70,7 @@ const ONCE_PER_ROUND_DISCOVERY: &str = "MOCK8";
 /// the `when` cell of a coordinator-owned condition), on no printed card.
 const CANCEL_DISCOVERY: &str = "MOCK9";
 
-fn has_a_clue(state: &GameState, ctx: &EvalContext) -> bool {
+fn has_a_clue(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     state
         .investigators
         .get(&ctx.controller)

@@ -114,7 +114,7 @@
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, Phase};
 use card_dsl::card_data::CardCode;
-use game_core::card_registry::CardRecord;
+use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
@@ -179,7 +179,7 @@ pub fn abilities() -> Vec<Ability> {
 /// this is [`ACT_THREE_INDEX`]. Everything else — The Gathering's acts 1 and 2 —
 /// takes the printed `(→R3)` arm, which is the other half of the card's own
 /// dichotomy.
-fn at_act_three(state: &GameState, _ctx: &EvalContext) -> bool {
+fn at_act_three(state: &GameState, _cards: &CardRegistry, _ctx: &EvalContext) -> bool {
     state.act_index == ACT_THREE_INDEX
 }
 
@@ -201,8 +201,8 @@ fn defeated_with_trauma(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome 
 }
 
 /// Whether `enemy`'s printed card has the `Ghoul` trait.
-fn is_ghoul(enemy: &Enemy) -> bool {
-    crate::has_trait(&enemy.code, GHOUL)
+fn is_ghoul(cards: &CardRegistry, enemy: &Enemy) -> bool {
+    crate::has_trait(cards, &enemy.code, GHOUL)
 }
 
 /// Each unengaged Ghoul moves one location toward the Parlor (01115).
@@ -226,7 +226,7 @@ fn move_ghouls_toward_parlor(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOut
     // LocationId tie-break among shortest first steps.
     let mut movers: Vec<(EnemyId, LocationId)> = Vec::new();
     for (id, e) in &cx.state().enemies {
-        if cx.state().is_engaged(*id) || !is_ghoul(e) {
+        if cx.state().is_engaged(*id) || !is_ghoul(cx.cards(), e) {
             continue;
         }
         let Some(from) = e.current_location else {
@@ -274,7 +274,7 @@ fn place_round_end_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome 
         .state()
         .enemies
         .values()
-        .filter(|e| is_ghoul(e))
+        .filter(|e| is_ghoul(cx.cards(), e))
         .filter(|e| e.current_location.is_some_and(|l| counted.contains(&l)))
         .count();
     let count = u8::try_from(count).unwrap_or(u8::MAX);

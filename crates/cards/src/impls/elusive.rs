@@ -207,15 +207,14 @@ pub(super) fn engage_ready_enemies(cx: &mut NativeCx, _ctx: &EvalContext) -> Eng
     EngineOutcome::Done
 }
 
-fn can_resolve(state: &GameState, ctx: &EvalContext) -> bool {
+fn can_resolve(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
     can_resolve_by(state, ctx, Destinations::Revealed)
 }
 
 /// Engaged with an enemy, or with somewhere `rule` reaches to move to.
 ///
-/// TODO(#1083): reads [`destinations`], not [`enterable_destinations`]: a
-/// native condition gets no card registry, so a destination a rule forbids
-/// entering still counts here. That errs the conservative way — the card is offered, and its
+/// TODO(#1083): reads [`destinations`], not [`enterable_destinations`], so a
+/// destination a rule forbids entering still counts here. That errs the conservative way — the card is offered, and its
 /// move finds nowhere to go — rather than refusing a play that could resolve.
 pub(super) fn can_resolve_by(state: &GameState, ctx: &EvalContext, rule: Destinations) -> bool {
     let engaged = state.enemies_engaged_with(ctx.controller).next().is_some();

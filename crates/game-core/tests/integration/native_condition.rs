@@ -1,7 +1,7 @@
 //! `Condition::Native` dispatch: a card's `native_condition(tag)`
 //! predicate resolves through `CardRegistry.native_condition_for` to a
-//! host-provided `fn(&GameState, &EvalContext) -> bool`, and gates the
-//! surrounding effect on its verdict.
+//! host-provided `fn(&GameState, &CardRegistry, &EvalContext) -> bool`, and
+//! gates the surrounding effect on its verdict.
 //!
 //! Exercised via the forced-trigger path, the real `apply` route — same shape
 //! as `native_effect.rs`.
@@ -9,6 +9,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::Registries;
@@ -38,10 +39,13 @@ fn gated(tag: &'static str) -> Vec<Ability> {
     )]
 }
 
-/// Reads both arguments the predicate signature provides: board state and the
+/// Reads every argument the predicate signature provides: board state, the
+/// registry the game runs with, which alone serves this file's agenda, and the
 /// evaluation context's controller.
-fn has_doom(state: &GameState, ctx: &EvalContext) -> bool {
-    state.agenda_doom > 0 && state.investigators.contains_key(&ctx.controller)
+fn has_doom(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
+    state.agenda_doom > 0
+        && cards.abilities_for(&AGENDA.into()).is_some()
+        && state.investigators.contains_key(&ctx.controller)
 }
 
 fn registries() -> Registries {

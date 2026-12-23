@@ -1,6 +1,6 @@
 //! The Gathering (Night of the Zealot, scenario 1): its entry, its setup, its
-//! endings and their text, its map and the symbol tokens of its reference card,
-//! 01104.
+//! endings and their text, and its map. Its reference card, 01104, is
+//! [`cards::impls::the_gathering`].
 //!
 //! [`setup`] builds the **Act-1 board**. Only the Study (01111) is in play,
 //! and the investigators start there. The Hallway, Attic, Cellar and Parlor are
@@ -9,9 +9,6 @@
 //! Hallway and removes the Study. Their connections come from [`LAYOUT`],
 //! wired as each room enters. The agenda doom and act clue thresholds are read
 //! from the corpus.
-//!
-//! `resolve_symbol` implements 01104's Easy / Standard face. Its doc carries
-//! the Hard / Expert face, which waits on difficulty selection.
 //!
 //! **The two terminal cards carry no resolution point here.** A resolution
 //! point is a printed *effect* on a card's reverse, not a datum on the deck
@@ -28,13 +25,11 @@
 use std::iter;
 
 use card_dsl::card_data::{CardCode, CardKind};
-use card_dsl::dsl::{self, IntExpr, InvestigatorTarget, TokenOutcome};
 use cards::codes;
-use cards::generated::traits::GHOUL;
 use cards::impls::{
     ancient_evils, attic, cellar, crypt_chill, dissonant_voices, frozen_in_fear, grasping_hands,
     lita_chantler, obscuring_fog, parlor, rise_of_the_ghouls, rotting_remains, the_barrier,
-    theyre_getting_out, trapped, what_have_you_done, whats_going_on,
+    the_gathering, theyre_getting_out, trapped, what_have_you_done, whats_going_on,
 };
 use cards::night_of_the_zealot_log::{
     GHOUL_PRIEST_ALIVE, HOUSE_BURNED, HOUSE_STANDING, LITA_FORCED_TO_FIND_OTHERS,
@@ -43,9 +38,9 @@ use game_core::engine::{EngineOutcome, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
 use game_core::scenario::{
     GuideLine, LocationLayout, MapCell, Passage, ResolutionId, ResolutionText, ScenarioEnding,
-    ScenarioModule, SymbolCtx,
+    ScenarioModule,
 };
-use game_core::state::{ChaosToken, InvestigatorId, Status};
+use game_core::state::{InvestigatorId, Status};
 
 use crate::Scenario;
 
@@ -102,67 +97,6 @@ fn encounter_quantity(code: &CardCode) -> u8 {
 
 /// The Gathering's id.
 pub const ID: &str = "the-gathering";
-
-/// Number of Ghoul-trait enemies at the testing investigator's location.
-fn ghoul_count_at_investigator_location(cx: &SymbolCtx) -> u8 {
-    let Some(loc) = cx.investigator_location() else {
-        return 0;
-    };
-    let n = cx
-        .state()
-        .enemies
-        .values()
-        .filter(|e| e.current_location == Some(loc) && cards::has_trait(&e.code, GHOUL))
-        .count();
-    u8::try_from(n).unwrap_or(u8::MAX)
-}
-
-/// 01104 The Gathering chaos-symbol effects — **Easy/Standard face only**
-/// (`data/arkhamdb-snapshot/pack/core/core_encounter.json`):
-///
-/// > \[skull\] -X. X is the number of \[\[Ghoul\]\] enemies at your location.
-/// > \[cultist\] -1. If you fail, take 1 horror.
-/// > \[tablet\] -2. If there is a \[\[Ghoul\]\] enemy at your location, take 1 damage.
-///
-/// Each symbol is a [`TokenOutcome`]: the cultist's horror is its `on_fail`
-/// part and the tablet's damage its `immediate` part, both plain
-/// [`Effect::Deal`]s on the tester. The hook runs once at reveal, so the
-/// tablet's Ghoul gate and the skull's X are decided then; every modifier is
-/// an `IntExpr::Lit` computed at reveal. The Gathering's Standard bag has no
-/// Elder Thing token.
-///
-/// TODO(#862): the Hard/Expert face is not modelled. Its text, from the same
-/// snapshot entry's `back_text`:
-///
-/// > \[skull\] -2. If you fail, after this skill test, search the encounter deck and discard pile for a \[\[Ghoul\]\] enemy, and draw it. Shuffle the encounter deck.
-/// > \[cultist\] Reveal another token. If you fail, take 2 horror.
-/// > \[tablet\] -4. If there is a \[\[Ghoul\]\] enemy at your location, take 1 damage and 1 horror.
-///
-/// Difficulty selection gives this fn a difficulty parameter, and the
-/// Hard/Expert cultist needs a token-re-draw shape `TokenOutcome` can't
-/// express.
-///
-/// [`Effect::Deal`]: card_dsl::dsl::Effect::Deal
-fn resolve_symbol(token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
-    let ghouls = ghoul_count_at_investigator_location(cx);
-    match token {
-        // TODO(#1138): the live-read candidate. X is frozen at reveal here; once
-        // a `Quantity` can count the Ghouls at the tester's location, the
-        // modifier becomes an unevaluated count that ST.5 reads live.
-        ChaosToken::Skull => {
-            TokenOutcome::modifier(IntExpr::Lit(-(i8::try_from(ghouls).unwrap_or(i8::MAX))))
-        }
-        ChaosToken::Cultist => TokenOutcome {
-            on_fail: Some(dsl::deal_horror(InvestigatorTarget::You, 1u8)),
-            ..TokenOutcome::modifier(IntExpr::Lit(-1))
-        },
-        ChaosToken::Tablet => TokenOutcome {
-            immediate: (ghouls > 0).then(|| dsl::deal_damage(InvestigatorTarget::You, 1u8)),
-            ..TokenOutcome::modifier(IntExpr::Lit(-2))
-        },
-        _ => TokenOutcome::default(),
-    }
-}
 
 /// The Gathering's location layout: the Hallway (01112) is the hub, with the
 /// Attic (01113), Cellar (01114) and Parlor (01115) as spokes.
@@ -462,7 +396,7 @@ pub const SCENARIO: Scenario = Scenario {
 
 /// The [`ScenarioModule`] value for The Gathering.
 const MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: Some(resolve_symbol),
+    reference_card: Some(&the_gathering::CODE),
     setup,
     resolution,
     layout: LAYOUT,

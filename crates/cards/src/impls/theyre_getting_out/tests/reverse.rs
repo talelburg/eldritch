@@ -57,7 +57,7 @@ fn the_act_three_predicate_reads_the_zero_based_cursor() {
             .with_current_act(act_index)
             .build();
         assert_eq!(
-            at_act_three(&state, &ctx),
+            at_act_three(&state, &REGISTRY, &ctx),
             expected,
             "act_index {act_index} (the card's Act {})",
             act_index + 1,

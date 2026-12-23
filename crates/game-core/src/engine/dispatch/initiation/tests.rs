@@ -217,11 +217,11 @@ fn same_title_metadata() -> [CardMetadata; 2] {
     ]
 }
 
-fn always(_: &GameState, _: &EvalContext) -> bool {
+fn always(_: &GameState, _cards: &CardRegistry, _: &EvalContext) -> bool {
     true
 }
 
-fn never(_: &GameState, _: &EvalContext) -> bool {
+fn never(_: &GameState, _cards: &CardRegistry, _: &EvalContext) -> bool {
     false
 }
 

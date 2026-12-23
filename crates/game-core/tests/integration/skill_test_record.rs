@@ -13,9 +13,12 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, Determination, IntExpr, Quantity, TokenOutcome};
+use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{
+    self, Ability, Determination, IntExpr, Quantity, ScenarioSymbol, TokenOutcome,
+};
 use game_core::engine::Registries;
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, RevealedToken,
     SkillKind, TokenResolution,
@@ -23,22 +26,22 @@ use game_core::state::{
 use game_core::test_support::{self, seat, MockRegistry, TestSession, NO_OP_MODULE, TEST_INV};
 
 const SCENARIO: &str = "skill-test-record-mock";
+/// The mock scenario's reference card.
+const REFERENCE: CardCode = CardCode::from_static("_str_reference");
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
-/// The mock symbol table: a `[skull]` is `+1 for each clue on your location`,
+/// The mock reference card: a `[skull]` is `+1 for each clue on your location`,
 /// a live modifier, so the announced number is the one evaluated at reveal.
-fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
-    match token {
-        ChaosToken::Skull => {
-            TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation))
-        }
-        _ => TokenOutcome::default(),
-    }
+fn symbols() -> Vec<Ability> {
+    vec![dsl::scenario_symbol(
+        ScenarioSymbol::Skull,
+        TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),
+    )]
 }
 
 static MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: Some(mock_resolve_symbol),
+    reference_card: Some(&REFERENCE),
     ..NO_OP_MODULE
 };
 
@@ -52,6 +55,7 @@ fn registries() -> Registries {
             // The fixture investigator's elder sign: a flat +2. A synthetic
             // sign (ADR 0016) models the primitive, not a printed card.
             .with_abilities(TEST_INV, || vec![dsl::elder_sign(IntExpr::Lit(2))])
+            .with_abilities(REFERENCE, symbols)
             .build(),
         scenarios: &ScenarioRegistry { module_for },
     });

@@ -1,5 +1,5 @@
 //! A revealed chaos-symbol token's [`TokenOutcome`] end to end, with a mock
-//! scenario module whose symbol table exercises each part.
+//! reference card whose symbols exercise each part.
 //!
 //! RR ST.7 (`data/rules-reference/rules/Appendix_II_Timing_and_Gameplay.md`):
 //!
@@ -16,49 +16,63 @@
 //!
 //! Every assertion is on events crossing the `apply` boundary.
 
-use card_dsl::dsl::{self, Effect, HarmKind, IntExpr, InvestigatorTarget, Quantity, TokenOutcome};
+use std::sync::LazyLock;
+
+use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{
+    self, Ability, Effect, HarmKind, IntExpr, InvestigatorTarget, Quantity, ScenarioSymbol,
+    TokenOutcome,
+};
 use game_core::engine::Registries;
 use game_core::event::Event;
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     ChaosBag, ChaosToken, GameStateBuilder, InvestigatorId, LocationId, SkillKind, TokenResolution,
 };
-use game_core::test_support::{self, seat, TestSession, NO_OP_MODULE, TEST_REGISTRY};
+use game_core::test_support::{self, seat, MockRegistry, TestSession, NO_OP_MODULE};
 use game_core::{assert_event, assert_no_event};
 
 const SCENARIO: &str = "token-result-mock";
+/// The mock scenario's reference card.
+const REFERENCE: CardCode = CardCode::from_static("_tr_reference");
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
-/// The mock symbol table, one part per token:
+/// The mock reference card's symbols, one part per token:
 ///
 /// - `[skull]`: a live modifier, `+1 for each clue on your location`.
 /// - `[cultist]`: `+0`, and on failure 1 horror per point the test failed by.
 /// - `[tablet]`: `+0`, and on success gain 2 resources.
-fn mock_resolve_symbol(token: ChaosToken, _ctx: &SymbolCtx) -> TokenOutcome {
-    match token {
-        ChaosToken::Skull => {
-            TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation))
-        }
-        ChaosToken::Cultist => TokenOutcome {
-            on_fail: Some(Effect::Deal {
-                kind: HarmKind::Horror,
-                target: InvestigatorTarget::You,
-                amount: IntExpr::Count(Quantity::SkillTestFailedBy),
-                direct: false,
-            }),
-            ..TokenOutcome::default()
-        },
-        ChaosToken::Tablet => TokenOutcome {
-            on_success: Some(dsl::gain_resources(InvestigatorTarget::You, 2)),
-            ..TokenOutcome::default()
-        },
-        _ => TokenOutcome::default(),
-    }
+fn symbols() -> Vec<Ability> {
+    vec![
+        dsl::scenario_symbol(
+            ScenarioSymbol::Skull,
+            TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),
+        ),
+        dsl::scenario_symbol(
+            ScenarioSymbol::Cultist,
+            TokenOutcome {
+                on_fail: Some(Effect::Deal {
+                    kind: HarmKind::Horror,
+                    target: InvestigatorTarget::You,
+                    amount: IntExpr::Count(Quantity::SkillTestFailedBy),
+                    direct: false,
+                }),
+                ..TokenOutcome::default()
+            },
+        ),
+        dsl::scenario_symbol(
+            ScenarioSymbol::Tablet,
+            TokenOutcome {
+                on_success: Some(dsl::gain_resources(InvestigatorTarget::You, 2)),
+                ..TokenOutcome::default()
+            },
+        ),
+    ]
 }
 
 static MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: Some(mock_resolve_symbol),
+    reference_card: Some(&REFERENCE),
     ..NO_OP_MODULE
 };
 
@@ -66,26 +80,31 @@ fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
     (id.as_str() == SCENARIO).then_some(&MODULE)
 }
 
-/// [`TEST_REGISTRY`] beside the mock scenario module. The test registry knows
-/// `TEST_INV`, so the horror the cultist deals reads the fixture
+/// The mock reference card beside the mock scenario that names it. The mock's
+/// base knows `TEST_INV`, so the horror the cultist deals reads the fixture
 /// investigator's sanity through the registry.
-const REGISTRIES: Registries = Registries {
-    cards: &TEST_REGISTRY,
-    scenarios: &ScenarioRegistry { module_for },
-};
+fn registries() -> Registries {
+    static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
+        cards: MockRegistry::new()
+            .with_abilities(REFERENCE, symbols)
+            .build(),
+        scenarios: &ScenarioRegistry { module_for },
+    });
+    *REGISTRIES
+}
 
 /// A willpower-3 investigator at `HERE` (holding `clues` clues), drawing only
 /// `token`, takes a difficulty-`difficulty` willpower test and commits nothing.
 fn perform(token: ChaosToken, clues: u8, difficulty: i8) -> TestSession {
     let state = GameStateBuilder::new()
-        .with_registries(REGISTRIES)
+        .with_registries(registries())
         .with_seat(seat(1).skill(SkillKind::Willpower, 3).at(HERE))
         .with_location(test_support::location(HERE).clues(clues))
         .with_chaos_bag(ChaosBag::new([token]))
         .with_scenario_id(ScenarioId::new(SCENARIO))
         .open_turn(INV)
         .build();
-    let session = TestSession::new(state, REGISTRIES)
+    let session = TestSession::new(state, registries())
         .test_skill(INV, SkillKind::Willpower, difficulty)
         .commit(&[]);
     session.assert_at_turn_menu(INV);

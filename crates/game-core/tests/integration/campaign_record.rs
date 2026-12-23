@@ -8,11 +8,13 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, Ability, IntExpr, TokenOutcome};
+use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, ScenarioSymbol, TokenOutcome};
+use game_core::card_registry::CardRegistry;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries, Responder};
 use game_core::event::{Event, TraumaKind};
-use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry, SymbolCtx};
+use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
     CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, EliminationCause, GameState,
     GameStateBuilder, InvestigatorFate, InvestigatorId, InvestigatorRecord, LocationId, SkillKind,
@@ -25,6 +27,8 @@ use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_
 
 const ALPHA: &str = "_cr_alpha";
 const BETA: &str = "_cr_beta";
+/// The mock scenario's reference card.
+const REFERENCE: CardCode = CardCode::from_static("_cr_reference");
 const A: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
 
@@ -100,13 +104,23 @@ fn lethal_both_ways(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 }
 
 /// `[cultist]` reads `-4` while the note is recorded, and `0` otherwise.
-fn resolve_symbol(_token: ChaosToken, cx: &SymbolCtx) -> TokenOutcome {
-    let recorded = cx.state().campaign_record().log().is_recorded(&NOTE);
-    TokenOutcome::modifier(IntExpr::Lit(if recorded { -4 } else { 0 }))
+fn symbols() -> Vec<Ability> {
+    vec![dsl::scenario_symbol(
+        ScenarioSymbol::Cultist,
+        TokenOutcome::modifier(dsl::native_number("test:minus-four-if-noted")),
+    )]
+}
+
+fn minus_four_if_noted(state: &GameState, _cards: &CardRegistry, _ctx: &EvalContext) -> i8 {
+    if state.campaign_record().log().is_recorded(&NOTE) {
+        -4
+    } else {
+        0
+    }
 }
 
 static MODULE: ScenarioModule = ScenarioModule {
-    resolve_symbol: Some(resolve_symbol),
+    reference_card: Some(&REFERENCE),
     ..NO_OP_MODULE
 };
 
@@ -123,6 +137,8 @@ fn registries() -> Registries {
             .with_abilities(ALPHA, abilities)
             .with_card(test_investigator_card(BETA))
             .with_abilities(BETA, abilities)
+            .with_abilities(REFERENCE, symbols)
+            .with_native_number("test:minus-four-if-noted", minus_four_if_noted)
             .with_native_effect("test:trauma", trauma)
             .with_native_effect("test:defeat-then-trauma", defeat_then_trauma)
             .with_native_effect("test:record", record)

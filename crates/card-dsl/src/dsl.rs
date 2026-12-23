@@ -10,9 +10,10 @@
 //!
 //! # What the DSL can't express
 //!
-//! A shape with no variant goes to a card-local native, [`Effect::Native`] or
-//! [`Condition::Native`]. It graduates to a variant once a second card wants
-//! it (`docs/agents/standards-engine.md` → Don't add DSL primitives speculatively).
+//! A shape with no variant goes to a card-local native: [`Effect::Native`],
+//! [`Condition::Native`] or [`IntExpr::Native`]. When a shape gets a variant
+//! instead is `docs/agents/standards-engine.md` → Don't add DSL primitives
+//! speculatively.
 //! [`Condition::Native`]'s doc names the predicates waiting on that promotion.
 //!
 //! # Free-function builders
@@ -449,6 +450,28 @@ impl ChaosSymbol {
     }
 }
 
+/// A symbol a scenario reference card has an ability for.
+///
+/// ST.4 (`Appendix_II_Timing_and_Gameplay.md`):
+///
+/// > Each of the following symbols indicates that an ability on the scenario
+/// > reference card must initiate: \[skull\], \[cultist\], \[tablet\], or
+/// > \[elder_thing\].
+///
+/// Narrower than [`ChaosSymbol`], so a reference card can't declare an ability
+/// for `[auto_fail]` or `[elder_sign]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ScenarioSymbol {
+    /// `[skull]`.
+    Skull,
+    /// `[cultist]`.
+    Cultist,
+    /// `[tablet]`.
+    Tablet,
+    /// `[elder_thing]`.
+    ElderThing,
+}
+
 /// A card's *"If a \<symbol\> is revealed during this test, \<effect\>"*,
 /// carried by the skill test the card starts.
 ///
@@ -484,15 +507,6 @@ impl RevealClause {
 /// play — is an [`EventPattern`] under [`OnEvent`](Self::OnEvent), not a
 /// trigger of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-// Conditioned on pointer width: the lint fires on 64-bit hosts and not on
-// wasm32, where an unconditional `expect` would go unfulfilled.
-#[cfg_attr(
-    target_pointer_width = "64",
-    expect(
-        clippy::large_enum_variant,
-        reason = "`ElderSign` holds its `outcome` inline, which makes it the largest variant"
-    )
-)]
 pub enum Trigger {
     /// Always-on while the card is in play. The ability's `effect`
     /// describes a passive contribution to engine queries (most
@@ -628,9 +642,8 @@ pub enum Trigger {
     /// the investigator's *own* symbol token: its effect is sourced from
     /// the investigator card rather than the scenario bag.
     ///
-    /// `outcome` is the sign's [`TokenOutcome`], the same shape a scenario's
-    /// symbol table returns for `[skull]` / `[cultist]` / `[tablet]` /
-    /// `[elder_thing]`. Its `modifier` is an [`IntExpr`] so board-state-dependent
+    /// `outcome` is the sign's [`TokenOutcome`], the same shape a reference
+    /// card's [`ScenarioSymbol`](Self::ScenarioSymbol) abilities carry. Its `modifier` is an [`IntExpr`] so board-state-dependent
     /// values (Roland Banks's "+1 for each clue on your location" →
     /// `Count(CluesAtControllerLocation)`) stay live: ST.3 copies the
     /// expression **unevaluated** into a test-scoped recorded row, and the
@@ -669,6 +682,28 @@ pub enum Trigger {
         /// What the elder sign does when revealed.
         outcome: TokenOutcome,
     },
+    /// An ability of a **scenario reference card**: what `symbol` does when a
+    /// token showing it is revealed during a skill test.
+    ///
+    /// The scenario's counterpart of [`ElderSign`](Self::ElderSign), and its
+    /// `outcome` lands at the same steps, with two differences. The reference
+    /// card is not in play, so the outcome's parts have no source instance, and
+    /// harm they deal is named after the token. And "you" is the investigator
+    /// performing the test.
+    ///
+    /// The declaration is fixed data. A check against the board is an
+    /// [`Effect::If`] or a live [`IntExpr`] inside the outcome, read when the
+    /// step that uses it runs (The Gathering 01104's `[tablet]`: *"If there is
+    /// a \[\[Ghoul\]\] enemy at your location, take 1 damage."*).
+    ///
+    /// The ability's own `effect` slot stays the inert empty `Seq`, as an elder
+    /// sign's does.
+    ScenarioSymbol {
+        /// The symbol whose reveal initiates the ability.
+        symbol: ScenarioSymbol,
+        /// What it does.
+        outcome: TokenOutcome,
+    },
 }
 
 /// What a revealed chaos-symbol token does: one **chaos symbol effect**
@@ -695,8 +730,7 @@ pub enum Trigger {
 /// - `on_success` / `on_fail` run at ST.7, after the test's own result,
 ///   according to the success or failure established at ST.6.
 ///
-/// Built by literal (scenario symbol tables do so), so it is deliberately not
-/// `#[non_exhaustive]`. [`Default`] is the inert outcome: `+0` and no effects.
+/// Built by literal, so it is deliberately not `#[non_exhaustive]`. [`Default`] is the inert outcome: `+0` and no effects.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TokenOutcome {
     /// The token's contribution to the investigator's skill value.
@@ -1809,8 +1843,7 @@ impl Ability {
     /// one is registered.
     ///
     /// Walks the whole ability: its own eligibility, its action designator,
-    /// the trigger's elder-sign outcome, and the effect tree, descending
-    /// into every [`Effect`], [`Condition`] and [`IntExpr`] it holds,
+    /// the trigger's token outcome, and the effect tree, descending into every [`Effect`], [`Condition`] and [`IntExpr`] it holds,
     /// granted abilities included. The matches carry no wildcard arms, so a
     /// new variant does not compile until someone decides whether it can
     /// carry a tag. Order follows the walk; a tag referenced twice is
@@ -1877,14 +1910,16 @@ impl Ability {
             | Trigger::OnSkillTestResolution { .. }
             | Trigger::OnEvent { .. }
             | Trigger::Activated { .. } => {}
-            Trigger::ElderSign { outcome } => outcome.collect_native_refs(refs),
+            Trigger::ElderSign { outcome } | Trigger::ScenarioSymbol { outcome, .. } => {
+                outcome.collect_native_refs(refs);
+            }
         }
         self.effect.collect_native_refs(refs);
     }
 }
 
-/// Which registry namespace a native tag resolves in. The two are separate
-/// lookups on `game_core::card_registry::CardRegistry`, so a tag registered in
+/// Which registry namespace a native tag resolves in. Each kind has its own
+/// lookup on `game_core::card_registry::CardRegistry`, so a tag registered in
 /// the wrong one is never found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NativeKind {
@@ -1892,6 +1927,8 @@ pub enum NativeKind {
     Effect,
     /// A [`Condition::Native`], resolved by `native_condition_for`.
     Condition,
+    /// An [`IntExpr::Native`], resolved by `native_number_for`.
+    Number,
 }
 
 /// One native tag an [`Ability`] references — see [`Ability::native_refs`].
@@ -2027,6 +2064,10 @@ impl IntExpr {
     fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
         match self {
             IntExpr::Cond { when, .. } => when.collect_native_refs(refs),
+            IntExpr::Native { tag } => refs.push(NativeRef {
+                kind: NativeKind::Number,
+                tag,
+            }),
             IntExpr::Lit(_) | IntExpr::Count(_) => {}
         }
     }
@@ -3417,12 +3458,13 @@ pub enum Condition {
     },
     /// A card-local Rust predicate, resolved by tag through the host's
     /// `CardRegistry.native_condition_for`. The read-only mirror of
-    /// [`Effect::Native`], and the **single** escape hatch for a read-only card
+    /// [`Effect::Native`], and the **single** escape hatch for a card
     /// predicate, whether it guards an effect or an ability's
     /// [`eligibility`](Ability::eligibility): a gate the declarative vocabulary
     /// above cannot express. The `cards` crate maps the tag to a
-    /// `fn(&GameState, &EvalContext) -> bool`; the evaluator rejects loudly on an
-    /// unknown tag or absent registry.
+    /// `fn(&GameState, &CardRegistry, &EvalContext) -> bool`; the evaluator
+    /// panics on an unknown tag. [`IntExpr::Native`] is the same hatch for a
+    /// number.
     ///
     /// Its consumers today:
     ///
@@ -3474,7 +3516,7 @@ pub enum Condition {
     /// **Board-global: it reads no "you".** That is what lets a constant-effect
     /// sweep ask it on behalf of a card **nobody controls**, which is exactly
     /// the Parlor's case — a card-local [`Native`](Self::Native) predicate is
-    /// `fn(&GameState, &EvalContext) -> bool`, and an `EvalContext` names a
+    /// `fn(&GameState, &CardRegistry, &EvalContext) -> bool`, and an `EvalContext` names a
     /// controller, so it could not be asked at all. See ADR 0014.
     ///
     /// "Jazz" Mulligan 02060 prints 01115's clause about himself, and Clover
@@ -3588,6 +3630,18 @@ pub enum IntExpr {
     },
     /// A state-read count ([`Quantity`]).
     Count(Quantity),
+    /// A card-local Rust number, resolved by tag through the host's
+    /// `CardRegistry.native_number_for`: a printed X no [`Quantity`] says.
+    ///
+    /// The `cards` crate maps the tag to a
+    /// `fn(&GameState, &CardRegistry, &EvalContext) -> i8`, which returns the
+    /// signed number itself, so *"-X"* is the function's to negate. It is run at
+    /// every read, like a [`Count`](Self::Count), so it stays live (ADR 0005).
+    /// The evaluator panics on an unknown tag.
+    ///
+    /// The Gathering 01104's `[skull]` is one: *"-X. X is the number of
+    /// \[\[Ghoul\]\] enemies at your location."*
+    Native { tag: String },
 }
 
 impl IntExpr {
@@ -4312,6 +4366,32 @@ pub fn succeeded_by(n: i8) -> Condition {
         op: CmpOp::Ge,
         value: n,
     }
+}
+
+/// Construct a [`Trigger::ScenarioSymbol`]-driven [`Ability`]: what `symbol`
+/// does on the scenario reference card that declares it.
+///
+/// The ability's own `effect` slot is the inert empty `Seq`, as
+/// [`elder_sign_with`]'s is.
+#[must_use]
+pub fn scenario_symbol(symbol: ScenarioSymbol, outcome: TokenOutcome) -> Ability {
+    Ability {
+        trigger: Trigger::ScenarioSymbol { symbol, outcome },
+        designator: None,
+        costs: Vec::new(),
+        effect: Effect::Seq(Vec::new()),
+        usage_limit: None,
+        eligibility: None,
+        active_in: AbilityZone::InPlay,
+        distinguisher: None,
+    }
+}
+
+/// Build an [`IntExpr::Native`] referencing a host-registered Rust number by
+/// `tag` (same `"<cardcode>:<name>"` convention as [`native`]).
+#[must_use]
+pub fn native_number(tag: impl Into<String>) -> IntExpr {
+    IntExpr::Native { tag: tag.into() }
 }
 
 /// Build a [`Condition::Native`] referencing a host-registered Rust predicate

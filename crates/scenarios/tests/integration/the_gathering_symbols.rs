@@ -4,17 +4,17 @@
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::impls::{attic, beat_cop, cellar, guard_dog};
+use cards::impls::{agnes_baker, attic, beat_cop, cellar, guard_dog, shrivelling};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{ApplyResult, EngineOutcome, OptionTarget};
 use game_core::event::Event;
 use game_core::scenario::ScenarioId;
 use game_core::state::{
-    CardInstanceId, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
-    SkillKind, TokenResolution,
+    CardInstanceId, ChaosBag, ChaosToken, EnemyId, GameState, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind, TokenResolution, UseKind,
 };
 use game_core::test_support::{
-    enemy, location, seat, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
+    enemy, location, seat, uses, BoardLookup as _, Printed, Share, StagedLocation, TestSession,
 };
 use game_core::{assert_event, assert_event_count, assert_no_event};
 use scenarios::the_gathering;
@@ -352,6 +352,68 @@ fn an_ally_that_survives_the_symbol_damage_still_contributes_at_st5() {
 fn the_soak_suspension_between_st4_and_st5_does_not_redraw_the_token() {
     let (session, _) = drive_combat_test_soaking_onto_the_ally(beat_cop_board(1));
     assert_event_count!(session.events(), 1, Event::ChaosTokenRevealed { .. });
+}
+
+/// The skull's X is counted when ST.5 determines the skill value, not when the
+/// token is revealed. Agnes Baker 01004 (willpower 5) attacks a Ghoul Priest
+/// 01116 (fight 4) with Shrivelling 01060, beside a Ghoul Minion 01160 with 1
+/// health left. The skull is announced as -2, her reaction to Shrivelling's
+/// horror defeats the Minion, and the attack counts one Ghoul: 5 - 1 = 4, a
+/// success by 0.
+#[test]
+fn a_ghoul_defeated_after_the_reveal_does_not_count_against_the_skull() {
+    const PRIEST: EnemyId = EnemyId(1);
+    const MINION: EnemyId = EnemyId(2);
+    let state = GameStateBuilder::new()
+        .with_registries(scenarios::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card(agnes_baker::CODE)
+                .at(HERE)
+                .in_play([(shrivelling::CODE, uses(UseKind::Charges, 4))]),
+        )
+        .with_location(location(HERE))
+        .with_enemy(enemy(PRIEST).as_card(codes::GHOUL_PRIEST).at(HERE))
+        .with_enemy(
+            enemy(MINION)
+                .as_card(codes::GHOUL_MINION)
+                .at(HERE)
+                .damage(1),
+        )
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Skull]))
+        .with_scenario_id(ScenarioId::new(the_gathering::ID))
+        .open_turn(INV)
+        .build();
+    let agnes = state.investigator_card(INV);
+
+    let session = TestSession::new(state, scenarios::TEST_REGISTRIES)
+        .activate(INV, shrivelling::CODE, 0)
+        .pick(OptionTarget::Enemy(PRIEST))
+        .commit(&[])
+        .pick(agnes)
+        .pick(OptionTarget::Enemy(MINION));
+
+    session.assert_at_turn_menu(INV);
+    assert_event!(
+        session.events(),
+        Event::ChaosTokenRevealed {
+            token: ChaosToken::Skull,
+            resolution: TokenResolution::Modifier(-2),
+        }
+    );
+    assert!(
+        !session.state().enemies.contains_key(&MINION),
+        "her reaction defeated the Minion"
+    );
+    assert_event!(
+        session.events(),
+        Event::SkillTestSucceeded {
+            skill: SkillKind::Willpower,
+            margin: 0,
+            ..
+        }
+    );
+    assert_eq!(session.state().enemy(PRIEST).damage, 2);
 }
 
 // ---------------------------------------------------------------------------

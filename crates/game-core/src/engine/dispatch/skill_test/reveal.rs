@@ -152,10 +152,10 @@ pub(super) fn counted_token(
 /// sign that The Necronomicon 01009 makes an automatic failure is still the
 /// token the player saw come out of the bag.
 ///
-/// A scenario symbol's is the scenario reference card's, through the
-/// scenario module's [`resolve_symbol`](scenario::ScenarioModule::resolve_symbol)
-/// hook, and its context has no source: the reference card is not a card in play
-/// to source it from. The elder sign's is the performer's
+/// A scenario symbol's is the scenario reference card's
+/// ([`reference_card_outcome`](scenario::reference_card_outcome)), and its
+/// context has no source: the reference card is not a card in play to source it
+/// from. The elder sign's is the performer's
 /// investigator card's [`elder_sign_outcome`](modified_value::elder_sign_outcome),
 /// sourced to that card, which its expressions are evaluated from.
 ///
@@ -171,19 +171,21 @@ pub(super) fn chaos_symbol_effect(
     counts_as: ChaosToken,
     investigator: InvestigatorId,
 ) -> (Option<TokenOutcome>, EvalContext) {
-    let (outcome, source) = match counts_as {
-        ChaosToken::Skull | ChaosToken::Cultist | ChaosToken::Tablet | ChaosToken::ElderThing => (
-            scenario::resolve_symbol_token(cx.scenario, cx.state, counts_as, investigator),
+    let (outcome, source) = if let Some(symbol) = counts_as.scenario_symbol() {
+        (
+            scenario::reference_card_outcome(cx.scenario, cx.cards, symbol),
             None,
-        ),
-        ChaosToken::ElderSign => (
+        )
+    } else if counts_as == ChaosToken::ElderSign {
+        (
             modified_value::elder_sign_outcome(cx.state, cx.cards, investigator),
             cx.state
                 .investigators
                 .get(&investigator)
                 .map(|inv| AbilitySource::InPlay(inv.investigator_card.instance_id)),
-        ),
-        _ => (None, None),
+        )
+    } else {
+        (None, None)
     };
     let ctx = EvalContext::for_controller_with_optional_source(investigator, source)
         .with_origin(EffectOrigin::ChaosToken(drawn));
