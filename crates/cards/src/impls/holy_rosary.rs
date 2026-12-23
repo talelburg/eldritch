@@ -17,8 +17,8 @@
 //! while in play" modifier; the soak half rides on metadata. See
 //! `crates/cards/tests/integration/non_attack_soak.rs` / `soak_distribution.rs`.
 
-use card_dsl::dsl::{self, Ability, Stat};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Stat};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

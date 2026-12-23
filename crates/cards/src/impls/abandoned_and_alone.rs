@@ -26,8 +26,8 @@
 //! deck during this campaign."* Each game starts from a complete deck, so the
 //! removal is the scenario's and nothing has to return the cards.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

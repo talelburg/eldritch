@@ -37,8 +37,8 @@
 //! Core's Hunting Shadow 01135 (Peril) and The Dunwich Legacy's Something in
 //! the Drinks 02081 (Surge).
 
-use card_dsl::dsl::{self, Ability, LocationTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, LocationTarget};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

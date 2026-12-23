@@ -58,8 +58,8 @@
 //! "Wendy Adams deck only." is a deckbuilding restriction the engine does not
 //! police.
 
-use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

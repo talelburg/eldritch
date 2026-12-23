@@ -46,7 +46,7 @@
 //! re-offered**: pick `k` offers only positions `k..`, so once a card is
 //! placed, its place is final.
 
-use card_dsl::card_data::{UseKind, CardCode};
+use card_dsl::card_data::{CardCode, UseKind};
 use card_dsl::dsl::{self, Ability, Cost, LocationSet};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;

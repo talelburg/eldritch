@@ -31,8 +31,8 @@
 //! [`Trigger::OnEvent`]: card_dsl::dsl::Trigger::OnEvent
 //! [`UsageLimit`]: card_dsl::dsl::UsageLimit
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, LocationTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, LocationTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

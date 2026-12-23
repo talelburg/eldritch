@@ -53,10 +53,10 @@
 //! it, the card's only bearer (it is her signature weakness). It is a Tome
 //! `[action]` ability, so her Tome-only additional action can pay for it.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, ChaosSymbol, CmpOp, Condition, ConstantEffect, InvestigatorConstant, Quantity,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 use game_core::engine::board::{self, NotLeft};
 use game_core::engine::evaluator::EvalContext;

@@ -26,10 +26,10 @@
 //! The `health: 1` soak the printed ally carries is corpus metadata, which the
 //! engine models from it.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, CardFilter, Choose, Cost, EnemyScope, EnemyTarget, LocationSet,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::ELITE;

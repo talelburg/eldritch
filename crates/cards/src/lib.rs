@@ -504,7 +504,8 @@ mod tests {
 
     /// Lists `src/impls/` at test time: every card module file must be named
     /// in the `cards!` list, which must be alphabetical. The other direction
-    /// needs no test, since a listed module with no file fails to compile.
+    /// needs no test, since a listed module that isn't declared, or has no
+    /// file, fails to compile.
     /// Only file names are read, and subdirectories are ignored.
     #[test]
     fn cards_list_matches_the_module_files_in_order() {

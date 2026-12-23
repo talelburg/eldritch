@@ -33,8 +33,8 @@
 //! than the sources'. `modified_value::elder_sign_outcome` in `game-core` has
 //! the reasoning.
 
-use card_dsl::dsl::{self, Ability, InvestigatorAudience, InvestigatorConstant};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorAudience, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Stubborn Detective.

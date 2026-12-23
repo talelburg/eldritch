@@ -92,7 +92,7 @@
 //! ability while at its location — ADR 0010) is the whole restriction, and it is
 //! the engine's, not the card's.
 
-use card_dsl::card_data::{SkillKind, CardCode};
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{
     self, Ability, ActionDesignator, ConstantEffect, ControlStatus, GrantTarget, InitiatedAbility,
     LocationConstant,

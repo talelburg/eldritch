@@ -7,7 +7,7 @@
 //! Pure DSL: `Trigger::Revelation` → `Effect::SkillTest` whose `on_fail`
 //! deals `Count(SkillTestFailedBy)` damage in a single `Deal`.
 
-use card_dsl::card_data::{SkillKind, CardCode};
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{self, Ability, IntExpr, InvestigatorTarget, Quantity};
 use game_core::card_registry::CardRecord;
 

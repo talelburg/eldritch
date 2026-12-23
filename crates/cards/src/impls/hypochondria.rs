@@ -23,10 +23,10 @@
 //! "After you take" names: the Forced is [`EventPattern::HarmTaken`]
 //! `{ Damage, You }`, and its horror is direct.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EventPattern, EventTiming, HarmKind, HarmTakenScope, IntExpr, InvestigatorTarget,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Hypochondria.

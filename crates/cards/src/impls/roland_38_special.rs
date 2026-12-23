@@ -19,7 +19,7 @@
 //! `Condition::Compare { CluesAtControllerLocation, Gt, 0 }`), and the attack
 //! deals `1 + 1` damage on success.
 
-use card_dsl::card_data::{UseKind, CardCode};
+use card_dsl::card_data::{CardCode, UseKind};
 use card_dsl::dsl::{self, Ability, CmpOp, Condition, Cost, IntExpr, Quantity};
 use game_core::card_registry::CardRecord;
 

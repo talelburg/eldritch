@@ -55,8 +55,10 @@
 //!
 //! [`Trigger::OnSkillTestResolution`]: card_dsl::dsl::Trigger::OnSkillTestResolution
 
-use card_dsl::dsl::{self, Ability, Condition, EnemyScope, EnemyTarget, SkillTestKind, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{
+    self, Ability, Condition, EnemyScope, EnemyTarget, SkillTestKind, TestOutcome,
+};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};

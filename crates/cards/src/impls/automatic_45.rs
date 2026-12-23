@@ -16,7 +16,7 @@
 //! ability spends 1 per use via `Cost::SpendUses` and deals `1 + 1` damage on
 //! success.
 
-use card_dsl::card_data::{UseKind, CardCode};
+use card_dsl::card_data::{CardCode, UseKind};
 use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
 

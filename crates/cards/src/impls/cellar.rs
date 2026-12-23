@@ -18,8 +18,8 @@
 //! *"The **Forced** ability triggers each time an investigator enters this
 //! location."* (<https://arkhamdb.com/card/01114>).
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the Cellar.

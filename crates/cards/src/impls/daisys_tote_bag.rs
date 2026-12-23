@@ -15,7 +15,7 @@
 //! deckbuilding only, and "Daisy Walker deck only." is a deckbuilding
 //! restriction the engine does not police.
 
-use card_dsl::card_data::{CardType, Slot, CardCode};
+use card_dsl::card_data::{CardCode, CardType, Slot};
 use card_dsl::dsl::{self, Ability, CardFilter, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 

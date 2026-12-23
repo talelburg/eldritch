@@ -16,8 +16,8 @@
 //!    an eligibility's included. The native fns stay private to the module.
 //!    A scenario reference card is a module like any other, its symbols built
 //!    with [`scenario_symbol`](card_dsl::dsl::scenario_symbol).
-//! 2. Add `<name>` to the `cards!` list below, in alphabetical order. The
-//!    list declares the module and adds its `CARD` to [`ALL`].
+//! 2. Declare it below with `pub mod <name>;`, and add `<name>` to the `cards!`
+//!    list, which adds its `CARD` to [`ALL`]. Both are in alphabetical order.
 //!
 //! Spell a native tag `<code>:<kebab-case>`, prefixed with the card's own
 //! code, a taboo version's included (`01050-t4:move`). The crate's corpus tests
@@ -49,12 +49,122 @@
 
 use game_core::card_registry::CardRecord;
 
-/// Declares every card module, and builds [`ALL`] and `MODULES` from the same
-/// list, so a module name is written once.
+pub mod abandoned_and_alone;
+pub mod agnes_baker;
+pub mod amnesia;
+pub mod ancient_evils;
+pub mod arcane_initiate;
+pub mod arcane_studies;
+pub mod attic;
+pub mod automatic_45;
+pub mod backstab;
+pub mod barricade;
+pub mod baseball_bat;
+pub mod beat_cop;
+pub mod blinding_light;
+pub mod blinding_light_2;
+pub mod bulletproof_vest;
+pub mod burglary;
+pub mod cellar;
+pub mod cover_up;
+pub mod crypt_chill;
+pub mod cryptic_research;
+pub mod cunning_distraction;
+pub mod daisy_walker;
+pub mod daisys_tote_bag;
+pub mod dark_memory;
+pub mod deduction;
+pub mod derringer_41;
+pub mod dig_deep;
+pub mod dissonant_voices;
+pub mod dodge;
+pub mod dr_milan_christopher;
+pub mod dr_milan_christopher_t1;
+pub mod drawn_to_the_flame;
+pub mod dynamite_blast;
+pub mod elder_sign_amulet;
+pub mod elusive;
+pub mod elusive_t4;
+pub mod emergency_cache;
+pub mod evidence;
+pub mod fearless;
+pub mod first_aid;
+pub mod flashlight;
+pub mod forbidden_knowledge;
+pub mod frozen_in_fear;
+pub mod grasping_hands;
+pub mod guard_dog;
+pub mod guts;
+pub mod hard_knocks;
+pub mod haunted;
+pub mod heirloom_of_hyperborea;
+pub mod holy_rosary;
+pub mod hospital_debts;
+pub mod hot_streak;
+pub mod hyperawareness;
+pub mod hypochondria;
+pub mod knife;
+pub mod leather_coat;
+pub mod leo_de_luca;
+pub mod leo_de_luca_1;
+pub mod lita_chantler;
+pub mod look_what_i_found;
+pub mod lucky;
+pub mod lucky_2;
+pub mod machete;
+pub mod magnifying_glass;
+pub mod manual_dexterity;
+pub mod medical_texts;
+pub mod mind_over_matter;
+pub mod mob_enforcer;
+pub mod obscuring_fog;
+pub mod old_book_of_lore;
+pub mod on_the_lam;
+pub mod opportunist;
+pub mod overpower;
+pub mod paranoia;
+pub mod parlor;
+pub mod perception;
+pub mod physical_training;
+pub mod pickpocketing;
+pub mod psychosis;
+pub mod rabbits_foot;
+pub mod research_librarian;
+pub mod rise_of_the_ghouls;
+pub mod roland_38_special;
+pub mod roland_banks;
+pub mod rotting_remains;
+pub mod scavenging;
+pub mod scrying;
+pub mod shrivelling;
+pub mod silver_twilight_acolyte;
+pub mod skids_otoole;
+pub mod sneak_attack;
+pub mod stray_cat;
+pub mod stubborn_detective;
+pub mod survival_instinct;
+pub mod switchblade;
+pub mod the_barrier;
+pub mod the_gathering;
+pub mod the_necronomicon;
+pub mod theyre_getting_out;
+pub mod trapped;
+pub mod unexpected_courage;
+pub mod vicious_blow;
+pub mod ward_of_protection;
+pub mod wendy_adams;
+pub mod wendys_amulet;
+pub mod what_have_you_done;
+pub mod whats_going_on;
+pub mod working_a_hunch;
+
+/// Builds [`ALL`] and `MODULES` from one list of card modules.
+///
+/// The modules are declared outside it, because `rustfmt` finds files by their
+/// `mod` items and sees none inside a macro call: `cargo fmt` would skip every
+/// card module.
 macro_rules! cards {
     ($($name:ident),* $(,)?) => {
-        $(pub mod $name;)*
-
         /// Every implemented card's registration, one entry per card module.
         /// A card is playable iff it is listed here.
         pub const ALL: &[CardRecord] = &[$($name::CARD),*];

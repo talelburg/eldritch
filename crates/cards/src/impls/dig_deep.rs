@@ -16,8 +16,8 @@
 //! is no limit."* Neither ability declares a usage limit, so each is offered
 //! again at the next player window for as long as a resource is left.
 
-use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, ModifierScope, Stat};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

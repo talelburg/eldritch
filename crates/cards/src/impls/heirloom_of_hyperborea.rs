@@ -16,8 +16,8 @@
 //! *"Agnes Baker deck only"* is a deckbuilding restriction, not an
 //! ability.
 
-use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::SPELL;

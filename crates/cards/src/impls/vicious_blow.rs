@@ -42,8 +42,8 @@
 //! [`if_`]: card_dsl::dsl::if_
 //! [`InFlightSkillTest::bonus_attack_damage`]: game_core::state::InFlightSkillTest::bonus_attack_damage
 
-use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

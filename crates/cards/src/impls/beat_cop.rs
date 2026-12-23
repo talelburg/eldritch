@@ -17,8 +17,8 @@
 //! metadata; soak is engine-modeled from it, so there is nothing to declare in
 //! `abilities()` (see `crates/cards/tests/integration/non_attack_soak.rs`).
 
-use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, Stat};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Cost, EnemyTarget, Stat};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Beat Cop (original-Core printing).

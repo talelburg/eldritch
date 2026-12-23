@@ -22,8 +22,8 @@
 //! discard exit logs no `EnemyDefeated`, so no defeat reaction has anything to
 //! fire on.
 
-use card_dsl::dsl::{self, Ability, ActionDesignator, Cost};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, ActionDesignator, Cost};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Mob Enforcer.

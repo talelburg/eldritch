@@ -14,8 +14,8 @@
 //! registration, so the card passes the deck-import gate.) No rulings
 //! (`data/arkhamdb-faq/no-rulings.txt`).
 
-use card_dsl::dsl::Ability;
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::Ability;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

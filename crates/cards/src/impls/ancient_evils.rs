@@ -27,8 +27,8 @@
 //! [`place_doom_on_current_agenda`](card_dsl::dsl::place_doom_on_current_agenda)
 //! that 01102 uses.
 
-use card_dsl::dsl::{self, Ability};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Ancient Evils.

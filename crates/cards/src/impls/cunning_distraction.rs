@@ -31,8 +31,8 @@
 //! is one simultaneous evasion with one window, and no Core card can tell the
 //! two apart; a card that can is the point to revisit.
 
-use card_dsl::dsl::{self, Ability, ActionDesignator, EnemyScope, EnemyTarget, LocationSet};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, ActionDesignator, EnemyScope, EnemyTarget, LocationSet};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Cunning Distraction.
@@ -46,6 +46,9 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![dsl::on_play_as(
         ActionDesignator::AutomaticEvade,
-        dsl::for_each(EnemyScope::at(LocationSet::Here), dsl::auto_evade(EnemyTarget::Each)),
+        dsl::for_each(
+            EnemyScope::at(LocationSet::Here),
+            dsl::auto_evade(EnemyTarget::Each)
+        ),
     )]
 }

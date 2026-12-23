@@ -13,8 +13,8 @@
 //! `abilities()` is still "implemented" — `is_playable` keys off the
 //! presence of the impl, so the card passes the deck-import gate.)
 
-use card_dsl::dsl::Ability;
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::Ability;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

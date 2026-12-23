@@ -33,11 +33,11 @@
 //! **Investigate** a location even if there are no clues on it."*
 //! (<https://arkhamdb.com/card/01033>).
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, ConstantAbility, EventPattern, EventTiming, InitiatedAbility,
     InvestigatorTarget, SkillTestKind, Stat, TestOutcome, TestedLocationScope,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

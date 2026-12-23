@@ -34,7 +34,12 @@ fn no_parlor_in_play_moves_nothing_and_does_not_reject() {
     // The star map without its Parlor.
     let mut state = GameStateBuilder::new()
         .with_registries(crate::TEST_REGISTRIES)
-        .with_location(gathering_location(HALL, &codes::HALLWAY, &[ATTIC, CELLAR], false))
+        .with_location(gathering_location(
+            HALL,
+            &codes::HALLWAY,
+            &[ATTIC, CELLAR],
+            false,
+        ))
         .with_location(gathering_location(ATTIC, &attic::CODE, &[HALL], false))
         .with_location(gathering_location(CELLAR, &cellar::CODE, &[HALL], false))
         .with_enemy(ghoul(1, ATTIC))
@@ -201,7 +206,12 @@ fn engaged_ghoul_and_ghoul_at_parlor_do_not_move() {
 #[test]
 fn non_ghoul_does_not_move() {
     // Swarm of Rats 01159 (Creature.): traits, but not Ghoul.
-    let mut state = star_board_with(test_support::enemy(1).as_card(codes::SWARM_OF_RATS).at(ATTIC), &[]);
+    let mut state = star_board_with(
+        test_support::enemy(1)
+            .as_card(codes::SWARM_OF_RATS)
+            .at(ATTIC),
+        &[],
+    );
     run_done(&mut state, move_ghouls_toward_parlor);
     assert_eq!(state.enemies[&EnemyId(1)].current_location, Some(ATTIC));
 }

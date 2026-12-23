@@ -58,10 +58,8 @@
 //!
 //! TODO(#759): tax `[fast]` abilities with a bold Move/Fight/Evade designator.
 
-use card_dsl::card_data::{SkillKind, CardCode};
-use card_dsl::dsl::{
-    self, Ability, ActionClass, EventPattern, EventTiming, InvestigatorConstant,
-};
+use card_dsl::card_data::{CardCode, SkillKind};
+use card_dsl::dsl::{self, Ability, ActionClass, EventPattern, EventTiming, InvestigatorConstant};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Frozen in Fear.

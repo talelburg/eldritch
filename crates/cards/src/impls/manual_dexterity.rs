@@ -11,8 +11,8 @@
 //! success-gated result-addition draw, firing on any successful
 //! committed-to test.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

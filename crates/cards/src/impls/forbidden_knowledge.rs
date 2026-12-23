@@ -19,7 +19,7 @@
 //! secret through [`NativeCx::move_uses_to_resource_pool`]: a **move**, so it
 //! announces neither a gain nor a spend.
 
-use card_dsl::card_data::{UseKind, CardCode};
+use card_dsl::card_data::{CardCode, UseKind};
 use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;

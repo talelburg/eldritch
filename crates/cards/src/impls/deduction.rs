@@ -58,8 +58,8 @@
 //! [`LocationTarget::TestedLocation`]: card_dsl::dsl::LocationTarget::TestedLocation
 //! [`InFlightSkillTest::bonus_clues_discovered`]: game_core::state::InFlightSkillTest::bonus_clues_discovered
 
-use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, TestOutcome};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

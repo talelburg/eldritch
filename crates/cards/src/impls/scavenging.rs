@@ -32,11 +32,11 @@
 //! [`NativeCx::add_discarded_card_to_hand`]. A lone Item is taken without a
 //! prompt.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, Cost, EventPattern, EventTiming, MarginScope, SkillTestKind, TestOutcome,
     TestedLocationScope,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
@@ -79,7 +79,11 @@ pub fn abilities() -> Vec<Ability> {
 
 /// The Items in `investigator`'s discard pile, as `(index into the pile,
 /// code)`, in pile order.
-fn items_in_discard(state: &GameState, cards: &CardRegistry, investigator: InvestigatorId) -> Vec<(usize, CardCode)> {
+fn items_in_discard(
+    state: &GameState,
+    cards: &CardRegistry,
+    investigator: InvestigatorId,
+) -> Vec<(usize, CardCode)> {
     state
         .investigators
         .get(&investigator)

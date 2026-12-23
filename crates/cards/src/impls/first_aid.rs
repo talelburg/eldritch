@@ -29,7 +29,7 @@
 //! only the action; the engine discards the asset automatically when the last
 //! supply is spent.
 
-use card_dsl::card_data::{UseKind, CardCode};
+use card_dsl::card_data::{CardCode, UseKind};
 use card_dsl::dsl::{self, Ability, Cost, InvestigatorTarget};
 use game_core::card_registry::CardRecord;
 

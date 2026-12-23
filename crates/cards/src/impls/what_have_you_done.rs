@@ -70,8 +70,8 @@
 //! *means* is the campaign guide's, and `resolution` in
 //! `crates/scenarios/src/the_gathering.rs` carries it out.
 
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 
 use crate::codes;

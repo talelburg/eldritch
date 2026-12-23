@@ -14,8 +14,8 @@
 //! successful test the card is committed to (unlike Deduction's
 //! Investigate-only bonus).
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, InvestigatorTarget, TestOutcome};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.

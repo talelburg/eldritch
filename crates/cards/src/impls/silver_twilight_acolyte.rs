@@ -50,8 +50,8 @@
 //! cancel abandons the condition's whole sequence, so the `after` cell
 //! this ability sits in is never walked.
 
-use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, AttackerScope, EventPattern, EventTiming, TargetScope};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Silver Twilight Acolyte.

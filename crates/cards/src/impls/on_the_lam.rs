@@ -36,8 +36,8 @@
 //! [`EventPattern::TurnBegan`]: card_dsl::dsl::EventPattern::TurnBegan
 //! [`LastingEffectKind::CannotBeAttacked`]: game_core::state::LastingEffectKind::CannotBeAttacked
 
-use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, CardFilter, EventPattern, EventTiming};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

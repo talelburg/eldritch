@@ -20,8 +20,8 @@
 //!
 //! [`Quantity::SkillTestSucceededBy`]: card_dsl::dsl::Quantity::SkillTestSucceededBy
 
-use card_dsl::dsl::{self, Ability, IntExpr};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, IntExpr};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for Switchblade (original-Core printing).

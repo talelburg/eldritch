@@ -53,9 +53,7 @@ fn two_investigators() -> GameState {
 fn the_act_three_predicate_reads_the_zero_based_cursor() {
     let ctx = EvalContext::for_controller(InvestigatorId(1));
     for (act_index, expected) in [(0, false), (1, false), (ACT_THREE_INDEX, true)] {
-        let state = GameStateBuilder::new()
-            .with_current_act(act_index)
-            .build();
+        let state = GameStateBuilder::new().with_current_act(act_index).build();
         assert_eq!(
             at_act_three(&state, &REGISTRY, &ctx),
             expected,

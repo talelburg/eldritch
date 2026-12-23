@@ -43,8 +43,8 @@
 //! TODO(#609): promote the condition to declarative vocab. Lita Chantler 01117
 //! is the second card that wants one like it.
 
-use card_dsl::dsl::{self, Ability, IntExpr};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, IntExpr};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
 use game_core::state::GameState;
@@ -144,11 +144,19 @@ mod tests {
             "target is the only enemy engaged with you → bonus"
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(ACTOR)), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
+            !sole_engaged_target(
+                &board(&[(1, Some(ACTOR)), (2, Some(ACTOR))]),
+                &crate::REGISTRY,
+                &ctx
+            ),
             "a second enemy engaged with you → no bonus"
         );
         assert!(
-            !sole_engaged_target(&board(&[(1, None), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
+            !sole_engaged_target(
+                &board(&[(1, None), (2, Some(ACTOR))]),
+                &crate::REGISTRY,
+                &ctx
+            ),
             "attacking an unengaged enemy while engaged with exactly one other → no bonus",
         );
         assert!(
@@ -164,7 +172,11 @@ mod tests {
         // actor is engaged with exactly one enemy, so a count of 1
         // holds and would wrongly grant the bonus.
         assert!(
-            !sole_engaged_target(&board(&[(1, Some(OTHER)), (2, Some(ACTOR))]), &crate::REGISTRY, &ctx),
+            !sole_engaged_target(
+                &board(&[(1, Some(OTHER)), (2, Some(ACTOR))]),
+                &crate::REGISTRY,
+                &ctx
+            ),
             "target engaged to another player while you are engaged with exactly \
              one *other* enemy → no bonus",
         );

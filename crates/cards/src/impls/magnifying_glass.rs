@@ -24,8 +24,8 @@
 //! is read in, so a value read outside a test leaves the bonus out even
 //! while an investigation is running.
 
-use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, Stat};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, Condition, SkillTestKind, Stat};
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
@@ -37,8 +37,6 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Magnifying Glass's +1 intellect while investigating constant ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    dsl::abilities![
-        dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
-            .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate)),
-    ]
+    dsl::abilities![dsl::constant(dsl::controller_gets(Stat::Intellect, 1))
+        .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate))]
 }

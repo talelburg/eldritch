@@ -1,7 +1,9 @@
-use game_core::card_registry::NativeEffectFn;
 use card_dsl::card_data::CardCode;
+use game_core::card_registry::NativeEffectFn;
 use game_core::event::Event;
-use game_core::state::{CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner, Status};
+use game_core::state::{
+    CardInPlay, CardInstanceId, GameStateBuilder, InvestigatorId, Owner, Status,
+};
 use game_core::test_support::{self, Printed, StagedEnemy, StagedLocation};
 
 use super::*;

@@ -26,10 +26,10 @@
 //! standing on the attached location. `LeftLocation` is a coordinator-owned
 //! condition, so its `when` cell runs before the departure lands.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, CardFilter, ConstantEffect, EventPattern, EventTiming, LocationConstant,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 use crate::generated::traits::ELITE;

@@ -29,8 +29,8 @@
 //! Its two `Hand` slots come from the corpus (`slot: "Hand x2"`,
 //! pipeline-parsed).
 
-use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};

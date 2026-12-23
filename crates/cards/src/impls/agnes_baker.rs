@@ -45,11 +45,11 @@
 //! [`UsagePeriod::Phase`]: card_dsl::dsl::UsagePeriod::Phase
 //! [`Quantity::HorrorOnSource`]: card_dsl::dsl::Quantity::HorrorOnSource
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope, IntExpr,
     Quantity, UsageLimit, UsagePeriod,
 };
-use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRecord;
 
 /// `ArkhamDB` code for the original-Core printing.
