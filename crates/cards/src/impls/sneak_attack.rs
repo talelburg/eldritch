@@ -5,7 +5,7 @@
 //! ```
 //!
 //! An `OnPlay` [`DealDamageToEnemy`] on an enemy chosen from one
-//! [`EnemyScope`] with both constraints set: `at` your location and
+//! [`EnemyScope`] with two constraints set: `at` your location and
 //! `exhausted: Some(true)`. With no such enemy the change-state check proves
 //! the effect inert, so the play is not offered. The damage is attributed to
 //! the controller, like any card-dealt damage.
@@ -33,9 +33,8 @@ pub fn abilities() -> Vec<Ability> {
     vec![dsl::on_play(dsl::deal_damage_to_enemy(
         EnemyTarget::Chosen(Choose {
             scope: EnemyScope {
-                at: LocationSet::Here,
                 exhausted: Some(true),
-                exempt: None,
+                ..EnemyScope::at(LocationSet::Here)
             },
         }),
         2,

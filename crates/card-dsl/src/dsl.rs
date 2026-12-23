@@ -2064,6 +2064,7 @@ impl IntExpr {
     fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
         match self {
             IntExpr::Cond { when, .. } => when.collect_native_refs(refs),
+            IntExpr::Neg(expr) => expr.collect_native_refs(refs),
             IntExpr::Native { tag } => refs.push(NativeRef {
                 kind: NativeKind::Number,
                 tag,
@@ -3198,11 +3199,11 @@ pub struct Choose<S> {
     pub scope: S,
 }
 
-/// The chooser-relative set of locations a choice is measured against: where
-/// the chosen investigator or enemy must be.
+/// A set of locations relative to the controller ("you"): where a chosen
+/// investigator, or an enemy in an [`EnemyScope`], must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LocationSet {
-    /// The chooser's own location ("your location"). Empty when the chooser is
+    /// The controller's own location ("your location"). Empty when they are
     /// between locations.
     Here,
     /// Any location in play.
@@ -3211,16 +3212,21 @@ pub enum LocationSet {
     // the one card that prints it, chooses natively (its module doc says why).
 }
 
-/// An enemy-choice filter: a conjunction of constraints a candidate enemy must
+/// Which enemies a card means: a conjunction of constraints an enemy must
 /// meet.
 ///
-/// A card that narrows the choice further (Stray Cat 01076's trait exclusion,
+/// One description for every reader: the enemy a player chooses
+/// ([`EnemyTarget::Chosen`]), the enemies a fan-out walks
+/// ([`ForEachTargets::Enemies`]) and the enemies a number counts
+/// ([`Quantity::Enemies`]).
+///
+/// A card that narrows the set further (Stray Cat 01076's trait exclusion,
 /// [`exempt`](Self::exempt)) adds a field here rather than an arm, so the
 /// constraints compose — *"an exhausted enemy at your location"* is one scope
 /// with two fields set. A new field is optional, so [`EnemyScope::at`] keeps
 /// reading as "no further constraint", leaving [`LocationSet`] alone.
 ///
-/// Enemy choices only: an investigator choice is scoped by a bare
+/// Enemies only: an investigator choice is scoped by a bare
 /// [`LocationSet`] (see [`InvestigatorTarget::Chosen`]), since an investigator
 /// has no exhausted state for a filter to read.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3231,13 +3237,23 @@ pub struct EnemyScope {
     /// ones, `None` either (Sneak Attack 01052, *"an exhausted enemy at your
     /// location"*).
     pub exhausted: Option<bool>,
+    /// `true` admits only enemies engaged with the controller (Elusive 01050's
+    /// *"each enemy engaged with you"*); `false` admits any, engaged or not.
+    pub engaged_with_you: bool,
+    /// Only enemies whose printed card passes this filter (The Gathering
+    /// 01104's *"\[\[Ghoul\]\] enemies at your location"*); `None` admits every
+    /// card. Matched like [`exempt`](Self::exempt), and composes with it.
+    ///
+    /// Both filters are boxed so a scope stays small: it sits inline in every
+    /// [`Effect`].
+    pub only: Option<Box<CardFilter>>,
     /// Enemies whose printed card passes this filter are **not** candidates
     /// (Stray Cat 01076's *"a non-\[\[Elite\]\] enemy"*); `None` excludes
     /// none. The same shape as
     /// [`CannotAttack`](Restriction::CannotAttack)'s `exempt`, matched
     /// against the enemy's card metadata, so reading it needs the card
     /// registry.
-    pub exempt: Option<CardFilter>,
+    pub exempt: Option<Box<CardFilter>>,
 }
 
 impl EnemyScope {
@@ -3247,7 +3263,27 @@ impl EnemyScope {
         EnemyScope {
             at: set,
             exhausted: None,
+            engaged_with_you: false,
+            only: None,
             exempt: None,
+        }
+    }
+
+    /// Each enemy engaged with the controller, with no further constraint.
+    #[must_use]
+    pub fn engaged_with_you() -> Self {
+        EnemyScope {
+            engaged_with_you: true,
+            ..EnemyScope::at(LocationSet::Anywhere)
+        }
+    }
+
+    /// This scope, narrowed to enemies whose printed card passes `only`.
+    #[must_use]
+    pub fn only(self, only: CardFilter) -> Self {
+        EnemyScope {
+            only: Some(Box::new(only)),
+            ..self
         }
     }
 
@@ -3256,7 +3292,7 @@ impl EnemyScope {
     #[must_use]
     pub fn except(self, exempt: CardFilter) -> Self {
         EnemyScope {
-            exempt: Some(exempt),
+            exempt: Some(Box::new(exempt)),
             ..self
         }
     }
@@ -3333,19 +3369,6 @@ pub enum InvestigatorTargetSet {
     All,
 }
 
-/// Set-of-enemies target spec for [`Effect::ForEach`], walked in enemy-id
-/// order. The body names the current one as [`EnemyTarget::Each`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum EnemySet {
-    /// Each enemy engaged with the controller — Elusive 01050's *"each enemy
-    /// engaged with you"*.
-    EngagedWithYou,
-    /// Each enemy at the controller's location, engaged with anyone or no one
-    /// — Cunning Distraction 01078's *"all enemies at your location"*. Empty
-    /// when the controller is between locations.
-    AtYourLocation,
-}
-
 /// What an [`Effect::ForEach`] fans out over: one arm per kind of entity, so
 /// the walk is the same whatever it walks.
 ///
@@ -3354,12 +3377,12 @@ pub enum EnemySet {
 ///
 /// [`for_each`] takes anything that converts into this, so a call site names
 /// the set alone: `for_each(InvestigatorTargetSet::All, body)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ForEachTargets {
     /// A set of investigators.
     Investigators(InvestigatorTargetSet),
-    /// A set of enemies.
-    Enemies(EnemySet),
+    /// Each enemy in the scope, walked in enemy-id order.
+    Enemies(EnemyScope),
 }
 
 impl From<InvestigatorTargetSet> for ForEachTargets {
@@ -3368,9 +3391,9 @@ impl From<InvestigatorTargetSet> for ForEachTargets {
     }
 }
 
-impl From<EnemySet> for ForEachTargets {
-    fn from(set: EnemySet) -> Self {
-        ForEachTargets::Enemies(set)
+impl From<EnemyScope> for ForEachTargets {
+    fn from(scope: EnemyScope) -> Self {
+        ForEachTargets::Enemies(scope)
     }
 }
 
@@ -3415,7 +3438,7 @@ pub enum EnemyTarget {
     /// The chooser picks one enemy from the [`Choose`]'s scope. Bound by
     /// `ground_chosen_targets` before the handler runs.
     Chosen(Choose<EnemyScope>),
-    /// The enemy the enclosing [`Effect::ForEach`] over an [`EnemySet`] is
+    /// The enemy the enclosing [`Effect::ForEach`] over an [`EnemyScope`] is
     /// currently running its body for. Valid only inside such a body.
     Each,
     /// *"the enemy just evaded"* (Blinding Light 01066 and 01069): the enemy
@@ -3592,9 +3615,15 @@ pub enum Quantity {
     /// each \[\[Tome\]\] you control"*. Their investigator card is not
     /// counted.
     ///
-    /// Boxed so a `Quantity` stays pointer-sized: it sits inline in every
+    /// Boxed so a `Quantity` stays small: it sits inline in every
     /// [`Condition`] and [`IntExpr`], and through them in every [`Effect`].
     ControlledCards(Box<CardFilter>),
+    /// Enemies in the scope — The Gathering 01104's *"X is the number of
+    /// \[\[Ghoul\]\] enemies at your location."* The same scope a choice or a
+    /// fan-out takes, so all three name the same enemies.
+    ///
+    /// Boxed for the reason [`ControlledCards`](Self::ControlledCards) is.
+    Enemies(Box<EnemyScope>),
 }
 
 /// Comparison operator for [`Condition::Compare`].
@@ -3632,6 +3661,9 @@ pub enum IntExpr {
     },
     /// A state-read count ([`Quantity`]).
     Count(Quantity),
+    /// Minus the inner expression, evaluated as live as it is: a printed *"-X"*.
+    /// Built by [`minus`].
+    Neg(Box<IntExpr>),
     /// A card-local Rust number, resolved by tag through the host's
     /// `CardRegistry.native_number_for`: a printed X no [`Quantity`] says.
     ///
@@ -3641,8 +3673,9 @@ pub enum IntExpr {
     /// every read, like a [`Count`](Self::Count), so it stays live (ADR 0005).
     /// The evaluator panics on an unknown tag.
     ///
-    /// The Gathering 01104's `[skull]` is one: *"-X. X is the number of
-    /// \[\[Ghoul\]\] enemies at your location."*
+    /// The Midnight Masks 01120's `[skull]` needs one: *"-X. X is the highest
+    /// number of doom on a \[\[Cultist\]\] enemy in play."* No card declares it
+    /// yet. TODO(#1684): that card's module.
     Native { tag: String },
 }
 
@@ -3825,7 +3858,7 @@ pub fn adds_result(outcome: TestOutcome, effect: Effect) -> Ability {
 ///
 /// Making the whole ability the performer's is a shortcut. The more faithful
 /// form names the performer where the text does: an `InvestigatorTarget`
-/// `Performer`, with performer forms of the enemy sets and natives the card
+/// `Performer`, with performer forms of the enemy scopes and natives the card
 /// uses, under a committer-controlled addition. Switch to that once a second
 /// card prints the pattern.
 #[must_use]
@@ -4275,7 +4308,8 @@ pub fn if_else(condition: Condition, then: Effect, else_: Effect) -> Effect {
 }
 
 /// Build an [`Effect::ForEach`] over `targets` — any set that converts into a
-/// [`ForEachTargets`], such as an [`InvestigatorTargetSet`] or an [`EnemySet`].
+/// [`ForEachTargets`], such as an [`InvestigatorTargetSet`] or an
+/// [`EnemyScope`].
 #[must_use]
 pub fn for_each(targets: impl Into<ForEachTargets>, body: Effect) -> Effect {
     Effect::ForEach {
@@ -4373,6 +4407,31 @@ pub fn succeeded_by(n: i8) -> Condition {
         quantity: Quantity::SkillTestSucceededBy,
         op: CmpOp::Ge,
         value: n,
+    }
+}
+
+/// *"X is the number of … enemies"*: a live [`Quantity::Enemies`] over `scope`.
+#[must_use]
+pub fn enemy_count(scope: EnemyScope) -> IntExpr {
+    IntExpr::Count(Quantity::Enemies(Box::new(scope)))
+}
+
+/// A printed *"-X"*: [`IntExpr::Neg`] of `x`.
+#[must_use]
+pub fn minus(x: IntExpr) -> IntExpr {
+    IntExpr::Neg(Box::new(x))
+}
+
+/// *"If there is a … enemy"*: at least one enemy in `scope`.
+///
+/// The Gathering 01104: *"If there is a \[\[Ghoul\]\] enemy at your location,
+/// take 1 damage."*
+#[must_use]
+pub fn there_is_an_enemy(scope: EnemyScope) -> Condition {
+    Condition::Compare {
+        quantity: Quantity::Enemies(Box::new(scope)),
+        op: CmpOp::Gt,
+        value: 0,
     }
 }
 

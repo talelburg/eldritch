@@ -37,37 +37,32 @@ pub(crate) fn fight_target_scope() -> EnemyScope {
 }
 
 /// Enemies matching an [`EnemyScope`](card_dsl::dsl::EnemyScope), in `BTreeMap`
-/// (id) order so the `OptionId` index replays deterministically. Honours the
-/// location set, the `exhausted` filter (Sneak Attack 01052's *"an exhausted
-/// enemy at your location"*) and the `exempt` filter (Stray Cat 01076's *"a
-/// non-\[\[Elite\]\] enemy"*), which is matched against the enemy's card
-/// metadata. Shared by the evaluator's choice-grounding and the activation
-/// pre-cost target check, so a narrowed scope narrows the activation and the
-/// prompt alike.
+/// (id) order so the `OptionId` index replays deterministically. The scope's
+/// `only` and `exempt` filters (The Gathering 01104's *"\[\[Ghoul\]\]
+/// enemies"*, Stray Cat 01076's *"a non-\[\[Elite\]\] enemy"*) are matched
+/// against the enemy's card metadata.
+///
+/// The one reading of a scope: choice-grounding, the activation pre-cost target
+/// check, a fan-out, a count and the change-state check all ask it, so a
+/// narrowed scope narrows them alike.
 pub(crate) fn enemies_in_scope(
     state: &GameState,
     cards: &CardRegistry,
     controller: InvestigatorId,
     scope: &EnemyScope,
 ) -> Vec<EnemyId> {
-    let mut enemies = enemies_in_scope_before_exemption(state, controller, scope);
-    if let Some(exempt) = &scope.exempt {
-        enemies.retain(|id| {
-            !state
-                .enemies
-                .get(id)
-                .is_some_and(|e| card_registry::card_matches(cards, &e.code, exempt))
-        });
-    }
+    let mut enemies = enemies_in_scope_before_card_filters(state, controller, scope);
+    enemies.retain(|id| {
+        let passes = |filter| card_registry::card_matches(cards, &state.enemies[id].code, filter);
+        scope.only.as_deref().is_none_or(passes) && !scope.exempt.as_deref().is_some_and(passes)
+    });
     enemies
 }
 
-/// [`enemies_in_scope`] without its `exempt` filter, for the readers that hold
-/// no card registry: a **superset** of the scope's enemies. The evaluator's
-/// change-state check reads it, which its conservative contract allows (it may
-/// admit an ability that then has no target, never refuse one that has), and
-/// the Fight scope, which exempts nothing.
-pub(crate) fn enemies_in_scope_before_exemption(
+/// [`enemies_in_scope`] without the `only` and `exempt` filters, which need a
+/// card registry. For the Fight action's target list, whose
+/// [`fight_target_scope`] names neither.
+pub(crate) fn enemies_in_scope_before_card_filters(
     state: &GameState,
     controller: InvestigatorId,
     scope: &EnemyScope,
@@ -75,6 +70,8 @@ pub(crate) fn enemies_in_scope_before_exemption(
     let EnemyScope {
         at,
         exhausted,
+        engaged_with_you,
+        only: _,
         exempt: _,
     } = *scope;
     let here = match at {
@@ -93,6 +90,7 @@ pub(crate) fn enemies_in_scope_before_exemption(
         .iter()
         .filter(|(_, e)| here.is_none_or(|here| e.current_location == Some(here)))
         .filter(|(_, e)| exhausted.is_none_or(|want| e.exhausted == want))
+        .filter(|(id, _)| !engaged_with_you || state.is_engaged_with(**id, controller))
         .map(|(id, _)| *id)
         .collect()
 }

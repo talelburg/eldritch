@@ -62,7 +62,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | Issue | State |
 |---|---|
 | [#1647](https://github.com/talelburg/eldritch/issues/1647) — a reference card is a card module; symbols can run natives | ✅ PR #1782 |
-| [#1138](https://github.com/talelburg/eldritch/issues/1138) — live counts of enemies | ⏳ |
+| [#1138](https://github.com/talelburg/eldritch/issues/1138) — one `EnemyScope` for choosing, counting and for-each | ✅ PR #1783 |
 | [#1085](https://github.com/talelburg/eldritch/issues/1085) — constants get their own type; **`/grill-with-docs` first**, where its ADR is settled | ⏳ |
 | [#679](https://github.com/talelburg/eldritch/issues/679) — a constant with a condition | ⏳ |
 | [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ⏳ |

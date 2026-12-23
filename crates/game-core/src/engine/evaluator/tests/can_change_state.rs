@@ -1,23 +1,39 @@
 use super::*;
+use crate::test_support::MockRegistry;
 
 /// Regression for #495: discovering a clue at your location changes the game
-/// state only if there is a clue to discover (RR p.2).
+/// state only if there is a clue to discover (`glossary/Ability.md`).
 #[test]
 fn discover_clue_can_change_state_only_with_clues_present() {
     let discover = dsl::discover_clue(LocationTarget::YourLocation, 1);
 
     let with_clues = state_with_clues_at_location(2);
-    assert!(effect_can_change_state(&with_clues, &ctx(), &discover));
+    assert!(effect_can_change_state(
+        &with_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &discover
+    ));
 
     let no_clues = state_with_clues_at_location(0);
-    assert!(!effect_can_change_state(&no_clues, &ctx(), &discover));
+    assert!(!effect_can_change_state(
+        &no_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &discover
+    ));
 }
 
 #[test]
 fn discover_zero_count_cannot_change_state() {
     let discover = dsl::discover_clue(LocationTarget::YourLocation, 0);
     let with_clues = state_with_clues_at_location(2);
-    assert!(!effect_can_change_state(&with_clues, &ctx(), &discover));
+    assert!(!effect_can_change_state(
+        &with_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &discover
+    ));
 }
 
 #[test]
@@ -28,13 +44,23 @@ fn seq_can_change_state_iff_any_step_can() {
         dsl::discover_clue(LocationTarget::YourLocation, 1),
         dsl::discover_clue(LocationTarget::YourLocation, 1),
     ]);
-    assert!(!effect_can_change_state(&no_clues, &ctx(), &inert));
+    assert!(!effect_can_change_state(
+        &no_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &inert
+    ));
     // One step meaningful (gain resources, conservatively state-changing).
     let mixed = dsl::seq(vec![
         dsl::discover_clue(LocationTarget::YourLocation, 1),
         dsl::gain_resources(InvestigatorTarget::You, 1),
     ]);
-    assert!(effect_can_change_state(&no_clues, &ctx(), &mixed));
+    assert!(effect_can_change_state(
+        &no_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &mixed
+    ));
 }
 
 #[test]
@@ -50,7 +76,12 @@ fn choose_one_can_change_state_iff_any_branch_can() {
             dsl::gain_resources(InvestigatorTarget::You, 1),
         ),
     ]);
-    assert!(effect_can_change_state(&no_clues, &ctx(), &choice));
+    assert!(effect_can_change_state(
+        &no_clues,
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &choice
+    ));
 }
 
 #[test]
@@ -60,6 +91,7 @@ fn unknown_effects_are_conservatively_state_changing() {
     let no_clues = state_with_clues_at_location(0);
     assert!(effect_can_change_state(
         &no_clues,
+        TEST_REGISTRIES.cards,
         &ctx(),
         &dsl::gain_resources(InvestigatorTarget::You, 1)
     ));
@@ -90,11 +122,13 @@ fn heal_can_change_state_only_when_the_target_carries_that_harm() {
     let heal_damage = dsl::heal(HarmKind::Damage, InvestigatorTarget::You, 1);
     assert!(effect_can_change_state(
         &state_with_harm(&[(1, 2, 0, 0)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &heal_damage,
     ));
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 0)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &heal_damage,
     ));
@@ -102,6 +136,7 @@ fn heal_can_change_state_only_when_the_target_carries_that_harm() {
     // heal meaningful.
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 3, 0)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &heal_damage,
     ));
@@ -111,6 +146,7 @@ fn heal_can_change_state_only_when_the_target_carries_that_harm() {
 fn heal_of_zero_cannot_change_state() {
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 2, 2, 0)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &dsl::heal(HarmKind::Damage, InvestigatorTarget::You, 0),
     ));
@@ -128,6 +164,7 @@ fn a_chosen_heal_target_scans_every_candidate_in_scope() {
     assert!(
         effect_can_change_state(
             &state_with_harm(&[(1, 0, 0, 0), (2, 2, 0, 0)]),
+            TEST_REGISTRIES.cards,
             &ctx(),
             &heal_damage
         ),
@@ -136,6 +173,7 @@ fn a_chosen_heal_target_scans_every_candidate_in_scope() {
     assert!(
         !effect_can_change_state(
             &state_with_harm(&[(1, 0, 0, 0), (2, 0, 0, 0)]),
+            TEST_REGISTRIES.cards,
             &ctx(),
             &heal_damage
         ),
@@ -155,11 +193,13 @@ fn search_deck_is_inert_only_against_an_empty_deck() {
     );
     assert!(effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 4)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &search,
     ));
     assert!(!effect_can_change_state(
         &state_with_harm(&[(1, 0, 0, 0)]),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &search,
     ));
@@ -183,14 +223,19 @@ fn state_with_enemy(engaged: bool) -> GameState {
 fn a_fan_out_over_an_empty_set_cannot_change_state() {
     // Elusive 01050's disengage half: with no enemy engaged with you there is
     // nothing to walk, so the fan-out is inert; with one, its body is live.
-    let disengage_each = dsl::for_each(EnemySet::EngagedWithYou, dsl::disengage(EnemyTarget::Each));
+    let disengage_each = dsl::for_each(
+        EnemyScope::engaged_with_you(),
+        dsl::disengage(EnemyTarget::Each),
+    );
     assert!(effect_can_change_state(
         &state_with_enemy(true),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &disengage_each
     ));
     assert!(!effect_can_change_state(
         &state_with_enemy(false),
+        TEST_REGISTRIES.cards,
         &ctx(),
         &disengage_each
     ));
@@ -203,12 +248,55 @@ fn disengaging_the_bound_enemy_changes_state_only_while_it_is_engaged() {
     bound.set_each(EachBinding::Enemy(EnemyId(100)));
     assert!(effect_can_change_state(
         &state_with_enemy(true),
+        TEST_REGISTRIES.cards,
         &bound,
         &disengage
     ));
     assert!(!effect_can_change_state(
         &state_with_enemy(false),
+        TEST_REGISTRIES.cards,
         &bound,
         &disengage
     ));
+}
+
+/// An enemy with the trait [`trait_registry`] gives it.
+const TRAITED: &str = "_ccs_traited";
+
+/// A registry where [`TRAITED`] prints the trait `Probe`.
+fn trait_registry() -> &'static CardRegistry {
+    let mut metadata = test_support::test_investigator_card(TRAITED);
+    metadata.traits = vec!["Probe".to_owned()];
+    MockRegistry::new().with_card(metadata).build()
+}
+
+/// [`INV`] on [`HERE`] beside one enemy, `code`.
+fn state_beside(code: &str) -> GameState {
+    bare_board()
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_enemy(enemy(100).code(code).at(HERE))
+        .build()
+}
+
+/// A chosen enemy is proved absent by the scope's card filters too, so an
+/// ability isn't offered over an enemy its target can't be.
+#[test]
+fn a_chosen_enemy_must_pass_the_scopes_card_filters() {
+    let cards = trait_registry();
+    let probe = || CardFilter::with_trait("Probe");
+    let here = || EnemyScope::at(LocationSet::Here);
+    let can_change = |scope: EnemyScope, code: &str| {
+        let target = EnemyTarget::Chosen(Choose { scope });
+        effect_can_change_state(
+            &state_beside(code),
+            cards,
+            &ctx(),
+            &dsl::deal_damage_to_enemy(target, 1),
+        )
+    };
+    assert!(can_change(here().only(probe()), TRAITED));
+    assert!(!can_change(here().only(probe()), "_ccs_plain"));
+    assert!(can_change(here().except(probe()), "_ccs_plain"));
+    assert!(!can_change(here().except(probe()), TRAITED));
 }

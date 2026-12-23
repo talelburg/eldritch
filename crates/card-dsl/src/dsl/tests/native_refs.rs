@@ -192,6 +192,15 @@ fn a_native_number_is_reported_as_a_number() {
 }
 
 #[test]
+fn a_native_number_inside_a_negation_is_reported_as_a_number() {
+    let ability = on_play(draw_cards(
+        InvestigatorTarget::You,
+        minus(native_number("x:in-neg")),
+    ));
+    assert_eq!(ability.native_refs(), [number_ref("x:in-neg")]);
+}
+
+#[test]
 fn a_scenario_symbols_modifier_and_effect_arms_are_all_walked() {
     let ability = scenario_symbol(
         ScenarioSymbol::Skull,

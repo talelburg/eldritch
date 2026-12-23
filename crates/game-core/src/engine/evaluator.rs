@@ -32,7 +32,7 @@
 use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
-    Determination, Effect, EnemyScope, EnemySet, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
+    Determination, Effect, EnemyScope, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
     InvestigatorTarget, InvestigatorTargetSet, LocationSet, LocationTarget, ModifierAudience,
     ModifierScope, Quantity, Restriction, RevealClause, SearchScope, Stat,
 };
@@ -157,7 +157,7 @@ pub enum EachBinding {
     /// An investigator, from an
     /// [`InvestigatorTargetSet`].
     Investigator(InvestigatorId),
-    /// An enemy, from an [`EnemySet`].
+    /// An enemy, from an [`EnemyScope`].
     Enemy(EnemyId),
 }
 
@@ -701,8 +701,8 @@ fn step_effect_frame_owned(cx: &mut Cx, frame: EffectFrame) -> Step<EffectFrame>
 /// runs `body` once per target. The snapshot is the walk's list; each step only
 /// re-checks it ([`still_targetable`]), never re-resolves it, so the body
 /// cannot add a target to the walk it is part of.
-fn start_for_each(cx: &mut Cx, targets: ForEachTargets, body: &Effect, ctx: EvalContext) {
-    let targets = for_each_targets(cx.state, &ctx, targets);
+fn start_for_each(cx: &mut Cx, targets: &ForEachTargets, body: &Effect, ctx: EvalContext) {
+    let targets = for_each_targets(cx.state, cx.cards, &ctx, targets);
     cx.state
         .continuations
         .push(Continuation::Effect(EffectFrame::ForEach {
@@ -724,23 +724,15 @@ fn start_for_each(cx: &mut Cx, targets: ForEachTargets, body: &Effect, ctx: Eval
 /// an enemy fan-out, and id order is deterministic for replay.
 fn for_each_targets(
     state: &GameState,
+    cards: &CardRegistry,
     ctx: &EvalContext,
-    targets: ForEachTargets,
+    targets: &ForEachTargets,
 ) -> Vec<EachBinding> {
     match targets {
-        ForEachTargets::Enemies(EnemySet::AtYourLocation) => {
-            let Some(here) = state
-                .investigators
-                .get(&ctx.controller)
-                .and_then(|i| i.current_location)
-            else {
-                return Vec::new();
-            };
-            state
-                .enemies
-                .iter()
-                .filter(|(_, e)| e.current_location == Some(here))
-                .map(|(&id, _)| EachBinding::Enemy(id))
+        ForEachTargets::Enemies(scope) => {
+            combat::enemies_in_scope(state, cards, ctx.controller, scope)
+                .into_iter()
+                .map(EachBinding::Enemy)
                 .collect()
         }
         ForEachTargets::Investigators(InvestigatorTargetSet::All) => {
@@ -749,10 +741,6 @@ fn for_each_targets(
                 .map(EachBinding::Investigator)
                 .collect()
         }
-        ForEachTargets::Enemies(EnemySet::EngagedWithYou) => state
-            .enemies_engaged_with(ctx.controller)
-            .map(|(id, _)| EachBinding::Enemy(id))
-            .collect(),
     }
 }
 
@@ -1084,7 +1072,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             EngineOutcome::Done
         }
         Effect::ForEach { targets, body } => {
-            start_for_each(cx, *targets, body, eval_ctx);
+            start_for_each(cx, targets, body, eval_ctx);
             EngineOutcome::Done
         }
         Effect::ChooseOne(branches) => step_choose_one(cx, branches, eval_ctx, effect),
@@ -1229,7 +1217,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
 /// its modes is dead.
 ///
 /// `OptionId` is an index into the **filtered** list, and resume re-derives it
-/// from the same pure-over-`&GameState` predicate before the branch mutates
+/// from the same read-only predicate before the branch mutates
 /// anything, so replay is unaffected.
 ///
 /// **Each option is offered under its branch's own label, anchored to the card
@@ -1277,7 +1265,9 @@ fn step_choose_one(
     let live: Vec<usize> = branches
         .iter()
         .enumerate()
-        .filter(|(_, branch)| effect_can_change_state(cx.state, &eval_ctx, &branch.effect))
+        .filter(|(_, branch)| {
+            effect_can_change_state(cx.state, cx.cards, &eval_ctx, &branch.effect)
+        })
         .map(|(i, _)| i)
         .collect();
     if live.is_empty() && !branches.is_empty() {
@@ -1841,6 +1831,7 @@ fn eval_quantity(
                     .count()
             })
         }
+        Quantity::Enemies(scope) => combat::enemies_in_scope(state, cards, controller, scope).len(),
     };
     i8::try_from(n).unwrap_or(i8::MAX)
 }
@@ -1884,6 +1875,7 @@ pub(crate) fn eval_int_expr(
             }
         }
         IntExpr::Count(q) => eval_quantity(state, cards, eval_ctx, q),
+        IntExpr::Neg(expr) => eval_int_expr(state, cards, eval_ctx, expr).saturating_neg(),
         IntExpr::Native { tag } => {
             let Some(number) = cards.native_number_for(tag) else {
                 unreachable!(
@@ -2796,12 +2788,12 @@ fn resolve_investigator_target(
 /// Whether `effect`, resolved against the current `state` and binding `ctx`, has
 /// the potential to change the game state.
 ///
-/// This is the generic encoding of the Rules Reference initiation rule (RR p.2:
-/// "If a forced ability does not have the potential to change the game state, the
-/// ability does not initiate"; RR p.3: "A triggered ability can only be initiated
-/// if its effect has the potential to change the game state…"). It gates both the
-/// forced-trigger scan and the reaction/fast-window scan, so a no-op ability —
-/// forced or triggered — never initiates.
+/// This is the generic encoding of the initiation rule (`glossary/Ability.md`:
+/// *"If a forced ability does not have the potential to change the game state,
+/// the ability does not initiate."* and *"A triggered ability can only be
+/// initiated if its effect has the potential to change the game state, …"*). It
+/// gates both the forced-trigger scan and the reaction/fast-window scan, so a
+/// no-op ability — forced or triggered — never initiates.
 ///
 /// **Conservative by construction:** returns `true` unless it can *prove* the
 /// effect is inert. A meaningful ability is therefore never wrongly suppressed;
@@ -2809,8 +2801,12 @@ fn resolve_investigator_target(
 /// (Roland 01001 at a 0-clue location) and grows one arm per recurring
 /// pattern. Opaque [`Effect::Native`] effects fall through to `true` — their
 /// no-op detection stays with the card's `eligibility` predicate.
+///
+/// `cards` answers an [`EnemyScope`]'s card filters, so the check and the effect
+/// agree on the set of enemies.
 pub(crate) fn effect_can_change_state(
     state: &GameState,
+    cards: &CardRegistry,
     ctx: &EvalContext,
     effect: &Effect,
 ) -> bool {
@@ -2862,20 +2858,18 @@ pub(crate) fn effect_can_change_state(
         // candidate and reject, so the ability is provably inert. Agnes Baker
         // 01004's *"Deal 1 damage to an enemy at your location"* is not offered
         // with no enemy there. Scans the candidates `ground_enemy_choice`
-        // enumerates, but before the scope's `exempt` filter, which needs the
-        // card registry this check does not hold: over-inclusive, as the
-        // conservative contract allows. Once an enemy is bound (re-entry
-        // within an evaluation) it is the target. Beat Cop 01018's and Stray
-        // Cat 01076's activations keep their own pre-cost check
-        // (`legality::check_activation_target_available`), which runs first,
-        // applies the exemption and words the rejection.
+        // enumerates. Once an enemy is bound (re-entry within an evaluation)
+        // it is the target. Beat Cop 01018's and Stray Cat 01076's activations
+        // keep their own pre-cost check
+        // (`legality::check_activation_target_available`), which runs first
+        // and words the rejection.
         Effect::DealDamageToEnemy {
             target: EnemyTarget::Chosen(choose),
             amount,
-        } => *amount > 0 && any_enemy_in_scope(state, ctx, &choose.scope),
+        } => *amount > 0 && any_enemy_in_scope(state, cards, ctx, &choose.scope),
         Effect::AutoEvade {
             target: EnemyTarget::Chosen(choose),
-        } => any_enemy_in_scope(state, ctx, &choose.scope),
+        } => any_enemy_in_scope(state, cards, ctx, &choose.scope),
         // Disengaging changes state iff the enemy is engaged with the
         // controller. Only the fan-out's bound enemy is provable; a `Chosen`
         // one is not grounded yet. A bound enemy missing from state answers
@@ -2889,12 +2883,12 @@ pub(crate) fn effect_can_change_state(
         // A fan-out changes state iff its body can for some target it would
         // walk: over an empty set it is inert (Elusive 01050 with no enemy
         // engaged with you disengages nothing).
-        Effect::ForEach { targets, body } => for_each_targets(state, ctx, *targets)
+        Effect::ForEach { targets, body } => for_each_targets(state, cards, ctx, targets)
             .into_iter()
             .any(|target| {
                 let mut body_ctx = ctx.clone();
                 body_ctx.set_each(target);
-                effect_can_change_state(state, &body_ctx, body)
+                effect_can_change_state(state, cards, &body_ctx, body)
             }),
         // Choosing an investigator changes state iff `then` can with some
         // candidate kept: with none in scope grounding rejects, so the ability
@@ -2905,17 +2899,17 @@ pub(crate) fn effect_can_change_state(
                 .any(|id| {
                     let mut then_ctx = ctx.clone();
                     then_ctx.set_kept_investigator(id);
-                    effect_can_change_state(state, &then_ctx, then)
+                    effect_can_change_state(state, cards, &then_ctx, then)
                 })
         }
         // A sequence changes state iff any step can (an empty `Seq` is inert).
         Effect::Seq(steps) => steps
             .iter()
-            .any(|step| effect_can_change_state(state, ctx, step)),
+            .any(|step| effect_can_change_state(state, cards, ctx, step)),
         // A choice changes state iff some branch can (the controller could pick it).
         Effect::ChooseOne(branches) => branches
             .iter()
-            .any(|branch| effect_can_change_state(state, ctx, &branch.effect)),
+            .any(|branch| effect_can_change_state(state, cards, ctx, &branch.effect)),
         // Conservative default: anything not provably inert is assumed to change
         // state, so meaningful abilities are never suppressed.
         _ => true,
@@ -2923,11 +2917,16 @@ pub(crate) fn effect_can_change_state(
 }
 
 /// Whether a chosen-enemy effect over `scope` has an enemy to choose: the bound
-/// one, or some enemy in the scope before its exemption (see the
-/// `DealDamageToEnemy` arm of [`effect_can_change_state`]).
-fn any_enemy_in_scope(state: &GameState, ctx: &EvalContext, scope: &EnemyScope) -> bool {
+/// one, or some enemy in the scope (see the `DealDamageToEnemy` arm of
+/// [`effect_can_change_state`]).
+fn any_enemy_in_scope(
+    state: &GameState,
+    cards: &CardRegistry,
+    ctx: &EvalContext,
+    scope: &EnemyScope,
+) -> bool {
     ctx.chosen_enemy().is_some()
-        || !combat::enemies_in_scope_before_exemption(state, ctx.controller, scope).is_empty()
+        || !combat::enemies_in_scope(state, cards, ctx.controller, scope).is_empty()
 }
 
 /// Whether *some* investigator `target` could resolve to is an eligible target
