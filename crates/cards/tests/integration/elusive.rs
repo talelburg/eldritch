@@ -54,6 +54,9 @@ const OCCUPIED: LocationId = LocationId(14);
 // window standing.
 // Magnifying Glass (01030): a Fast asset, so its owner's window offers it.
 
+/// Playing the first card in `INV`'s hand, for what no turn-menu step covers:
+/// whether the menu offers the play, and the handler's own refusal of one it
+/// doesn't offer.
 const PLAY: TurnAction = TurnAction::PlayCard {
     investigator: INV,
     source: PlaySource::Hand(0),
@@ -116,7 +119,8 @@ fn is_playable(session: &TestSession) -> bool {
 #[test]
 fn both_engaged_enemies_are_disengaged_and_stay_ready() {
     let (a, b) = (EnemyId(100), EnemyId(101));
-    let session = session(board([location(THERE)], [enemy(a.0), enemy(b.0)])).take(&PLAY);
+    let session =
+        session(board([location(THERE)], [enemy(a.0), enemy(b.0)])).play(INV, elusive::CODE);
 
     session.assert_at_turn_menu(INV);
     for id in [a, b] {
@@ -156,7 +160,7 @@ fn several_destinations_offer_each_revealed_enemy_free_location_connecting_or_no
         [here, location(THERE), location(NEXT_DOOR)],
         [enemy(100)],
     )))
-    .take(&PLAY);
+    .play(INV, elusive::CODE);
 
     assert_eq!(session.offered_at(&OptionTarget::Location(NEXT_DOOR)), 1);
     assert_eq!(
@@ -184,7 +188,8 @@ fn several_destinations_offer_each_revealed_enemy_free_location_connecting_or_no
 #[test]
 fn with_no_destination_you_stay_and_the_disengaged_enemies_engage_you_again() {
     let (a, b) = (EnemyId(100), EnemyId(101));
-    let session = session(with_non_destinations(board([], [enemy(a.0), enemy(b.0)]))).take(&PLAY);
+    let session = session(with_non_destinations(board([], [enemy(a.0), enemy(b.0)])))
+        .play(INV, elusive::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(
@@ -221,7 +226,7 @@ fn playable_with_no_engaged_enemies_and_moves_you() {
     let session = session(board([location(THERE)], []));
     assert!(is_playable(&session));
 
-    let session = session.take(&PLAY);
+    let session = session.play(INV, elusive::CODE);
     session.assert_at_turn_menu(INV);
     assert_eq!(location_of(&session), Some(THERE));
     assert_no_event!(session.events(), Event::EnemyDisengaged { .. });
@@ -244,60 +249,66 @@ const ELUSIVE_IN_HAND: OptionTarget = OptionTarget::HandCard {
     hand_index: 0,
 };
 
-/// *"Play only during your turn"*: in investigator 2's turn-begins window,
-/// standing on their Magnifying Glass 01030 (a Fast asset), Elusive is not
-/// offered to investigator 1 even with a destination to move to.
+/// *"Play only during your turn"*, which the taboo version keeps: in
+/// investigator 2's turn-begins window, standing on their Magnifying Glass
+/// 01030 (a Fast asset), neither Elusive is offered to investigator 1 even with
+/// a destination to move to.
 #[test]
 fn not_playable_in_another_investigators_turn() {
-    let other = InvestigatorId(2);
-    let window = board([location(THERE)], [])
-        .with_seat(seat(2).at(HERE).hand([magnifying_glass::CODE]).resources(1))
-        .with_phase(Phase::Investigation)
-        .with_active_investigator(other)
-        .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
-        .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
-        .session();
-    let glass = OptionTarget::HandCard {
-        investigator: other,
-        hand_index: 0,
-    };
-    assert_eq!(window.offered_at(&glass), 1, "the window stands");
-    assert_eq!(
-        window.offered_at(&ELUSIVE_IN_HAND),
-        0,
-        "it is not investigator 1's turn: {:?}",
-        window.prompt(),
-    );
-    let _ = window.assert_rejects(|s| s.submit_off_menu(&PLAY));
+    for card in [elusive::CODE, elusive_t4::CODE] {
+        let here = location(HERE).connections([NEXT_DOOR]);
+        let window = board_holding(card.clone(), here, [location(NEXT_DOOR)], [])
+            .with_seat(seat(2).at(HERE).hand([magnifying_glass::CODE]).resources(1))
+            .with_phase(Phase::Investigation)
+            .with_active_investigator(INV2)
+            .with_phase_anchor(InvestigationPhaseFrame::at(InvestigationResume::TurnBegins))
+            .with_open_window(FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
+            .session();
+        let glass = OptionTarget::HandCard {
+            investigator: INV2,
+            hand_index: 0,
+        };
+        assert_eq!(window.offered_at(&glass), 1, "{card}: the window stands");
+        assert_eq!(
+            window.offered_at(&ELUSIVE_IN_HAND),
+            0,
+            "{card}: it is not investigator 1's turn: {:?}",
+            window.prompt(),
+        );
+        let _ = window.assert_rejects(|s| s.submit_off_menu(&PLAY));
+    }
 }
 
 /// *"Play only during your turn"*: the Enemy phase is no one's turn. Beat Cop
-/// 01018's `[fast]` ability keeps the phase's player window standing.
+/// 01018's `[fast]` ability keeps the phase's player window standing. The enemy
+/// engaged with investigator 1 is enough for either version to resolve.
 #[test]
 fn not_playable_in_the_enemy_phase() {
-    let paused = GameStateBuilder::new()
-        .with_registries(TEST_REGISTRIES)
-        .with_seat(
-            seat(1)
-                .at(HERE)
-                .hand([elusive::CODE])
-                .resources(2)
-                .in_play([beat_cop::CODE]),
-        )
-        .with_location(location(HERE))
-        .with_location(location(THERE))
-        .with_enemy(enemy(100).engaged_with(INV))
-        .open_turn(INV)
-        .session()
-        .take(&TurnAction::EndTurn);
-    assert_eq!(paused.state().phase, Phase::Enemy);
-    assert_eq!(
-        paused.offered_at(&ELUSIVE_IN_HAND),
-        0,
-        "the Enemy phase window does not offer Elusive: {:?}",
-        paused.prompt(),
-    );
-    let _ = paused.assert_rejects(|s| s.submit_off_menu(&PLAY));
+    for card in [elusive::CODE, elusive_t4::CODE] {
+        let paused = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_seat(
+                seat(1)
+                    .at(HERE)
+                    .hand([card.clone()])
+                    .resources(2)
+                    .in_play([beat_cop::CODE]),
+            )
+            .with_location(location(HERE))
+            .with_location(location(THERE))
+            .with_enemy(enemy(100).engaged_with(INV))
+            .open_turn(INV)
+            .session()
+            .take(&TurnAction::EndTurn);
+        assert_eq!(paused.state().phase, Phase::Enemy);
+        assert_eq!(
+            paused.offered_at(&ELUSIVE_IN_HAND),
+            0,
+            "{card}: the Enemy phase window does not offer it: {:?}",
+            paused.prompt(),
+        );
+        let _ = paused.assert_rejects(|s| s.submit_off_menu(&PLAY));
+    }
 }
 
 #[test]
@@ -311,7 +322,7 @@ fn the_move_fires_leave_and_enter_timing() {
         Owner::Investigator(INV),
     )]);
     let (session, attic) = with_attic(session(board([here], [enemy(100)])), &[]);
-    let session = session.take(&PLAY);
+    let session = session.play(INV, elusive::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(location_of(&session), Some(attic));
@@ -345,7 +356,7 @@ fn the_disengaged_enemy_engages_whoever_stays_before_the_attics_horror() {
         session(board([], [enemy(ghoul.0)]).with_seat(seat(2).at(HERE))),
         &[],
     );
-    let session = session.take(&PLAY);
+    let session = session.play(INV, elusive::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(location_of(&session), Some(attic));
@@ -371,7 +382,8 @@ fn the_disengaged_enemy_engages_whoever_stays_before_the_attics_horror() {
 /// `glossary/Prey.md`, *"if multiple investigators are tied in meeting these
 /// instructions, the lead investigator may decide among them"*.
 fn staying_beside_inv2_with(engaged: &[EnemyId]) -> TestSession {
-    session(board([], engaged.iter().map(|id| enemy(id.0))).with_seat(seat(2).at(HERE))).take(&PLAY)
+    session(board([], engaged.iter().map(|id| enemy(id.0))).with_seat(seat(2).at(HERE)))
+        .play(INV, elusive::CODE)
 }
 
 #[test]
@@ -449,7 +461,7 @@ fn the_taboo_version_offers_only_connecting_enemy_free_locations_revealed_or_not
         [location(THERE), location(NEXT_DOOR)],
         [enemy(100)],
     )))
-    .take(&PLAY);
+    .play(INV, elusive_t4::CODE);
 
     assert_eq!(
         session.offered_targets(),
@@ -477,7 +489,7 @@ fn the_taboo_version_doesnt_offer_a_connecting_location_a_rule_bars() {
     const PARLOR: LocationId = LocationId(15);
     let builder = taboo_board([PARLOR, NEXT_DOOR], [location(NEXT_DOOR)], [enemy(100)])
         .with_location(location(PARLOR).as_card(parlor::CODE).unrevealed());
-    let session = session(builder).take(&PLAY);
+    let session = session(builder).play(INV, elusive_t4::CODE);
 
     session.assert_at_turn_menu(INV);
     assert_eq!(location_of(&session), Some(NEXT_DOOR));
@@ -491,7 +503,7 @@ fn the_taboo_version_is_still_fast() {
         [location(NEXT_DOOR)],
         [enemy(100)],
     ))
-    .take(&PLAY);
+    .play(INV, elusive_t4::CODE);
 
     session.assert_at_turn_menu(INV);
     let inv = &session.state().investigators[&INV];
@@ -507,7 +519,7 @@ fn the_taboo_version_still_disengages_with_nowhere_to_move() {
     let ghoul = EnemyId(100);
     let session =
         session(taboo_board([], [location(THERE)], [enemy(ghoul.0)]).with_seat(seat(2).at(HERE)))
-            .take(&PLAY);
+            .play(INV, elusive_t4::CODE);
 
     assert_eq!(location_of(&session), Some(HERE));
     assert_event!(
