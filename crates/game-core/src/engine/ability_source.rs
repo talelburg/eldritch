@@ -60,7 +60,7 @@ use card_dsl::card_data::{CardCode, CardType};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, BoardCard, Placement, SourceCard};
-use crate::state::{AbilitySource, CardInPlay, GameState, InvestigatorId, LocationId};
+use crate::state::{AbilitySource, CardInPlay, GameState, InPlayState, InvestigatorId, LocationId};
 
 /// Every ability source `investigator` can reach, paired with the record that
 /// carries the abilities.
@@ -249,6 +249,36 @@ pub(crate) fn source_card(state: &GameState, source: AbilitySource) -> Option<So
             .agenda_deck
             .get(state.agenda_index)
             .map(SourceCard::Agenda),
+    }
+}
+
+/// What the card `source` names has only while it is in play, to write to: the
+/// mutable twin of [`source_card`]'s [`SourceCard::in_play`], found the same
+/// way. `None` once the source has left the board.
+pub(crate) fn in_play_mut(
+    state: &mut GameState,
+    source: AbilitySource,
+) -> Option<&mut InPlayState> {
+    match source {
+        AbilitySource::InPlay(instance_id) => {
+            board::find_instance_mut(state, instance_id).map(|(card, _)| &mut card.in_play)
+        }
+        AbilitySource::Location(location_id) => state
+            .locations
+            .get_mut(&location_id)
+            .map(|location| &mut location.in_play),
+        AbilitySource::Enemy(enemy_id) => state
+            .enemies
+            .get_mut(&enemy_id)
+            .map(|enemy| &mut enemy.in_play),
+        AbilitySource::Act => state
+            .act_deck
+            .get_mut(state.act_index)
+            .map(|act| &mut act.in_play),
+        AbilitySource::Agenda => state
+            .agenda_deck
+            .get_mut(state.agenda_index)
+            .map(|agenda| &mut agenda.in_play),
     }
 }
 

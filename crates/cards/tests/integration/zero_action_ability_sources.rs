@@ -44,12 +44,8 @@
 //! per game)."*) both print one on a **location**; Peter Clover 02079
 //! (*"\[fast\] Exhaust Peter Clover: Automatically evade a [[Criminal]] enemy in
 //! your location."*) prints one on an asset, which the control bullet already
-//! covers. Both locations carry a group usage limit, which a source
-//! with no card instance cannot record — so neither could be shipped here even
-//! if the DSL had the effect. TODO(#699): record usage limits on a location,
-//! act or agenda. Purpose-built abilities prove
-//! reachability directly; prior art: `ability_source_colocation.rs`,
-//! `ability_source_board.rs`.
+//! covers. Purpose-built abilities prove reachability directly; prior art:
+//! `ability_source_colocation.rs`, `ability_source_board.rs`.
 //!
 //! The **real-corpus** peer — that the zero-action abilities already on cards
 //! in play are offered and resolve unchanged — is `fast_play.rs`, which

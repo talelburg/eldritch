@@ -27,9 +27,9 @@ use crate::engine::{
 };
 use crate::state::{
     CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, EffectOrigin,
-    Enemy, EnemyId, GameState, InFlightSkillTest, Investigator, InvestigatorId, Location,
-    LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep,
-    Skills, Status, TestToken, Verdict,
+    Enemy, EnemyId, GameState, InFlightSkillTest, InPlayState, Investigator, InvestigatorId,
+    Location, LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId,
+    SkillTestStep, Skills, Status, TestToken, Verdict,
 };
 use crate::test_support;
 
@@ -145,6 +145,7 @@ pub(crate) fn test_location(id: u32, name: impl Into<String>) -> Location {
         connections: Vec::new(),
         attachments: Vec::new(),
         cards_at_location: Vec::new(),
+        in_play: InPlayState::default(),
     }
 }
 

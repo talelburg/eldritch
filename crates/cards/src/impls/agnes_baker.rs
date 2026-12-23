@@ -48,7 +48,7 @@
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, EnemyTarget, EventPattern, EventTiming, HarmKind, HarmPlacedScope, IntExpr,
-    Quantity, UsageLimit, UsagePeriod,
+    LimitScope, Quantity, UsageLimit, UsagePeriod,
 };
 use game_core::card_registry::CardRecord;
 
@@ -77,6 +77,7 @@ pub fn abilities() -> Vec<Ability> {
         .with_usage_limit(UsageLimit {
             count: 1,
             period: UsagePeriod::Phase,
+            scope: LimitScope::Player,
         }),
         dsl::elder_sign(IntExpr::Count(Quantity::HorrorOnSource)),
     ]

@@ -38,8 +38,8 @@ use crate::engine::dispatch::{abilities, hand_discard_cost};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::{abilities_in_effect, ability_source, board, Cx};
 use crate::state::{
-    AbilitySource, CandidateSource, DamageSource, GameState, Investigator, InvestigatorId,
-    ResolutionCandidate, Status, UsageClock,
+    CandidateSource, DamageSource, GameState, Investigator, InvestigatorId, ResolutionCandidate,
+    Status, UsageClock,
 };
 
 /// Which path is asking. The kind decides which of the gate's checks apply
@@ -513,14 +513,15 @@ fn performs_an_action(ability: &InitiatedAbility) -> bool {
 }
 
 /// Whether the ability `candidate` names has used up its printed limit this
-/// period **for `candidate`'s controller** — the triggering investigator, since
-/// limits are player specific (`CardInPlay::ability_usage` cites the rule and
-/// The Stranger 03047a's ruling). Only a printed ability on an in-play card instance carries a
-/// counter: a granted ability has no printed index to key one by, and a
-/// location, enemy, act or agenda has no instance to hold one. Neither
-/// is counted out here, and the activation validator refuses either one that
-/// prints a limit (ADR 0010). TODO(#829): a counter key for a granted ability.
-/// TODO(#699): a state-level counter for the instance-less sources.
+/// period, as far as `candidate`'s controller — the triggering investigator —
+/// is concerned ([`InPlayState::is_usage_exhausted`] reads the limit's scope).
+/// The count is on the source itself, whatever kind of card it is.
+///
+/// A granted ability has no printed index to key a count by, so one is never
+/// counted out here; the activation validator refuses a granted ability with a
+/// limit. TODO(#829): a counter key for a granted ability.
+///
+/// [`InPlayState::is_usage_exhausted`]: crate::state::InPlayState::is_usage_exhausted
 fn usage_exhausted(
     state: &GameState,
     candidate: &ResolutionCandidate,
@@ -532,18 +533,10 @@ fn usage_exhausted(
     ) else {
         return false;
     };
-    ability_source::source_card(state, source)
-        .and_then(|card| {
-            card.instance().map(|instance| {
-                instance.is_usage_exhausted(
-                    index,
-                    candidate.controller,
-                    limit,
-                    UsageClock::of(state),
-                )
-            })
-        })
-        .unwrap_or(false)
+    ability_source::source_card(state, source).is_some_and(|card| {
+        card.in_play()
+            .is_usage_exhausted(index, candidate.controller, limit, UsageClock::of(state))
+    })
 }
 
 /// Whether `inv` can pay every printed cost of initiating `ability` from
@@ -683,23 +676,15 @@ fn payable_play_cost(play_cost: Option<i8>, code: &CardCode) -> Result<u8, Cow<'
 /// `None` for `usage_limit` (no printed *"Limit X per \[period\]"*) records
 /// nothing.
 ///
-/// The counter is `CardInPlay::ability_usage`, per instance, keyed by printed
-/// index and recorded against `candidate.controller` (limits are player
-/// specific), so this resolves the instance **wherever it sits on the
-/// board** — the same lookup `usage_exhausted` reads through
-/// (`ability_source::source_card`, over [`board::find_instance`]). That covers
-/// the controller's investigator card (Roland Banks 01001's seated `[reaction]`), cards in play and threat
-/// area, and the sources an activation reaches without controlling them: a
-/// co-located threat area, a location's attachments. A granted ability
-/// has no printed index, so nothing is recorded for one (TODO(#829): a counter
-/// key for it).
+/// The count goes on the source's own
+/// [`InPlayState`](crate::state::InPlayState), keyed by printed index and
+/// recorded against `candidate.controller`, **whatever kind of card it is and
+/// wherever it sits on the board** — the same card `usage_exhausted` reads. A
+/// granted ability has no printed index, so nothing is recorded for one
+/// (TODO(#829): a counter key for it).
 ///
-/// **A limit on a source with no card instance is refused before it can reach
-/// here.** A location, enemy, act or agenda has nowhere to record a use, so
-/// `reject_untrackable_usage_limit` rejects the activation-side case at
-/// validation, no corpus card prints such a forced or reaction ability, and one
-/// reaching here is an invariant violation. TODO(#699): the state-level counter
-/// the Dunwich locations need, which lifts both.
+/// A played card is no ability source and prints no such limit, so one reaching
+/// here is an invariant violation.
 pub(super) fn record_initiation(
     state: &mut GameState,
     candidate: &ResolutionCandidate,
@@ -709,36 +694,20 @@ pub(super) fn record_initiation(
         return;
     };
     let now = UsageClock::of(state);
-    match candidate.source.ability() {
-        Some(AbilitySource::InPlay(instance_id)) => {
-            let (card, _) = board::find_instance_mut(state, instance_id).unwrap_or_else(|| {
-                unreachable!(
-                    "record_initiation: instance {instance_id:?} vanished from play while \
-                     its ability was initiating; state-corruption invariant violation \
-                     (candidate {candidate:?})"
-                )
-            });
-            if let Some(index) = candidate.address.printed_index() {
-                card.bump_ability_usage(index, candidate.controller, usage_limit.period, now);
-            }
-        }
-        // Listed kind by kind rather than wildcarded: a sixth `AbilitySource`
-        // kind *that carries an instance* must break this build rather than
-        // reach a panic at runtime.
-        Some(
-            AbilitySource::Location(_)
-            | AbilitySource::Enemy(_)
-            | AbilitySource::Act
-            | AbilitySource::Agenda,
+    let source = candidate.source.ability().unwrap_or_else(|| {
+        unreachable!(
+            "record_initiation: a usage-limited candidate must be on an ability source, not a \
+             played card; candidate {candidate:?}"
         )
-        | None => {
-            unreachable!(
-                "record_initiation: a usage-limited candidate must be an in-play instance \
-                 (a played card, and an ability source with no card instance behind it — a \
-                 location, an enemy, the act, the agenda — have nowhere to record uses); \
-                 candidate {candidate:?}"
-            )
-        }
+    });
+    let in_play = ability_source::in_play_mut(state, source).unwrap_or_else(|| {
+        unreachable!(
+            "record_initiation: {source:?} must still be in play while its ability is \
+             initiating; candidate {candidate:?}"
+        )
+    });
+    if let Some(index) = candidate.address.printed_index() {
+        in_play.bump_ability_usage(index, candidate.controller, usage_limit.period, now);
     }
 }
 

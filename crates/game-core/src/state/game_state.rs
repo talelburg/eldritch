@@ -14,8 +14,9 @@ use crate::state::continuation::{
     InFlightSkillTest, MulliganFrame, ScenarioSetupFrame, ScenarioSetupStep,
 };
 use crate::state::{
-    CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, Investigator,
-    InvestigatorId, Location, LocationId, Phase, RoundPosition, ScenarioResult, TokenModifiers,
+    CampaignRecord, CardInstanceId, ChaosBag, ChaosToken, Counter, Enemy, EnemyId, InPlayState,
+    Investigator, InvestigatorId, Location, LocationId, Phase, RoundPosition, ScenarioResult,
+    TokenModifiers,
 };
 
 /// The full state of a scenario at a single point in time.
@@ -325,6 +326,9 @@ pub struct Agenda {
     /// and `Objective –` overrides are deferred until a real
     /// scenario needs them.
     pub doom_threshold: u8,
+    /// What the agenda has only while it is in play: its used limits. Required
+    /// on the wire.
+    pub in_play: InPlayState,
 }
 
 /// One act card's mechanically-relevant state: the clues the group must spend
@@ -343,6 +347,9 @@ pub struct Act {
     /// `None` for an act that advances on a non-clue objective. Stored as
     /// printed; [`Act::clues_to_advance`] scales it on read.
     pub printed_clues: Option<ClueValue>,
+    /// What the act has only while it is in play: its used limits. Required
+    /// on the wire.
+    pub in_play: InPlayState,
 }
 
 impl Agenda {
@@ -361,6 +368,7 @@ impl Agenda {
         Some(Self {
             code: metadata.code.clone(),
             doom_threshold,
+            in_play: InPlayState::default(),
         })
     }
 }
@@ -382,6 +390,7 @@ impl Act {
         Some(Self {
             code: metadata.code.clone(),
             printed_clues,
+            in_play: InPlayState::default(),
         })
     }
 

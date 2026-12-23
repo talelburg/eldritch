@@ -30,7 +30,7 @@
 use card_dsl::card_data::{CardCode, ClueValue};
 
 use crate::state::staged::Staged;
-use crate::state::{Act, Agenda, GameStateBuilder};
+use crate::state::{Act, Agenda, GameStateBuilder, InPlayState};
 use crate::test_support::stage::synthetic_code;
 
 /// An act in a staged act deck: printed (from its code) or stock
@@ -93,6 +93,7 @@ fn stock_act(call: &str, code: &CardCode, printed_clues: Option<ClueValue>) -> S
     StagedAct(Staged::stock(Act {
         code,
         printed_clues,
+        in_play: InPlayState::default(),
     }))
 }
 
@@ -116,6 +117,7 @@ pub fn agenda(code: impl Into<CardCode>, doom_threshold: u8) -> StagedAgenda {
     StagedAgenda(Staged::stock(Agenda {
         code,
         doom_threshold,
+        in_play: InPlayState::default(),
     }))
 }
 
@@ -127,6 +129,7 @@ impl From<CardCode> for StagedAct {
             piece: Act {
                 code: code.clone(),
                 printed_clues: None,
+                in_play: InPlayState::default(),
             },
             printed: Some(code),
         })
@@ -149,6 +152,7 @@ impl From<CardCode> for StagedAgenda {
             piece: Agenda {
                 code: code.clone(),
                 doom_threshold: 0,
+                in_play: InPlayState::default(),
             },
             printed: Some(code),
         })

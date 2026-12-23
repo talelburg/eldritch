@@ -285,7 +285,7 @@ fn taking_control_preserves_her_instance() {
     let mut lita = lita_at_the_parlor();
     lita.accumulated_damage = 2;
     lita.accumulated_horror = 1;
-    lita.bump_ability_usage(
+    lita.in_play.bump_ability_usage(
         0,
         INV,
         UsagePeriod::Round,
@@ -305,9 +305,9 @@ fn taking_control_preserves_her_instance() {
     assert_eq!(lita.accumulated_damage, 2, "her damage travelled with her");
     assert_eq!(lita.accumulated_horror, 1, "her horror travelled with her");
     assert!(
-        lita.ability_usage.contains_key(&0),
+        lita.in_play.ability_usage.contains_key(&0),
         "her usage counters travelled with her, got {:?}",
-        lita.ability_usage,
+        lita.in_play.ability_usage,
     );
 }
 

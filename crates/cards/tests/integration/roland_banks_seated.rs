@@ -2,7 +2,7 @@
 //! `[reaction]` fires with NO manual `cards_in_play` injection, sourced from
 //! the investigator card via the unified `controlled_card_instances()` scan.
 //!
-//! Caps once per round through `investigator_card.ability_usage`.
+//! Caps once per round through `investigator_card.in_play.ability_usage`.
 //!
 //! Card text (`data/arkhamdb-snapshot/pack/core/core.json`, 01001):
 //! > [reaction] After you defeat an enemy: Discover 1 clue at your
@@ -87,10 +87,10 @@ fn seated_roland_reaction_fires_with_no_in_play_injection() {
 
     // Usage bumped on the investigator CARD (the unified scan fires
     // it via `controlled_card_instances()`, so usage lives on the card's own
-    // `ability_usage`, not `Investigator.ability_usage`): ability index 0, round 0.
+    // `in_play.ability_usage`): ability index 0, round 0.
     let inv = &session.state().investigators[&INV];
     assert_eq!(
-        inv.investigator_card.ability_usage.get(&0),
+        inv.investigator_card.in_play.ability_usage.get(&0),
         Some(&std::collections::BTreeMap::from([(
             INV,
             // The defeat lands at the Fight's ST.7, so the clock also reads
@@ -100,7 +100,7 @@ fn seated_roland_reaction_fires_with_no_in_play_injection() {
                 1
             )
         )])),
-        "seated Roland's reaction recorded one fire on investigator_card.ability_usage",
+        "seated Roland's reaction recorded one fire on investigator_card.in_play.ability_usage",
     );
 }
 
@@ -108,12 +108,13 @@ fn seated_roland_reaction_fires_with_no_in_play_injection() {
 fn seated_roland_reaction_capped_once_per_round() {
     let mut state = seated_roland_with_enemy();
     // Pretend Roland already reacted this round — bump the investigator CARD's
-    // usage (the unified scan reads `investigator_card.ability_usage`).
+    // usage (the unified scan reads `investigator_card.in_play.ability_usage`).
     state
         .investigators
         .get_mut(&INV)
         .unwrap()
         .investigator_card
+        .in_play
         .bump_ability_usage(
             0,
             INV,

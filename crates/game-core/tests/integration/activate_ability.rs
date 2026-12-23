@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Cost, Effect, EventPattern, EventTiming, IntExpr, InvestigatorTarget, LocationTarget,
-    ModifierScope, Stat, UsageLimit, UsagePeriod,
+    self, Cost, Effect, EventPattern, EventTiming, IntExpr, InvestigatorTarget, LimitScope,
+    LocationTarget, ModifierScope, Stat, UsageLimit, UsagePeriod,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -120,6 +120,7 @@ fn registries() -> Registries {
                 .with_usage_limit(UsageLimit {
                     count: 1,
                     period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
                 })]
             })
             .with_abilities(CLUE_GATED_GAIN, || {
@@ -140,6 +141,7 @@ fn registries() -> Registries {
                 .with_usage_limit(UsageLimit {
                     count: 1,
                     period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
                 })]
             })
             .with_abilities(CANCEL_DISCOVERY, || {

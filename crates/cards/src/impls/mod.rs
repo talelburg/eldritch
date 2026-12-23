@@ -78,6 +78,7 @@ pub mod derringer_41;
 pub mod dig_deep;
 pub mod dissonant_voices;
 pub mod dodge;
+pub mod downtown_first_bank_of_arkham;
 pub mod dr_milan_christopher;
 pub mod dr_milan_christopher_t1;
 pub mod drawn_to_the_flame;
@@ -206,6 +207,7 @@ cards! {
     dig_deep,
     dissonant_voices,
     dodge,
+    downtown_first_bank_of_arkham,
     dr_milan_christopher,
     dr_milan_christopher_t1,
     drawn_to_the_flame,

@@ -79,6 +79,7 @@ fn fired_in_round_0(mut state: GameState) -> GameState {
         .iter_mut()
         .find(|c| c.instance_id == id)
         .unwrap()
+        .in_play
         .bump_ability_usage(
             0,
             INV,
@@ -124,7 +125,7 @@ fn reaction_fires_after_roland_defeats_enemy_and_discovers_clue() {
 
     // Counter bumped on Roland's investigator card: 1 fire this round.
     assert_eq!(
-        roland_card(state).ability_usage.get(&0),
+        roland_card(state).in_play.ability_usage.get(&0),
         Some(&std::collections::BTreeMap::from([(
             INV,
             // The defeat lands at the Fight's ST.7, so the clock also reads
@@ -181,7 +182,7 @@ fn lazy_round_reset_re_enables_reaction_in_a_later_round() {
     // Counter now records "fired once in round 1" — the round-0 entry
     // was overwritten in place by the lazy reset.
     assert_eq!(
-        roland_card(session.state()).ability_usage.get(&0),
+        roland_card(session.state()).in_play.ability_usage.get(&0),
         Some(&std::collections::BTreeMap::from([(
             INV,
             AbilityUsageRecord::new(
@@ -213,9 +214,9 @@ fn skipping_the_reaction_window_does_not_bump_the_counter() {
     // Counter is untouched.
     let card = roland_card(session.state());
     assert!(
-        card.ability_usage.is_empty(),
-        "Skip must not record a use; ability_usage = {:?}",
-        card.ability_usage,
+        card.in_play.ability_usage.is_empty(),
+        "Skip must not record a use; in_play.ability_usage = {:?}",
+        card.in_play.ability_usage,
     );
 }
 
@@ -244,8 +245,8 @@ fn reaction_not_offered_when_location_has_no_clues() {
     assert_eq!(session.state().investigators[&INV].clues, 0);
     let card = roland_card(session.state());
     assert!(
-        card.ability_usage.is_empty(),
-        "a suppressed reaction must not record a use; ability_usage = {:?}",
-        card.ability_usage,
+        card.in_play.ability_usage.is_empty(),
+        "a suppressed reaction must not record a use; in_play.ability_usage = {:?}",
+        card.in_play.ability_usage,
     );
 }

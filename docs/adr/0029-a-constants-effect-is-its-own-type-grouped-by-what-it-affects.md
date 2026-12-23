@@ -22,4 +22,6 @@ Beat Cop 01018's *"You get +1 \[combat\]."* declared on a played ability compile
 
 **`Stat` is still shared,** so *"+2 shroud"* on an investigator compiles and never matches.
 
-**A constant the engine marks or names by card instance must be on one.** An additional action and a first-each-round surcharge are marked used by instance, and a play from the discard pile names the instance that permits it. A location, an enemy, an act and an agenda are no instance, so the engine panics on one there. A test in `crates/cards/src/lib.rs` proves no card in the corpus does it, and `TODO(#699)` marks the gap.
+**A constant the engine marks or names by card instance must be on one.** An additional action and a first-each-round surcharge are marked used by instance, and a play from the discard pile names the instance that permits it. A location, an enemy, an act and an agenda are no instance, so the engine panics on one there. A test in `crates/cards/src/lib.rs` proves no card in the corpus does it. The marks are not keyed by `AbilitySource` instead, as usage limits are addressed ([ADR 0010](0010-an-activation-names-an-ability-source.md)): `Act` and `Agenda` name *the current one*, so a new act would inherit the old one's mark.
+
+*Folded: #699.*

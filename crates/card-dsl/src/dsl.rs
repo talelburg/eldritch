@@ -1558,41 +1558,49 @@ pub enum Cost {
 
 /// A "Limit X per \[period\]" cap on how often an ability may fire.
 ///
-/// Per the Rules Reference page 14: *"Each instance of an ability with
-/// such a limit may be initiated X times during the designated period.
-/// If a card leaves play and re-enters play during the same period,
-/// the card is considered to be bringing a new instance of the ability
-/// to the game."* The same entry adds *"Unless stated otherwise, limits are
-/// player specific."*, so the count is kept per instance **and** per
-/// triggering investigator: each investigator who can reach the ability gets
-/// their own X (The Stranger 03047a's ruling,
-/// <https://arkhamdb.com/card/03047a>).
+/// `glossary/Limits_and_Maximums.md`: *"Each instance of an ability with such a
+/// limit may be initiated X times during the designated period. If a card leaves
+/// play and re-enters play during the same period, the card is considered to be
+/// bringing a new instance of the ability to the game."*
 ///
-/// Canonical motivating card: Roland Banks (01001) —
-/// `[reaction] After you defeat an enemy: Discover 1 clue at your
-/// location. (Limit once per round.)` compiles to
-/// `UsageLimit { count: 1, period: UsagePeriod::Round }`.
+/// Roland Banks 01001's *"(Limit once per round.)"* is
+/// `UsageLimit { count: 1, period: UsagePeriod::Round, scope: LimitScope::Player }`.
 ///
-/// Storage of the per-instance counter lives on
-/// `CardInPlay` (in `game_core::state`): see
-/// `ability_usage` (its per-instance, per-investigator counter map). When a
-/// card leaves play, its `CardInPlay` is dropped, so a re-entering
-/// instance starts fresh as the rules require.
+/// The count is kept on the card itself, whatever kind of card it is
+/// (`InPlayState::ability_usage` in `game_core::state`), so it leaves play with
+/// the card and a re-entering card starts fresh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct UsageLimit {
-    /// Maximum number of times the ability may fire during one period.
+    /// Maximum number of times the ability may be initiated during one period.
     pub count: u8,
     /// Which period the count is measured over.
     pub period: UsagePeriod,
+    /// Whose uses count toward it.
+    pub scope: LimitScope,
+}
+
+/// Whose uses count toward a [`UsageLimit`].
+///
+/// A card states it every time: there is no default, so a group limit can't be
+/// declared as a player one by leaving it out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LimitScope {
+    /// Each investigator has their own X. What a card that prints just *"Limit"*
+    /// means: *"Unless stated otherwise, limits are player specific."*
+    /// (`glossary/Limits_and_Maximums.md`).
+    Player,
+    /// The investigators share one X. *"A "group limit," however, applies to the
+    /// entire group of investigators."* (`glossary/Limits_and_Maximums.md`), as
+    /// on Northside 01134: *"(Group limit once per game.)"*.
+    Group,
 }
 
 /// The period a [`UsageLimit`] is measured over.
 ///
 /// `Round` (Roland's "Limit once per round"), `Phase` (Agnes Baker's
 /// "Limit once per phase"), `Turn` ("Skids" O'Toole's "Limit once per
-/// turn") and `SkillTest` (Wendy Adams's "Limit once per test/ability").
-/// `Game` ("limit once per game" — group or player) lands when the
-/// first consumer appears.
+/// turn"), `SkillTest` (Wendy Adams's "Limit once per test/ability") and
+/// `Game` (Downtown 01130's "Limit once per game").
 ///
 /// The period decides when a counter resets, and nothing else: the engine's
 /// usage record notes the round, the phase **and** the turn of its last fire
@@ -1626,6 +1634,9 @@ pub enum UsagePeriod {
     /// that half is unreachable and not modelled; outside a test every reveal
     /// would fall in the one period.
     SkillTest,
+    /// The whole game. The counter never resets: each scenario is a new game,
+    /// which starts from fresh state.
+    Game,
 }
 
 // ---- abilities -------------------------------------------------

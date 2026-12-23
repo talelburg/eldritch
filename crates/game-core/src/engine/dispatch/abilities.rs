@@ -114,11 +114,11 @@ fn activate(
     let pay_and_announce = |cx: &mut Cx| -> Result<(), Cow<'static, str>> {
         // Count the use before the costs are paid rather than after: a
         // `DiscardSelf` cost, or `SpendUses` emptying a `discard_when_empty`
-        // asset, takes the source — and the per-instance counter with it — out
+        // asset, takes the source — and the counter on it — out
         // of play mid-payment. Within this one `apply` the order is
         // unobservable: nothing between here and step 3 reads the counter, and a
         // payment that rejects snapshot-restores the whole activation, the
-        // recorded use included. A use on an instance that then leaves
+        // recorded use included. A use on a card that then leaves
         // play is correctly lost — `glossary/Limits_and_Maximums.md`: *"If a
         // card leaves play and re-enters play during the same period, the card
         // is considered to be bringing a new instance of the ability to the
@@ -452,9 +452,9 @@ fn cost_label(cost: &Cost) -> &'static str {
 /// The parts of an [`InitiatedAbility`](card_dsl::dsl::InitiatedAbility) the
 /// activation path needs, lifted out of the registry entry.
 ///
-/// `usage_limit` rides along because the validator has to answer *"can this
-/// source record a use at all"* before any cost is paid — a location cannot,
-/// and the rejection for that is `reject_untrackable_usage_limit`.
+/// `usage_limit` rides along because the validator has to answer *"can a use
+/// of this ability be recorded at all"* before any cost is paid — a granted
+/// ability's cannot, and `reject_usage_limit_on_a_grant` refuses it.
 #[derive(Debug, Clone)]
 pub(super) struct ActivatedAbility {
     /// Actions the activation costs; `0` for a `[free]` ability.

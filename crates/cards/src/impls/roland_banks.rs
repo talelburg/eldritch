@@ -48,8 +48,8 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, EventPattern, EventTiming, IntExpr, LocationTarget, Quantity, UsageLimit,
-    UsagePeriod,
+    self, Ability, EventPattern, EventTiming, IntExpr, LimitScope, LocationTarget, Quantity,
+    UsageLimit, UsagePeriod,
 };
 use game_core::card_registry::CardRecord;
 
@@ -78,6 +78,7 @@ pub fn abilities() -> Vec<Ability> {
         .with_usage_limit(UsageLimit {
             count: 1,
             period: UsagePeriod::Round,
+            scope: LimitScope::Player,
         }),
         // [elder_sign] effect: +1 for each clue on your location. (01001.)
         dsl::elder_sign(IntExpr::Count(Quantity::CluesAtControllerLocation)),
