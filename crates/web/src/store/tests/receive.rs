@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use cards::decklist::Decklist;
+use protocol::campaign_page::{Ahead, NextScenario};
 use protocol::lobby::ImportedDeck;
 
 use super::*;
@@ -267,6 +268,7 @@ pub(super) fn page_frame(build: &str, joined: bool) -> String {
     let page = lobby
         .begin(
             ACCOUNT_1,
+            0,
             true,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
             cards::weakness_pool::weakness_pool(),
@@ -517,7 +519,10 @@ fn page_naming(scenario: &str) -> String {
     else {
         panic!("a CampaignPage");
     };
-    view.scenario_id = ScenarioId::new(scenario);
+    view.ahead = Ahead::Next(NextScenario {
+        scenario: ScenarioId::new(scenario),
+        built: true,
+    });
     serde_json::to_string(&ServerMessage::CampaignPage {
         build,
         you,
@@ -530,8 +535,9 @@ fn page_naming(scenario: &str) -> String {
 /// The scenario the page `s` holds names as the next.
 fn page_names(s: &ClientState) -> Option<&str> {
     s.campaign_page
-        .as_ref()
-        .map(|page| page.scenario_id.as_str())
+        .as_ref()?
+        .next()
+        .map(|next| next.scenario.as_str())
 }
 
 #[test]

@@ -5,7 +5,7 @@
 
 use game_core::scenario::ScenarioId;
 use leptos::task;
-use protocol::campaign_page::CampaignPageView;
+use protocol::campaign_page::{Ahead, CampaignPageView, NextScenario};
 use protocol::ClientMessage;
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
@@ -88,8 +88,10 @@ async fn every_other_member_sees_the_checklist_too() {
 #[wasm_bindgen_test]
 async fn a_next_scenario_not_built_yet_disables_start_and_says_so() {
     let mut view = tals_page_with(&PICKS);
-    view.scenario_id = ScenarioId::new("the-midnight-masks");
-    view.scenario_built = false;
+    view.ahead = Ahead::Next(NextScenario {
+        scenario: ScenarioId::new("the-midnight-masks"),
+        built: false,
+    });
     let handle = mount_page(view, YOU, false).await;
 
     assert_eq!(

@@ -95,6 +95,8 @@ pub struct FinishedScenario {
     pub scenario: ScenarioId,
     /// How it ended.
     pub ending: ScenarioEnding,
+    /// When its game finished, in unix millis.
+    pub finished_at: i64,
     /// The record its game was created with: only the investigators who
     /// played it. `None` for a result stored before the record at Start was
     /// kept, whose game no longer said: it is compared with an empty record.
@@ -179,6 +181,7 @@ impl FinishedScenario {
         WhatHappened {
             scenario: self.scenario.clone(),
             ending: self.ending,
+            finished_at: self.finished_at,
             notes,
             crossed_out,
             lists,
@@ -195,6 +198,8 @@ pub struct WhatHappened {
     pub scenario: ScenarioId,
     /// How it ended.
     pub ending: ScenarioEnding,
+    /// When its game finished, in unix millis.
+    pub finished_at: i64,
     /// The notes it recorded in the campaign log, in the order recorded, one
     /// it then crossed out included.
     pub notes: Vec<CampaignNote>,

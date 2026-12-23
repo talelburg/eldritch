@@ -4,7 +4,9 @@
 //! **Log** is what is recorded now: the campaign log's notes and lists, and the
 //! investigators something is written about. **History** is the campaign told in
 //! order: its introduction, then each finished scenario, with the basic
-//! weaknesses drawn between them.
+//! weaknesses drawn between them ([`history`](crate::history)). On an ended
+//! campaign's page, whose [chronicle](crate::chronicle) tells the same, the
+//! drawer is the Log alone, without tabs.
 //!
 //! It sits in the header, outside the board's lockout wrapper, has no backdrop
 //! and sends nothing, so it can be read while a decision waits, while the board
@@ -13,14 +15,13 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRegistry;
-use game_core::scenario::{GuideLine, Passage};
 use game_core::state::{CampaignLog, GameState, InvestigatorRecord};
 use leptos::prelude::*;
-use protocol::campaign_so_far::{CampaignSoFar, HelloCampaign, InvestigatorSoFar};
-use protocol::scenario_result::WhatHappened;
+use protocol::campaign_so_far::{CampaignSoFar, HelloCampaign};
 
-use crate::store::{self, ClientState, Screen, Store};
-use crate::{campaign_page, guide_text, names, registry};
+use crate::history::{History, Story, Telling};
+use crate::store::{self, ClientState, Screen};
+use crate::{campaign_page, names, registry};
 
 /// The campaign on screen, as the drawer reads it.
 struct Told<'a> {
@@ -127,10 +128,26 @@ pub fn CampaignLogDrawer() -> impl IntoView {
     }
 }
 
-/// The open drawer: its tabs and Close, over the open tab.
+/// The open drawer: its tabs and Close, over the open tab. Over a chronicle it
+/// has no tabs and shows the Log, whichever tab was open when the chronicle
+/// came up.
 #[component]
 fn Drawer(open: RwSignal<bool>) -> impl IntoView {
+    let store = store::use_store();
     let tab = RwSignal::new(Tab::Log);
+    let over_a_chronicle = Memo::new(move |_| {
+        store.with(|s| {
+            let page = s.campaign_page.as_ref();
+            s.screen == Screen::CampaignPage && page.is_some_and(|page| page.ended().is_some())
+        })
+    });
+    let shown = Memo::new(move |_| {
+        if over_a_chronicle.get() {
+            Tab::Log
+        } else {
+            tab.get()
+        }
+    });
     let tab_button = move |which: Tab, name: &'static str| {
         view! {
             <button
@@ -146,18 +163,28 @@ fn Drawer(open: RwSignal<bool>) -> impl IntoView {
     view! {
         <aside class="campaign-log-drawer" aria-label="Campaign log">
             <div class="drawer-head">
-                <div class="drawer-tabs" role="tablist">
-                    {tab_button(Tab::Log, "Log")}
-                    {tab_button(Tab::History, "History")}
-                </div>
+                {move || {
+                    (!over_a_chronicle.get())
+                        .then(|| {
+                            view! {
+                                <div class="drawer-tabs" role="tablist">
+                                    {tab_button(Tab::Log, "Log")}
+                                    {tab_button(Tab::History, "History")}
+                                </div>
+                            }
+                        })
+                }}
                 <button class="close" on:click=move |_| open.set(false)>
                     "Close"
                 </button>
             </div>
             <div class="drawer-body">
-                {move || match tab.get() {
+                {move || match shown.get() {
                     Tab::Log => view! { <LogTab/> }.into_any(),
-                    Tab::History => view! { <HistoryTab/> }.into_any(),
+                    Tab::History => {
+                        view! { <History told=told_in_history telling=Telling::InTheDrawer/> }
+                            .into_any()
+                    }
                 }}
             </div>
         </aside>
@@ -275,158 +302,11 @@ fn section(class: &'static str, heading: String, items: impl IntoView) -> impl I
     }
 }
 
-/// One entry of the History tab, by what tells it from the others. An entry
-/// keeps its place on the page, and its text stays unfolded, for as long as its
-/// key does.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Entry {
-    /// The campaign's introduction.
-    Introduction,
-    /// The basic weaknesses drawn for an investigator.
-    Weaknesses(CardCode, Vec<CardCode>),
-    /// The finished scenario at this place in the campaign's, from 0.
-    Scenario(usize),
-    /// The server can't read the campaign's earlier scenarios.
-    Unreadable,
-}
-
-/// The entries of `told`, oldest first.
-fn history(told: &Told<'_>) -> Vec<Entry> {
-    let introduction = introduction(told).map(|_| Entry::Introduction);
-    let mut entries: Vec<Entry> = introduction.into_iter().collect();
-    let Some(so_far) = told.so_far else {
-        entries.push(Entry::Unreadable);
-        return entries;
-    };
-    // Where `one`'s weaknesses go: before the scenario that first seated them,
-    // or after the last finished one while that one isn't finished.
-    let place = |one: &InvestigatorSoFar| {
-        so_far
-            .finished
-            .iter()
-            .position(|happened| one.first_seated_for.as_ref() == Some(&happened.scenario))
-            .unwrap_or(so_far.finished.len())
-    };
-    for index in 0..=so_far.finished.len() {
-        entries.extend(
-            so_far
-                .investigators
-                .iter()
-                .filter(|one| place(one) == index && !one.record.basic_weaknesses.is_empty())
-                .map(|one| {
-                    let drawn = one.record.basic_weaknesses.clone();
-                    Entry::Weaknesses(one.investigator.clone(), drawn)
-                }),
-        );
-        if index < so_far.finished.len() {
-            entries.push(Entry::Scenario(index));
-        }
-    }
-    entries
-}
-
-/// The introduction of the campaign `told` is of, if it has one.
-fn introduction(told: &Told<'_>) -> Option<Passage> {
-    scenarios::campaign_for(told.campaign)?.introduction
-}
-
-/// The History tab: the campaign's [`history`].
-#[component]
-fn HistoryTab() -> impl IntoView {
-    let store = store::use_store();
-    let entries = Memo::new(move |_| {
-        store.with(|s| Told::of(s).map(|told| history(&told)).unwrap_or_default())
-    });
-    view! {
-        <For
-            each=move || entries.get()
-            key=Entry::clone
-            children=move |entry| entry_view(store, entry)
-        />
-    }
-}
-
-/// One entry of the History tab. What it tells never changes under its key, so
-/// the store is read once.
-fn entry_view(store: Store, entry: Entry) -> AnyView {
-    match entry {
-        Entry::Introduction => store
-            .with_untracked(|s| Told::of(s).as_ref().and_then(introduction))
-            .map(introduction_view)
-            .into_any(),
-        Entry::Weaknesses(investigator, drawn) => {
-            drawn_weaknesses(&investigator, &drawn).into_any()
-        }
-        Entry::Scenario(index) => store
-            .with_untracked(|s| Told::of(s)?.so_far?.finished.get(index).cloned())
-            .map(|happened| finished_view(&happened))
-            .into_any(),
-        Entry::Unreadable => view! {
-            <p class="history-unreadable">
-                "The earlier scenarios can't be read by this version."
-            </p>
-        }
-        .into_any(),
-    }
-}
-
-/// The introduction `passage` under its own first heading, the rest folded.
-fn introduction_view(passage: Passage) -> impl IntoView {
-    let (title, text) = match passage {
-        [GuideLine::Heading(title), text @ ..] => (Some(*title), text),
-        text => (None, text),
-    };
-    view! {
-        <section class="history-entry history-introduction">
-            {title.map(|title| view! { <h3>{title}</h3> })}
-            <details class="guide-text">
-                <summary>"Read the campaign introduction"</summary>
-                {guide_text::lines_view(text)}
-            </details>
-        </section>
-    }
-}
-
-/// The basic weaknesses drawn for an investigator, each a small card.
-fn drawn_weaknesses(investigator: &CardCode, drawn: &[CardCode]) -> impl IntoView {
-    let cards = registry::use_cards();
-    let name = names::card_name(cards, investigator);
-    let weaknesses: Vec<String> = drawn
-        .iter()
-        .map(|code| names::card_name(cards, code))
-        .collect();
-    let line = format!("{name} drew {}.", weaknesses.join(" and "));
-    view! {
-        <section class="history-entry history-weaknesses">
-            {drawn.iter().map(campaign_page::weakness_card).collect_view()}
-            <span class="drawn-line">{line}</span>
-        </section>
-    }
-}
-
-/// A finished scenario: its name and ending, What happened, and the text the
-/// guide prints for that ending, folded.
-fn finished_view(happened: &WhatHappened) -> impl IntoView {
-    let cards = registry::use_cards();
-    let scenarios = registry::use_scenarios();
-    let lines = campaign_page::what_happened_lines(cards, happened)
-        .into_iter()
-        .map(|line| view! { <li>{line}</li> });
-    let text = (scenarios.module_for)(&happened.scenario)
-        .and_then(|module| module.resolution_text(happened.ending));
-    view! {
-        <section class="history-entry history-scenario">
-            <h3>{campaign_page::finished_title(happened)}</h3>
-            <ul>{lines.collect_view()}</ul>
-            {text
-                .map(|text| {
-                    view! {
-                        <details class="guide-text">
-                            <summary>"Read the resolution"</summary>
-                            {guide_text::resolution_view(text)}
-                        </details>
-                    }
-                })}
-        </section>
-    }
+/// What the History tab tells of `s`.
+fn told_in_history(s: &ClientState) -> Option<Story<'_>> {
+    let told = Told::of(s)?;
+    Some(Story {
+        campaign: told.campaign,
+        so_far: told.so_far,
+    })
 }

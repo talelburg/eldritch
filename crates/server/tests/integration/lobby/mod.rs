@@ -147,6 +147,12 @@ pub(crate) async fn page_seen_by_both(
     recv_page(other).await.1
 }
 
+/// The scenario `view`'s campaign plays next.
+pub(crate) fn next_scenario(view: &CampaignPageView) -> &str {
+    let next = view.next().expect("the campaign hasn't ended");
+    next.scenario.as_str()
+}
+
 /// The page as a new connection of Tal's reads it.
 pub(crate) async fn page_now(members: &TwoMembers) -> CampaignPageView {
     let mut ws = common::connect(members.addr, &members.campaign_id).await;

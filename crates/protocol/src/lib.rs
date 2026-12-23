@@ -904,13 +904,34 @@ impl CampaignEntryState {
     }
 }
 
-/// How an ended campaign ended. Worked out when it is listed, never stored.
+/// How an ended campaign ended, on its page and in the listing alike. Worked
+/// out whenever the campaign is read, never stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HowItEnded {
     /// Its creator pressed End campaign, whatever else is true of it.
     ByThePlayers,
-    /// Nobody at all can play it any more.
+    /// It played its whole sequence.
+    SequenceOver {
+        /// What its guide says of its last scenario's ending.
+        reading: CampaignReading,
+        /// How many scenarios it played.
+        scenarios: usize,
+    },
+    /// Nobody at all can play it any more, with a scenario still to play: it
+    /// is lost.
+    NobodyCanPlay,
+}
+
+/// What a campaign's guide says of its last scenario's ending: the wire form of
+/// `scenarios::campaign::CampaignReading`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CampaignReading {
+    /// The investigators won.
+    Won,
+    /// The investigators lost.
     Lost,
+    /// The investigators neither won nor lost, but survived.
+    Survived,
 }
 
 /// Where an unresumable game stopped and why, and the two builds involved: a
@@ -1346,6 +1367,7 @@ mod tests {
                 finished: vec![scenario_result::WhatHappened {
                     scenario: ScenarioId::new("the-gathering"),
                     ending: ScenarioEnding::NoResolution,
+                    finished_at: 1_600_000_000_000,
                     notes: Vec::new(),
                     crossed_out: vec![GHOUL_PRIEST_ALIVE],
                     lists: Vec::new(),
@@ -1366,9 +1388,15 @@ mod tests {
                     first_seated_for: Some(ScenarioId::new("the-gathering")),
                 }],
             },
+            created_at: 1_500_000_000_000,
             log: CampaignLog::default(),
-            scenario_id: ScenarioId::new("the-gathering"),
-            scenario_built: true,
+            ahead: campaign_page::Ahead::Ended(campaign_page::Ended {
+                how: HowItEnded::SequenceOver {
+                    reading: CampaignReading::Survived,
+                    scenarios: 1,
+                },
+                at: 1_600_000_000_000,
+            }),
             membership: fixtures::membership(AccountId(1), &[(AccountId(1), "Tal")]),
             investigators: vec![campaign_page::CampaignInvestigator {
                 investigator: roland_banks::CODE,
@@ -1390,7 +1418,6 @@ mod tests {
                     investigator: roland_banks::CODE,
                 }),
             }],
-            ended: true,
             unresumable: Some(UnresumableSummary {
                 reason: UnresumableCause::Version,
                 logged_answers: 3,

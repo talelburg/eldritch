@@ -1,5 +1,5 @@
-//! A campaign guide's text as the introductions' and the resolution's overlays
-//! and the campaign log drawer's History show it.
+//! A campaign guide's text as the introductions' and the resolution's overlays,
+//! the campaign log drawer's History and an ended campaign's chronicle show it.
 
 use game_core::scenario::{GuideLine, Passage, ResolutionText};
 use leptos::prelude::*;
@@ -39,18 +39,23 @@ pub(crate) fn lines_view(passage: Passage) -> impl IntoView {
 
 /// The story and the instructions of `text`, without its heading.
 pub(crate) fn resolution_view(text: &'static ResolutionText) -> impl IntoView {
-    let paragraphs = text
-        .story
-        .iter()
-        .map(|line| view! { <p>{text_view(line)}</p> });
     let instructions = text
         .instructions
         .iter()
         .map(|line| view! { <li>{text_view(line)}</li> });
     view! {
-        <div class="resolution-story">{paragraphs.collect_view()}</div>
+        {story_view(text)}
         <ul class="resolution-instructions">{instructions.collect_view()}</ul>
     }
+}
+
+/// The story of `text` alone.
+pub(crate) fn story_view(text: &'static ResolutionText) -> impl IntoView {
+    let paragraphs = text
+        .story
+        .iter()
+        .map(|line| view! { <p>{text_view(line)}</p> });
+    view! { <div class="resolution-story">{paragraphs.collect_view()}</div> }
 }
 
 /// Whether `line` is an item of a list.

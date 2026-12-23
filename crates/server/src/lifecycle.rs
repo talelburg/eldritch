@@ -7,6 +7,7 @@ use axum::Json;
 use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, Difficulty, InvestigatorFate};
+use protocol::campaign_page::{Ahead, Ended, NextScenario};
 use protocol::membership::Membership;
 use protocol::{
     waiting, AccountId, CampaignEntry, CampaignEntryState, CampaignId, CreateCampaignRequest,
@@ -252,8 +253,7 @@ async fn standing(
     let found = row.find_campaign(state.campaigns);
     let (state, lead) = match row.stage() {
         RowStage::Lobby => {
-            let first = found.and_then(|campaign| campaign::first_scenario(&campaign));
-            let state = match first {
+            let state = match found {
                 Ok(_) => {
                     let picks = campaign::picks(&state.db, campaign_id)
                         .await
@@ -278,23 +278,27 @@ async fn standing(
                 Err(reason) => Err(reason),
             };
             match page.map(|page| page.view()) {
-                Ok(page) if page.ended => (ended(HowItEnded::Lost), lead.clone()),
-                Ok(page) => {
-                    let waits_on = waiting::between_scenarios(
-                        &page.membership,
-                        &page.investigators,
-                        &page.offers,
-                        page.scenario_built,
-                        account,
-                    );
-                    let next = page.scenario_id;
-                    // The page's lead, which is the stored one unless they
-                    // no longer play.
-                    (
-                        CampaignEntryState::BetweenScenarios { next, waits_on },
-                        page.lead,
-                    )
-                }
+                Ok(page) => match page.ahead {
+                    Ahead::Ended(Ended { how, .. }) => (ended(how), lead.clone()),
+                    Ahead::Next(NextScenario { scenario, built }) => {
+                        let waits_on = waiting::between_scenarios(
+                            &page.membership,
+                            &page.investigators,
+                            &page.offers,
+                            built,
+                            account,
+                        );
+                        // The page's lead, which is the stored one unless they
+                        // no longer play.
+                        (
+                            CampaignEntryState::BetweenScenarios {
+                                next: scenario,
+                                waits_on,
+                            },
+                            page.lead,
+                        )
+                    }
+                },
                 Err(reason) => (unreadable(&reason), lead.clone()),
             }
         }

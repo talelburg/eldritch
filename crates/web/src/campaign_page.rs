@@ -26,10 +26,8 @@
 //! lead. Under the seating, every member gets the add box, which imports a deck
 //! to add its investigator, with the investigators not yet used beside it.
 //!
-//! An ended campaign's page has the header, a line saying it has ended and
-//! What happened in its last scenario, with Read the resolution as its only
-//! control, or the campaign introduction's box if its only game was abandoned.
-//! TODO(#1671): a finished campaign's page.
+//! An ended campaign's page has the header over its
+//! [chronicle](crate::chronicle), and nothing else.
 //!
 //! The page of a campaign whose current game the server can't resume has a
 //! notice in the next scenario's place, saying where the game stopped and
@@ -44,7 +42,7 @@ use card_dsl::card_data::CardCode;
 use game_core::card_registry::CardRegistry;
 use game_core::state::{AdjustmentSource, ExperienceLine, InvestigatorFate};
 use leptos::prelude::*;
-use protocol::campaign_page::CampaignPageRefusal;
+use protocol::campaign_page::{CampaignInvestigator, CampaignPageRefusal, CampaignPageView};
 use protocol::lobby::{Direction, MAX_PICKS};
 use protocol::permission::{self, CampaignPageCommand, Command, Refused};
 use protocol::scenario_result::WhatHappened;
@@ -52,6 +50,7 @@ use protocol::ClientMessage;
 
 use crate::campaign_introduction::CampaignIntroductionBox;
 use crate::card_image::{CardImage, Frame};
+use crate::chronicle::Chronicle;
 use crate::confirm_dialog::ConfirmDialog;
 use crate::lobby::{self, CampaignHeader, Checklist, ImportBox, JoinedBanner, Offer, ReadyMark};
 use crate::more_menu::{MenuEntry, MoreMenu};
@@ -74,8 +73,13 @@ pub fn CampaignPageScreen() -> impl IntoView {
     let shown = Memo::new(move |_| {
         store.with(|s| s.screen == Screen::CampaignPage && s.campaign_page.is_some())
     });
-    let ended =
-        Memo::new(move |_| store.with(|s| s.campaign_page.as_ref().is_some_and(|page| page.ended)));
+    let ended = Memo::new(move |_| {
+        store.with(|s| {
+            s.campaign_page
+                .as_ref()
+                .is_some_and(|page| page.ended().is_some())
+        })
+    });
     let unresumable = Memo::new(move |_| {
         store.with(|s| {
             s.campaign_page
@@ -100,13 +104,7 @@ pub fn CampaignPageScreen() -> impl IntoView {
                 }
                 .into_any()
             } else if ended.get() {
-                view! {
-                    <p class="campaign-ended">"This campaign has ended."</p>
-                    <div class="page-top">
-                        <StorySoFar/>
-                    </div>
-                }
-                .into_any()
+                view! { <Chronicle/> }.into_any()
             } else {
                 view! {
                     <PageJoinedBanner/>
@@ -404,6 +402,18 @@ fn experience_line_words(cards: &CardRegistry, line: &ExperienceLine) -> String 
     }
 }
 
+/// The name of whoever holds `seated`, an investigator of `page`. A holder who
+/// left still holds their used investigators, but the page no longer names
+/// them.
+pub(crate) fn holder_name<'a>(
+    page: &'a CampaignPageView,
+    seated: &CampaignInvestigator,
+) -> &'a str {
+    page.membership
+        .member_name(seated.holder)
+        .unwrap_or("holder has left")
+}
+
 /// "1 physical and 2 mental trauma", or `None` for none.
 pub(crate) fn trauma_words(physical: u8, mental: u8) -> Option<String> {
     match (physical, mental) {
@@ -457,7 +467,8 @@ fn NextScenario() -> impl IntoView {
         store.with(|s| {
             s.campaign_page
                 .as_ref()
-                .map(|page| names::scenario_name(&page.scenario_id).to_string())
+                .and_then(|page| page.next())
+                .map(|next| names::scenario_name(&next.scenario).to_string())
                 .unwrap_or_default()
         })
     });
@@ -523,7 +534,7 @@ fn UnresumableNotice() -> impl IntoView {
         store.with(|s| {
             let page = s.campaign_page.as_ref()?;
             let summary = page.unresumable.clone()?;
-            let scenario = names::scenario_name(&page.scenario_id).to_string();
+            let scenario = names::scenario_name(&page.next()?.scenario).to_string();
             let creator = page
                 .membership
                 .member_name(page.membership.creator)
@@ -650,14 +661,10 @@ fn SeatingPosition(position: usize) -> impl IntoView {
         store.with(|s| {
             let page = s.campaign_page.as_ref()?;
             let seated = page.investigators.get(position)?;
-            // A holder who left still holds their used investigators, but
-            // the page no longer names them.
             let text = format!(
                 "{} ({})",
                 names::card_name(cards, &seated.investigator),
-                page.membership
-                    .member_name(seated.holder)
-                    .unwrap_or("holder has left")
+                holder_name(page, seated)
             );
             let record = page.so_far.record_of(&seated.investigator);
             Some(Seated {

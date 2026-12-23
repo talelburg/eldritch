@@ -10,7 +10,8 @@
 //! in the campaign guide."* The Parlor 01115 prints *"\[action\] <b>Resign.</b>"*.
 //!
 //! [`FINISHING_CAMPAIGN`] plays [`FINISHING_SCENARIO_ID`], then
-//! [`FOLLOWING_SCENARIO_ID`] on the same board, and is over after both.
+//! [`FOLLOWING_SCENARIO_ID`] on the same board, and is over, and won, after
+//! both.
 //! [`KILLING_CAMPAIGN`] plays [`KILLING_SCENARIO_ID`] first instead, whose
 //! ending has The Gathering's Resolution 3's shape.
 
@@ -20,7 +21,7 @@ use game_core::event::TraumaKind;
 use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignNote, InvestigatorId};
 use game_core::test_support::NO_OP_MODULE;
-use scenarios::campaign::{Campaign, PlayedScenario};
+use scenarios::campaign::{Campaign, CampaignReading, NextScenario, PlayedScenario};
 use scenarios::night_of_the_zealot;
 
 use crate::common::TWO_WEAKNESSES;
@@ -128,6 +129,21 @@ pub(crate) fn finishing_registries_first_only() -> Registries {
     }
 }
 
+/// [`FINISHING_CAMPAIGN`] of [`FINISHING_SCENARIO_ID`] alone, whose ending
+/// reads as survived.
+pub(crate) const SURVIVED_CAMPAIGN: Campaign = Campaign {
+    id: "survived-campaign",
+    name: "Survived Campaign",
+    next_scenario: |played, _| {
+        if played.is_empty() {
+            NextScenario::Play(ScenarioId::new(FINISHING_SCENARIO_ID))
+        } else {
+            NextScenario::Over(CampaignReading::Survived)
+        }
+    },
+    ..FINISHING_CAMPAIGN
+};
+
 /// The real cards, with a weakness pool of Silver Twilight Acolyte 01102 and
 /// Amnesia 01096, and the finishing scenario: the Parlor and the starter decks
 /// the lobby imports are real cards.
@@ -155,7 +171,7 @@ pub(crate) const UNENDING_CAMPAIGN: Campaign = Campaign {
     id: "unending-campaign",
     name: "Unending Campaign",
     next_scenario: |played, _| {
-        Some(ScenarioId::new(if played.is_empty() {
+        NextScenario::Play(ScenarioId::new(if played.is_empty() {
             FINISHING_SCENARIO_ID
         } else {
             FOLLOWING_SCENARIO_ID
@@ -165,7 +181,7 @@ pub(crate) const UNENDING_CAMPAIGN: Campaign = Campaign {
 };
 
 /// A campaign of [`KILLING_SCENARIO_ID`], then [`FOLLOWING_SCENARIO_ID`],
-/// then nothing: after its first scenario every investigator who played is
+/// and lost after both: after its first scenario every investigator who played is
 /// killed, and Lita is offered to nobody. Every investigator's basic weakness
 /// returns to the pool when they are killed, so the two of
 /// [`finishing_registries`] are there for the investigators added after it.
@@ -173,19 +189,19 @@ pub(crate) const KILLING_CAMPAIGN: Campaign = Campaign {
     id: "killing-campaign",
     name: "Killing Campaign",
     next_scenario: |played, _| match played.len() {
-        0 => Some(ScenarioId::new(KILLING_SCENARIO_ID)),
-        1 => Some(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
-        _ => None,
+        0 => NextScenario::Play(ScenarioId::new(KILLING_SCENARIO_ID)),
+        1 => NextScenario::Play(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
+        _ => NextScenario::Over(CampaignReading::Lost),
     },
     ..FINISHING_CAMPAIGN
 };
 
 /// [`FINISHING_CAMPAIGN`]'s sequence: the finishing scenario, then the
-/// following one, then nothing. The log doesn't change it.
-fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {
+/// following one, and won after both. The log doesn't change it.
+fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> NextScenario {
     match played.len() {
-        0 => Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
-        1 => Some(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
-        _ => None,
+        0 => NextScenario::Play(ScenarioId::new(FINISHING_SCENARIO_ID)),
+        1 => NextScenario::Play(ScenarioId::new(FOLLOWING_SCENARIO_ID)),
+        _ => NextScenario::Over(CampaignReading::Won),
     }
 }

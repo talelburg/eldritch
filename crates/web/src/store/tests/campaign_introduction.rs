@@ -26,6 +26,7 @@ fn page_after_the_gathering() -> String {
     view.so_far.finished = vec![WhatHappened {
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::NoResolution,
+        finished_at: 0,
         notes: Vec::new(),
         crossed_out: Vec::new(),
         lists: Vec::new(),

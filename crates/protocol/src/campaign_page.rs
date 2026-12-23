@@ -1,8 +1,8 @@
 //! The **campaign page**: a campaign between Begin campaign and Start.
 //!
-//! It holds its next scenario, the scenarios it has finished, its
-//! investigators each with their holder and record, the seating and the lead
-//! (ADR 0026).
+//! It holds what is ahead of it, its next scenario or that it has ended, the
+//! scenarios it has finished, its investigators each with their holder and
+//! record, the seating and the lead (ADR 0026).
 //!
 //! [`CampaignPage`] holds the page's rules and does no I/O, as
 //! [`Lobby`](crate::lobby::Lobby) does for the lobby: the server's room calls
@@ -30,7 +30,48 @@ use crate::membership::Membership;
 use crate::offer::{self, AskedOffer, OfferAnswer, OfferAnswers};
 use crate::permission::{self, CampaignPageCommand, RefusalKind, Stage, Standing};
 use crate::scenario_result::FinishedScenario;
-use crate::{AccountId, Assignment, UnresumableSummary};
+use crate::{AccountId, Assignment, CampaignReading, HowItEnded, UnresumableSummary};
+
+/// The scenario a campaign plays next.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NextScenario {
+    /// Which scenario.
+    pub scenario: ScenarioId,
+    /// Whether this build has its module: Start waits for it otherwise. Worked
+    /// out whenever the page is read, never stored, so a later build that has
+    /// it lets the campaign go on.
+    pub built: bool,
+}
+
+/// What the campaign's sequence says comes after the scenarios it has finished.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sequence {
+    /// This scenario.
+    Next(NextScenario),
+    /// None: the sequence is over, and its last ending reads so.
+    Over(CampaignReading),
+}
+
+/// What is ahead of a campaign on its page: its next scenario, or nothing, once
+/// it has ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ahead {
+    /// The scenario Start plays next.
+    Next(NextScenario),
+    /// Nothing: the campaign has ended (GLOSSARY **Ended campaign**), and the
+    /// page takes no command.
+    Ended(Ended),
+}
+
+/// How a campaign ended, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ended {
+    /// How it ended.
+    pub how: HowItEnded,
+    /// When it ended, in unix millis: when End campaign was pressed, if it
+    /// was, and otherwise when its last scenario finished.
+    pub at: i64,
+}
 
 /// A campaign between Begin campaign and Start: who created it, its members,
 /// its investigators in seating order, its lead and its campaign record.
@@ -38,11 +79,9 @@ use crate::{AccountId, Assignment, UnresumableSummary};
 pub struct CampaignPage {
     /// Which campaign is played: its `scenarios` id.
     campaign: String,
-    scenario_id: ScenarioId,
-    /// Whether this build has the next scenario's module: Start waits for it
-    /// otherwise. Worked out whenever the page is read, never stored, so a
-    /// later build that has it lets the campaign go on.
-    scenario_built: bool,
+    /// When the campaign was created, in unix millis.
+    created_at: i64,
+    sequence: Sequence,
     membership: Membership,
     /// In seating order: the first sits in position 1, whether they play or
     /// not. Empty once every investigator not yet used is removed. Each
@@ -58,10 +97,11 @@ pub struct CampaignPage {
     /// The last scenario's offers the page asks, with their answers so far:
     /// none once a Start has applied them.
     offers: Vec<AskedOffer>,
-    /// Whether the campaign has ended: its players ended it, or nobody at all
-    /// can play it ([`with_ended`](Self::with_ended)). Every command is
-    /// refused.
-    ended: bool,
+    /// When its players ended the campaign, in unix millis, or `None` while
+    /// they haven't.
+    ended_by_players: Option<i64>,
+    /// Whether nobody at all can play it ([`with_ended`](Self::with_ended)).
+    nobody_can_play: bool,
     /// Why the campaign's current game can't be resumed, on the page shown
     /// in the game's place ([`with_unresumable`](Self::with_unresumable)):
     /// every page command is refused.
@@ -69,8 +109,8 @@ pub struct CampaignPage {
 }
 
 impl CampaignPage {
-    /// The page of a campaign that plays the one whose id is `campaign`, and
-    /// whose next scenario is `scenario_id`, which is `scenario_built` or not,
+    /// The page of a campaign that plays the one whose id is `campaign`,
+    /// created at `created_at` (unix millis), whose sequence says `sequence`,
     /// as it is stored: its `membership`, `investigators` in seating order,
     /// `lead` and `record`.
     ///
@@ -80,8 +120,8 @@ impl CampaignPage {
     #[must_use]
     pub fn new(
         campaign: String,
-        scenario_id: ScenarioId,
-        scenario_built: bool,
+        created_at: i64,
+        sequence: Sequence,
         membership: Membership,
         investigators: Vec<CampaignInvestigator>,
         lead: Option<CardCode>,
@@ -96,15 +136,16 @@ impl CampaignPage {
             .collect();
         let mut page = Self {
             campaign,
-            scenario_id,
-            scenario_built,
+            created_at,
+            sequence,
             membership,
             investigators,
             lead,
             record,
             finished: Vec::new(),
             offers: Vec::new(),
-            ended: false,
+            ended_by_players: None,
+            nobody_can_play: false,
             unresumable: None,
         };
         page.keep_a_lead_playing();
@@ -223,15 +264,16 @@ impl CampaignPage {
         )
     }
 
-    /// This page ended if `ended_by_players`, or if nobody at all can play
-    /// it: no investigator is alive, and every investigator in `playable`,
-    /// the investigators a deck can be imported for, has been used (story
-    /// 57). Worked out whenever the page is read, never stored; `playable`
-    /// is called only once no investigator is alive.
+    /// This page of a campaign its players ended at `ended_by_players` (unix
+    /// millis), or haven't. Without that it has ended too if nobody at all can
+    /// play it: no investigator is alive, and every investigator in
+    /// `playable`, the investigators a deck can be imported for, has been
+    /// used. That is worked out whenever the page is read, never stored;
+    /// `playable` is called only once no investigator is alive.
     #[must_use]
     pub fn with_ended(
         mut self,
-        ended_by_players: bool,
+        ended_by_players: Option<i64>,
         playable: impl FnOnce() -> Vec<CardCode>,
     ) -> Self {
         let none_alive = self
@@ -245,8 +287,42 @@ impl CampaignPage {
                     .any(|seated| seated.investigator == *code && seated.is_used())
             })
         };
-        self.ended = ended_by_players || (none_alive && every_one_used());
+        self.nobody_can_play = none_alive && every_one_used();
+        self.ended_by_players = ended_by_players;
         self
+    }
+
+    /// What is ahead of the campaign. Of the three ways it can have ended, its
+    /// players' End campaign comes first, then its sequence being over, then
+    /// nobody at all being able to play it.
+    fn ahead(&self) -> Ahead {
+        let how = match &self.sequence {
+            _ if self.ended_by_players.is_some() => HowItEnded::ByThePlayers,
+            Sequence::Over(reading) => HowItEnded::SequenceOver {
+                reading: *reading,
+                scenarios: self.finished.len(),
+            },
+            Sequence::Next(_) if self.nobody_can_play => HowItEnded::NobodyCanPlay,
+            Sequence::Next(next) => return Ahead::Next(next.clone()),
+        };
+        // A campaign ends without End campaign only by a finished scenario:
+        // one that was its last, or that killed or drove insane whoever was
+        // left.
+        let last_finish = self.finished.last().map(|last| last.finished_at);
+        let at = self.ended_by_players.or(last_finish);
+        Ahead::Ended(Ended {
+            how,
+            at: at.unwrap_or(self.created_at),
+        })
+    }
+
+    /// The scenario Start plays next, or `None` once the campaign has ended.
+    #[must_use]
+    pub fn next(&self) -> Option<NextScenario> {
+        match self.ahead() {
+            Ahead::Next(next) => Some(next),
+            Ahead::Ended(_) => None,
+        }
     }
 
     /// This page of a campaign whose current game this build can't resume, for
@@ -290,15 +366,14 @@ impl CampaignPage {
     pub fn standing(&self) -> Standing<'_> {
         Standing {
             membership: &self.membership,
-            stage: if self.unresumable.is_some() {
-                Stage::Unresumable
-            } else {
-                Stage::CampaignPage {
+            stage: match self.ahead() {
+                _ if self.unresumable.is_some() => Stage::Unresumable,
+                Ahead::Next(next) => Stage::CampaignPage {
                     investigators: &self.investigators,
                     offers: &self.offers,
-                    scenario_built: self.scenario_built,
-                    ended: self.ended,
-                }
+                    scenario_built: next.built,
+                },
+                Ahead::Ended(_) => Stage::Ended,
             },
         }
     }
@@ -773,17 +848,17 @@ impl CampaignPage {
         Ok(())
     }
 
-    /// The creator `account` ends the campaign, which their confirmation
-    /// asked: every command is refused from then on. Nothing else is kept of
-    /// how it ended.
+    /// The creator `account` ends the campaign at `at` (unix millis), which
+    /// their confirmation asked: every command is refused from then on.
+    /// Nothing else is kept of how it ended.
     ///
     /// # Errors
     ///
     /// [`permission::check`]'s refusal of [`CampaignPageCommand::EndCampaign`],
     /// which waits for the first Start.
-    pub fn end_campaign(&mut self, account: AccountId) -> Result<(), CampaignPageRefusal> {
+    pub fn end_campaign(&mut self, account: AccountId, at: i64) -> Result<(), CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::EndCampaign)?;
-        self.ended = true;
+        self.ended_by_players = Some(at);
         Ok(())
     }
 
@@ -810,7 +885,7 @@ impl CampaignPage {
     ///
     /// If the lead is none of the investigators playing: the page keeps the
     /// lead on one of them while anyone plays, and Start is refused while
-    /// nobody does.
+    /// nobody does. If the campaign has ended: Start is refused then too.
     pub fn start(&self, account: AccountId) -> Result<Start, CampaignPageRefusal> {
         self.allow(account, CampaignPageCommand::Start)?;
         let (record_at_start, _) = self.record_at_start();
@@ -831,7 +906,10 @@ impl CampaignPage {
             .position(|seated| Some(&seated.investigator) == self.lead.as_ref())
             .expect("start: the lead is one of the investigators playing");
         Ok(Start {
-            scenario_id: self.scenario_id.clone(),
+            scenario_id: self
+                .next()
+                .expect("start: a campaign that hasn't ended has a next scenario")
+                .scenario,
             roster,
             lead,
             assignment: Assignment::in_seating_order(playing.iter().map(|seated| seated.holder)),
@@ -855,7 +933,8 @@ impl CampaignPage {
     #[must_use]
     pub fn so_far_at_start(&self) -> CampaignSoFar {
         let (record, _) = self.record_at_start();
-        self.so_far_with(&record, Some(&self.scenario_id))
+        let next = self.next().map(|next| next.scenario);
+        self.so_far_with(&record, next.as_ref())
     }
 
     /// The campaign so far with `record` as its record, and everyone playing
@@ -889,14 +968,13 @@ impl CampaignPage {
     pub fn view(&self) -> CampaignPageView {
         CampaignPageView {
             so_far: self.so_far(),
+            created_at: self.created_at,
             log: self.record.log().clone(),
-            scenario_id: self.scenario_id.clone(),
-            scenario_built: self.scenario_built,
+            ahead: self.ahead(),
             membership: self.membership.clone(),
             investigators: self.investigators.clone(),
             lead: self.lead.clone(),
             offers: self.offers.clone(),
-            ended: self.ended,
             unresumable: self.unresumable.clone(),
         }
     }
@@ -1031,8 +1109,8 @@ pub enum CampaignPageRefusal {
     /// Start waits for someone to play: every investigator sits out, or was
     /// killed or driven insane.
     NobodyPlaying,
-    /// The campaign has ended: its players ended it, or nobody at all can
-    /// play it. It takes no command.
+    /// The campaign has ended (GLOSSARY **Ended campaign**). It takes no
+    /// command.
     Ended,
     /// End campaign waits for the first Start.
     NotStartedYet,
@@ -1193,12 +1271,12 @@ pub struct CampaignPageView {
     /// scenario they were first seated for, but a row reads both from its
     /// [`CampaignInvestigator`], which the permission check reads too.
     pub so_far: CampaignSoFar,
+    /// When the campaign was created, in unix millis.
+    pub created_at: i64,
     /// The campaign log, as the campaign record holds it.
     pub log: CampaignLog,
-    /// The scenario Start plays next.
-    pub scenario_id: ScenarioId,
-    /// Whether this build has its module: Start waits for it otherwise.
-    pub scenario_built: bool,
+    /// The scenario Start plays next, or how and when the campaign ended.
+    pub ahead: Ahead,
     /// The campaign's creator and members.
     #[serde(flatten)]
     pub membership: Membership,
@@ -1211,9 +1289,6 @@ pub struct CampaignPageView {
     /// The last scenario's offers the page asks, with their answers so far:
     /// none before the first Start, or once a Start has applied them.
     pub offers: Vec<AskedOffer>,
-    /// Whether the campaign has ended, by its players or because nobody at
-    /// all can play it: the page then takes no command.
-    pub ended: bool,
     /// Where the campaign's current game stopped and why, when this build
     /// can't resume it: the page then takes no command but the creator's
     /// abandon. The listing's entry carries the same value. `None` with no
@@ -1227,16 +1302,33 @@ impl CampaignPageView {
     pub fn standing(&self) -> Standing<'_> {
         Standing {
             membership: &self.membership,
-            stage: if self.unresumable.is_some() {
-                Stage::Unresumable
-            } else {
-                Stage::CampaignPage {
+            stage: match &self.ahead {
+                _ if self.unresumable.is_some() => Stage::Unresumable,
+                Ahead::Next(next) => Stage::CampaignPage {
                     investigators: &self.investigators,
                     offers: &self.offers,
-                    scenario_built: self.scenario_built,
-                    ended: self.ended,
-                }
+                    scenario_built: next.built,
+                },
+                Ahead::Ended(_) => Stage::Ended,
             },
+        }
+    }
+
+    /// The scenario Start plays next, or `None` once the campaign has ended.
+    #[must_use]
+    pub fn next(&self) -> Option<&NextScenario> {
+        match &self.ahead {
+            Ahead::Next(next) => Some(next),
+            Ahead::Ended(_) => None,
+        }
+    }
+
+    /// How and when the campaign ended, or `None` while it hasn't.
+    #[must_use]
+    pub fn ended(&self) -> Option<&Ended> {
+        match &self.ahead {
+            Ahead::Next(_) => None,
+            Ahead::Ended(ended) => Some(ended),
         }
     }
 

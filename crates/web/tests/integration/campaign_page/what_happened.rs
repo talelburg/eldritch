@@ -20,7 +20,7 @@ use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
 use protocol::AccountId;
 use wasm_bindgen_test::*;
 
-use super::{mount_page, tals_begun_page, tals_page_with};
+use super::{days_in, mount_page, next_of, tals_begun_page, tals_page_with};
 use crate::common::YOU;
 use crate::lobby::{texts, DAISY, ROLAND, SAM};
 
@@ -44,6 +44,7 @@ pub(crate) fn the_gathering() -> WhatHappened {
     WhatHappened {
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        finished_at: days_in(3),
         notes: vec![HOUSE_BURNED],
         crossed_out: Vec::new(),
         lists: Vec::new(),
@@ -98,9 +99,9 @@ pub(crate) fn after_the_gathering_with(daisys_fate: InvestigatorFate) -> Campaig
         .with_investigator(daisy, daisys);
     let view = begun.view();
     let mut view = CampaignPage::new(
-        view.so_far.campaign,
-        view.scenario_id,
-        view.scenario_built,
+        view.so_far.campaign.clone(),
+        view.created_at,
+        next_of(&view),
         view.membership,
         view.investigators,
         view.lead,

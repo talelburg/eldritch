@@ -415,14 +415,3 @@ async fn the_campaign_page_keeps_the_short_name_of_an_ending_with_no_resolution(
         ["If no resolution was reached (each investigator resigned or was defeated)"]
     );
 }
-
-#[wasm_bindgen_test]
-async fn an_ended_campaigns_page_opens_its_last_resolution() {
-    let mut view = page();
-    view.ended = true;
-    let handle = mount_page(view, SAM, false).await;
-
-    common::press(&handle, ".what-happened", "Read the resolution").await;
-
-    assert_eq!(in_overlay(&handle, "h2"), ["Resolution 1"]);
-}

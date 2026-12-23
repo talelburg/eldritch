@@ -169,13 +169,6 @@ pub enum UnresumableReason {
         /// What doesn't parse, and why.
         reason: String,
     },
-    /// The campaign's sequence names no scenario to play next, after the
-    /// scenarios it has played. TODO(#1671): a finished campaign's page.
-    #[error("the campaign names no scenario to play after the {played} it has played")]
-    NoNextScenario {
-        /// How many scenarios it has played.
-        played: usize,
-    },
     /// The game was stored in a format version this build doesn't load.
     #[error(
         "stored in format version {found}, and this build loads only version {FORMAT_VERSION}"
@@ -223,8 +216,6 @@ impl UnresumableReason {
             | Self::Result { .. }
             | Self::Version { .. } => UnresumableCause::Version,
             Self::Start(message) => UnresumableCause::Start(message.clone()),
-            // TODO(#1671): a finished campaign's page.
-            Self::NoNextScenario { .. } => UnresumableCause::Start(self.to_string()),
             Self::Fingerprint(_) | Self::SetupUnfinished => UnresumableCause::Fingerprint,
             Self::Replay { seq, reason } => UnresumableCause::Replay {
                 seq: *seq,

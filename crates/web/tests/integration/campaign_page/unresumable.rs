@@ -2,6 +2,7 @@
 //! next scenario's place, and nothing can be done there but reading the
 //! campaign introduction and the creator's Abandon, which asks first.
 
+use game_core::scenario::ScenarioId;
 use leptos::task;
 use protocol::campaign_page::CampaignPageView;
 use protocol::{
@@ -151,7 +152,7 @@ async fn a_member_on_the_notice_is_told_who_abandoned_the_game() {
         &handle,
         ServerMessage::GameAbandoned {
             by: YOU,
-            scenario_id: stopped().scenario_id,
+            scenario_id: ScenarioId::new("the-gathering"),
         },
     )
     .await;
