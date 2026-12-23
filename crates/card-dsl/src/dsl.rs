@@ -28,6 +28,8 @@
 //! // Holy Rosary: while in play, +1 willpower.
 //! let ability = dsl::constant(dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay));
 //! ```
+//!
+//! A card's list of abilities is built with [`abilities!`].
 
 use serde::{Deserialize, Serialize};
 
@@ -3737,6 +3739,37 @@ pub enum ResultController {
 }
 
 // ---- builders --------------------------------------------------
+
+/// Lists a card's abilities, in printed order, as a `Vec<Ability>`.
+///
+/// Each entry is converted with `Ability::from`, so an entry may be any
+/// value that converts to an [`Ability`], and the call site writes no
+/// `.into()`. Reach it through this module, as `dsl::abilities![..]`.
+///
+/// ```
+/// use card_dsl::dsl::{self, Ability, InvestigatorTarget, ModifierScope, Stat};
+///
+/// // An illustrative card: "+1 [willpower]", then "[action]: Gain 1 resource."
+/// fn abilities() -> Vec<Ability> {
+///     dsl::abilities![
+///         dsl::constant(dsl::modify(Stat::Willpower, 1, ModifierScope::WhileInPlay)),
+///         dsl::activated(1, vec![], dsl::gain_resources(InvestigatorTarget::You, 1)),
+///     ]
+/// }
+/// assert_eq!(abilities().len(), 2);
+///
+/// // An empty list needs no type annotation.
+/// assert!(dsl::abilities![].is_empty());
+/// ```
+#[macro_export]
+macro_rules! abilities {
+    ($($ability:expr),* $(,)?) => {
+        ::std::vec::Vec::<$crate::dsl::Ability>::from([
+            $($crate::dsl::Ability::from($ability)),*
+        ])
+    };
+}
+pub use crate::abilities;
 
 /// Construct a [`Trigger::Constant`]-driven [`Ability`] wrapping the
 /// given effect. Costs are empty — constant abilities don't pay

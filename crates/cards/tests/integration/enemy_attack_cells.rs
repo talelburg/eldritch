@@ -175,11 +175,11 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         // `TEST_INV`'s metadata rides `build`'s base, `TEST_REGISTRY`.
         cards: MockRegistry::new()
-            .with_abilities(WHEN, || vec![on_attack(EventTiming::When, 4)])
-            .with_abilities(AT, || vec![on_attack(EventTiming::At, 1)])
-            .with_abilities(AFTER, || vec![on_attack(EventTiming::After, 2)])
+            .with_abilities(WHEN, || dsl::abilities![on_attack(EventTiming::When, 4)])
+            .with_abilities(AT, || dsl::abilities![on_attack(EventTiming::At, 1)])
+            .with_abilities(AFTER, || dsl::abilities![on_attack(EventTiming::After, 2)])
             .with_abilities(CANCEL, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::EnemyAttacks {
                         attacker: AttackerScope::Any,
                         target: TargetScope::AtYourLocation,
@@ -189,10 +189,10 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(ENEMY_FORCED_AFTER, || {
-                vec![enemy_forced(EventTiming::After, 8)]
+                dsl::abilities![enemy_forced(EventTiming::After, 8)]
             })
             .with_abilities(ENEMY_FORCED_WHEN, || {
-                vec![enemy_forced(EventTiming::When, 16)]
+                dsl::abilities![enemy_forced(EventTiming::When, 16)]
             })
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,

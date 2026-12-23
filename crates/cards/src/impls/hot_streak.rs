@@ -21,7 +21,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On play, gain 10 resources.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::gain_resources(
+    dsl::abilities![dsl::on_play(dsl::gain_resources(
         InvestigatorTarget::You,
         10,
     ))]

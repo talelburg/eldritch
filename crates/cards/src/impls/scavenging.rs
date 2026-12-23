@@ -62,7 +62,7 @@ const HAS_ITEM: &str = "01073:has-item";
 /// your hand."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::SkillTestResolved {
             outcome: TestOutcome::Success,
             kind: Some(SkillTestKind::Investigate),

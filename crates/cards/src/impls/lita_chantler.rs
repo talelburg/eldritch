@@ -162,10 +162,10 @@ const MONSTER_ATTACKED_HERE_TAG: &str = "01117:monster-attacked-here";
 /// to herself, holding the two abilities she gains while a player controls her.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::grant(
+    dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::SelfCard,
         Some(dsl::control_status(CODE, ControlStatus::ByAPlayer)),
-        vec![
+        dsl::abilities![
             // "Each investigator at your location gets +1 [combat]."
             dsl::constant(dsl::modify_for(
                 ModifierAudience::EachInvestigatorAtSourceLocation,

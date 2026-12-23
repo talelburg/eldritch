@@ -38,7 +38,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// The Revelation, the Forced, then the `[action] [action]` discard.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
         dsl::forced_on_event(
             EventPattern::HarmTaken {

@@ -19,7 +19,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::skill_test(
+    dsl::abilities![dsl::revelation(dsl::skill_test(
         SkillKind::Willpower,
         3,
         None,

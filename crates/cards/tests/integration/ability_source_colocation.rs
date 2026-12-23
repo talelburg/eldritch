@@ -83,7 +83,7 @@ const LIMITED: u8 = 2;
 /// probe — so "offered from this source" and "not offered from that one"
 /// differ only in the source.
 fn probe_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated(
             1,
             vec![],

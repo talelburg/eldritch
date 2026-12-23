@@ -46,7 +46,7 @@ const REMOVE_DISCARD_PILE: &str = "01015:remove-discard-pile";
 /// pile from the game."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::seq([
+    dsl::abilities![dsl::revelation(dsl::seq([
         dsl::deal_direct_horror(InvestigatorTarget::You, 2_u8),
         dsl::native(REMOVE_DISCARD_PILE),
     ]))]

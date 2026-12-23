@@ -34,7 +34,7 @@ const HERE: LocationId = LocationId(10);
 /// The mock reference card: a `[skull]` is `+1 for each clue on your location`,
 /// a live modifier, so the announced number is the one evaluated at reveal.
 fn symbols() -> Vec<Ability> {
-    vec![dsl::scenario_symbol(
+    dsl::abilities![dsl::scenario_symbol(
         ScenarioSymbol::Skull,
         TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),
     )]
@@ -54,7 +54,9 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             // The fixture investigator's elder sign: a flat +2. A synthetic
             // sign (ADR 0016) models the primitive, not a printed card.
-            .with_abilities(TEST_INV, || vec![dsl::elder_sign(IntExpr::Lit(2))])
+            .with_abilities(TEST_INV, || {
+                dsl::abilities![dsl::elder_sign(IntExpr::Lit(2))]
+            })
             .with_abilities(REFERENCE, symbols)
             .build(),
         scenarios: &ScenarioRegistry { module_for },

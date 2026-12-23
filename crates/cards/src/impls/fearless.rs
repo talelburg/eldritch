@@ -29,7 +29,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On any successful test this is committed to, heal 1 horror.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::adds_result(
+    dsl::abilities![dsl::adds_result(
         TestOutcome::Success,
         dsl::heal_horror(InvestigatorTarget::You, 1),
     )]

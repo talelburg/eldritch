@@ -18,7 +18,7 @@ use crate::test_support::TEST_REGISTRY;
 ///
 /// let cards = MockRegistry::new()
 ///     .with_abilities("_doc_probe", || {
-///         vec![dsl::constant(dsl::modify(
+///         dsl::abilities![dsl::constant(dsl::modify(
 ///             Stat::Willpower,
 ///             1,
 ///             ModifierScope::WhileInPlay,

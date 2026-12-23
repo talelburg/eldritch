@@ -61,7 +61,7 @@ const SOLE_ENGAGED_TAG: &str = "01020:sole-engaged-target";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(
             1u8,
             IntExpr::cond(dsl::native_condition(SOLE_ENGAGED_TAG), 1, 0),

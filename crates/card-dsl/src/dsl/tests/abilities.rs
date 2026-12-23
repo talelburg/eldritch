@@ -180,3 +180,24 @@ fn omitting_any_required_ability_field_is_rejected() {
     let back = serde_json::from_value::<Ability>(v).expect("absent Option deserializes to None");
     assert!(back.usage_limit.is_none());
 }
+
+#[test]
+fn an_ability_list_keeps_its_entries_in_the_order_written() {
+    let grip = constant(modify(Stat::Combat, 1, ModifierScope::WhileInPlay));
+    let rest = activated(1, vec![], gain_resources(InvestigatorTarget::You, 1));
+    let list = abilities![grip.clone(), rest.clone()];
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0], grip);
+    assert_eq!(list[1], rest);
+}
+
+#[test]
+fn an_ability_list_may_be_empty() {
+    assert!(abilities![].is_empty());
+}
+
+#[test]
+#[rustfmt::skip] // rustfmt would drop or move the trailing comma this is about
+fn an_ability_list_accepts_a_trailing_comma() {
+    assert_eq!(abilities![revelation(cancel()),], abilities![revelation(cancel())]);
+}

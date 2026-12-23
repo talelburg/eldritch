@@ -27,7 +27,7 @@
 //! does.
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{Ability, Cost};
+use card_dsl::dsl::{self, Ability, Cost};
 use game_core::card_registry::CardRecord;
 
 use crate::impls::dr_milan_christopher;
@@ -42,7 +42,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// exhaust Dr. Milan Christopher: Gain 1 resource."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dr_milan_christopher::plus_one_intellect(),
         dr_milan_christopher::gain_a_resource().with_costs(vec![Cost::Exhaust]),
     ]

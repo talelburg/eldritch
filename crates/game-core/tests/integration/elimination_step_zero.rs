@@ -81,7 +81,7 @@ fn metadata(code: &'static str, weakness: bool) -> CardMetadata {
 
 /// The `GameEnd` forced every mock card here prints, in `cell`.
 fn game_end_trauma(cell: EventTiming) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::GameEnd,
         cell,
         dsl::native(TRAUMA_TAG),

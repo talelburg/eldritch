@@ -69,7 +69,7 @@ const REVERSE: &str = "01106:reverse";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::AgendaAdvanced,
         EventTiming::After,
         dsl::native(REVERSE),

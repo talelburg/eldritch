@@ -30,7 +30,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On play, 2 damage to a chosen exhausted enemy at your location.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::deal_damage_to_enemy(
+    dsl::abilities![dsl::on_play(dsl::deal_damage_to_enemy(
         EnemyTarget::Chosen(Choose {
             scope: EnemyScope {
                 exhausted: Some(true),

@@ -84,7 +84,7 @@ fn residual() -> Effect {
 }
 
 fn satchel_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated_as(dsl::fight(0u8, 0u8), 1, vec![], residual()),
         dsl::activated(1, vec![], residual()),
     ]
@@ -93,7 +93,7 @@ fn satchel_abilities() -> Vec<Ability> {
 /// The Parlor's Resign, in its real shape: the designator performs the
 /// elimination and nothing is printed beside it.
 fn parlor_abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         ActionDesignator::Resign,
         1,
         vec![],
@@ -104,7 +104,7 @@ fn parlor_abilities() -> Vec<Ability> {
 /// Mob Enforcer's Parley, with the same stand-in effect (its printed effect
 /// discards the enemy, which is beside the point here).
 fn enforcer_abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         ActionDesignator::Parley,
         1,
         vec![],

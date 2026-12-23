@@ -74,7 +74,7 @@ fn probe_enemy(code: CardCode) -> CardMetadata {
 
 /// *"Forced - After this enemy enters play: …"*, resolving the native `tag`.
 fn after_entering(tag: &str) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::EnteredPlay,
         EventTiming::After,
         dsl::native(tag),

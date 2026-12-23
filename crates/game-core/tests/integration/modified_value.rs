@@ -65,7 +65,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(LITA, || {
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::EachInvestigatorAtSourceLocation,
                     Stat::Combat,
                     1,
@@ -73,7 +73,7 @@ fn registries() -> Registries {
                 ))]
             })
             .with_abilities(WHATELEY, || {
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::EachInvestigatorAtSourceLocation,
                     Stat::Willpower,
                     -1,
@@ -81,7 +81,7 @@ fn registries() -> Registries {
                 ))]
             })
             .with_abilities(FOG, || {
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::AttachedCard,
                     Stat::Shroud,
                     2,
@@ -89,7 +89,7 @@ fn registries() -> Registries {
                 ))]
             })
             .with_abilities(WHIPPOORWILL, || {
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::EachInvestigatorAtSourceLocation,
                     Stat::Intellect,
                     -1,
@@ -97,7 +97,7 @@ fn registries() -> Registries {
                 ))]
             })
             .with_abilities(TOWERING_BEASTS, || {
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::AttachedCard,
                     Stat::Fight,
                     1,
@@ -105,7 +105,7 @@ fn registries() -> Registries {
                 ))]
             })
             .with_abilities(RITUAL_BEGINS, || {
-                vec![
+                dsl::abilities![
                     dsl::constant(dsl::modify_for(
                         ModifierAudience::EachEnemy,
                         Stat::Fight,

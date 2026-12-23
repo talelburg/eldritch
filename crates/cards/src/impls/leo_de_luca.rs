@@ -35,5 +35,5 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// turn."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::additional_action_while_in_play())]
+    dsl::abilities![dsl::constant(dsl::additional_action_while_in_play())]
 }

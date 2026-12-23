@@ -90,7 +90,7 @@ const PAID_OFF: u8 = 6;
 ///   on it: You earn 2 fewer experience for this scenario."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
         dsl::activated(0, vec![], dsl::native(MOVE_TAG))
             .with_usage_limit(UsageLimit {

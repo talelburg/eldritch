@@ -73,7 +73,7 @@ const LOOKED_AT: usize = 3;
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
     let place = || dsl::seq([dsl::native(PLACE_FIRST), dsl::native(PLACE_SECOND)]);
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![
             Cost::Exhaust,

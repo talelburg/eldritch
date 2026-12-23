@@ -63,7 +63,7 @@ const DRAWER_ACTIVE: &str = "01064:drawer-active";
 /// location.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::seq([
+    dsl::abilities![dsl::on_play(dsl::seq([
         dsl::native(DRAW),
         dsl::if_(
             dsl::native_condition(DRAWER_ACTIVE),

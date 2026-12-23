@@ -58,7 +58,7 @@ const SELF_DISCARDING: u8 = 3;
 /// that the cost *"can be paid"*. Widening which sources are addressable must
 /// not widen what is legal, so they stay unoffered from every source.
 fn probe_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated(
             1,
             vec![],

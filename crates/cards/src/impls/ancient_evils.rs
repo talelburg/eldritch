@@ -39,7 +39,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(
+    dsl::abilities![dsl::revelation(
         dsl::place_doom_that_can_advance_the_agenda(1u8),
     )]
 }

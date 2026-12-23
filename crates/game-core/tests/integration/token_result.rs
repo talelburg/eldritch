@@ -44,7 +44,7 @@ const HERE: LocationId = LocationId(10);
 /// - `[cultist]`: `+0`, and on failure 1 horror per point the test failed by.
 /// - `[tablet]`: `+0`, and on success gain 2 resources.
 fn symbols() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::scenario_symbol(
             ScenarioSymbol::Skull,
             TokenOutcome::modifier(IntExpr::Count(Quantity::CluesAtControllerLocation)),

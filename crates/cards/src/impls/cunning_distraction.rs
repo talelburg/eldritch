@@ -44,7 +44,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On play, an automatic Evade of each enemy at your location.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play_as(
+    dsl::abilities![dsl::on_play_as(
         ActionDesignator::AutomaticEvade,
         dsl::for_each(EnemyScope::at(LocationSet::Here), dsl::auto_evade(EnemyTarget::Each)),
     )]

@@ -227,7 +227,7 @@ fn registries() -> Registries {
             .with_card(dread())
             .with_card(herald())
             .with_abilities(HERALD, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::EnteredPlay,
                     EventTiming::After,
                     dsl::native("test:heralded"),
@@ -239,7 +239,7 @@ fn registries() -> Registries {
             })
             .with_card(test_investigator_card(LISTENER))
             .with_abilities(LISTENER, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::HarmTaken {
                         kind: HarmKind::Horror,
                         scope: HarmTakenScope::You,

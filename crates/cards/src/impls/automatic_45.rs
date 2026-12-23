@@ -28,7 +28,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(1u8, 1u8),
         1,
         vec![Cost::SpendUses {

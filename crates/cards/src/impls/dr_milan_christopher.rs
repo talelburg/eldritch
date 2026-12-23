@@ -50,7 +50,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// 1 resource."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![plus_one_intellect(), gain_a_resource()]
+    dsl::abilities![plus_one_intellect(), gain_a_resource()]
 }
 
 /// *"You get +1 \[intellect\]."*

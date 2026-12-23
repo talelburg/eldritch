@@ -38,7 +38,7 @@ const DISCARD_RESOURCES: &str = "01097:discard-resources";
 /// "**Revelation** - Discard all your resources."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::native(DISCARD_RESOURCES))]
+    dsl::abilities![dsl::revelation(dsl::native(DISCARD_RESOURCES))]
 }
 
 fn discard_resources(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {

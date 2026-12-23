@@ -79,7 +79,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// discard pile."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::constant(dsl::play_topmost_event_in_discard_pile()),
         dsl::constant(dsl::place_events_on_bottom_of_deck()),
     ]

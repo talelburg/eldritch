@@ -11,21 +11,21 @@ use crate::test_support::{self, MockRegistry, TEST_REGISTRIES};
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities("combat+1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Combat,
                 1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("combat-5", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Combat,
                 -5,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("maxhealth+2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::MaxHealth,
                 2,
                 ModifierScope::WhileInPlay,

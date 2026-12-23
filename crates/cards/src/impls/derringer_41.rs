@@ -34,7 +34,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// more, this attack deals +1 damage."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(2u8, IntExpr::cond(dsl::succeeded_by(2), 1, 0)),
         1,
         vec![Cost::SpendUses {

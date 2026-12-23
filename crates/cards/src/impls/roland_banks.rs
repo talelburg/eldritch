@@ -66,7 +66,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// - `[elder_sign]` effect: "+1 for each clue on your location."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::reaction_on_event(
             EventPattern::EnemyDefeated {
                 by_controller: true,

@@ -52,7 +52,7 @@ fn probe_metadata(code: &str) -> CardMetadata {
 }
 
 fn front_ability() -> Vec<Ability> {
-    vec![dsl::constant(dsl::modify(
+    dsl::abilities![dsl::constant(dsl::modify(
         Stat::Willpower,
         1,
         ModifierScope::WhileInPlay,
@@ -60,7 +60,7 @@ fn front_ability() -> Vec<Ability> {
 }
 
 fn back_ability() -> Vec<Ability> {
-    vec![dsl::constant(dsl::modify(
+    dsl::abilities![dsl::constant(dsl::modify(
         Stat::Intellect,
         2,
         ModifierScope::WhileInPlay,

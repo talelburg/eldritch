@@ -43,19 +43,19 @@ fn registries() -> Registries {
             // The fixture investigator's elder sign: `+2`, and on success gain
             // 2 resources, so both its ST.4 modifier and its ST.7 part show.
             .with_abilities(TEST_INV, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     on_success: Some(dsl::gain_resources(InvestigatorTarget::You, 2)),
                     ..TokenOutcome::modifier(IntExpr::Lit(2))
                 })]
             })
             .with_abilities(SKULL_AS_ELDER_SIGN, || {
-                vec![dsl::constant(dsl::treat_revealed_token(
+                dsl::abilities![dsl::constant(dsl::treat_revealed_token(
                     ChaosSymbol::Skull,
                     ChaosSymbol::ElderSign,
                 ))]
             })
             .with_abilities(CULTIST_AS_AUTO_FAIL, || {
-                vec![dsl::constant(dsl::treat_revealed_token(
+                dsl::abilities![dsl::constant(dsl::treat_revealed_token(
                     ChaosSymbol::Cultist,
                     ChaosSymbol::AutoFail,
                 ))]

@@ -39,7 +39,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// discard, in that order.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    let mut abilities = vec![dsl::revelation(dsl::put_into_threat_area(CODE))];
+    let mut abilities = dsl::abilities![dsl::revelation(dsl::put_into_threat_area(CODE))];
     abilities.extend(
         [
             Stat::Willpower,

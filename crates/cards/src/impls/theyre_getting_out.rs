@@ -148,7 +148,7 @@ const ACT_THREE_INDEX: usize = 2;
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(
             EventPattern::PhaseEnded {
                 phase: Phase::Enemy,

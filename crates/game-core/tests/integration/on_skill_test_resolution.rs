@@ -60,19 +60,19 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(BONUS_CLUE_SUCCESS, || {
-                vec![dsl::adds_result(
+                dsl::abilities![dsl::adds_result(
                     TestOutcome::Success,
                     dsl::discover_clue(LocationTarget::TestedLocation, 1),
                 )]
             })
             .with_abilities(BONUS_CLUE_FAILURE, || {
-                vec![dsl::adds_result(
+                dsl::abilities![dsl::adds_result(
                     TestOutcome::Failure,
                     dsl::discover_clue(LocationTarget::TestedLocation, 1),
                 )]
             })
             .with_abilities(MIXED_TRIGGERS, || {
-                vec![
+                dsl::abilities![
                     dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay)),
                     dsl::adds_result(
                         TestOutcome::Success,
@@ -81,13 +81,13 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(MODIFIER_SUCCESS, || {
-                vec![dsl::modifies_result(
+                dsl::abilities![dsl::modifies_result(
                     TestOutcome::Success,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(ADDITION_SUCCESS, || {
-                vec![dsl::adds_result(
+                dsl::abilities![dsl::adds_result(
                     TestOutcome::Success,
                     dsl::gain_resources(InvestigatorTarget::You, 2),
                 )]
@@ -108,7 +108,7 @@ fn registries() -> Registries {
                 },
             ))
             .with_abilities(HARM_FAILURE, || {
-                vec![dsl::adds_result(
+                dsl::abilities![dsl::adds_result(
                     TestOutcome::Failure,
                     dsl::deal_damage(InvestigatorTarget::You, 1u8),
                 )]

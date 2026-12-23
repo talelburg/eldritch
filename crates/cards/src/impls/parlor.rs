@@ -116,7 +116,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities).back(back_abilitie
 /// revealed.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated_as(ActionDesignator::Resign, 1, vec![], dsl::seq([])),
         dsl::constant(dsl::grant(
             GrantTarget::Card(lita_chantler::CODE),
@@ -124,7 +124,7 @@ pub fn abilities() -> Vec<Ability> {
                 lita_chantler::CODE,
                 ControlStatus::ByNoPlayer,
             )),
-            vec![lita_parley()],
+            dsl::abilities![lita_parley()],
         )),
     ]
 }
@@ -155,7 +155,7 @@ fn lita_parley() -> Ability {
 /// unrevealed, which is exactly until act 01109b reveals it.
 #[must_use]
 pub fn back_abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::restrict(
+    dsl::abilities![dsl::constant(dsl::restrict(
         Restriction::InvestigatorMovementBlocked,
     ))]
 }

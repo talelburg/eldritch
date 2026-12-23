@@ -57,13 +57,13 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_native_effect(HORROR_HERE, test_support::horror_to_each_at_this_enemy)
             .with_abilities(FOE_CODE, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::When,
                     dsl::native(HORROR_HERE),
                 )]
             })
             .with_abilities(ACT, || {
-                vec![
+                dsl::abilities![
                     on_the_foes_defeat(EventTiming::At, dsl::advance_current_act()),
                     dsl::forced_on_event(
                         EventPattern::ActAdvanced,
@@ -73,7 +73,7 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(BARREN_ACT, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::At,
                     dsl::advance_current_act(),
                 )]
@@ -84,7 +84,7 @@ fn registries() -> Registries {
                     .into()
             })
             .with_abilities(AGENDA, || {
-                vec![on_the_foes_defeat(
+                dsl::abilities![on_the_foes_defeat(
                     EventTiming::At,
                     dsl::reach_resolution(2),
                 )]

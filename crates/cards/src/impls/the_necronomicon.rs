@@ -85,7 +85,7 @@ const DISCARD_IF_EMPTY_TAG: &str = "01009:discard-if-empty";
 ///   if The Necronomicon has no horror on it, discard it."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area_with_horror(CODE, 3)),
         dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
             while_: Condition::Compare {

@@ -101,7 +101,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(weakness())
             .with_abilities(WEAKNESS, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::GameEnd,
                     EventTiming::When,
                     dsl::native(WEAKNESS_TRAUMA),
@@ -112,7 +112,7 @@ fn registries() -> Registries {
                     by_controller: false,
                     code: Some(FOE_CODE.into()),
                 };
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     defeated,
                     EventTiming::When,
                     dsl::native(HORROR_HERE),

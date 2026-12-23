@@ -38,7 +38,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// damage, and 1 horror if a non-elder-sign symbol is revealed.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(0i8, 1u8)
             .testing(SkillKind::Willpower)
             .with_reveal_clause(RevealClause {

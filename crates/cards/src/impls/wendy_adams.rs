@@ -69,7 +69,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 ///   automatically succeed instead."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::reaction_on_event(
             EventPattern::ChaosTokenRevealed,
             EventTiming::When,

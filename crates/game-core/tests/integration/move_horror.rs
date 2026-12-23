@@ -93,7 +93,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(test_investigator_card(WATCHER))
             .with_abilities(WATCHER, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::HarmPlaced {
                         kind: HarmKind::Horror,
                         scope: HarmPlacedScope::YourInvestigator,

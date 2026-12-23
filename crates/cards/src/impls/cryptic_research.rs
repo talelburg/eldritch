@@ -29,7 +29,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On play, a chosen investigator at your location draws 3 cards.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::draw_cards(
+    dsl::abilities![dsl::on_play(dsl::draw_cards(
         InvestigatorTarget::chosen_at_your_location(),
         3u8,
     ))]

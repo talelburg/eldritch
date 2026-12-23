@@ -77,7 +77,7 @@ fn registries() -> Registries {
             .with_card(asset(PLAIN_ASSET))
             .with_abilities(STAYING_EVENT, Vec::new)
             .with_abilities(REDIRECTOR, || {
-                vec![dsl::constant(Effect::PlaceEventsOnBottomOfDeck)]
+                dsl::abilities![dsl::constant(Effect::PlaceEventsOnBottomOfDeck)]
             })
             .with_abilities(PLAIN_ASSET, Vec::new)
             .build(),

@@ -56,7 +56,7 @@ const DOOMERS_ACT: CardCode = CardCode::from_static("_wd_doomers_act");
 /// *"Forced - When this enemy is defeated: Each investigator at this location
 /// takes 1 horror."*, on the enemy printed as `this`.
 fn horror_when_defeated(this: CardCode) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::EnemyDefeated {
             by_controller: false,
             code: Some(this),
@@ -87,7 +87,7 @@ fn registries() -> Registries {
             .with_abilities(SPAWN_CODE, || horror_when_defeated(SPAWN_CODE))
             .with_abilities(OTHER_SPAWN_CODE, || horror_when_defeated(OTHER_SPAWN_CODE))
             .with_abilities(DOOMER, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: false,
                         code: Some(DOOMER),
@@ -97,7 +97,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(DOOMERS_ACT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: false,
                         code: Some(DOOMER),
@@ -107,7 +107,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(MOVER, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: false,
                         code: Some(MOVER),

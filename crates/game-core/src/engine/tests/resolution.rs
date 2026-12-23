@@ -76,7 +76,7 @@ fn registries_with_probe() -> Registries {
     Registries {
         cards: MockRegistry::new()
             .with_abilities(PROBE, || {
-                vec![dsl::activated(0, vec![], dsl::native(EARN_TAG))]
+                dsl::abilities![dsl::activated(0, vec![], dsl::native(EARN_TAG))]
             })
             .with_native_effect(EARN_TAG, earn_three)
             .build(),

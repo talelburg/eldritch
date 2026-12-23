@@ -67,13 +67,13 @@ fn registries() -> Registries {
             .with_card(weakness_treachery(ONE_SHOT_A))
             .with_card(weakness_treachery(ONE_SHOT_B))
             .with_abilities(ONE_SHOT_A, || {
-                vec![dsl::revelation(dsl::gain_resources(
+                dsl::abilities![dsl::revelation(dsl::gain_resources(
                     InvestigatorTarget::You,
                     1,
                 ))]
             })
             .with_abilities(ONE_SHOT_B, || {
-                vec![dsl::revelation(dsl::gain_resources(
+                dsl::abilities![dsl::revelation(dsl::gain_resources(
                     InvestigatorTarget::You,
                     2,
                 ))]

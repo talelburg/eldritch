@@ -60,7 +60,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(skill_metadata())
             .with_abilities(SKILL, || {
-                vec![dsl::modifies_result(
+                dsl::abilities![dsl::modifies_result(
                     TestOutcome::Success,
                     dsl::boost_attack_damage(1),
                 )]

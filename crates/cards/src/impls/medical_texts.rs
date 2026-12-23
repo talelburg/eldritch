@@ -45,7 +45,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// them 1 damage on failure.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![],
         dsl::choose_investigator(

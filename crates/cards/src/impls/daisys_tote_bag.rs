@@ -33,7 +33,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// can only be used to hold \[\[Tome\]\] assets."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::additional_slots(
+    dsl::abilities![dsl::constant(dsl::additional_slots(
         Slot::Hand,
         2,
         Some(CardFilter::with_trait(TOME).and_kind(CardType::Asset)),

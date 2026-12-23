@@ -93,7 +93,7 @@ fn registries() -> Registries {
                     count: 1,
                     period: UsagePeriod::Round,
                 };
-                vec![
+                dsl::abilities![
                     dsl::forced_on_event(
                         EventPattern::EnemyAttackDamagedSelf,
                         EventTiming::When,
@@ -109,7 +109,7 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(HEARS_THE_SAME, || {
-                vec![
+                dsl::abilities![
                     dsl::forced_on_event(
                         EventPattern::EnemyAttackDamagedSelf,
                         EventTiming::When,
@@ -124,7 +124,7 @@ fn registries() -> Registries {
             })
             .with_card(fast_event_metadata())
             .with_abilities(NAMES_ATTACKER, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::EnemyAttackDamagedSelf,
                     EventTiming::When,
                     dsl::native("_ti:mark_attacker"),

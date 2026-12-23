@@ -112,7 +112,7 @@ fn with_play_and_activate_probes(registry: MockRegistry) -> MockRegistry {
         .with_card(asset(&PLAYABLE, None, None))
         .with_abilities(PLAYABLE, Vec::new)
         .with_abilities(EXHAUSTER, || -> Vec<Ability> {
-            vec![dsl::activated(
+            dsl::abilities![dsl::activated(
                 1,
                 vec![Cost::Exhaust],
                 dsl::gain_resources(InvestigatorTarget::You, 1),
@@ -138,7 +138,7 @@ fn registries() -> Registries {
             .with_card(asset(&SOAKER, Some(2), Some(2)))
             .with_card(asset(&PADDING, Some(1), None))
             .with_abilities(DECIDE, || -> Vec<Ability> {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     1,
                     vec![],
                     dsl::choose_one([
@@ -154,20 +154,20 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(FREE, || -> Vec<Ability> {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(TWO_FREE, || -> Vec<Ability> {
-                vec![
+                dsl::abilities![
                     dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 1)),
                     dsl::activated(0, vec![], dsl::gain_resources(InvestigatorTarget::You, 2)),
                 ]
             })
             .with_abilities(WHEN_REACTION, || -> Vec<Ability> {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::When,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
@@ -179,24 +179,24 @@ fn registries() -> Registries {
                     EventTiming::At,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 );
-                vec![gain.clone(), gain]
+                dsl::abilities![gain.clone(), gain]
             })
             .with_abilities(AFTER_FORCED, || -> Vec<Ability> {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::After,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(AT_HORROR, || -> Vec<Ability> {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(AFTER_HORROR, || -> Vec<Ability> {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::HarmPlaced {
                         kind: HarmKind::Horror,
                         scope: HarmPlacedScope::YourInvestigator,
@@ -213,7 +213,7 @@ fn registries() -> Registries {
 
 /// `[action]: Gain 1 resource.`
 fn gain_one_as_an_action() -> Vec<Ability> {
-    vec![dsl::activated(
+    dsl::abilities![dsl::activated(
         1,
         vec![],
         dsl::gain_resources(InvestigatorTarget::You, 1),

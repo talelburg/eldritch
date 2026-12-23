@@ -110,7 +110,7 @@ fn ended(phase: dsl::Phase, tag: &'static str) -> Ability {
 }
 
 fn boundary_markers() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         started(dsl::Phase::Mythos, "mark:start-mythos"),
         started(dsl::Phase::Investigation, "mark:start-investigation"),
         started(dsl::Phase::Enemy, "mark:start-enemy"),

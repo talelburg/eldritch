@@ -65,7 +65,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// - `[elder_sign]` effect: "+1 for each horror on Agnes Baker."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::reaction_on_event(
             EventPattern::HarmPlaced {
                 kind: HarmKind::Horror,

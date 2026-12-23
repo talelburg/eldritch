@@ -70,7 +70,7 @@ const BOARD_BUILD: &str = "01108:board-build";
 /// 01108's Forced on-advance reverse: build the Act-1 board.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::ActAdvanced,
         EventTiming::After,
         dsl::native(BOARD_BUILD),

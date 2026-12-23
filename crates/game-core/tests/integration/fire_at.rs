@@ -56,35 +56,35 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(FORCED_A, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     mark(1),
                 )]
             })
             .with_abilities(FORCED_B, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     mark(2),
                 )]
             })
             .with_abilities(REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     mark(3),
                 )]
             })
             .with_abilities(RESOLVES, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     dsl::reach_resolution(1),
                 )]
             })
             .with_abilities(PHASE_END, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::PhaseEnded {
                         phase: dsl::Phase::Enemy,
                     },
@@ -93,7 +93,7 @@ fn registries() -> Registries {
                 )]
             })
             .with_abilities(UPKEEP_END, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::PhaseEnded {
                         phase: dsl::Phase::Upkeep,
                     },

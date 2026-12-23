@@ -542,7 +542,7 @@ fn probe_registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(AFTER_YOU_DEFEAT.as_str(), || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: true,
                         code: None,
@@ -552,7 +552,7 @@ fn probe_registries() -> Registries {
                 )]
             })
             .with_abilities(AFTER_ANY_DEFEAT.as_str(), || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::EnemyDefeated {
                         by_controller: false,
                         code: None,

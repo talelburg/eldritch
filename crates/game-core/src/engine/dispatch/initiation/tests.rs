@@ -120,7 +120,7 @@ const NOT_PRINTED: u8 = 21;
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities(PRIMITIVES, || {
-            vec![
+            dsl::abilities![
                 reaction(live()),
                 reaction(inert()),
                 reaction(live()).with_eligibility(dsl::native_condition(OPEN_TAG)),
@@ -147,18 +147,18 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
                 }]),
             ]
         })
-        .with_abilities(COSTED_EVENT, || vec![reaction(live())])
-        .with_abilities(PLAYED_LIVE, || vec![dsl::on_play(live())])
-        .with_abilities(PLAYED_INERT, || vec![dsl::on_play(inert())])
+        .with_abilities(COSTED_EVENT, || dsl::abilities![reaction(live())])
+        .with_abilities(PLAYED_LIVE, || dsl::abilities![dsl::on_play(live())])
+        .with_abilities(PLAYED_INERT, || dsl::abilities![dsl::on_play(inert())])
         .with_abilities(PLAYED_SHUT_TAG, || {
-            vec![dsl::on_play(live()).with_eligibility(dsl::native_condition(SHUT_TAG))]
+            dsl::abilities![dsl::on_play(live()).with_eligibility(dsl::native_condition(SHUT_TAG))]
         })
         .with_abilities(UNIQUE_EVENT, || {
-            vec![reaction(live()), dsl::on_play(live())]
+            dsl::abilities![reaction(live()), dsl::on_play(live())]
         })
-        .with_abilities(SAME_TITLE_ASSET, || vec![reaction(live())])
+        .with_abilities(SAME_TITLE_ASSET, || dsl::abilities![reaction(live())])
         .with_abilities(EVENT_BAN, || {
-            vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
+            dsl::abilities![dsl::constant(dsl::restrict(Restriction::CannotPlay(
                 CardType::Event,
             )))]
         })

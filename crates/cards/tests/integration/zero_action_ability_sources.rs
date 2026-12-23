@@ -138,7 +138,7 @@ const ACTIONS: u8 = 3;
 /// "offered in a window" and "not offered in a window" differ only in the
 /// action cost.
 fn probe_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated(
             0,
             vec![],

@@ -43,7 +43,7 @@ fn advance_native(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 }
 
 fn advance_reaction() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::RoundEnded,
         EventTiming::When,
         dsl::native("test:advance"),
