@@ -56,39 +56,45 @@ pub const CODE: CardCode = CardCode::from_static("01050");
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
     .effects(&[
-        (MOVE, move_to_revealed_location),
-        (ENGAGE, engage_ready_enemies),
+        (TAGS.move_you, move_to_revealed_location),
+        (TAGS.engage, engage_ready_enemies),
     ])
-    .conditions(&[(CAN_RESOLVE, can_resolve)]);
+    .conditions(&[(TAGS.can_resolve, can_resolve)]);
 
-/// Native tag: move to a revealed location with no enemies.
-const MOVE: &str = "01050:move";
-/// Native tag: the engagement rule, once the card has resolved.
-const ENGAGE: &str = "01050:engage";
-/// Native-condition tag, the play's eligibility: engaged with an enemy, or a
-/// destination to move to.
-const CAN_RESOLVE: &str = "01050:can-resolve";
+/// The native tags a version of Elusive registers under its own code.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Tags {
+    /// Native tag: move to one of the version's `Destinations`.
+    pub(super) move_you: &'static str,
+    /// Native tag: the engagement rule, once the card has resolved.
+    pub(super) engage: &'static str,
+    /// Native-condition tag, the play's eligibility: engaged with an enemy, or
+    /// a destination to move to.
+    pub(super) can_resolve: &'static str,
+}
+
+/// The printed card's tags.
+const TAGS: Tags = Tags {
+    move_you: "01050:move",
+    engage: "01050:engage",
+    can_resolve: "01050:can-resolve",
+};
 
 /// On play: disengage from each enemy engaged with you, move, then let the
 /// engagement rule catch up.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    abilities_with(MOVE, ENGAGE, CAN_RESOLVE)
+    abilities_with(TAGS)
 }
 
-/// A version of Elusive's one ability, naming the version's own native tags:
-/// its move, its engagement step and its eligibility.
-pub(super) fn abilities_with(
-    move_tag: &'static str,
-    engage_tag: &'static str,
-    can_resolve_tag: &'static str,
-) -> Vec<Ability> {
+/// A version of Elusive's one ability, naming the version's own native `tags`.
+pub(super) fn abilities_with(tags: Tags) -> Vec<Ability> {
     vec![dsl::on_play(dsl::seq([
         dsl::for_each(EnemySet::EngagedWithYou, dsl::disengage(EnemyTarget::Each)),
-        dsl::native(move_tag),
-        dsl::native(engage_tag),
+        dsl::native(tags.move_you),
+        dsl::native(tags.engage),
     ]))
-    .with_eligibility(dsl::native_condition(can_resolve_tag))]
+    .with_eligibility(dsl::native_condition(tags.can_resolve))]
 }
 
 /// Which locations with no enemies a version of Elusive moves you to.

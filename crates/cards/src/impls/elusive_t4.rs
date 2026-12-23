@@ -36,7 +36,7 @@ use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::GameState;
 
-use crate::impls::elusive::{self, Destinations};
+use crate::impls::elusive::{self, Destinations, Tags};
 
 /// Elusive 01050's code, on the taboo lists from the fourth.
 pub const CODE: CardCode = CardCode::from_static("01050-t4");
@@ -44,24 +44,23 @@ pub const CODE: CardCode = CardCode::from_static("01050-t4");
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
     .effects(&[
-        (MOVE, move_to_connecting_location),
-        (ENGAGE, elusive::engage_ready_enemies),
+        (TAGS.move_you, move_to_connecting_location),
+        (TAGS.engage, elusive::engage_ready_enemies),
     ])
-    .conditions(&[(CAN_RESOLVE, can_resolve)]);
+    .conditions(&[(TAGS.can_resolve, can_resolve)]);
 
-/// Native tag: move to a connecting location with no enemies.
-const MOVE: &str = "01050-t4:move";
-/// Native tag: the engagement rule, once the card has resolved.
-const ENGAGE: &str = "01050-t4:engage";
-/// Native-condition tag, the play's eligibility: engaged with an enemy, or a
-/// destination to move to.
-const CAN_RESOLVE: &str = "01050-t4:can-resolve";
+/// This version's tags.
+const TAGS: Tags = Tags {
+    move_you: "01050-t4:move",
+    engage: "01050-t4:engage",
+    can_resolve: "01050-t4:can-resolve",
+};
 
 /// On play: disengage from each enemy engaged with you, move, then let the
 /// engagement rule catch up.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    elusive::abilities_with(MOVE, ENGAGE, CAN_RESOLVE)
+    elusive::abilities_with(TAGS)
 }
 
 fn move_to_connecting_location(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
