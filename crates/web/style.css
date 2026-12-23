@@ -928,7 +928,7 @@ a { color: var(--accent); }
 .update-checking { font-style: italic; opacity: 0.7; }
 .deck-difference { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.8rem; }
 .changed-cards { margin: 0.2rem 0 0; padding-left: 1.1rem; }
-.list-change { margin: 0; }
+.list-change { margin: 0.6rem 0; }
 .update-choices { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
 /* What the campaign guide prints, over the board. The resolution of a finished
