@@ -20,7 +20,7 @@ use wasm_bindgen_test::*;
 use web::store::ConnStatus;
 
 use crate::campaign_page::{after_the_gathering_with, mount_page, page_arrives};
-use crate::common::{self, arrives, BoardHandle, YOU};
+use crate::common::{self, arrives, BoardHandle, Run, Style, YOU};
 use crate::lobby::{click, texts, SAM};
 
 /// Resolution 1: the house burns.
@@ -171,7 +171,7 @@ async fn each_of_the_gatherings_endings_opens_with_its_own_story_and_instruction
 }
 
 /// The runs of each instruction in the overlay.
-fn instructions(handle: &BoardHandle) -> Vec<Vec<(String, &'static str)>> {
+fn instructions(handle: &BoardHandle) -> Vec<Vec<Run>> {
     common::all(
         &handle.root,
         &format!("{OVERLAY} .resolution-instructions li"),
@@ -190,19 +190,19 @@ async fn the_story_and_what_the_log_records_are_in_italics_and_killed_is_in_bold
         &handle.root,
         &format!("{OVERLAY} .resolution-story p"),
     ));
-    assert!(matches!(&story[..], [(_, "italic")]), "{story:?}");
+    assert!(matches!(&story[..], [(_, Style::Italic)]), "{story:?}");
 
     let instructions = instructions(&handle);
     let records = "In your Campaign Log, record that ".to_owned();
     assert_eq!(
         instructions[0],
         [
-            (records, "upright"),
+            (records, Style::Upright),
             (
                 "Lita was forced to find others to help her cause".to_owned(),
-                "italic"
+                Style::Italic
             ),
-            (".".to_owned(), "upright"),
+            (".".to_owned(), Style::Upright),
         ]
     );
     assert_eq!(
@@ -210,9 +210,9 @@ async fn the_story_and_what_the_log_records_are_in_italics_and_killed_is_in_bold
         [
             (
                 "Each investigator who has not resigned is ".to_owned(),
-                "upright"
+                Style::Upright
             ),
-            ("killed".to_owned(), "bold"),
+            ("killed".to_owned(), Style::Bold),
         ]
     );
     assert!(!in_overlay(&handle, ":is(h2, p, li)").concat().contains('*'));
@@ -383,7 +383,10 @@ async fn the_campaign_page_opens_the_same_text_with_only_close() {
     assert_eq!(instructions.len(), 4);
     assert_eq!(
         instructions[0][1],
-        ("your house has burned to the ground".to_owned(), "italic")
+        (
+            "your house has burned to the ground".to_owned(),
+            Style::Italic
+        )
     );
     assert_eq!(in_overlay(&handle, ".resolution-happened li"), HAPPENED);
     assert_eq!(in_overlay(&handle, "button"), ["Close"]);

@@ -280,23 +280,34 @@ pub(crate) fn computed(el: &Element, property: &str) -> String {
         .expect("the property")
 }
 
-/// The text under `el` as a reader sees it set: each run of one style, with
-/// `"upright"`, `"italic"`, `"bold"` or `"bold italic"`.
+/// How a run of text is set, as a reader sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Style {
+    Upright,
+    Italic,
+    Bold,
+    BoldItalic,
+}
+
+/// A run of text in one style.
+pub(crate) type Run = (String, Style);
+
+/// The text under `el`, in runs of one style each.
 ///
 /// Read from the computed style, so a test injects the stylesheet first.
-pub(crate) fn styled_runs(el: &Element) -> Vec<(String, &'static str)> {
-    let mut runs: Vec<(String, &'static str)> = Vec::new();
+pub(crate) fn styled_runs(el: &Element) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
     add_styled_runs(el, &mut runs);
     runs
 }
 
-fn add_styled_runs(el: &Element, runs: &mut Vec<(String, &'static str)>) {
+fn add_styled_runs(el: &Element, runs: &mut Vec<Run>) {
     let weight: f64 = computed(el, "font-weight").parse().expect("a number");
     let style = match (weight >= 600.0, computed(el, "font-style") == "italic") {
-        (false, false) => "upright",
-        (false, true) => "italic",
-        (true, false) => "bold",
-        (true, true) => "bold italic",
+        (false, false) => Style::Upright,
+        (false, true) => Style::Italic,
+        (true, false) => Style::Bold,
+        (true, true) => Style::BoldItalic,
     };
     let nodes = el.child_nodes();
     for node in (0..nodes.length()).filter_map(|i| nodes.item(i)) {

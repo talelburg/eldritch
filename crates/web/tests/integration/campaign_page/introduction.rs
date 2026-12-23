@@ -15,7 +15,7 @@ use web::store::ConnStatus;
 use web_sys::Element;
 
 use super::{mount_page, page_arrives, tals_page_with, PICKS};
-use crate::common::{self, BoardHandle, YOU};
+use crate::common::{self, BoardHandle, Style, YOU};
 use crate::double_click::click_counted;
 use crate::lobby::connection::{connection_becomes, locked};
 use crate::lobby::{mount_lobby, tals_ready_lobby_with_picks, texts, SAM};
@@ -91,9 +91,9 @@ async fn the_story_is_in_italics_and_the_rest_upright_with_its_titles_in_italics
         .collect();
 
     for story in &paragraphs[..3] {
-        assert!(matches!(&story[..], [(_, "italic")]), "{story:?}");
+        assert!(matches!(&story[..], [(_, Style::Italic)]), "{story:?}");
     }
-    let [(title, "italic"), (says, "upright"), (game, "italic"), (_, "upright"), (again, "italic"), (end, "upright")] =
+    let [(title, Style::Italic), (says, Style::Upright), (game, Style::Italic), (_, Style::Upright), (again, Style::Italic), (end, Style::Upright)] =
         &paragraphs[3][..]
     else {
         panic!("three titles in upright text: {:?}", paragraphs[3]);
@@ -103,7 +103,7 @@ async fn the_story_is_in_italics_and_the_rest_upright_with_its_titles_in_italics
     assert_eq!([game, again], ["Arkham Horror: The Card Game"; 2]);
     assert_eq!(end, " core set.");
     assert!(
-        matches!(&paragraphs[4][..], [(_, "upright")]),
+        matches!(&paragraphs[4][..], [(_, Style::Upright)]),
         "{:?}",
         paragraphs[4]
     );
@@ -127,7 +127,7 @@ async fn each_step_opens_in_bold_with_its_number_and_no_marker_is_visible() {
             "3. Choose difficulty level.",
             "4. Assemble the campaign chaos bag.",
         ]
-        .map(|open| (open.to_owned(), "bold"))
+        .map(|open| (open.to_owned(), Style::Bold))
     );
     assert!(!in_overlay(&handle, ":is(h2, p, li)").concat().contains('*'));
 }

@@ -50,9 +50,10 @@ on every page with its bounding box, and nothing about how it is set. The font
 runs are `pdftohtml -xml -i -zoom 1 -noroundcoord` output: the same text again,
 each run of it marked bold or italic, at the geometry's scale. Committing them
 is what makes the conversion reproducible on a machine with no poppler
-installed, since poppler's output is not stable across versions. The PDF is kept as the pinned original, which any question about
-the conversion's fidelity is settled against. Nobody should read it in normal
-work; that is what the markdown is for.
+installed, since poppler's output is not stable across versions. The PDF is
+kept as the pinned original, which any question about the conversion's fidelity
+is settled against. Nobody should read it in normal work; that is what the
+markdown is for.
 
 ## Layout
 
@@ -100,8 +101,8 @@ can be interrupted by a marker, so search for a shorter one if it finds nothing.
 ## How the conversion works
 
 `scripts/ffg-campaign-guide.py`, standard library only. `convert` reads the
-committed raw files; `convert --pdf <pdf>` regenerates both first and is the only
-path that needs poppler. It builds on `scripts/ffg_geometry.py`, the
+committed raw files; `convert --pdf <pdf>` regenerates both first and is the
+only path that needs poppler. It builds on `scripts/ffg_geometry.py`, the
 document-independent core it shares with the Official FAQ's converter
 (`../official-faq/SOURCE.md` describes that core). What is here is each
 guide's own, as one `Guide` value: its measurements, icon map, file split,
@@ -249,8 +250,9 @@ would break does not hold:
 - Campaign Setup's steps read 1–4;
 - every file exists, which means every part title was found.
 
-The two-column pages, 2–7, were also read against the rendered PDF, before the
-conversion carried emphasis.
+The two-column pages, 2–7, were also read against the rendered PDF, and so was
+the emphasis on pp. 1–7. How a full stop is set is too small to see there, and
+rests on the font runs.
 
 ## Refreshing
 

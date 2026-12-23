@@ -66,10 +66,10 @@ fn line_view(line: GuideLine) -> AnyView {
 pub(crate) fn text_view(text: &str) -> Vec<AnyView> {
     let mut views = Vec::new();
     let mut italic = false;
-    for (nth, run) in text.split("**").enumerate() {
-        let bold = nth % 2 == 1;
-        for (nth, piece) in run.split('*').enumerate() {
-            if nth > 0 {
+    for (doubles, run) in text.split("**").enumerate() {
+        let bold = doubles % 2 == 1;
+        for (singles, piece) in run.split('*').enumerate() {
+            if singles > 0 {
                 italic = !italic;
             }
             if piece.is_empty() {

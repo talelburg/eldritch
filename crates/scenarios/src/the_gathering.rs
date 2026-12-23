@@ -354,8 +354,8 @@ const INTRODUCTION: Passage = &[
     ),
 ];
 
-/// Printed under Resolution 2 and Resolution 3. No resolution prints its full
-/// stop in italics.
+/// Printed under Resolution 2 and Resolution 3. The entry for no resolution
+/// sets the full stop in italics too, so it has a line of its own.
 const RECORD_HOUSE_STANDING: &str =
     "In your Campaign Log, record that *your house is still standing*.";
 

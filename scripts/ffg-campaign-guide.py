@@ -432,7 +432,7 @@ def para_source(para: Para) -> Source:
     ]
 
 
-def styles_of(text: str, source: Source, icons: dict[str, str]) -> list[Style | None]:
+def take_styles(text: str, source: Source, icons: dict[str, str]) -> list[Style | None]:
     """How each character of ``text`` is set, taking them off ``source``.
 
     ``text`` is what the converter made of the characters at the front of
@@ -455,6 +455,13 @@ def styles_of(text: str, source: Source, icons: dict[str, str]) -> list[Style | 
         else:
             raise ConversionError(f"{text[:70]!r} says more than its paragraph")
     return styles
+
+
+def check_used_up(source: Source, text: str) -> None:
+    """Assert that ``text``'s blocks took every character of its paragraph."""
+    if source:
+        left = "".join(char for char, _ in source)
+        raise ConversionError(f"{text[:70]!r} leaves out {left[:70]!r}")
 
 
 def emphasised(text: str, styles: list[Style | None]) -> str:
@@ -519,6 +526,11 @@ class Block:
     # The x of the list marker, for a list item; None for anything else.
     marker_x: float | None = None
 
+    def carry_on(self, text: str, styles: list[Style | None]) -> None:
+        """Append a paragraph that continues this block's."""
+        self.text += " " + text
+        self.styles += [None, *styles]
+
     @property
     def rendered(self) -> str:
         return self.text if self.styles is None else emphasised(self.text, self.styles)
@@ -555,7 +567,7 @@ def add_body(file: File, text: str, source: Source, x0: float, guide: Guide) -> 
     previous = file.blocks[-1] if file.blocks else None
     for index, item in enumerate(render_body(text)):
         marker = None
-        styles = styles_of(item, source, guide.layout.icons)
+        styles = take_styles(item, source, guide.layout.icons)
         if item.startswith(("- ", "  - ")):
             marker = x0
         elif previous and index == 0:
@@ -564,14 +576,11 @@ def add_body(file: File, text: str, source: Source, x0: float, guide: Guide) -> 
                 and x0 >= previous.marker_x + guide.continuation_indent
             )
             if hangs or continues(previous.text, item):
-                previous.text += " " + item
-                previous.styles += [None, *styles]
+                previous.carry_on(item, styles)
                 continue
         file.add(item, styles, marker)
         previous = file.blocks[-1]
-    if source:
-        left = "".join(char for char, _ in source)
-        raise ConversionError(f"{text[:70]!r} leaves out {left[:70]!r}")
+    check_used_up(source, text)
 
 
 def assemble(guide: Guide, paras: list[tuple[Para, str]]) -> list[File]:
@@ -593,9 +602,10 @@ def assemble(guide: Guide, paras: list[tuple[Para, str]]) -> list[File]:
         elif match := LABEL.match(text):
             files[-1].add("### " + match.group(1))
             source = para_source(para)
-            styles_of(match.group(), source, guide.layout.icons)
+            take_styles(match.group(), source, guide.layout.icons)
             body = text[match.end() :]
-            files[-1].add(body, styles_of(body, source, guide.layout.icons))
+            files[-1].add(body, take_styles(body, source, guide.layout.icons))
+            check_used_up(source, text)
         else:
             add_body(files[-1], text, para_source(para), para.lines[0].x0, guide)
 

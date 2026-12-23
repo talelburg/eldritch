@@ -28,7 +28,7 @@ use scenarios::the_gathering;
 use wasm_bindgen_test::*;
 use web::store::{self, ClientState, ConnStatus};
 
-use crate::common::{self, arrives, BoardHandle, Harness, YOU};
+use crate::common::{self, arrives, BoardHandle, Harness, Run, Style, YOU};
 use crate::double_click::click_counted;
 use crate::lobby::{texts, SAM};
 use crate::more_menu::{choose, open_menu};
@@ -423,15 +423,21 @@ static MIXED_SCENARIOS: ScenarioRegistry = ScenarioRegistry {
     module_for: |id| (id.as_str() == MIXED).then_some(&MIXED_MODULE),
 };
 
-#[wasm_bindgen_test]
-async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols() {
+/// The board as Sam sees it on opening the link while the made-up scenario waits
+/// for the lead to start setup.
+async fn mount_mixed() -> BoardHandle {
     let registries = Registries {
         scenarios: &MIXED_SCENARIOS,
         ..cards::TEST_REGISTRIES
     };
     let waiting = at_the_last_mulligan(MIXED, registries).choose_from_hand(&[]);
 
-    let handle = mount_as(SAM, waiting.state(), resting_at(&waiting), registries).await;
+    mount_as(SAM, waiting.state(), resting_at(&waiting), registries).await
+}
+
+#[wasm_bindgen_test]
+async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols() {
+    let handle = mount_mixed().await;
 
     let lines: Vec<(String, String)> =
         common::all(&handle.root, &format!("{OVERLAY} :is(h2, p, li)"))
@@ -462,17 +468,11 @@ async fn a_page_keeps_the_guides_order_and_each_lines_kind_and_draws_its_symbols
 #[wasm_bindgen_test]
 async fn a_page_sets_its_bold_and_italics_one_inside_the_other_and_beside_symbols() {
     common::inject_style();
-    let registries = Registries {
-        scenarios: &MIXED_SCENARIOS,
-        ..cards::TEST_REGISTRIES
-    };
-    let waiting = at_the_last_mulligan(MIXED, registries).choose_from_hand(&[]);
-
-    let handle = mount_as(SAM, waiting.state(), resting_at(&waiting), registries).await;
+    let handle = mount_mixed().await;
 
     let lines = common::all(&handle.root, &format!("{OVERLAY} :is(p, li)"));
-    let runs: Vec<Vec<(String, &str)>> = lines.iter().map(common::styled_runs).collect();
-    let set = |line: &[(&str, &'static str)]| -> Vec<(String, &'static str)> {
+    let runs: Vec<Vec<Run>> = lines.iter().map(common::styled_runs).collect();
+    let set = |line: &[(&str, Style)]| -> Vec<Run> {
         line.iter()
             .map(|&(text, style)| (text.to_owned(), style))
             .collect()
@@ -481,25 +481,25 @@ async fn a_page_sets_its_bold_and_italics_one_inside_the_other_and_beside_symbol
         runs[runs.len() - 3..],
         [
             set(&[
-                ("A story of ", "italic"),
-                ("dread", "bold italic"),
-                (" and", "italic"),
-                (" m", "upright"),
-                (", told.", "italic"),
+                ("A story of ", Style::Italic),
+                ("dread", Style::BoldItalic),
+                (" and", Style::Italic),
+                (" m", Style::Upright),
+                (", told.", Style::Italic),
             ]),
             set(&[
-                ("Easy (", "bold"),
-                ("a story", "bold italic"),
-                ("):", "bold"),
-                (" +1, m.", "upright"),
+                ("Easy (", Style::Bold),
+                ("a story", Style::BoldItalic),
+                ("):", Style::Bold),
+                (" +1, m.", Style::Upright),
             ]),
             set(&[
-                ("Find a ", "upright"),
-                ("Madness", "bold italic"),
-                (" weakness, m", "upright"),
-                (" or ", "bold"),
-                ("worse", "bold italic"),
-                (".", "upright"),
+                ("Find a ", Style::Upright),
+                ("Madness", Style::BoldItalic),
+                (" weakness, m", Style::Upright),
+                (" or ", Style::Bold),
+                ("worse", Style::BoldItalic),
+                (".", Style::Upright),
             ]),
         ]
     );
