@@ -8,7 +8,8 @@
 //! left"*). The killing scenario's ending has the shape of The Gathering's
 //! Resolution 3: *"Each investigator who has not resigned is killed."* and
 //! *"If the lead investigator was killed, choose an investigator to earn the
-//! Lita Chantler card."*, so it kills everyone and offers her to nobody.
+//! Lita Chantler card."*, so it kills everyone in the game and offers her to
+//! nobody.
 
 use card_dsl::card_data::CardCode;
 use cards::impls::{daisy_walker, lita_chantler, roland_banks, wendy_adams};
@@ -359,8 +360,9 @@ async fn daisy_outlived_the_ending_that_killed_roland() -> TwoMembers {
 }
 
 /// The guide's *"choose an investigator to earn the Lita Chantler card"* sets
-/// no limit: Daisy, used by an abandoned game and sitting out, is given her,
-/// and has her at the Start that seats her again. Roland, killed, is refused.
+/// no limit: Daisy, used by an abandoned game and sitting out, is given Lita,
+/// and the Start that seats Daisy again includes the card. Roland, killed, is
+/// refused.
 #[tokio::test]
 async fn the_creator_gives_lita_to_an_investigator_only_an_abandoned_game_seated() {
     let mut members = daisy_outlived_the_ending_that_killed_roland().await;
