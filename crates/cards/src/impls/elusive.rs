@@ -39,7 +39,7 @@
 //!
 //! The taboo version, [`elusive_t4`](crate::impls::elusive_t4), moves you
 //! somewhere else and is otherwise this card, so the steps here take the
-//! version's [`Destinations`].
+//! version's `Destinations`.
 //!
 //! All rulings: <https://arkhamdb.com/card/01050>.
 
