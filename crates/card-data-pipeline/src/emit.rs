@@ -23,7 +23,7 @@ pub(crate) fn emit(cards: &[CardMetadata]) -> String {
          CardCode, CardKind, CardMetadata, Class, ClueValue, HealthValue, Prey, PreyDirection,\n    \
          PreyMeasure, SkillIcons, SkillKind, Skills, Slot, Spawn, SpawnLocation, UseKind, Uses,\n    \
          WeaknessKind,\n};\n\n\
-         /// Every card from the pinned snapshot, sorted by code.\n\
+         /// Every corpus card and every taboo version of one, sorted by code.\n\
          #[must_use]\n\
          pub fn all_cards() -> Vec<CardMetadata> {\n    vec![\n",
     );

@@ -44,6 +44,7 @@ pub mod generated;
 pub mod impls;
 pub mod night_of_the_zealot_log;
 pub mod reprints;
+pub mod taboo;
 pub mod weakness_pool;
 
 /// All card metadata in the Eldritch corpus, lazily initialized on
