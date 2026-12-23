@@ -335,17 +335,17 @@ fn additional_actions(
     // board gives one of the investigator's cards counts too (no corpus card
     // grants one).
     let mut pool: Vec<AdditionalAction> =
-        abilities_in_effect::constants_of(state, cards, investigator)
-            .into_iter()
-            .filter(|(instance, _)| !inv.grants_spent_this_turn.contains(instance))
-            .filter_map(|(instance, ability)| match ability.effect {
-                Effect::AdditionalActionWhileInPlay { restriction } => Some(AdditionalAction {
-                    restriction,
-                    origin: AdditionalActionOrigin::InPlay(instance),
-                }),
-                _ => None,
-            })
-            .collect();
+        abilities_in_effect::constants_of(state, cards, investigator, |effect| match effect {
+            Effect::AdditionalActionWhileInPlay { restriction } => Some(restriction),
+            _ => None,
+        })
+        .into_iter()
+        .filter(|(instance, _)| !inv.grants_spent_this_turn.contains(instance))
+        .map(|(instance, restriction)| AdditionalAction {
+            restriction,
+            origin: AdditionalActionOrigin::InPlay(instance),
+        })
+        .collect();
     pool.extend(
         inv.additional_actions_this_turn
             .iter()

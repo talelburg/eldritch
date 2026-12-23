@@ -79,28 +79,23 @@ fn granter_abilities() -> Vec<Ability> {
     dsl::abilities![
         dsl::constant(dsl::grant(
             GrantTarget::Card(RECIPIENT.into()),
-            Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
             dsl::abilities![
                 granted_activation(),
                 // A **granted grant**. The sweep reads printed abilities only,
                 // so this one never reaches SECOND_HAND.
                 dsl::constant(dsl::grant(
                     GrantTarget::Card(SECOND_HAND.into()),
-                    None,
                     dsl::abilities![granted_activation()],
                 )),
             ],
-        )),
+        ))
+        .with_condition(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
         // Ability 1: a `Grant` sitting under an *activated* trigger, so the
         // "inspected, never executed" contract can be driven from the menu.
         dsl::activated(
             1,
             vec![],
-            dsl::grant(
-                GrantTarget::SelfCard,
-                None,
-                dsl::abilities![granted_activation()]
-            ),
+            dsl::grant(GrantTarget::SelfCard, dsl::abilities![granted_activation()]),
         ),
     ]
 }
@@ -110,13 +105,13 @@ fn granter_abilities() -> Vec<Ability> {
 fn needs_you_abilities() -> Vec<Ability> {
     dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::Card(RECIPIENT.into()),
-        Some(Condition::Compare {
-            quantity: Quantity::CluesAtControllerLocation,
-            op: CmpOp::Gt,
-            value: 0,
-        }),
         dsl::abilities![granted_activation()],
-    ))]
+    ))
+    .with_condition(Condition::Compare {
+        quantity: Quantity::CluesAtControllerLocation,
+        op: CmpOp::Gt,
+        value: 0,
+    })]
 }
 
 /// The board: the investigator standing at [`HERE`], whose location card is
@@ -377,7 +372,6 @@ const BACK_GRANTER: &str = "GRANTBCK";
 fn back_granter_abilities() -> Vec<Ability> {
     dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::Card(RECIPIENT.into()),
-        None,
         dsl::abilities![granted_activation()],
     ))]
 }

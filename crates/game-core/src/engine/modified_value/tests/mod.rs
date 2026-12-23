@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, BlankTarget, ControlStatus, GrantTarget, IntExpr, Quantity};
+use card_dsl::dsl::{self, BlankTarget, Condition, ControlStatus, GrantTarget, IntExpr, Quantity};
 
 use super::*;
 use crate::state::{
@@ -12,6 +12,7 @@ use crate::test_support::{
 };
 
 mod blank;
+mod condition;
 mod determination;
 mod difficulty;
 mod fold;
@@ -59,8 +60,9 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
             dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Intellect,
                 1,
-                ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
-            ))]
+                ModifierScope::WhileInPlay,
+            ))
+            .with_condition(Condition::SkillTestKind(SkillTestKind::Investigate))]
         })
         .with_abilities("willpower-plus-1-this-test-only", || {
             dsl::abilities![dsl::constant(dsl::modify(
@@ -113,7 +115,6 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         .with_abilities("grants-combat-to-recipient", || {
             dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("grant-recipient".into()),
-                None,
                 dsl::abilities![dsl::constant(dsl::modify(
                     Stat::Combat,
                     1,
@@ -139,7 +140,6 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         .with_abilities("grants-elder-sign", || {
             dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("elder-sign-clues-here".into()),
-                None,
                 dsl::abilities![dsl::elder_sign(IntExpr::Lit(5))],
             ))]
         })
@@ -151,23 +151,27 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         .with_abilities("self-granting-combat", || {
             dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::SelfCard,
-                Some(dsl::control_status(
-                    "self-granting-combat",
-                    ControlStatus::ByAPlayer,
-                )),
                 dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::EachInvestigatorAtSourceLocation,
                     Stat::Combat,
                     1,
                     ModifierScope::WhileInPlay,
                 ))],
+            ))
+            .with_condition(dsl::control_status(
+                "self-granting-combat",
+                ControlStatus::ByAPlayer,
             ))]
         })
 }
 
 fn mock_registry() -> &'static CardRegistry {
-    static CARDS: LazyLock<&'static CardRegistry> =
-        LazyLock::new(|| with_grant_probes(with_probe_abilities(MockRegistry::new())).build());
+    static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
+        condition::with_condition_probes(with_grant_probes(with_probe_abilities(
+            MockRegistry::new(),
+        )))
+        .build()
+    });
     *CARDS
 }
 

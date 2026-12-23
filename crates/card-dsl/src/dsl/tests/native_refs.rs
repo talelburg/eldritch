@@ -70,12 +70,17 @@ fn an_ability_with_no_natives_references_nothing() {
 fn a_granted_abilitys_native_eligibility_is_reported_as_a_condition() {
     let granted = reaction_on_event(EventPattern::RoundEnded, EventTiming::When, Effect::Cancel)
         .with_eligibility(native_condition("x:granted-gate"));
-    let ability = Ability::from(constant(grant(
-        GrantTarget::SelfCard,
-        None,
-        abilities![granted],
-    )));
+    let ability = Ability::from(constant(grant(GrantTarget::SelfCard, abilities![granted])));
     assert_eq!(ability.native_refs(), [condition_ref("x:granted-gate")]);
+}
+
+#[test]
+fn a_constants_native_condition_is_reported_as_a_condition() {
+    let ability = Ability::from(
+        constant(modify(Stat::Willpower, 1, ModifierScope::WhileInPlay))
+            .with_condition(native_condition("x:while")),
+    );
+    assert_eq!(ability.native_refs(), [condition_ref("x:while")]);
 }
 
 #[test]

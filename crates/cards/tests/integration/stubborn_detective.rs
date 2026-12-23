@@ -73,7 +73,6 @@ fn cards() -> &'static CardRegistry {
             .with_abilities(GRANTS_ROLAND, || {
                 dsl::abilities![dsl::constant(dsl::grant(
                     GrantTarget::Card(roland_banks::CODE),
-                    None,
                     dsl::abilities![dsl::activated(
                         1,
                         Vec::new(),

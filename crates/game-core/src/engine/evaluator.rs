@@ -1891,11 +1891,10 @@ pub(crate) fn eval_int_expr(
 
 /// Apply an [`Effect::Modify`].
 ///
-/// Most scopes are passive contributions queried elsewhere:
+/// The scope decides:
 ///
-/// - [`ModifierScope::WhileInPlay`] / [`ModifierScope::WhileInPlayDuring`]:
-///   the constant-modifier query walks `cards_in_play` and reads
-///   abilities directly. Reaching `modify` with one of these
+/// - [`ModifierScope::WhileInPlay`]: the constant-modifier query walks the
+///   board and reads abilities directly. Reaching `modify` with it
 ///   means a card author put a constant-flavored modifier under a
 ///   non-constant trigger (an `OnPlay`/`Activated` ability whose
 ///   effect *is* a `Modify` with constant scope), which doesn't fit
@@ -1983,16 +1982,14 @@ fn modify(
             );
             EngineOutcome::Done
         }
-        ModifierScope::WhileInPlay | ModifierScope::WhileInPlayDuring(_) => {
-            EngineOutcome::Rejected {
-                reason: format!(
-                    "Modify with constant scope ({scope:?}) in an ability that isn't constant is \
-                     not applied via the evaluator; declare it with dsl::constant so the \
-                     constant-modifier query picks it up. Stat = {stat:?}, delta = {delta}."
-                )
-                .into(),
-            }
-        }
+        ModifierScope::WhileInPlay => EngineOutcome::Rejected {
+            reason: format!(
+                "Modify with constant scope ({scope:?}) in an ability that isn't constant is \
+                 not applied via the evaluator; declare it with dsl::constant so the \
+                 constant-modifier query picks it up. Stat = {stat:?}, delta = {delta}."
+            )
+            .into(),
+        },
     }
 }
 
@@ -3052,14 +3049,10 @@ pub fn play_is_prohibited(
     investigator: InvestigatorId,
     card_type: CardType,
 ) -> bool {
-    abilities_in_effect::constants_of(state, registry, investigator)
-        .iter()
-        .any(|(_, a)| {
-            matches!(
-                a.effect,
-                Effect::Restrict(Restriction::CannotPlay(t)) if t == card_type
-            )
-        })
+    let bans = abilities_in_effect::constants_of(state, registry, investigator, |effect| {
+        (effect == Effect::Restrict(Restriction::CannotPlay(card_type))).then_some(())
+    });
+    !bans.is_empty()
 }
 
 /// The extra action cost `investigator` pays to perform `action_class`,
@@ -3102,18 +3095,16 @@ pub fn pending_action_surcharge(
     };
     let mut extra: u8 = 0;
     let mut to_mark = Vec::new();
-    for (instance, a) in abilities_in_effect::constants_of(state, registry, investigator) {
-        let Effect::Restrict(Restriction::ExtraActionCost {
-            actions,
-            first_each_round,
-        }) = &a.effect
-        else {
-            continue;
-        };
-        if !actions.contains(&action_class) {
-            continue;
-        }
-        if *first_each_round {
+    let surcharges =
+        abilities_in_effect::constants_of(state, registry, investigator, |effect| match effect {
+            Effect::Restrict(Restriction::ExtraActionCost {
+                actions,
+                first_each_round,
+            }) if actions.contains(&action_class) => Some(first_each_round),
+            _ => None,
+        });
+    for (instance, first_each_round) in surcharges {
+        if first_each_round {
             if inv.action_surcharge_spent_this_round.contains(&instance) {
                 continue;
             }

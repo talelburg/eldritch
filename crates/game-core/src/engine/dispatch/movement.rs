@@ -47,15 +47,20 @@ use card_dsl::dsl::{Ability, CardFilter, Effect, Restriction};
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::abilities_in_effect;
-use crate::state::{Enemy, GameState, LocationId};
+use crate::engine::modified_value::ReadContext;
+use crate::state::{AbilitySource, Enemy, GameState, LocationId};
 
 /// Whether `loc` carries a constant [`Restriction`] that passes `bites` — on
 /// the location's own in-effect side, or on any card attached to it.
 ///
 /// Read the way `play_is_prohibited` reads constant restrictions: a
 /// constant ability whose effect is `Effect::Restrict(r)` with
-/// `bites(r)`. A predicate rather than an equality, because a restriction can
-/// carry data the reader inspects (the enemy side's exemption filter).
+/// `bites(r)`, and whose condition then holds. A predicate rather than an
+/// equality, because a restriction can carry data the reader inspects (the
+/// enemy side's exemption filter).
+///
+/// A location has no "you", so a condition that needs one never holds here,
+/// one about the mover included.
 ///
 /// **TODO(#826): this does not read
 /// [`Location::cards_at_location`](crate::state::Location::cards_at_location).**
@@ -75,24 +80,36 @@ fn location_carries_restriction(
     loc: LocationId,
     bites: impl Fn(&Restriction) -> bool,
 ) -> bool {
-    let carries = |abilities: &[Ability]| {
+    let context = ReadContext::from_state(state);
+    let carries = |abilities: &[Ability], source: AbilitySource| {
         abilities
             .iter()
             .filter_map(Ability::as_constant)
-            .any(|constant| matches!(&constant.effect, Effect::Restrict(got) if bites(got)))
+            .any(|constant| {
+                matches!(&constant.effect, Effect::Restrict(got) if bites(got))
+                    && abilities_in_effect::condition_holds(
+                        state,
+                        reg,
+                        context,
+                        constant.condition.as_ref(),
+                        None,
+                        source,
+                    )
+            })
     };
-    if carries(abilities_in_effect::location_abilities_or_empty(
-        state, reg, loc,
-    )) {
+    if carries(
+        abilities_in_effect::location_abilities_or_empty(state, reg, loc),
+        AbilitySource::Location(loc),
+    ) {
         return true;
     }
     let Some(location) = state.locations.get(&loc) else {
         return false;
     };
-    location
-        .attachments
-        .iter()
-        .any(|att| reg.abilities_for(&att.code).is_some_and(&carries))
+    location.attachments.iter().any(|att| {
+        reg.abilities_for(&att.code)
+            .is_some_and(|abilities| carries(abilities, AbilitySource::InPlay(att.instance_id)))
+    })
 }
 
 /// Whether `enemy` may move into `loc`.

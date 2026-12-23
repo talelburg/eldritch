@@ -32,12 +32,11 @@
 //!
 //! Three things about the shape are load-bearing:
 //!
-//! - **The condition is a field on the `Grant`, never an `Effect::If` around
-//!   it.** A gated grant is silently invisible to the sweep, exactly as a gated
-//!   `Effect::Modify` is invisible to the modifier sweep (TODO(#679): sweep a
-//!   conditional constant modifier). A wrapped grant fails the card tests in
-//!   `crates/cards/tests/integration/lita_parley.rs`, because nobody is offered
-//!   the Parley.
+//! - **The condition is on the constant, never an `Effect::If` around the
+//!   grant.** A constant's effect is inspected rather than executed, so a
+//!   wrapped grant is silently invisible to the sweep. It fails the card tests
+//!   in `crates/cards/tests/integration/lita_parley.rs`, because nobody is
+//!   offered the Parley.
 //! - **The gate is board-global.** *"not controlled by a player"* asks about
 //!   Lita and about nobody's "you" — which is what lets it be answered at all,
 //!   since the sweep evaluates a grant's condition against the *recipient's*
@@ -122,11 +121,11 @@ pub fn abilities() -> Vec<Ability> {
         dsl::activated_as(ActionDesignator::Resign, 1, vec![], dsl::seq([])),
         dsl::constant(dsl::grant(
             GrantTarget::Card(lita_chantler::CODE),
-            Some(dsl::control_status(
-                lita_chantler::CODE,
-                ControlStatus::ByNoPlayer,
-            )),
             dsl::abilities![lita_parley()],
+        ))
+        .with_condition(dsl::control_status(
+            lita_chantler::CODE,
+            ControlStatus::ByNoPlayer,
         )),
     ]
 }

@@ -1700,8 +1700,8 @@ impl Ability {
     /// namespace it resolves in — the `cards` crate's corpus test checks each
     /// one is registered.
     ///
-    /// Walks the whole ability: a constant's effect; a chaos symbol ability's
-    /// outcome; an initiated ability's eligibility, its action designator and
+    /// Walks the whole ability: a constant's condition and its effect; a chaos
+    /// symbol ability's outcome; an initiated ability's eligibility, its action designator and
     /// its effect. It descends into every [`Effect`], [`Condition`] and
     /// [`IntExpr`] those hold, granted abilities included. The matches carry no
     /// wildcard arms, so a new variant does not compile until someone decides
@@ -1716,7 +1716,12 @@ impl Ability {
 
     fn collect_native_refs<'a>(&'a self, refs: &mut Vec<NativeRef<'a>>) {
         match self {
-            Self::Constant(ConstantAbility { effect }) => effect.collect_native_refs(refs),
+            Self::Constant(ConstantAbility { condition, effect }) => {
+                if let Some(condition) = condition {
+                    condition.collect_native_refs(refs);
+                }
+                effect.collect_native_refs(refs);
+            }
             Self::ChaosSymbol(
                 ChaosSymbolAbility::ElderSign { outcome }
                 | ChaosSymbolAbility::ScenarioSymbol { outcome, .. },
@@ -1751,13 +1756,50 @@ impl From<InitiatedAbility> for Ability {
 /// no costs, limit or eligibility. The engine reads its effect where the answer
 /// depends on it and never executes it.
 ///
-/// Built by [`constant`].
+/// Built by [`constant`], and [`with_condition`](Self::with_condition) for one
+/// that is not always on.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ConstantAbility {
+    /// The printed *"while …"* or *"during …"*: whether this constant is on at
+    /// all. `None` is always on. `glossary/Ability.md`: *"Some constant
+    /// abilities continuously seek a specific condition, denoted by words such
+    /// as "during" or "while.""*
+    ///
+    /// Every reader of a constant checks it, whatever the effect, and checks it
+    /// **last**, once the effect and who it reaches both match. So a condition
+    /// may read a modified value other than the one its own constant modifies.
+    ///
+    /// - **"You"** is the investigator the constant reaches, or the controller
+    ///   of the card it reaches. An enemy, a location or a card nobody controls
+    ///   has none, and a condition that needs a "you" doesn't hold there. A
+    ///   board-global one ([`Condition::ControlStatus`]) is answered anyway.
+    /// - **"This card"** ([`Quantity::HorrorOnSource`]) is the card that has
+    ///   the ability: the one it is printed on, or for a constant inside an
+    ///   [`Effect::Grant`], the card that gained it.
+    /// - **[`Condition::SkillTestKind`]** is answered from the read's context,
+    ///   not the live game: a value read *outside a test* doesn't count a
+    ///   *"while investigating"* bonus even during an investigation.
+    ///
+    /// It is a field here, never an [`Effect::If`] around the effect: a
+    /// constant's effect is inspected rather than executed, so a wrapped one is
+    /// silently invisible to its reader.
+    ///
+    /// *"While you are at …"* and *"while you are engaged with …"* are not
+    /// conditions. They say who the constant reaches (`glossary/You_Your.md`).
+    pub condition: Option<Condition>,
     /// What the card contributes while in play, most commonly an
     /// [`Effect::Modify`] in [`ModifierScope::WhileInPlay`].
     pub effect: Effect,
+}
+
+impl ConstantAbility {
+    /// Set the [`condition`](Self::condition) this constant is on under.
+    #[must_use]
+    pub fn with_condition(mut self, condition: Condition) -> Self {
+        self.condition = Some(condition);
+        self
+    }
 }
 
 /// A **chaos symbol** ability: what a symbol on a revealed chaos token does,
@@ -2126,20 +2168,10 @@ impl Effect {
                     effect.collect_native_refs(refs);
                 }
             }
-            Effect::Grant {
-                condition,
-                abilities,
-                ..
-            } => {
-                if let Some(condition) = condition {
-                    condition.collect_native_refs(refs);
-                }
+            Effect::Grant { abilities, .. } => {
                 for ability in abilities {
                     ability.collect_native_refs(refs);
                 }
-            }
-            Effect::Restrict(Restriction::CannotLeavePlay { while_ }) => {
-                while_.collect_native_refs(refs);
             }
             Effect::GainResources { .. }
             | Effect::DiscoverClue { .. }
@@ -2161,7 +2193,8 @@ impl Effect {
                 Restriction::CannotPlay(_)
                 | Restriction::ExtraActionCost { .. }
                 | Restriction::EnemyMovementBlocked { .. }
-                | Restriction::InvestigatorMovementBlocked,
+                | Restriction::InvestigatorMovementBlocked
+                | Restriction::CannotLeavePlay,
             )
             | Effect::SearchDeck { .. }
             | Effect::AttachSelfToLocation
@@ -2788,32 +2821,15 @@ pub enum Effect {
     /// > \[Lita Chantler 01117\] While you control Lita Chantler, she gains:
     /// > "Each investigator at your location gets +1 \[combat\]. …"
     ///
-    /// # The condition is a field, not an `Effect::If` around it
-    ///
-    /// **`Effect::If { then: Grant }` is silently invisible to the sweep.** A
-    /// constant ability's effect is inspected, never executed, so it cannot
-    /// borrow the evaluator's control flow: there is no resolution in flight
-    /// and the "else" of *"this ability applies"* is silence. A constant effect
-    /// that wants a condition carries it as data. The alternative — teaching a
-    /// sweep to see through `Effect::If` — is an open gap for
-    /// [`Modify`](Self::Modify) (TODO(#679): a conditional constant modifier is
-    /// skipped by the modified-value sweep), and two sweeps with different traversal
-    /// power would give two answers to *"does this constant effect apply"*.
-    /// A wrapped grant fails the granting card's card tests, because the ability
+    /// The *"while …"* is the [`ConstantAbility::condition`] of the constant
+    /// that grants, never an [`If`](Self::If) around this effect. The "you" in
+    /// it is the **recipient's** controller, and "this card" is the granter. A
+    /// wrapped grant fails the granting card's card tests, because the ability
     /// is never there to use: `lita_parley.rs` and `lita_chantler.rs` in
     /// `crates/cards/tests/integration/`.
-    ///
-    /// # Who "you" is
-    ///
-    /// The sweep evaluates `condition` against the **recipient's** controller,
-    /// which is `None` for a card in play under nobody's control. A condition
-    /// that needs a "you" does not hold against `None`; a board-global one
-    /// ([`Condition::ControlStatus`]) is answered anyway.
     Grant {
         /// Which card receives the abilities.
         to: GrantTarget,
-        /// When the grant applies. `None` grants unconditionally.
-        condition: Option<Condition>,
         /// The granted abilities, in printed order. The engine's
         /// `AbilityAddress::Granted { sub }` indexes this vector, so its order
         /// is part of the addressing.
@@ -3123,21 +3139,14 @@ pub enum ModifierAudience {
 
 /// How long an [`Effect::Modify`] applies.
 ///
-/// Most cards land in `WhileInPlay` (Holy Rosary's
-/// unconditional +1 willpower) or `WhileInPlayDuring(...)` (Magnifying
-/// Glass's *"You get +1 \[intellect\] while investigating."* — the qualifier
-/// that gates most +stat assets in Core+Dunwich). Commit-time buffs use
-/// `ThisSkillTest`.
+/// A constant's is `WhileInPlay` (Holy Rosary's +1 willpower); a *"while
+/// investigating"* on it is the [`ConstantAbility::condition`], not a scope.
+/// Commit-time buffs use `ThisSkillTest`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModifierScope {
     /// Active for as long as the modifier's card is in play. Used by
-    /// unqualified constant abilities (Holy Rosary).
+    /// constant abilities (Holy Rosary).
     WhileInPlay,
-    /// Like [`WhileInPlay`](Self::WhileInPlay) but the modifier only
-    /// contributes when the current skill test is of the given kind.
-    /// Magnifying Glass's *"You get +1 \[intellect\] while investigating."*
-    /// is `WhileInPlayDuring(SkillTestKind::Investigate)`.
-    WhileInPlayDuring(SkillTestKind),
     /// Active until the current skill test resolves. Used by
     /// commit-time bonuses and action abilities like Hyperawareness.
     ThisSkillTest,
@@ -3236,13 +3245,12 @@ pub enum Restriction {
     /// text names no investigator characteristic, so this variant carries
     /// none.
     InvestigatorMovementBlocked,
-    /// The card this restriction is printed on cannot leave play while
-    /// `while_` holds (The Necronomicon 01009: *"It cannot leave play while it
-    /// has 1 or more horror on it."*). `while_` is evaluated with the card as
-    /// its source, so [`Quantity::HorrorOnSource`] reads the card's own horror.
+    /// The card this restriction is printed on cannot leave play (The
+    /// Necronomicon 01009: *"It cannot leave play while it has 1 or more horror
+    /// on it."*, whose *"while"* is the [`ConstantAbility::condition`]).
     ///
     /// **Inspected, not executed** — the leave-play router in `game-core`
-    /// reads it and refuses every exit while it holds, since
+    /// reads it and refuses every exit while it is on, since
     /// `glossary/Cannot.md` makes no exception: *"The word "cannot" is
     /// absolute, and cannot be countermanded by other abilities."* A slot
     /// make-room never offers the card. Elimination is the one override. The
@@ -3250,10 +3258,7 @@ pub enum Restriction {
     /// and removes their weaknesses from the game. The code bypasses the check
     /// in steps 1 and 4, whose drains remove what the investigator controls and
     /// discard what is left in their threat area.
-    CannotLeavePlay {
-        /// While this holds, the card stays in play.
-        while_: Condition,
-    },
+    CannotLeavePlay,
 }
 
 /// One action kind an [`Restriction::ExtraActionCost`] can surcharge.
@@ -3570,7 +3575,7 @@ impl EnemyTarget {
 // ---- conditions -----------------------------------------------
 
 /// A boolean predicate guarding an [`Effect::If`], an [`IntExpr::Cond`], a
-/// [`grant`], or an ability's [`eligibility`](InitiatedAbility::eligibility).
+/// [constant](ConstantAbility::condition), or an ability's [`eligibility`](InitiatedAbility::eligibility).
 ///
 /// A minimal set, grown per consumer under the DSL-primitive threshold;
 /// [`Native`](Self::Native) holds what it can't yet say.
@@ -3581,8 +3586,12 @@ pub enum Condition {
     /// initiated the test — Deduction's "if this skill test is
     /// successful **while investigating** …" wraps its bonus-clue
     /// effect in `If(SkillTestKind(Investigate), …)`. Holds when
-    /// there's an in-flight test whose kind matches; rejects when
+    /// there's an in-flight test whose kind matches; doesn't when
     /// no test is in flight.
+    ///
+    /// On a constant it is answered from the context the value is read in
+    /// (Magnifying Glass 01030's *"You get +1 \[intellect\] while
+    /// investigating."*): see [`ConstantAbility::condition`].
     SkillTestKind(SkillTestKind),
     /// Compare a [`Quantity`] against `value` under `op`.
     Compare {
@@ -3902,10 +3911,14 @@ macro_rules! abilities {
 }
 pub use crate::abilities;
 
-/// Construct a [`ConstantAbility`] with the given effect.
+/// Construct a [`ConstantAbility`] with the given effect, always on. Chain
+/// [`ConstantAbility::with_condition`] for a printed *"while …"*.
 #[must_use]
 pub fn constant(effect: Effect) -> ConstantAbility {
-    ConstantAbility { effect }
+    ConstantAbility {
+        condition: None,
+        effect,
+    }
 }
 
 /// An ability `trigger` initiates, with no designator, costs, limit,
@@ -4694,16 +4707,12 @@ pub fn restrict(restriction: Restriction) -> Effect {
 /// Build an [`Effect::Grant`] — the constant *"X gains: '…'"* clause.
 ///
 /// A **bare** `Grant` under [`constant`] is the only shape the grant
-/// sweep sees; wrapping one in an [`Effect::If`] makes it silently inert. Pass
-/// the gate as `condition` instead, which is what this builder's second
-/// argument is for.
+/// sweep sees; wrapping one in an [`Effect::If`] makes it silently inert. A
+/// printed *"while …"* goes on the constant, with
+/// [`ConstantAbility::with_condition`].
 #[must_use]
-pub fn grant(to: GrantTarget, condition: Option<Condition>, abilities: Vec<Ability>) -> Effect {
-    Effect::Grant {
-        to,
-        condition,
-        abilities,
-    }
+pub fn grant(to: GrantTarget, abilities: Vec<Ability>) -> Effect {
+    Effect::Grant { to, abilities }
 }
 
 /// Build an [`Effect::TakeControl`] of the in-play card printed with `code`.

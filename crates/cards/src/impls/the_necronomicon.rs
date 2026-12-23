@@ -27,7 +27,7 @@
 //! *"It cannot leave play while it has 1 or more horror on it."* is a constant
 //! `Restriction::CannotLeavePlay` whose condition reads the card's own horror
 //! (`Quantity::HorrorOnSource`). The engine's leave-play router refuses every
-//! exit while it holds, since `glossary/Cannot.md` reads *"The word "cannot" is
+//! exit while it is on, since `glossary/Cannot.md` reads *"The word "cannot" is
 //! absolute, and cannot be countermanded by other abilities."*, and a slot
 //! make-room never offers it. Crypt Chill 01167's ruling
 //! (<https://arkhamdb.com/card/01167>) names this card: *"You cannot choose and
@@ -87,13 +87,13 @@ const DISCARD_IF_EMPTY_TAG: &str = "01009:discard-if-empty";
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area_with_horror(CODE, 3)),
-        dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
-            while_: Condition::Compare {
+        dsl::constant(dsl::restrict(Restriction::CannotLeavePlay)).with_condition(
+            Condition::Compare {
                 quantity: Quantity::HorrorOnSource,
                 op: CmpOp::Ge,
                 value: 1,
             },
-        })),
+        ),
         dsl::constant(dsl::treat_revealed_token(
             ChaosSymbol::ElderSign,
             ChaosSymbol::AutoFail,

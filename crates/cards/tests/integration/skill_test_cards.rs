@@ -88,14 +88,14 @@ fn registries() -> Registries {
                 };
                 dsl::abilities![dsl::constant(dsl::grant(
                     GrantTarget::Card(RECIPIENT),
-                    Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
                     dsl::abilities![
                         dsl::activated(1, vec![], test()),
                         dsl::activated(0, vec![one_damage], test()),
                         dsl::activated(0, vec![Cost::DiscardCardFromHand], test()),
                         dsl::forced_on_event(EventPattern::EndOfTurn, EventTiming::At, test()),
                     ],
-                ))]
+                ))
+                .with_condition(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer))]
             })
             .over(&TEST_REGISTRY)
     });

@@ -135,13 +135,12 @@ pub(super) fn counted_token(
     let Some(symbol) = drawn.symbol() else {
         return drawn;
     };
-    abilities_in_effect::constants_of(cx.state, cx.cards, investigator)
-        .into_iter()
-        .find_map(|(_, ability)| match ability.effect {
-            Effect::TreatRevealedToken { from, to } if from == symbol => Some(ChaosToken::from(to)),
-            _ => None,
-        })
-        .unwrap_or(drawn)
+    abilities_in_effect::constants_of(cx.state, cx.cards, investigator, |effect| match effect {
+        Effect::TreatRevealedToken { from, to } if from == symbol => Some(ChaosToken::from(to)),
+        _ => None,
+    })
+    .first()
+    .map_or(drawn, |&(_, counted)| counted)
 }
 
 /// The chaos symbol effect a revealed token initiates, with the context its

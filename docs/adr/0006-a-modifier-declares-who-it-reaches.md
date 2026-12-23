@@ -8,7 +8,7 @@ Lita Chantler 01117 is why derivation cannot work. Her text — *"Each investiga
 
 The five variants each name a card that needs it:
 
-- `Controller` — *"You get …"*. Beat Cop 01018, Holy Rosary 01035, Magnifying Glass 01030. The overwhelming majority, and the `modify` builder's default, so no existing card declaration changed shape.
+- `Controller` — *"You get …"*. Beat Cop 01018, Holy Rosary 01059, Magnifying Glass 01030. The overwhelming majority, and the `modify` builder's default, so no existing card declaration changed shape.
 - `EachInvestigatorAtSourceLocation` — Lita Chantler 01117, Whippoorwill 02090 (*"Each investigator at Whippoorwill's location gets -1 [willpower], -1 [intellect], -1 [combat], and -1 [agility]."*), Whateley Ruins 02250 (*"Each investigator in Whateley Ruins gets -1 [willpower]."*). One audience serving an asset, an enemy and a location is the evidence that audience and placement are different axes.
 - `EachEnemyAtSourceLocation` — Cold Spring Glen 02244, *"Each enemy in Cold Spring Glen gets -1 evade."*
 - `EachEnemy` — The Ritual Begins 01144, *"Each enemy gets +1 fight and +1 evade."*

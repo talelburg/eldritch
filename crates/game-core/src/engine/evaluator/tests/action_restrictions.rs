@@ -31,13 +31,6 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
                 ModifierScope::WhileInPlay,
             ))]
         })
-        .with_abilities("intellect-plus-1-while-investigating", || {
-            dsl::abilities![dsl::constant(dsl::modify(
-                Stat::Intellect,
-                1,
-                ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
-            ))]
-        })
         .with_abilities("willpower-plus-1-this-test-only", || {
             dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,

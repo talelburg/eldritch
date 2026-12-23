@@ -18,9 +18,7 @@
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons, Slot};
-use card_dsl::dsl::{
-    self, Ability, ChaosSymbol, CmpOp, Condition, Quantity, Restriction, RevealClause,
-};
+use card_dsl::dsl::{self, Ability, ChaosSymbol, Restriction, RevealClause};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
@@ -123,13 +121,7 @@ fn registries() -> Registries {
             .with_abilities(PINNED, || {
                 let mut abilities = fight_with_skull_clause(MARK_TAG);
                 abilities.push(Ability::from(dsl::constant(dsl::restrict(
-                    Restriction::CannotLeavePlay {
-                        while_: Condition::Compare {
-                            quantity: Quantity::HorrorOnSource,
-                            op: CmpOp::Ge,
-                            value: 0,
-                        },
-                    },
+                    Restriction::CannotLeavePlay,
                 ))));
                 abilities
             })

@@ -84,18 +84,18 @@ fn slot_grants(
     reg: &CardRegistry,
     investigator: InvestigatorId,
 ) -> Vec<SlotGrant> {
-    abilities_in_effect::constants_of(state, reg, investigator)
-        .into_iter()
-        .filter_map(|(instance, ability)| match ability.effect {
-            Effect::AdditionalSlots { slot, count, only } => Some(SlotGrant {
-                source: instance,
-                slot,
-                count,
-                only,
-            }),
-            _ => None,
-        })
-        .collect()
+    abilities_in_effect::constants_of(state, reg, investigator, |effect| match effect {
+        Effect::AdditionalSlots { slot, count, only } => Some((slot, count, only)),
+        _ => None,
+    })
+    .into_iter()
+    .map(|(source, (slot, count, only))| SlotGrant {
+        source,
+        slot,
+        count,
+        only,
+    })
+    .collect()
 }
 
 /// The slots of one type an investigator has (`glossary/Slots.md`): a general

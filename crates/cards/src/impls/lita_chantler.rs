@@ -17,9 +17,9 @@
 //! characteristic (such as an icon, a trait, a keyword, or ability text), the
 //! card functions as if it possesses the gained characteristic."*
 //!
-//! The condition is a **field on the grant**, never an `Effect::If` around it:
-//! the grant sweep matches a bare `Effect::Grant` and skips a wrapped one
-//! silently (ADR 0014). [`Condition::ControlStatus`](card_dsl::dsl::Condition::ControlStatus) is board-global, which is
+//! The condition is on the **constant**, never an `Effect::If` around the
+//! grant: the grant sweep matches a bare `Effect::Grant` and skips a wrapped
+//! one silently (ADR 0014). [`Condition::ControlStatus`](card_dsl::dsl::Condition::ControlStatus) is board-global, which is
 //! what lets it be asked at all — the sweep evaluates a grant's condition
 //! against the *recipient's* controller, and the whole question here is whether
 //! she has one.
@@ -164,7 +164,6 @@ const MONSTER_ATTACKED_HERE_TAG: &str = "01117:monster-attacked-here";
 pub fn abilities() -> Vec<Ability> {
     dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::SelfCard,
-        Some(dsl::control_status(CODE, ControlStatus::ByAPlayer)),
         dsl::abilities![
             // "Each investigator at your location gets +1 [combat]."
             dsl::constant(dsl::modify_for(
@@ -188,7 +187,8 @@ pub fn abilities() -> Vec<Ability> {
             )
             .with_eligibility(dsl::native_condition(MONSTER_ATTACKED_HERE_TAG)),
         ],
-    ))]
+    ))
+    .with_condition(dsl::control_status(CODE, ControlStatus::ByAPlayer))]
 }
 
 /// *"an investigator at your location successfully attacks a `[[Monster]]`

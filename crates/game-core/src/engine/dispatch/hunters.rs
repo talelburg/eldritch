@@ -43,8 +43,8 @@ pub(super) enum PreyResolution {
 /// their modified max health ranks at 0 rather than below it.
 ///
 /// Prey resolves outside any skill test, so the read passes
-/// [`ReadContext::OutsideTest`] explicitly: only unconditional
-/// (`WhileInPlay`) modifiers apply, whatever happens to be in flight
+/// [`ReadContext::OutsideTest`] explicitly: a modifier conditioned on a test
+/// (*"while investigating"*) is left out, whatever happens to be in flight
 /// elsewhere.
 fn measure_value(
     state: &GameState,

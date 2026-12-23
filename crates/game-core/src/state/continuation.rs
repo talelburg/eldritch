@@ -1663,9 +1663,9 @@ pub struct InFlightSkillTest {
     pub investigator: InvestigatorId,
     /// Skill the test is against.
     pub skill: SkillKind,
-    /// Test kind (Investigate / Fight / Evade / Plain). Drives
-    /// [`ModifierScope::WhileInPlayDuring`](card_dsl::dsl::ModifierScope::WhileInPlayDuring)
-    /// matching during resolution.
+    /// Test kind (Investigate / Fight / Evade / Plain). Answers
+    /// [`Condition::SkillTestKind`](card_dsl::dsl::Condition::SkillTestKind)
+    /// during resolution.
     pub kind: SkillTestKind,
     /// What this test's difficulty is read *from* — never a number
     /// computed when the test started.

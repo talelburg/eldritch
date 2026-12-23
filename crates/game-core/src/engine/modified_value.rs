@@ -137,19 +137,19 @@ pub enum ModifiedQuantity {
 /// The evaluation context a read needs: whether it happens inside a
 /// skill test, and of what kind.
 ///
-/// This is the whole of the context [`ModifierScope`] can ask about, and
-/// it is derivable from the state — see [`ReadContext::from_state`]. A
+/// This is what a constant's
+/// [`Condition::SkillTestKind`](card_dsl::dsl::Condition::SkillTestKind) is
+/// answered from, and it is derivable from the state — see [`ReadContext::from_state`]. A
 /// caller passes [`OutsideTest`](Self::OutsideTest) explicitly when it
-/// wants only always-on modifiers regardless of what is in flight (prey
+/// wants a *"while investigating"* left out whatever is in flight (prey
 /// ranking, which resolves outside any test of its own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReadContext {
-    /// No skill test bears on the read: only
-    /// [`ModifierScope::WhileInPlay`] modifiers apply.
+    /// No skill test bears on the read: a constant conditioned on one is off,
+    /// and a row recorded for one doesn't count.
     OutsideTest,
-    /// The read happens during a skill test of this kind, so
-    /// [`ModifierScope::WhileInPlayDuring`] modifiers matching it apply
-    /// too.
+    /// The read happens during a skill test of this kind, so constants
+    /// conditioned on that kind are on.
     DuringTest(SkillTestKind),
 }
 
@@ -546,13 +546,21 @@ fn base_value(
 /// nothing reads that order, since [`ModifierBreakdown::total`] is a
 /// commutative fold.
 ///
-/// Matches a constant ability's **bare** `Effect::Modify`. A
-/// modifier gated on a predicate — `Effect::If { condition, then:
-/// Modify }` — is skipped. That is a card-expressiveness gap
-/// rather than a read-time one: everything matched here is re-derived
-/// at every read. Wiring it needs `Condition` variants no card can
-/// express yet *and* a decision about who "you" is for a source with no
-/// controller. TODO(#679): read a conditional constant modifier.
+/// Matches a constant ability's **bare** `Effect::Modify`. A *"while …"* on it
+/// is the constant's [`condition`](card_dsl::dsl::ConstantAbility::condition),
+/// never an `Effect::If` around the effect, which is skipped.
+///
+/// # The condition is checked last
+///
+/// The stat and the audience are matched first, so a modifier's condition may
+/// read a modified value other than the one it modifies: that read never comes
+/// back to it. One that reads its own quantity would loop, as would two
+/// modifiers whose conditions read each other's. No card has either (ADR 0014
+/// lists the rest).
+///
+/// "You" in it is the investigator whose value is read; a modifier on an enemy
+/// or a location has none, and a condition that needs one does not hold (ADR
+/// 0019).
 ///
 /// # A granted modifier is a modifier
 ///
@@ -569,13 +577,12 @@ fn base_value(
 /// card's grants is one walk, not one walk per card. Routing through the view
 /// has one consequence, deliberate:
 ///
-/// - **A grant's condition is evaluated during a modifier read.** The view
-///   answers a non-board-global condition through `eval_condition`, which could
-///   in principle ask for a modified value and re-enter this sweep. It does not
-///   today: both corpus grants — Lita's and the Parlor 01115's — condition on
-///   `Condition::ControlStatus`, which is board-global and reads no modified
-///   quantity. A future grant conditioned on a *stat* is the case that would
-///   need a depth guard.
+/// - **A grant's condition is evaluated during a modifier read**, before
+///   anything is matched against the abilities it grants. One that reads any
+///   modified value would re-enter this sweep and loop. Both corpus grants —
+///   Lita's and the Parlor 01115's — condition on `Condition::ControlStatus`,
+///   which reads no modified quantity. A future grant conditioned on a *stat*
+///   is the case that would need a depth guard.
 fn sweep(
     state: &GameState,
     registry: &CardRegistry,
@@ -584,7 +591,11 @@ fn sweep(
     context: ReadContext,
     out: &mut Vec<Contribution>,
 ) {
-    let view = AbilityView::new(state, registry);
+    let view = AbilityView::in_context(state, registry, context);
+    let you = match target {
+        ModifierTarget::Investigator(id) => Some(id),
+        ModifierTarget::Enemy(_) | ModifierTarget::Location(_) | ModifierTarget::Test => None,
+    };
     let mut visit = |code: &CardCode,
                      instance: Option<&CardInPlay>,
                      placement: Placement,
@@ -598,18 +609,22 @@ fn sweep(
             return;
         };
         for (_, ability) in &abilities {
-            let Some(Effect::Modify {
+            let Some(constant) = ability.as_constant() else {
+                continue;
+            };
+            let Effect::Modify {
                 stat,
                 delta,
                 scope,
                 audience,
-            }) = ability.as_constant().map(|constant| &constant.effect)
+            } = &constant.effect
             else {
                 continue;
             };
-            if !scope_applies(*scope, context)
+            if *scope != ModifierScope::WhileInPlay
                 || !stat_matches(*stat, quantity)
                 || !audience_reaches(state, placement, *audience, target)
+                || !view.condition_holds(constant.condition.as_ref(), you, source)
             {
                 continue;
             }
@@ -698,22 +713,6 @@ fn collect_recorded(
             },
             delta: evaluator::eval_int_expr(state, cards, &eval_ctx, delta),
         });
-    }
-}
-
-/// Whether a constant-trigger [`ModifierScope`] contributes under
-/// `context`.
-///
-/// [`WhileInPlay`](ModifierScope::WhileInPlay) is unqualified — it
-/// applies to every read. [`WhileInPlayDuring`](ModifierScope::WhileInPlayDuring)
-/// needs a test of the matching kind (Magnifying Glass 01030's *"+1
-/// \[intellect\] while investigating"*). The non-constant scopes are
-/// recorded rows, never swept.
-fn scope_applies(scope: ModifierScope, context: ReadContext) -> bool {
-    match scope {
-        ModifierScope::WhileInPlay => true,
-        ModifierScope::WhileInPlayDuring(kind) => context == ReadContext::DuringTest(kind),
-        ModifierScope::ThisSkillTest => false,
     }
 }
 
