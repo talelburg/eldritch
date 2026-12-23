@@ -973,6 +973,8 @@ a { color: var(--accent); }
 }
 .pool-name { font-weight: bold; text-align: center; }
 .pool-state { font-size: 0.8rem; text-transform: uppercase; opacity: 0.7; }
+/* The taboo list a deck is on, wherever a deck is shown. */
+.deck-taboo { margin: 0; font-size: 0.8rem; opacity: 0.8; }
 /* The random basic weakness a pick's deck lists last. */
 .pool-weakness { font-size: 0.75rem; }
 /* A pick's imported deck, read-only. */
@@ -1048,9 +1050,11 @@ a { color: var(--accent); }
 .position-trauma { font-size: 0.85rem; }
 .position-fate { font-size: 0.85rem; color: var(--weakness); }
 .position-not-updated { font-size: 0.85rem; color: var(--muted); }
-/* A deck's warnings take a line of their own under the rest of the row. */
-.seating-position:has(> .deck-warnings) { flex-wrap: wrap; }
-.seating-position > .deck-warnings { flex-basis: 100%; margin: 0; padding-left: 1.1rem; font-size: 0.85rem; }
+/* A deck's taboo list, and then its warnings, each take a line of their own
+   under the rest of the row. */
+.seating-position:has(> :is(.deck-taboo, .deck-warnings)) { flex-wrap: wrap; }
+.seating-position > :is(.deck-taboo, .deck-warnings) { flex-basis: 100%; font-size: 0.85rem; }
+.seating-position > .deck-warnings { margin: 0; padding-left: 1.1rem; }
 .position-number { font-weight: bold; opacity: 0.6; }
 /* A weakness dealt to an investigator not used yet: a small card, its whole
    image in the hover popover. */

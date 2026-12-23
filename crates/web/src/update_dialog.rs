@@ -24,7 +24,7 @@ use protocol::{card_names, ClientMessage};
 
 use crate::lobby::{self, Offer};
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{campaign_page, registry, sender};
+use crate::{campaign_page, registry, sender, taboo_lists};
 
 /// The open dialog that updates an investigator's deck.
 #[derive(Debug, Clone, PartialEq)]
@@ -231,7 +231,7 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
         phase.with(|p| {
             p.as_ref()
                 .and_then(Phase::deck)
-                .is_some_and(|checked| !checked.deck.decklist.warnings.is_empty())
+                .is_some_and(|checked| !lobby::warning_lines(&checked.deck.decklist).is_empty())
         })
     };
     let input = NodeRef::<html::Input>::new();
@@ -341,6 +341,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
             }
         })
     };
+    let taboo = deck.decklist.taboo;
     let decklist = deck.decklist;
     let notes = Memo::new(move |_| {
         store.with(|s| {
@@ -352,6 +353,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
     });
     view! {
         <p class="deck-name">{deck.name}</p>
+        {taboo_lists::list_line(taboo)}
         {lobby::lines("deck-warnings", warnings)}
         {move || lobby::lines("deck-notes", notes.get())}
         {same_cards}

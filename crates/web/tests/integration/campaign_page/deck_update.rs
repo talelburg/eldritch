@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use card_dsl::card_data::CardCode;
 use cards::decklist::{DeckNote, ImportRefusal, UnplayableCard};
 use cards::impls::{haunted, paranoia};
+use cards::taboo;
 use game_core::engine::EngineOutcome;
 use game_core::state::{GameStateBuilder, InvestigatorFate};
 use game_core::test_support::seat;
@@ -31,6 +32,7 @@ use super::{ended_page, mount_page, page_arrives, record_mut, tals_page_with, us
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
 use crate::lobby::notes::{warn, WARNINGS};
+use crate::lobby::taboo_lists::newer_list_warning;
 use crate::lobby::{click, imported, sent, texts, DAISY, ROLAND, SAM};
 
 /// The button on a row.
@@ -297,6 +299,49 @@ async fn a_deck_with_warnings_says_them_and_reads_use_it_anyway() {
         ["Use it anyway"]
     );
     assert!(!disabled(&handle, "use-deck"));
+}
+
+/// The warning is worked out from the list's number, so the stored warnings
+/// are empty.
+#[wasm_bindgen_test]
+async fn a_checked_deck_on_a_newer_list_than_eldritch_has_reads_use_it_anyway() {
+    let newest = taboo::newest_list();
+    for (list, warnings, button) in [
+        (newest + 1, vec![newer_list_warning()], "Use it anyway"),
+        (newest, vec![], "Use this deck"),
+    ] {
+        let (handle, check) = opened_on_daisy().await;
+
+        answers(
+            &handle,
+            check,
+            upgrade_with(|checked| checked.deck.decklist.taboo = Some(list)),
+        )
+        .await;
+
+        assert_eq!(texts(&handle, &dialog(".deck-warnings li")), warnings);
+        assert_eq!(texts(&handle, &dialog("button.use-deck")), [button]);
+        assert!(!disabled(&handle, "use-deck"));
+    }
+}
+
+#[wasm_bindgen_test]
+async fn a_checked_deck_on_a_taboo_list_says_which_and_one_on_none_says_nothing() {
+    for (list, expected) in [(Some(10), vec!["Taboo list 10"]), (None, vec![])] {
+        let (handle, check) = opened_on_daisy().await;
+
+        answers(
+            &handle,
+            check,
+            upgrade_with(|checked| checked.deck.decklist.taboo = list),
+        )
+        .await;
+
+        assert_eq!(
+            texts(&handle, &dialog(".deck-name + .deck-taboo")),
+            expected
+        );
+    }
 }
 
 /// The notes the dialog shows on the page of `view` for Daisy's upgrade, when

@@ -27,7 +27,7 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, DeckRefused, Screen, Store};
-use crate::{delete_campaign, registry, sender, url};
+use crate::{delete_campaign, registry, sender, taboo_lists, url};
 
 /// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
 ///
@@ -596,8 +596,8 @@ pub(crate) fn Checklist(
     }
 }
 
-/// An imported deck, read-only: its name, its warnings and its notes, then
-/// each card it holds with its count, in code order, then the random basic
+/// An imported deck, read-only: its name, its taboo list if it is on one, its
+/// warnings and its notes, then each card it holds with its count, in code order, then the random basic
 /// weakness Begin campaign draws.
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
@@ -626,6 +626,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .collect();
     view! {
         <p class="deck-name">{deck.name}</p>
+        {taboo_lists::list_line(deck.decklist.taboo)}
         {warnings}
         {notes}
         <ul class="pool-deck">
@@ -635,9 +636,17 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     }
 }
 
-/// Each warning about the imported `decklist`, as [`warning_text`] words it.
+/// Each warning about the imported `decklist`: those stored with it, as
+/// [`warning_text`] words them, then that its taboo list is newer than Eldritch
+/// has, if it is ([`taboo_lists::newer_list_warning`]).
 pub(crate) fn warning_lines(decklist: &Decklist) -> Vec<String> {
-    decklist.warnings.iter().map(warning_text).collect()
+    let newer_list = decklist.taboo.and_then(taboo_lists::newer_list_warning);
+    decklist
+        .warnings
+        .iter()
+        .map(warning_text)
+        .chain(newer_list)
+        .collect()
 }
 
 /// `warning` about an imported deck, as every member is shown it.
