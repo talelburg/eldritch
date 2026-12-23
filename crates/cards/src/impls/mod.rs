@@ -16,10 +16,11 @@
 //!    list declares the module and adds its `CARD` to [`ALL`].
 //!
 //! Spell a native tag `<code>:<kebab-case>`, prefixed with the card's own
-//! code, a taboo version's included (`01050-t4:move`). The crate's corpus tests then check the registration: every tag an
-//! ability names resolves in its own namespace, every registered native is
-//! referenced, no code or tag is listed twice, and the `cards!` list names
-//! exactly the module files here, alphabetically.
+//! code, a taboo version's included (`01050-t4:move`). The crate's corpus tests
+//! then check the registration: every tag an ability names resolves in its own
+//! namespace, every registered native is referenced, no code or tag is listed
+//! twice, and the `cards!` list names exactly the module files here,
+//! alphabetically.
 //! [`REGISTRY`](crate::REGISTRY)'s playability is membership in `ALL`, so
 //! playability and registration cannot disagree.
 //!

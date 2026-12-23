@@ -607,8 +607,8 @@ pub(crate) fn Checklist(
 }
 
 /// An imported deck, read-only: its name, its taboo list if it is on one, its
-/// warnings and its notes, then each card it holds with its count, in code order, then the random basic
-/// weakness Begin campaign draws.
+/// warnings and its notes, then each card it holds with its count, in code
+/// order, then the random basic weakness Begin campaign draws.
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     let cards = registry::use_cards();
