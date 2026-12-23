@@ -140,10 +140,6 @@ fn revealing_flesh_eater_spawns_at_the_attic_engaged_with_drawer() {
         !state.encounter_discard.contains(&codes::FLESH_EATER),
         "spawned enemy must not appear in encounter_discard",
     );
-
-    // Sanity: the Attic's code is what spawn_enemy looked up.
-    let loc = state.locations.get(&attic).unwrap();
-    assert_eq!(loc.code, attic::CODE);
 }
 
 #[test]

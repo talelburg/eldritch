@@ -419,6 +419,8 @@ pub enum Continuation {
     HunterMove(HunterChoice),
     /// See [`EngagementTieFrame`].
     EngagementTie(EngagementTieFrame),
+    /// See [`SpawnChoiceFrame`].
+    SpawnChoice(SpawnChoiceFrame),
     /// See [`TurnChoiceFrame`].
     TurnChoice(TurnChoiceFrame),
     /// A suspended upkeep hand-size discard.
@@ -498,6 +500,7 @@ impl_frame!(AcknowledgeDraw, AcknowledgeDrawFrame);
 impl_frame!(SkillTest, InFlightSkillTest);
 impl_frame!(HunterMove, HunterChoice);
 impl_frame!(EngagementTie, EngagementTieFrame);
+impl_frame!(SpawnChoice, SpawnChoiceFrame);
 impl_frame!(TurnChoice, TurnChoiceFrame);
 impl_frame!(HandSizeDiscard, HandSizeDiscard);
 impl_frame!(EmitEvent, EmitEventFrame);
@@ -594,8 +597,8 @@ pub enum EncounterDisposition {
     /// A treachery: discard to its owner's discard pile (or skip, if
     /// persistent — it placed itself during its Revelation).
     Discard,
-    /// An enemy: spawn it into play at disposal, engaging the drawer
-    /// (`investigator`) per the card's spawn instruction.
+    /// An enemy: spawn it into play at disposal, as its spawn instruction says,
+    /// or engaged with the drawer (`investigator`) if it has none.
     Spawn {
         /// The drawing/controlling investigator — carried because a
         /// card effect's draw has no `EncounterDraw` frame beneath to read it
@@ -923,7 +926,7 @@ impl Continuation {
             // loop surfaces it, or steps it until it rests): the advance's flip
             // acknowledge, the forced acknowledge, a drawn encounter card's
             // acknowledge, the skill test's commit window and result pause, a
-            // substitution choice, a slot make-room pick, an effect node's
+            // substitution choice, a slot make-room pick, a spawn choice, an effect node's
             // controller pick, a defeat's `at` cell asking how the scenario ends,
             // an elimination asking which trauma to suffer (at their other steps
             // those two are sequencing, below).
@@ -950,7 +953,11 @@ impl Continuation {
             | Continuation::ClueAllocation(_)
             // Holds the asset mid-entry, in no zone (ADR 0002): discarding the
             // frame would leak the card out of every zone.
-            | Continuation::SlotDiscard(_) => (
+            | Continuation::SlotDiscard(_)
+            // Holds the drawn enemy, in no zone either. An engagement tie is
+            // cancelled because its enemy is already in place, which isn't so
+            // here.
+            | Continuation::SpawnChoice(_) => (
                 FrameActivity::Prompt,
                 ScenarioEndDisposition::Complete,
             ),
@@ -1022,7 +1029,7 @@ impl Continuation {
                 ScenarioEndDisposition::Cancel,
             ),
             // A surge chain is framework sequence; any prompt it opens (a
-            // spawn-engagement tie) sits above it.
+            // spawn choice, an engagement tie) sits above it.
             Continuation::PlayerDraw(_) => (FrameActivity::Driven, ScenarioEndDisposition::Cancel),
             // Setup's frame asks the lead to start it, then only says what
             // follows: setup itself, then round 1, neither of which happens
@@ -1174,7 +1181,9 @@ impl Continuation {
     /// - a **resolving encounter card**, on its
     ///   [`EncounterCard`](Self::EncounterCard), if `investigator` owns it: an
     ///   encounter-cardtype weakness they drew. One the encounter deck owns
-    ///   stays, and the frame's own disposal files it.
+    ///   stays, and the frame's own disposal files it. An enemy moves on to a
+    ///   [`SpawnChoice`](Self::SpawnChoice) while where it spawns is asked, and
+    ///   the same goes for it there.
     ///
     /// Taking rather than copying is what keeps the frame's own disposal from
     /// placing a card elimination has already removed from the game. Nothing
@@ -1214,7 +1223,8 @@ impl Continuation {
             }) => card
                 .take_if(|_| *player == investigator)
                 .map(|asset| (asset.code, asset.owner)),
-            Continuation::EncounterCard(EncounterCardFrame { card, owner, .. }) => {
+            Continuation::EncounterCard(EncounterCardFrame { card, owner, .. })
+            | Continuation::SpawnChoice(SpawnChoiceFrame { card, owner, .. }) => {
                 card.take_if(|_| *owner == own).map(|code| (code, own))
             }
             Continuation::SkillTest(test) => {
@@ -2847,6 +2857,89 @@ impl TiedEngagement {
     }
 }
 
+/// The choice of where a drawn enemy spawns, asked before it enters play.
+///
+/// `glossary/Spawn.md`: *"An enemy's spawn instruction resolves as the enemy
+/// enters play"* and *"If an enemy's spawn instruction has multiple valid
+/// locations, the investigator spawning that enemy decides among those
+/// locations."* So the card stays in **limbo**, on this frame, until the pick
+/// (ADR 0002). Pushed only for two or more [`candidates`](Self::candidates):
+/// none discards the card and one is taken unasked. Answering it pops the frame
+/// and spawns the enemy, and the frame beneath continues, for example the
+/// drawer's [`PlayerDraw`](Continuation::PlayerDraw) chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SpawnChoiceFrame {
+    /// The drawn enemy: see [`Continuation::take_limbo_cards`].
+    pub card: Option<CardCode>,
+    /// The card's owner, as on its [`EncounterCardFrame`].
+    pub owner: Owner,
+    /// What is chosen among, and by whom.
+    pub candidates: SpawnCandidates,
+}
+
+impl SpawnChoiceFrame {
+    /// The choice among `candidates` for `card`, owned by `owner`. The
+    /// constructor for code outside the crate, as [`EngagementTieFrame::new`]
+    /// is.
+    #[must_use]
+    pub fn new(card: CardCode, owner: Owner, candidates: SpawnCandidates) -> Self {
+        Self {
+            card: Some(card),
+            owner,
+            candidates,
+        }
+    }
+}
+
+/// What a drawn enemy's Spawn instruction leaves open: the locations it may
+/// spawn at, or the investigators it may spawn engaged with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpawnCandidates {
+    /// The legal locations, by id.
+    Locations {
+        /// The investigator spawning the enemy, who drew it and answers.
+        spawner: InvestigatorId,
+        /// The locations.
+        locations: Vec<LocationId>,
+    },
+    /// The investigators its prey leaves tied, in player order. The lead
+    /// answers (`glossary/Prey.md`).
+    Investigators(Vec<InvestigatorId>),
+}
+
+impl SpawnCandidates {
+    /// How many there are.
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Locations { locations, .. } => locations.len(),
+            Self::Investigators(investigators) => investigators.len(),
+        }
+    }
+
+    /// The candidate at `index`, in the order they are offered.
+    pub(crate) fn get(&self, index: usize) -> Option<SpawnSite> {
+        match self {
+            Self::Locations { locations, .. } => {
+                locations.get(index).copied().map(SpawnSite::Location)
+            }
+            Self::Investigators(investigators) => investigators
+                .get(index)
+                .copied()
+                .map(SpawnSite::EngagedWith),
+        }
+    }
+}
+
+/// One of a [`SpawnCandidates`]: where an enemy spawns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SpawnSite {
+    /// At this location.
+    Location(LocationId),
+    /// Engaged with this investigator, at their location.
+    EngagedWith(InvestigatorId),
+}
+
 /// The lead's choice of who takes the next Investigation turn.
 ///
 /// Pushed above the [`InvestigationPhase`](Continuation::InvestigationPhase)
@@ -3723,7 +3816,8 @@ pub struct EncounterDrawFrame {
 /// card — bumping `chain_count`, enforcing [`MAX_SURGE_CHAIN`](crate::engine),
 /// and pushing an [`EncounterCard`](Continuation::EncounterCard) frame whose
 /// disposal exposes this one again; otherwise it pops itself and advances the
-/// loop to the next drawer. A mid-chain spawn-engagement tie pushes an
+/// loop to the next drawer. A mid-chain spawn choice or engagement tie
+/// pushes a [`SpawnChoice`](Continuation::SpawnChoice) or an
 /// [`EngagementTie`](Continuation::EngagementTie) frame *above* this one. Never
 /// awaits input itself (mirrors `EncounterCard`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3751,7 +3845,8 @@ pub struct PlayerDrawFrame {
 /// **framework** disposes of the card per its [`EncounterDisposition`] and
 /// pops: a treachery (`Discard`) goes to its owner's discard pile (or — if
 /// persistent and its Revelation ran — is skipped, having placed itself); an
-/// enemy (`Spawn`) is minted into play, owned by `owner`.
+/// enemy (`Spawn`) is minted into play, owned by `owner`, or moves on to a
+/// [`SpawnChoiceFrame`] while where it spawns is asked.
 /// Suspension-reason-agnostic. Never emits `AwaitingInput`.
 ///
 /// The card is drawn from the encounter deck, or is an encounter-cardtype

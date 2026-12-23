@@ -35,6 +35,7 @@ pub use card_dsl::card_data::{SkillKind, Skills};
 pub use chaos_bag::{
     resolve_token, ChaosBag, ChaosToken, RevealedToken, TokenModifiers, TokenResolution,
 };
+pub(crate) use continuation::SpawnSite;
 pub use continuation::{
     AcknowledgeDrawFrame, AcknowledgeForcedFrame, ActionResolutionFrame, ActionResume,
     AdditionIndex, AdditionalActionChoiceFrame, AdvanceDeck, AdvanceReverseFrame, AdvanceStep,
@@ -51,9 +52,9 @@ pub use continuation::{
     PhaseStep, PlayFromHandFrame, PlayerDrawFrame, ResolutionCandidate, ResolvedTest,
     ScenarioEndDisposition, ScenarioEndFrame, ScenarioEndStep, ScenarioSetupFrame,
     ScenarioSetupStep, SkillTestFollowUp, SkillTestPosition, SkillTestStep, SlotDiscardFrame,
-    St7Result, SubstitutionPromptFrame, TailSource, TestToken, TiedEngagement, TimingMode,
-    TimingPointFrame, TimingPointWindowFrame, TimingSub, TurnChoiceFrame, UpkeepPhaseFrame,
-    UpkeepResume, Verdict, WaitingWeaknessesFrame,
+    SpawnCandidates, SpawnChoiceFrame, St7Result, SubstitutionPromptFrame, TailSource, TestToken,
+    TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
+    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Verdict, WaitingWeaknessesFrame,
 };
 pub use counter::Counter;
 // `define_id!` is used by the id submodules; kept crate-internal.

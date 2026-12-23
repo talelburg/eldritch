@@ -15,12 +15,12 @@ fn spawn_of(text: &str) -> (Option<Spawn>, Vec<String>) {
 }
 
 #[test]
-fn a_spawn_line_naming_a_location_resolves_to_its_code() {
+fn a_spawn_line_naming_a_location_carries_its_name() {
     assert_eq!(
         spawn_of("<b>Spawn</b> - Attic."),
         (
             Some(Spawn {
-                location: SpawnLocation::Specific(CardCode::from_static("01113")),
+                location: SpawnLocation::Named("Attic".to_owned()),
             }),
             vec![]
         )
@@ -32,20 +32,49 @@ fn no_spawn_line_is_no_instruction() {
     assert_eq!(spawn_of("Hunter."), (None, vec![]));
 }
 
-/// Regression for #635: an unresolved spawn clause does not collapse into the
-/// no-instruction rule, which the engine reads as "spawns engaged with the
-/// drawer". It is an explicit marker the engine refuses on, carrying the
-/// clause for the rejection message.
+/// Acolyte 01169, Wizard of the Order 01170 and Servant of Many Mouths 02224
+/// print this clause.
 #[test]
-fn an_unresolved_spawn_clause_is_unrepresented_and_noted() {
+fn any_empty_location_is_read() {
     assert_eq!(
         spawn_of("<b>Spawn</b> - Any empty location."),
         (
             Some(Spawn {
-                location: SpawnLocation::Unrepresented("Any empty location".to_owned()),
+                location: SpawnLocation::AnyEmptyLocation,
+            }),
+            vec![]
+        )
+    );
+}
+
+/// The Masked Hunter 01121b's first two lines.
+#[test]
+fn engaged_with_prey_is_read() {
+    assert_eq!(
+        spawn_of("<b>Spawn</b> - Engaged with Prey.\n<b>Prey</b> - Most clues."),
+        (
+            Some(Spawn {
+                location: SpawnLocation::EngagedWithPrey,
+            }),
+            vec![]
+        )
+    );
+}
+
+/// Regression for #635: an unmodelled spawn clause does not collapse into the
+/// no-instruction rule, which the engine reads as "spawns engaged with the
+/// drawer". It is an explicit marker the engine refuses on, carrying the
+/// clause for the rejection message. Thrall 02086 prints this one.
+#[test]
+fn an_unmodelled_spawn_clause_is_unrepresented_and_noted() {
+    assert_eq!(
+        spawn_of("<b>Spawn</b> - Location with the most clues."),
+        (
+            Some(Spawn {
+                location: SpawnLocation::Unrepresented("Location with the most clues".to_owned()),
             }),
             vec![
-                "01100 Card 01100: spawn \"Any empty location\" not resolved, \
+                "01100 Card 01100: spawn \"Location with the most clues\" not modelled, \
                  emitted SpawnLocation::Unrepresented"
                     .to_owned()
             ]
@@ -54,16 +83,16 @@ fn an_unresolved_spawn_clause_is_unrepresented_and_noted() {
 }
 
 /// "Wolf-Man" Drew 01137 prints *"Spawn - Downtown."*, and 01130 and 01131 are
-/// both Downtown.
+/// both Downtown. Which one is meant is whichever is in play, so nothing is
+/// lost.
 #[test]
-fn a_spawn_name_several_locations_share_is_noted_with_every_code() {
+fn a_spawn_name_several_locations_share_is_carried_without_a_note() {
     let downtowns = ["01131", "01130"].map(|code| {
         let mut raw = raw_of_type(code, "location");
         raw.name = Some("Downtown".to_owned());
         raw
     });
-    let mut drew = raw_with_text("01137", "enemy", "<b>Spawn</b> - Downtown.");
-    drew.name = Some("\"Wolf-Man\" Drew".to_owned());
+    let drew = raw_with_text("01137", "enemy", "<b>Spawn</b> - Downtown.");
     let Corpus { cards, notes } =
         build_corpus(downtowns.into_iter().chain([drew])).expect("all build");
     let CardKind::Enemy { spawn, .. } = &cards[2].kind else {
@@ -72,12 +101,8 @@ fn a_spawn_name_several_locations_share_is_noted_with_every_code() {
     assert_eq!(
         *spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(CardCode::from_static("01131")),
+            location: SpawnLocation::Named("Downtown".to_owned()),
         })
     );
-    let lines: Vec<String> = notes.iter().map(ToString::to_string).collect();
-    assert_eq!(
-        lines,
-        ["01137 \"Wolf-Man\" Drew: spawn \"Downtown\" names 01130 and 01131, emitted 01131"]
-    );
+    assert!(notes.is_empty(), "{notes:?}");
 }

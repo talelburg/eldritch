@@ -312,8 +312,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // - an elimination asking a defeated investigator which trauma to
             //   suffer;
             // - the choices a step pushes and then returns from (a
-            //   substitution, a hunter's or a spawn's tie, a slot make-room
-            //   pick, an additional-action choice).
+            //   substitution, a hunter's or an engagement tie, a spawn choice, a
+            //   slot make-room pick, an additional-action choice).
             //
             // Each is a prompt only at its Prompt profile value, which the
             // guard checks: an attack loop past its pick, an ending turn, or an
@@ -337,6 +337,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             | Continuation::SubstitutionPrompt(_)
             | Continuation::HunterMove(_)
             | Continuation::EngagementTie(_)
+            | Continuation::SpawnChoice(_)
             | Continuation::TurnChoice(_)
             | Continuation::SlotDiscard(_)
             | Continuation::AdditionalActionChoice(_)
@@ -373,8 +374,8 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             Continuation::SkillTest(_) => skill_test::advance(cx),
             // An encounter card re-exposed after its Revelation's
             // sub-resolution completed: dispose of the card (treachery discard
-            // / enemy spawn) and pop. An enemy spawn can suspend on an
-            // engagement tie.
+            // / enemy spawn) and pop. An enemy spawn can suspend on a spawn
+            // choice or an engagement tie.
             Continuation::EncounterCard(_) => encounter::dispose_encounter_card(cx),
             // A hand-play disposal re-exposed after its OnPlay effect resolved:
             // place the card it holds (event → discard; asset → enter play,
@@ -454,6 +455,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             | Continuation::SubstitutionPrompt(_)
             | Continuation::HunterMove(_)
             | Continuation::EngagementTie(_)
+            | Continuation::SpawnChoice(_)
             | Continuation::TurnChoice(_)
             | Continuation::SlotDiscard(_)
             | Continuation::AdditionalActionChoice(_) => {
@@ -729,6 +731,8 @@ pub(crate) fn resolve_input(
         Continuation::Effect(_) => choice::resume_effect_choice(cx, response),
         Continuation::HunterMove(_) => hunters::resume_hunter_choice(cx, response),
         Continuation::EngagementTie(_) => engagement::resume_engagement_tie(cx, response),
+        // Where a drawn enemy spawns, or with whom.
+        Continuation::SpawnChoice(_) => encounter::resume_spawn_choice(cx, response),
         Continuation::TurnChoice(_) => phases::resume_turn_choice(cx, response),
         Continuation::HandSizeDiscard(_) => phases::resume_hand_size_discard(cx, response),
         Continuation::HandDiscardCost(_) => hand_discard_cost::resume(cx, response),

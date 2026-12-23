@@ -314,7 +314,9 @@ fn health_value_lit(health: HealthValue) -> String {
 fn spawn_lit(spawn: &Spawn) -> String {
     let Spawn { location } = spawn;
     let location = match location {
-        SpawnLocation::Specific(code) => format!("Specific({})", code_lit(code)),
+        SpawnLocation::Named(name) => format!("Named({})", owned_str_lit(name)),
+        SpawnLocation::AnyEmptyLocation => "AnyEmptyLocation".to_owned(),
+        SpawnLocation::EngagedWithPrey => "EngagedWithPrey".to_owned(),
         SpawnLocation::Unrepresented(clause) => {
             format!("Unrepresented({})", owned_str_lit(clause))
         }
@@ -329,6 +331,7 @@ fn prey_lit(prey: Prey) -> String {
             let measure = match measure {
                 PreyMeasure::Skill(skill) => format!("Skill(SkillKind::{skill:?})"),
                 PreyMeasure::RemainingHealth => "RemainingHealth".to_owned(),
+                PreyMeasure::Clues => "Clues".to_owned(),
             };
             format!(
                 "Prey::Ranked {{ direction: PreyDirection::{direction:?}, \

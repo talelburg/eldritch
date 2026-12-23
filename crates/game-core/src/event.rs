@@ -379,10 +379,11 @@ pub enum Event {
     /// Emitted by the spawn path (in `engine::dispatch`) when the enemy
     /// lands in [`GameState::enemies`](crate::state::GameState::enemies).
     /// `engaged_with` is `Some(investigator)` when the spawn engaged
-    /// someone: the drawer of an enemy with no Spawn instruction, or the
-    /// investigator its prey picked at its location (Rules Reference
-    /// p.10). It is `None` when the enemy spawned at an empty location, or
-    /// when a prey tie there waits on a pick
+    /// someone: the drawer of an enemy with no Spawn instruction, the prey of
+    /// one that spawns *"Engaged with Prey"*, or the investigator its prey
+    /// picked at its location (`glossary/Enemy_Engagement.md`). It is `None`
+    /// when no investigator was there to engage, or when a prey tie there
+    /// waits on a pick
     /// ([`EngagementTieFrame`](crate::state::EngagementTieFrame)).
     ///
     /// When `engaged_with == Some(_)`, the spawn handler also emits

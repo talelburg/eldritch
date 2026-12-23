@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType, Spawn, SpawnLocation};
+use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType, Prey, Spawn, SpawnLocation};
 use card_dsl::dsl::{Ability, Effect, Trigger};
 
 use crate::action::InputResponse;
@@ -18,8 +18,8 @@ use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
     AcknowledgeDrawFrame, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame, Enemy,
-    FastWindowKind, GameState, InvestigatorId, LocationId, Owner, PhaseStep, PlayerDrawFrame,
-    Status, TiedEngagement, Zone,
+    FastWindowKind, GameState, InvestigatorId, Location, LocationId, Owner, PhaseStep,
+    PlayerDrawFrame, SpawnCandidates, SpawnChoiceFrame, SpawnSite, Status, TiedEngagement, Zone,
 };
 
 /// Hard cap on a single Mythos draw chain. Real scenarios surge ≤2
@@ -68,8 +68,8 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 /// so a `when` ability can cancel it (Ward of Protection 01065); the disposal
 /// frame beneath the condition still runs once the sequence has drained,
 /// through `dispose_encounter_card` — discarding a one-shot treachery
-/// or spawning the enemy (which may itself suspend on an engagement tie). Any
-/// other card type rejects.
+/// or spawning the enemy (which may itself suspend on a spawn choice or an
+/// engagement tie). Any other card type rejects.
 ///
 /// # The pause
 ///
@@ -267,56 +267,32 @@ pub(super) fn push_revelation(
     }
 }
 
-/// Spawn one encounter-deck enemy into play.
+/// Spawn one drawn enemy into play, where its Spawn instruction says.
 ///
 /// Called after `Event::CardRevealed` has fired and any
 /// [`Trigger::Revelation`](card_dsl::dsl::Trigger::Revelation)
-/// abilities on the enemy have resolved.
+/// abilities on the enemy have resolved. `investigator` is the drawer, who is
+/// *"the investigator spawning that enemy"*.
 ///
-/// # Spawn-location resolution
+/// # Where it spawns
 ///
-/// Rules Reference page 24, step 4 (1.4 Each investigator draws 1
-/// encounter card):
+/// An enemy with no Spawn instruction spawns engaged with its drawer, at their
+/// location, without consulting its prey (`glossary/Spawn.md`: *"If the enemy
+/// does not have a "Spawn –" instruction, the investigator drawing the enemy
+/// spawns it engaged with him/her, unless it is aloof."*).
 ///
-/// > If the card is an **enemy**, spawn it following any spawn
-/// > instruction the card bears. (A spawn instruction is any text
-/// > bearing a "spawn" precursor.) If the encountered enemy has no
-/// > spawn instruction, the enemy spawns engaged with the investigator
-/// > encountering the card and is placed in that investigator's threat
-/// > area.
+/// Any other instruction gives a list of candidates ([`spawn_candidates`]),
+/// and every shape resolves by how many there are:
 ///
-/// We model threat-area placement as
-/// `enemy.current_location = drawing investigator's location` +
-/// `engaged_with = drawing investigator`. The named-location case
-/// (`SpawnLocation::Specific`) looks the location up by its
-/// printed [`code`](crate::state::Location::code).
+/// - **None**: the enemy *"does not spawn, and is discarded instead"*
+///   (`glossary/Spawn.md`), to its owner's discard pile.
+/// - **One**: it spawns there unasked, in interactive play too, because the
+///   rules give a decision only among several.
+/// - **Several**: a [`SpawnChoiceFrame`] holds the card in limbo and asks,
+///   before the enemy enters play, since *"An enemy's spawn instruction
+///   resolves as the enemy enters play"*. [`resume_spawn_choice`] spawns it.
 ///
-/// # Engagement-on-spawn
-///
-/// Rules Reference page 10 (Enemy Engagement):
-///
-/// > Any time a ready unengaged enemy is at the same location as an
-/// > investigator, it engages that investigator, and is placed in that
-/// > investigator's threat area. If there are multiple investigators
-/// > at the same location as a ready unengaged enemy, follow the
-/// > enemy's prey instructions to determine which investigator is
-/// > engaged.
-///
-/// An enemy with no Spawn instruction engages its drawer outright, without
-/// consulting its prey (`glossary/Spawn.md`: *"If the enemy does not have a
-/// "Spawn –" instruction, the investigator drawing the enemy spawns it engaged
-/// with him/her, unless it is aloof."*).
-///
-/// A `Specific` spawn routes through the shared [`resolve_prey`] resolver:
-/// the co-located set is narrowed by the enemy's
-/// prey. `None`/`One` resolve inline (no engagement, or engage the
-/// sole/best candidate); `Tie` pushes an
-/// [`EngagementTie`](crate::state::Continuation::EngagementTie) frame of one and
-/// returns `Done`, and the `drive` loop surfaces its `PickSingle`, which the
-/// rules give the lead investigator (**Lead investigator** in `GLOSSARY.md`).
-/// When the spawn happens inside a Mythos encounter-draw chain, the drawer's
-/// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) chain beneath
-/// continues once the lead has answered.
+/// Who it engages once it has a location is [`SpawnEngagement`]'s.
 ///
 /// # Stats
 ///
@@ -324,46 +300,24 @@ pub(super) fn push_revelation(
 /// missing health is 1, and a per-investigator health is multiplied by the
 /// number of investigators in the game.
 ///
-/// # Validate-first contract
+/// # Rejections
 ///
-/// Spawn-location resolution is checked before any mutation. It has four
-/// outcomes: (1) a legal location → mint + engage (below); (2) a `Specific`
-/// location not in play → the enemy does **not** spawn and its card is placed
-/// in its owner's discard pile, returning `Done` (RR p.24 / Flesh-Eater 01118
-/// FAQ) — this is the only mutating non-spawn path; (3) a
-/// [`SpawnLocation::Unrepresented`] clause → `Rejected` with `state`/`events`
-/// unchanged, because the enemy prints a spawn instruction we cannot model and
-/// silently falling back to the no-instruction rule would apply a *different*
-/// rule; (4) the default spawn with
-/// no drawing-investigator location → `Rejected` with `state`/`events`
-/// unchanged (a state-corruption invariant, not the RR "no legal location"
-/// case). Engagement resolution never rejects: it either resolves inline or
-/// pushes the lead's engagement prompt and returns `Done`, with the enemy
-/// already minted into `state.enemies` and `Event::EnemySpawned` pushed (the
-/// pending choice carries the rest of the work to the engagement tie's
-/// resume).
+/// Both leave `state` and `events` unchanged: an instruction that is
+/// [`SpawnLocation::Unrepresented`], and an uninstructed enemy whose drawer has
+/// no location (state corruption, not the "no legal location" case).
 ///
-/// # Unmodelled spawn instructions block the draw
-///
-/// Outcome (3) is a hard stop, not a skip, and that is worth stating plainly:
-/// `apply_via` restores the pristine state on `Rejected`, so the *same* answer
-/// re-rejects rather than failing once and moving on: the draw, with the
+/// The first is a hard stop, not a skip. `apply_via` restores the pristine
+/// state on `Rejected`, so the *same* answer re-rejects: the draw, with the
 /// offending card still on top of the encounter deck, or with
 /// [`interactive_acknowledge`](GameState::interactive_acknowledge) on, the
-/// drawn card's "Resolve". Ten corpus enemies are consequently
-/// undrawable — Acolyte 01169, Wizard of the Order 01170 and Servant of Many
-/// Mouths 02224 ("Any empty location"), The Masked Hunter 01121b, Thrall 02086,
-/// Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed Shoggoth 02295 and
-/// Interstellar Traveler 02329 (one distinct clause each), plus Ruth Turner
-/// 01141, whose clause is a plain fixed-location spawn the *parser* truncates
-/// (not a missing shape; TODO(#575): parse the clause past its first period).
-///
-/// No shipped scenario seeds any of them today. TODO(#670): model the shapes,
-/// which removes the condition. The alternative — treating an unmodelled clause as
-/// the RR "no legal location" discard — was rejected deliberately: discarding
-/// is itself a rule with an observable effect on the encounter deck, and
-/// applying it because *we* cannot read the card would be the same
-/// wrong-rule-silently mistake in a new place.
+/// drawn card's "Resolve". Six corpus enemies are consequently undrawable:
+/// Thrall 02086, Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed
+/// Shoggoth 02295 and Interstellar Traveler 02329, one distinct clause each
+/// (TODO(#1794): model them), and Ruth Turner 01141, whose clause names a
+/// location the *parser* truncates (TODO(#575): parse the clause past its first
+/// period). No shipped scenario seeds any of them. Discarding such an enemy
+/// under the "no legal location" rule instead would apply a rule with an
+/// observable effect on the encounter deck because *we* cannot read the card.
 fn spawn_enemy(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -371,53 +325,41 @@ fn spawn_enemy(
     metadata: &CardMetadata,
     owner: Owner,
 ) -> EngineOutcome {
-    // Resolve the spawn location (validate-first). Only the card's `spawn`
-    // rule is read here; the full stat read + mint happens in
-    // [`spawn_enemy_at`]. A `Specific` spawn names an in-play location; an
-    // `Unrepresented` one refuses; the default rule (`None`) spawns at the
-    // drawing investigator's location.
-    let CardKind::Enemy { spawn, .. } = &metadata.kind else {
+    let CardKind::Enemy { spawn, prey, .. } = &metadata.kind else {
         return EngineOutcome::Rejected {
             reason: format!("spawn_enemy: card {code} is not an enemy").into(),
         };
     };
-    let (location_id, engages) = match spawn {
-        Some(Spawn {
-            location: SpawnLocation::Specific(loc_code),
-        }) => {
-            if let Some((id, _)) = cx
-                .state
-                .locations
-                .iter()
-                .find(|(_, loc)| loc.code == *loc_code)
-            {
-                (*id, SpawnEngagement::Prey)
-            } else {
-                // Rules Reference p.24: "If an enemy has no legal location to
-                // spawn at (for example, if its spawn instruction directs it to
-                // a specific location that is not in play …), it does not spawn,
-                // and is discarded instead." Flesh-Eater 01118 FAQ: "place that
-                // enemy card into the encounter discard pile without any further
-                // effects." So the draw resolves (`Done`) rather than rejecting:
-                // the enemy never enters play and its card goes to its owner's
-                // discard pile, with its event, like a one-shot treachery's
-                // disposal.
-                board::discard_drawn_card(cx, code, owner, drawn_from(owner));
-                return EngineOutcome::Done;
-            }
-        }
-        Some(Spawn {
-            location: SpawnLocation::Unrepresented(clause),
-        }) => {
-            // The card prints a spawn instruction we cannot model. Refusing
-            // here is the point of the variant: the alternative — the
-            // `None` arm below — is the *positive* rule for an enemy with no
-            // Spawn line at all, and applying it to, say, Acolyte 01169
-            // ("Spawn - Any empty location.") would place the enemy at the one
-            // location guaranteed not to be empty and engage the drawer. Loud
-            // refusal, matching how `PlayCard` treats an unimplemented card.
-            // TODO(#670): an unmodelled spawn clause needs a SpawnLocation variant and
-            // the spawning investigator's choice among valid locations.
+    let Some(Spawn { location }) = spawn else {
+        // The drawer is named outright, so two investigators at their location
+        // do not tie. TODO(#653): an aloof enemy spawns unengaged instead.
+        let Some(here) = cx
+            .state
+            .investigators
+            .get(&investigator)
+            .and_then(|inv| inv.current_location)
+        else {
+            return EngineOutcome::Rejected {
+                reason: format!(
+                    "spawn_enemy: drawing investigator has no location \
+                     (investigator {investigator:?})",
+                )
+                .into(),
+            };
+        };
+        return spawn_enemy_engaging(
+            cx,
+            code,
+            metadata,
+            here,
+            owner,
+            SpawnEngagement::Outright(investigator),
+        );
+    };
+    let candidates = match spawn_candidates(cx, investigator, location, *prey, owner) {
+        Ok(candidates) => candidates,
+        Err(clause) => {
+            // TODO(#1794): model the remaining clauses.
             return EngineOutcome::Rejected {
                 reason: format!(
                     "card {code} prints spawn instruction {clause:?}, which is not supported yet",
@@ -425,40 +367,195 @@ fn spawn_enemy(
                 .into(),
             };
         }
-        // `glossary/Spawn.md`: *"If the enemy does not have a "Spawn –"
-        // instruction, the investigator drawing the enemy spawns it engaged
-        // with him/her, unless it is aloof."* The drawer is named outright, so
-        // the enemy's prey is not consulted and two investigators at the
-        // drawer's location do not tie. TODO(#653): an aloof enemy
-        // spawns unengaged instead.
-        None => match cx
-            .state
-            .investigators
-            .get(&investigator)
-            .and_then(|inv| inv.current_location)
-        {
-            Some(loc) => (loc, SpawnEngagement::Drawer(investigator)),
-            None => {
-                return EngineOutcome::Rejected {
-                    reason: format!(
-                        "spawn_enemy: drawing investigator has no location \
-                         (investigator {investigator:?})",
-                    )
-                    .into(),
-                };
-            }
-        },
     };
-    spawn_enemy_engaging(cx, code, metadata, location_id, owner, engages)
+    match candidates.len() {
+        // Flesh-Eater 01118's ruling (<https://arkhamdb.com/card/01118>):
+        // *"place that enemy card into the encounter discard pile without any
+        // further effects."*
+        0 => {
+            board::discard_drawn_card(cx, code, owner, drawn_from(owner));
+            EngineOutcome::Done
+        }
+        1 => {
+            let site = candidates
+                .get(0)
+                .expect("spawn_enemy: a list of one candidate has a first");
+            spawn_enemy_at_site(cx, code, metadata, owner, site)
+        }
+        _ => {
+            cx.state
+                .continuations
+                .push(SpawnChoiceFrame::new(code, owner, candidates));
+            EngineOutcome::Done
+        }
+    }
+}
+
+/// Where the instruction `location` lets an enemy with `prey`, drawn by
+/// `spawner` and owned by `owner`, spawn. `Err` with the printed clause for one
+/// that isn't modelled.
+///
+/// The enemy itself is in limbo, so it counts at no location.
+fn spawn_candidates<'a>(
+    cx: &Cx,
+    spawner: InvestigatorId,
+    location: &'a SpawnLocation,
+    prey: Prey,
+    owner: Owner,
+) -> Result<SpawnCandidates, &'a str> {
+    let state = &*cx.state;
+    let locations = |legal: &dyn Fn(&Location) -> bool| SpawnCandidates::Locations {
+        spawner,
+        locations: state
+            .locations
+            .values()
+            .filter(|loc| legal(loc))
+            .map(|loc| loc.id)
+            .collect(),
+    };
+    Ok(match location {
+        SpawnLocation::Named(name) => locations(&|loc| loc.name == *name),
+        SpawnLocation::AnyEmptyLocation => locations(&|loc| is_empty_location(state, loc.id)),
+        SpawnLocation::EngagedWithPrey => {
+            // Everyone on the map, however far: `glossary/Prey.md` ranks by
+            // distance only an enemy that is moving.
+            let on_the_map: Vec<InvestigatorId> = cursor::player_order(state)
+                .into_iter()
+                .filter(|id| {
+                    state.investigators[id].current_location.is_some()
+                        && engagement::pursues(prey, owner, *id)
+                })
+                .collect();
+            SpawnCandidates::Investigators(
+                match hunters::resolve_prey(state, cx.cards, prey, &on_the_map) {
+                    PreyResolution::None => Vec::new(),
+                    PreyResolution::One(target) => vec![target],
+                    PreyResolution::Tie(tied) => tied,
+                },
+            )
+        }
+        SpawnLocation::Unrepresented(clause) => return Err(clause),
+    })
+}
+
+/// Whether `location` is empty. `glossary/Empty_Location.md`: *"An empty
+/// location is a location with no enemies or investigators at it."*
+///
+/// An engaged enemy counts: `glossary/Enemy_Engagement.md`, *"Each enemy in an
+/// investigator's threat area is considered to be at the same location as that
+/// investigator"*.
+fn is_empty_location(state: &GameState, location: LocationId) -> bool {
+    let here = Some(location);
+    !state.enemies.values().any(|e| e.current_location == here)
+        && !state
+            .investigators
+            .values()
+            .any(|inv| inv.current_location == here)
+}
+
+/// What a [`SpawnChoiceFrame`] asks: where the enemy it holds spawns, on the
+/// map, or with which investigator, on their cards. It names the enemy, which
+/// isn't on the board yet. One of the [prompt table](prompt::request)'s
+/// helpers.
+pub(super) fn spawn_choice_request(
+    state: &GameState,
+    cards: &CardRegistry,
+    frame: &SpawnChoiceFrame,
+) -> InputRequest {
+    let enemy = frame.card.as_ref().map_or_else(
+        || "the enemy".to_owned(),
+        |code| choice::card_name(cards, code),
+    );
+    match &frame.candidates {
+        SpawnCandidates::Locations { locations, .. } => InputRequest::pick_single(
+            format!("Choose where {enemy} spawns."),
+            choice::candidate_options(state, cards, locations, |id| OptionTarget::Location(*id)),
+        ),
+        SpawnCandidates::Investigators(tied) => InputRequest::pick_single(
+            format!("The lead investigator chooses whom {enemy} spawns engaged with."),
+            choice::candidate_options(state, cards, tied, |id| {
+                state.investigators[id].card_anchor()
+            }),
+        ),
+    }
+}
+
+/// Answer a [`SpawnChoiceFrame`]: spawn the enemy it holds at the location, or
+/// engaged with the investigator, picked. An invalid pick rejects and keeps the
+/// frame.
+pub(super) fn resume_spawn_choice(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
+    step_owned(cx, |cx, frame| {
+        resume_spawn_choice_owned(cx, frame, response)
+    })
+}
+
+/// [`resume_spawn_choice`] on the frame it was handed (ADR 0025).
+fn resume_spawn_choice_owned(
+    cx: &mut Cx,
+    frame: SpawnChoiceFrame,
+    response: &InputResponse,
+) -> Step<SpawnChoiceFrame> {
+    let InputResponse::PickSingle(OptionId(i)) = response else {
+        let reason = format!(
+            "ResolveInput: a spawn choice expects InputResponse::PickSingle, got {response:?}"
+        );
+        return Step::Reject(frame, reason.into());
+    };
+    let Some(site) = frame.candidates.get(*i as usize) else {
+        let reason = format!(
+            "ResolveInput: spawn choice option {i} out of range (0..{})",
+            frame.candidates.len()
+        );
+        return Step::Reject(frame, reason.into());
+    };
+    let SpawnChoiceFrame { card, owner, .. } = frame;
+    // Only elimination takes the card off the frame, and nobody is eliminated
+    // while this prompt is outstanding: every other input is refused.
+    let code = card.expect("resume_spawn_choice: the frame holds the card while it asks");
+    let metadata = cx
+        .cards
+        .metadata_for(&code)
+        .expect("resume_spawn_choice: the card's metadata was read when the frame was pushed");
+    Step::Done(spawn_enemy_at_site(cx, code, metadata, owner, site))
+}
+
+/// Spawn an enemy at the one candidate its instruction left, or its spawner
+/// picked: at a location, engaging by prey whoever is there, or at an
+/// investigator's location, engaged with them.
+fn spawn_enemy_at_site(
+    cx: &mut Cx,
+    code: CardCode,
+    metadata: &CardMetadata,
+    owner: Owner,
+    site: SpawnSite,
+) -> EngineOutcome {
+    let (location, engages) = match site {
+        SpawnSite::Location(location) => (location, SpawnEngagement::Prey),
+        SpawnSite::EngagedWith(investigator) => (
+            cx.state.investigators[&investigator]
+                .current_location
+                .expect("spawn_enemy_at_site: a prey candidate is on the map"),
+            SpawnEngagement::Outright(investigator),
+        ),
+    };
+    spawn_enemy_engaging(cx, code, metadata, location, owner, engages)
 }
 
 /// How a spawning enemy finds the investigator it engages.
 #[derive(Clone, Copy)]
 enum SpawnEngagement {
-    /// The investigator who drew it: an enemy with no Spawn instruction.
-    Drawer(InvestigatorId),
+    /// This investigator, whoever else is there: the drawer of an enemy with
+    /// no Spawn instruction, or the prey of one that spawns *"Engaged with
+    /// Prey"*.
+    Outright(InvestigatorId),
     /// The engagement rule among the investigators at its location, narrowed
     /// by its prey: an enemy spawned *at* a location.
+    ///
+    /// `glossary/Enemy_Engagement.md`: *"If there are multiple investigators at
+    /// the same location as a ready unengaged enemy, follow the enemy's prey
+    /// instructions to determine which investigator is engaged."* A tie is the
+    /// lead's, on an [`EngagementTie`](crate::state::Continuation::EngagementTie)
+    /// frame, with the enemy already in play.
     Prey,
 }
 
@@ -502,9 +599,9 @@ pub(super) fn spawn_enemy_at(
 }
 
 /// Mint an enemy from `metadata` at `location_id` and engage it as
-/// `engages` says: with its drawer, or by prey among the investigators
-/// there. The body of [`spawn_enemy`] and [`spawn_enemy_at`], and so the one
-/// place an enemy entering play is announced
+/// `engages` says: with an investigator named outright, or by prey among the
+/// investigators there. The body of [`spawn_enemy`] and [`spawn_enemy_at`], and
+/// so the one place an enemy entering play is announced
 /// ([`TimingEvent::EnemyEnteredPlay`]).
 fn spawn_enemy_engaging(
     cx: &mut Cx,
@@ -529,11 +626,11 @@ fn spawn_enemy_engaging(
     let prey = enemy.prey;
     cx.state.enemies.insert(enemy_id, enemy);
 
-    // Resolve engagement-on-spawn. A drawer is engaged outright. Otherwise the
-    // co-located set is narrowed by the enemy's `prey`; with `Prey::Default` a
+    // Resolve engagement-on-spawn. An investigator named outright is engaged.
+    // Otherwise the co-located set is narrowed by the enemy's `prey`; with `Prey::Default` a
     // 2+ set ties and suspends for the lead's `PickSingle`.
     let resolution = match engages {
-        SpawnEngagement::Drawer(drawer) => PreyResolution::One(drawer),
+        SpawnEngagement::Outright(target) => PreyResolution::One(target),
         SpawnEngagement::Prey => {
             let candidates = engagement::candidates(cx.state, enemy_id);
             hunters::resolve_prey(cx.state, cx.cards, prey, &candidates)
@@ -654,9 +751,9 @@ pub(super) fn encounter_draw_request() -> InputRequest {
 /// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame *above* the loop frame for that
 /// drawer's surge chain and returns [`EngineOutcome::Done`]; the `drive` loop's
 /// `PlayerDraw` arm then draws the first card. The chain may suspend on a
-/// mid-chain spawn-engagement tie (pushing an
-/// [`EngagementTie`](crate::state::Continuation::EngagementTie) frame above the `PlayerDraw`),
-/// resumed by [`resume_engagement_tie`](super::engagement::resume_engagement_tie). When
+/// mid-chain spawn choice or engagement tie (a frame above the `PlayerDraw`),
+/// resumed by [`resume_spawn_choice`] or
+/// [`resume_engagement_tie`](super::engagement::resume_engagement_tie). When
 /// the chain ends, the `PlayerDraw` frame pops and [`advance_encounter_draw`]
 /// re-prompts the next drawer, or — when drained — pops the loop frame and opens
 /// the post-1.4 `MythosAfterDraws` window. Rejections leave state untouched.
@@ -702,8 +799,8 @@ pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> En
 ///
 /// Never awaits input itself (mirrors
 /// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard));
-/// a draw may suspend on a spawn-engagement tie or reject — propagated to the
-/// caller.
+/// a draw may suspend on a spawn choice or an engagement tie, or reject —
+/// propagated to the caller.
 pub(super) fn drive_player_draw(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_player_draw_owned)
 }
@@ -732,8 +829,8 @@ fn drive_player_draw_owned(cx: &mut Cx, frame: PlayerDrawFrame) -> Step<PlayerDr
 /// card, it panics as malformed scenario data.
 ///
 /// Called only by [`drive_player_draw`] — the first draw and every surge
-/// re-draw of a drawer's chain (including after a mid-chain engagement tie
-/// resolves and the `PlayerDraw` frame is re-exposed).
+/// re-draw of a drawer's chain (including after a mid-chain spawn choice or
+/// engagement tie resolves and the `PlayerDraw` frame is re-exposed).
 ///
 /// # Rejects after the draw
 ///
@@ -887,14 +984,13 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 ///   carrying a non-`Revelation` ability) placed itself during its Revelation
 ///   and owns its own disposition, so it is skipped. Persistence is re-derived
 ///   from the registry by card code — the frame stays payload-minimal.
-/// - `Spawn` (enemy, RR p.24 step 4): re-derive the enemy metadata from the
-///   registry and [`spawn_enemy`] at the drawer's location, owned by the
-///   frame's owner. The spawn may
-///   push an engagement tie, which the `drive` loop then surfaces from the
-///   top, or reject, which is returned immediately. It may also
-///   return `Done` *without* minting an enemy — a `Specific` spawn location not
-///   in play discards the card to its owner's pile (RR p.24) — in which
-///   case the frame is spent as usual.
+/// - `Spawn` (enemy, `glossary/Spawn.md`): re-derive the enemy metadata from the
+///   registry and [`spawn_enemy`] as its instruction says, owned by the
+///   frame's owner. The spawn may push a spawn choice, which takes the card
+///   over, or an engagement tie; the `drive` loop surfaces either from the
+///   top. It may reject, which is returned immediately. It may also return
+///   `Done` *without* minting an enemy, when no location in play is legal and
+///   the card is discarded. The frame is spent in every case.
 ///
 /// A frame whose card elimination has taken (a drawn weakness whose bearer was
 /// defeated mid-resolution,
@@ -963,10 +1059,10 @@ fn dispose_encounter_card_owned(
                 };
                 return Step::Reject(frame, reason.into());
             };
-            // An engagement tie pushes its `EngagementTie` frame and returns
-            // `Done`, and the `drive` loop surfaces the tie from the top. A
-            // mid-Mythos tie sits above the drawer's `PlayerDraw`, which
-            // continues the chain once the tie's frame pops after the pick.
+            // A spawn choice or an engagement tie pushes its frame and returns
+            // `Done`, and the `drive` loop surfaces it from the top. Mid-Mythos
+            // it sits above the drawer's `PlayerDraw`, which continues the
+            // chain once the frame pops after the pick.
             // A reject propagates.
             Step::Done(spawn_enemy(cx, investigator, card, metadata, owner))
         }

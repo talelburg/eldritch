@@ -9,7 +9,7 @@ use card_dsl::card_data::{
     SpawnLocation,
 };
 use cards::codes;
-use cards::impls::{attic, cellar, mob_enforcer, silver_twilight_acolyte, stubborn_detective};
+use cards::impls::{mob_enforcer, silver_twilight_acolyte, stubborn_detective};
 
 fn enemy(code: &CardCode) -> CardKind {
     cards::REGISTRY
@@ -91,7 +91,7 @@ fn flesh_eater_spawns_at_attic() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(attic::CODE),
+            location: SpawnLocation::Named("Attic".to_owned()),
         }),
     );
 }
@@ -113,7 +113,7 @@ fn icy_ghoul_spawns_at_cellar() {
     assert_eq!(
         spawn,
         Some(Spawn {
-            location: SpawnLocation::Specific(cellar::CODE),
+            location: SpawnLocation::Named("Cellar".to_owned()),
         }),
     );
 }
@@ -185,34 +185,44 @@ fn swarm_of_rats_is_a_hunter() {
     assert_eq!(quantity, 3);
 }
 
-/// Regression for #635: a Spawn clause the pipeline cannot resolve is recorded
-/// as unmodelled, not as a missing Spawn line.
+/// Regression for #635: a Spawn clause the pipeline cannot model is recorded
+/// as unmodelled, not as a missing Spawn line, which is the positive rule for
+/// a card printing none (`glossary/Spawn.md`: *"If an enemy has no spawn
+/// instruction, it spawns engaged with the investigator who drew it."*).
+///
+/// These are all of them: five Dunwich enemies (TODO(#1794): model their
+/// clauses) and Ruth Turner 01141, whose *"St. Mary's Hospital"* the parser
+/// cuts at its first period (TODO(#575): parse the whole name).
 #[test]
-fn acolyte_carries_its_unmodelled_spawn_clause_not_a_missing_one() {
-    // Acolyte 01169 prints "<b>Spawn</b> - Any empty location." — a
-    // clause the pipeline cannot resolve to a location code. The corpus must
-    // record that as `SpawnLocation::Unrepresented`, *not* as `spawn: None`,
-    // which is the positive rule for a card printing no Spawn line at all
-    // (`data/rules-reference/rules/glossary/Spawn.md`: "If an enemy has no
-    // spawn instruction, it spawns engaged with the investigator who drew
-    // it."). Wizard of the Order 01170 and Servant of Many Mouths 02224
-    // print the same clause.
-    for code in [
-        codes::ACOLYTE,
-        codes::WIZARD_OF_THE_ORDER,
-        codes::SERVANT_OF_MANY_MOUTHS,
-    ] {
-        let CardKind::Enemy { spawn, .. } = enemy(&code) else {
-            panic!("{code} is an enemy")
-        };
-        assert_eq!(
-            spawn,
-            Some(Spawn {
-                location: SpawnLocation::Unrepresented("Any empty location".to_owned()),
-            }),
-            "{code} must carry its unmodelled spawn clause",
-        );
-    }
+fn only_six_enemies_carry_an_unmodelled_spawn_clause() {
+    let unmodelled: Vec<(&str, &str)> = cards::all()
+        .iter()
+        .filter_map(|card| match &card.kind {
+            CardKind::Enemy {
+                spawn:
+                    Some(Spawn {
+                        location: SpawnLocation::Unrepresented(clause),
+                    }),
+                ..
+            } => Some((card.name.as_str(), clause.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        unmodelled,
+        [
+            ("Ruth Turner", "St"),
+            ("Thrall", "Location with the most clues"),
+            ("Lupine Thrall", "Farthest location from you"),
+            (
+                "Emergent Monstrosity",
+                "The location to your right (or your location if there is no location to your \
+                 right)"
+            ),
+            ("Crazed Shoggoth", "Nearest [[Altered]] location"),
+            ("Interstellar Traveler", "Any [[Extradimensional]] location"),
+        ]
+    );
 }
 
 #[test]

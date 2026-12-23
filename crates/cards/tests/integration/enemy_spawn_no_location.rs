@@ -5,9 +5,9 @@
 //! Driven through the real `cards` registry and the full `apply` → resolve →
 //! disposal pipeline, against the real corpus.
 //!
-//! Rules Reference p.24: "If an enemy has no legal location to spawn at (for
+//! `glossary/Spawn.md`: "If an enemy has no legal location to spawn at (for
 //! example, if its spawn instruction directs it to a specific location that is
-//! not in play …), it does not spawn, and is discarded instead." Flesh-Eater
+//! not in play, …), it does not spawn, and is discarded instead." Flesh-Eater
 //! (01118) FAQ: "If an enemy should spawn at a location that is not currently
 //! in play (i.e. while you're at the Study), place that enemy card into the
 //! encounter discard pile without any further effects."
@@ -60,6 +60,6 @@ fn enemy_with_offboard_spawn_location_is_discarded_not_rejected() {
             .state()
             .encounter_discard
             .contains(&codes::FLESH_EATER),
-        "the enemy card is placed in the encounter discard pile (RR p.24)",
+        "the enemy card is placed in the encounter discard pile",
     );
 }

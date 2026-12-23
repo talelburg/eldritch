@@ -52,12 +52,14 @@ fn measure_value(
     inv: &Investigator,
     measure: PreyMeasure,
 ) -> i32 {
-    // One match, so the quantity asked for and the damage subtracted
+    // Clues are tokens on the investigator: nothing modifies them.
+    // One match otherwise, so the quantity asked for and the damage subtracted
     // from it can't drift apart: a skill is measured whole, remaining
     // health is max health less the damage taken.
     let (quantity, damage) = match measure {
         PreyMeasure::Skill(kind) => (ModifiedQuantity::Skill(kind), 0),
         PreyMeasure::RemainingHealth => (ModifiedQuantity::MaxHealth, i32::from(inv.damage())),
+        PreyMeasure::Clues => return i32::from(inv.clues),
     };
     let value = modified_value::modified_value(
         state,
@@ -75,7 +77,8 @@ fn measure_value(
 /// for `Highest`, min for `Lowest`). Returns `One` (single best), `Tie`
 /// (2+ best — a tie-break), or `None` (empty candidate set). Caller
 /// supplies the candidate set (equidistant-nearest investigators for
-/// movement; co-located investigators for engagement), already narrowed by
+/// movement; co-located investigators for engagement; everyone on the map for
+/// an enemy spawning *"Engaged with Prey"*), already narrowed by
 /// [`engagement::pursues`].
 pub(super) fn resolve_prey(
     state: &GameState,
@@ -187,7 +190,7 @@ fn hunter_destinations(
         };
         // Before the distance, so a nearer non-bearer cannot hide a farther
         // bearer from a bearer-only hunter (`engagement::pursues`).
-        if !engagement::pursues(enemy, id) {
+        if !engagement::pursues(enemy.prey, enemy.owner, id) {
             continue;
         }
         let Some(loc) = inv.current_location else {
@@ -329,7 +332,7 @@ fn process_one_hunter(cx: &mut Cx, enemy_id: EnemyId) -> bool {
     let enemy = &cx.state.enemies[&enemy_id];
     let pinned = cursor::active_investigators_at(cx.state, from)
         .into_iter()
-        .any(|id| engagement::pursues(enemy, id));
+        .any(|id| engagement::pursues(enemy.prey, enemy.owner, id));
     if !pinned {
         let prey = cx.state.enemies[&enemy_id].prey;
         let dests =

@@ -1457,7 +1457,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 4, evade: 1, damage: 1, horror: 2, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01113")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 1, damage: 1, horror: 2, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Attic".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01119"),
@@ -1469,7 +1469,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01114")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Cellar".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01121a"),
@@ -1493,7 +1493,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: true,
-            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(2), spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Engaged with Prey".to_owned()) }), surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(2), spawn: Some(Spawn { location: SpawnLocation::EngagedWithPrey }), surge: false, peril: false, hunter: true, retaliate: false, prey: Prey::Ranked { direction: PreyDirection::Highest, measure: PreyMeasure::Clues }, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01122"),
@@ -1685,7 +1685,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: true,
-            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01131")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 2, horror: 0, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Downtown".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01138"),
@@ -1697,7 +1697,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: true,
-            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01133")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 4, damage: 1, horror: 1, health: Some(HealthValue::Fixed(4)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Graveyard".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01139"),
@@ -1709,7 +1709,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: true,
-            kind: CardKind::Enemy { fight: 2, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01129")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 2, evade: 3, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Miskatonic University".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01140"),
@@ -1721,7 +1721,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: true,
-            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("01134")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(3)), victory: Some(1), spawn: Some(Spawn { location: SpawnLocation::Named("Northside".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01141"),
@@ -2057,7 +2057,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(1)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 3 },
+            kind: CardKind::Enemy { fight: 3, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(1)), victory: None, spawn: Some(Spawn { location: SpawnLocation::AnyEmptyLocation }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
             code: CardCode::from_static("01170"),
@@ -2069,7 +2069,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 1 },
+            kind: CardKind::Enemy { fight: 4, evade: 2, damage: 1, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::AnyEmptyLocation }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 1 },
         },
         CardMetadata {
             code: CardCode::from_static("01171"),
@@ -4877,7 +4877,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "bota".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 3, evade: 1, damage: 2, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Unrepresented("Any empty location".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 3 },
+            kind: CardKind::Enemy { fight: 3, evade: 1, damage: 2, horror: 0, health: Some(HealthValue::Fixed(2)), victory: None, spawn: Some(Spawn { location: SpawnLocation::AnyEmptyLocation }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 3 },
         },
         CardMetadata {
             code: CardCode::from_static("02225"),
@@ -5765,7 +5765,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "wda".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("02282")) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
+            kind: CardKind::Enemy { fight: 3, evade: 3, damage: 1, horror: 1, health: Some(HealthValue::Fixed(3)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Named("Base of the Hill".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: false, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02295"),
@@ -6185,7 +6185,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "litas".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Enemy { fight: 3, evade: 5, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Specific(CardCode::from_static("02320")) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 2 },
+            kind: CardKind::Enemy { fight: 3, evade: 5, damage: 2, horror: 1, health: Some(HealthValue::Fixed(4)), victory: None, spawn: Some(Spawn { location: SpawnLocation::Named("Another Dimension".to_owned()) }), surge: false, peril: false, hunter: false, retaliate: true, prey: Prey::Default, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02331"),

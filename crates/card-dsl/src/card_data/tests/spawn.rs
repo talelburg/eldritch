@@ -1,9 +1,9 @@
 use super::*;
 
 #[test]
-fn spawn_specific_round_trips_through_serde_json() {
+fn spawn_named_round_trips_through_serde_json() {
     let original = Spawn {
-        location: SpawnLocation::Specific("01112".into()),
+        location: SpawnLocation::Named("Hallway".into()),
     };
     let json = serde_json::to_string(&original).expect("serialize");
     let recovered: Spawn = serde_json::from_str(&json).expect("deserialize");
@@ -22,7 +22,7 @@ fn health_value_serde_roundtrip() {
 }
 
 #[test]
-fn card_metadata_serde_roundtrip_preserves_spawn_specific() {
+fn card_metadata_serde_roundtrip_preserves_spawn_named() {
     let original = CardMetadata {
         code: "_synth_enemy".into(),
         name: "Synth Enemy".into(),
@@ -41,7 +41,7 @@ fn card_metadata_serde_roundtrip_preserves_spawn_specific() {
             health: Some(HealthValue::Fixed(1)),
             victory: None,
             spawn: Some(Spawn {
-                location: SpawnLocation::Specific("_synth_loc".into()),
+                location: SpawnLocation::Named("Synth Location".into()),
             }),
             surge: false,
             peril: false,

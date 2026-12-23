@@ -1,6 +1,6 @@
 //! Building the corpus: raw snapshot entries in, [`CardMetadata`] values out.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use card_dsl::card_data::{
     CardCode, CardKind, CardMetadata, CardType, Class, ClueValue, HealthValue, SkillIcons, Skills,
@@ -31,8 +31,8 @@ struct CardEntry {
     raw: RawCard,
 }
 
-/// The codes of the locations with each name. Several can share one.
-type LocationsByName = BTreeMap<String, Vec<CardCode>>;
+/// The name of every location in the corpus.
+type LocationNames = BTreeSet<String>;
 
 /// Build the corpus from the entries of every corpus pack.
 ///
@@ -84,27 +84,23 @@ pub(crate) fn build_corpus(raw_cards: impl IntoIterator<Item = RawCard>) -> Resu
         }
     }
 
-    let mut locations = LocationsByName::new();
-    for entry in entries.values() {
-        if entry.card_type == CardType::Location {
-            locations
-                .entry(entry.name.clone())
-                .or_default()
-                .push(CardCode::new(entry.raw.code.clone()));
-        }
-    }
+    let location_names: LocationNames = entries
+        .values()
+        .filter(|entry| entry.card_type == CardType::Location)
+        .map(|entry| entry.name.clone())
+        .collect();
 
     let mut notes = Vec::new();
     let cards = entries
         .into_values()
-        .map(|entry| build_card(entry, &locations, &mut notes))
+        .map(|entry| build_card(entry, &location_names, &mut notes))
         .collect::<Result<_, _>>()?;
     Ok(Corpus { cards, notes })
 }
 
 fn build_card(
     entry: CardEntry,
-    locations: &LocationsByName,
+    location_names: &LocationNames,
     notes: &mut Vec<IngestionNote>,
 ) -> Result<CardMetadata, String> {
     let CardEntry {
@@ -117,7 +113,7 @@ fn build_card(
         name: &name,
         notes,
     };
-    let kind = build_kind(&raw, card_type, locations, &mut notes)?;
+    let kind = build_kind(&raw, card_type, location_names, &mut notes)?;
     let pack_code = required(raw.pack_code, "pack_code", &raw.code)?;
     let weakness = map_weakness(raw.subtype_code.as_deref(), &raw.code)?;
     Ok(CardMetadata {
@@ -149,7 +145,7 @@ fn build_card(
 fn build_kind(
     raw: &RawCard,
     card_type: CardType,
-    locations: &LocationsByName,
+    location_names: &LocationNames,
     notes: &mut CardNotes<'_>,
 ) -> Result<CardKind, String> {
     let code = raw.code.as_str();
@@ -205,7 +201,7 @@ fn build_kind(
             enemy.then_some("SpawnLocation::Unrepresented"),
         )
         .map(|clause| Spawn {
-            location: resolve_spawn(clause, locations, notes),
+            location: resolve_spawn(clause, location_names, notes),
         });
 
     // A keyword the card doesn't print, it doesn't have.
@@ -407,33 +403,29 @@ fn base_skill(value: Option<i64>, field: &str, code: &str) -> Result<i8, String>
     required(in_range(value, field, code)?, field, code)
 }
 
-/// Resolve a Spawn clause to the location it names.
+/// The [`SpawnLocation`] shape a Spawn clause prints.
 ///
-/// A clause that names no corpus location (out-of-scope forms like "Any empty
-/// location" or "Engaged with Prey") becomes [`SpawnLocation::Unrepresented`],
-/// which the engine refuses on. It never collapses into `spawn: None`, the
+/// A clause that names a corpus location is [`SpawnLocation::Named`], however
+/// many locations share the name: which one is meant is whichever is in play.
+/// One that fits no shape becomes [`SpawnLocation::Unrepresented`], which the
+/// engine refuses on, and is noted. It never collapses into `spawn: None`, the
 /// *positive* rule "this card prints no Spawn line", which would spawn the
 /// enemy engaged with the drawer.
 fn resolve_spawn(
     clause: String,
-    locations: &LocationsByName,
+    location_names: &LocationNames,
     notes: &mut CardNotes<'_>,
 ) -> SpawnLocation {
-    match locations.get(&clause).map(Vec::as_slice) {
-        Some([location]) => SpawnLocation::Specific(location.clone()),
-        // TODO(#578): which one is meant depends on which is in play.
-        Some(same_name @ [.., last]) => {
-            let codes: Vec<&str> = same_name.iter().map(CardCode::as_str).collect();
+    if location_names.contains(&clause) {
+        return SpawnLocation::Named(clause);
+    }
+    match clause.as_str() {
+        "Any empty location" => SpawnLocation::AnyEmptyLocation,
+        "Engaged with Prey" => SpawnLocation::EngagedWithPrey,
+        // TODO(#1794): model the remaining Dunwich clauses.
+        _ => {
             notes.lost(
-                format!("spawn \"{clause}\" names {}", codes.join(" and ")),
-                Some(last.as_str()),
-            );
-            SpawnLocation::Specific(last.clone())
-        }
-        // TODO(#670): model the shapes that name no one location.
-        Some([]) | None => {
-            notes.lost(
-                format!("spawn \"{clause}\" not resolved"),
+                format!("spawn \"{clause}\" not modelled"),
                 Some("SpawnLocation::Unrepresented"),
             );
             SpawnLocation::Unrepresented(clause)

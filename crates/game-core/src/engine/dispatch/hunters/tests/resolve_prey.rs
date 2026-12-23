@@ -119,3 +119,25 @@ fn resolve_prey_lowest_remaining_health_tie_is_tie() {
     );
     assert!(matches!(r, PreyResolution::Tie(ref v) if v.len() == 2));
 }
+
+#[test]
+fn resolve_prey_most_clues_picks_the_most_and_ties_at_zero() {
+    let most_clues = Prey::Ranked {
+        direction: PreyDirection::Highest,
+        measure: PreyMeasure::Clues,
+    };
+    let both = [InvestigatorId(1), InvestigatorId(2)];
+    let resolve = |first, second| {
+        let state = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_seat(test_support::seat(1).clues(first))
+            .with_seat(test_support::seat(2).clues(second))
+            .build();
+        resolve_prey(&state, &TEST_REGISTRY, most_clues, &both)
+    };
+    assert!(matches!(
+        resolve(1, 3),
+        PreyResolution::One(InvestigatorId(2))
+    ));
+    assert!(matches!(resolve(0, 0), PreyResolution::Tie(tied) if tied == both));
+}

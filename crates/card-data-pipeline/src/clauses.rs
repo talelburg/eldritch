@@ -250,6 +250,7 @@ fn parse_prey(clause: &str, _text: &str) -> Option<Prey> {
         "Highest [combat]" => highest(SkillKind::Combat),
         "Highest [agility]" => highest(SkillKind::Agility),
         "Lowest remaining health" => ranked(PreyDirection::Lowest, PreyMeasure::RemainingHealth),
+        "Most clues" => ranked(PreyDirection::Highest, PreyMeasure::Clues),
         "Bearer only" => Some(Prey::BearerOnly),
         // TODO(#1131): the engine should refuse these rather than read
         // `Prey::Default`.

@@ -20,12 +20,9 @@ pub struct Location {
     /// Stable across instances of the same printed location — two
     /// copies of the same card in play would carry the same `code`
     /// but distinct `id`s.
-    ///
-    /// Used by encounter-enemy spawn rules to address a specific
-    /// location by its printed identifier (see
-    /// [`card_dsl::card_data::SpawnLocation::Specific`]).
     pub code: CardCode,
-    /// Display name.
+    /// Printed name, which an enemy's Spawn instruction may name it by
+    /// ([`card_dsl::card_data::SpawnLocation::Named`]).
     pub name: String,
     /// Difficulty modifier added to investigate tests at this location.
     pub shroud: u8,

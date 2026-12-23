@@ -33,7 +33,7 @@ use crate::engine::outcome::{
 use crate::state::{
     Answerer, AttackLoopFrame, AttackLoopStage, Continuation, DealDamageFrame, DealDamageStep,
     EffectFrame, EliminationFrame, EliminationStep, FastWindowFrame, GameState, InvestigatorId,
-    ScenarioSetupFrame, ScenarioSetupStep, SkillTestStep, TimingPointWindowFrame,
+    ScenarioSetupFrame, ScenarioSetupStep, SkillTestStep, SpawnCandidates, TimingPointWindowFrame,
 };
 
 /// What `frame` asks when it rests on top of `state`, answered by whom ADR
@@ -192,6 +192,17 @@ fn table(
         Continuation::EngagementTie(frame) => Some((
             engagement::engagement_tie_request(state, cards, frame),
             lead(state),
+        )),
+        // Which legal location a drawn enemy spawns at is its spawner's
+        // (`glossary/Spawn.md`: *"the investigator spawning that enemy decides
+        // among those locations"*). Which of its tied prey it spawns engaged
+        // with is the lead's (`glossary/Prey.md`).
+        Continuation::SpawnChoice(frame) => Some((
+            encounter::spawn_choice_request(state, cards, frame),
+            match &frame.candidates {
+                SpawnCandidates::Locations { spawner, .. } => Responder::Investigator(*spawner),
+                SpawnCandidates::Investigators(_) => lead(state),
+            },
         )),
         // Who takes the next Investigation turn is a group decision, so the
         // lead's (`glossary/Lead_Investigator.md`).
