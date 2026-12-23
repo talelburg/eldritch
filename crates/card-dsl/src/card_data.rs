@@ -192,9 +192,9 @@ pub enum SpawnLocation {
 
 /// Spawn rule for an encounter-deck enemy.
 ///
-/// `None` on [`CardKind::Enemy`]'s `spawn` means "no spawn instruction" — per
-/// Rules Reference p.24, the enemy spawns engaged with the drawing
-/// investigator, placed in that investigator's threat area. An enemy that
+/// `None` on [`CardKind::Enemy`]'s `spawn` means no spawn instruction, and the
+/// enemy *"spawns engaged with the investigator who drew it"*
+/// (`glossary/Spawn.md`). An enemy that
 /// *does* print a Spawn line the pipeline could not model carries
 /// `Some(Spawn { location: SpawnLocation::Unrepresented(clause) })`, never
 /// `None`; see [`SpawnLocation::Unrepresented`].

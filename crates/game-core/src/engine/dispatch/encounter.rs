@@ -600,8 +600,8 @@ pub(super) fn spawn_enemy_at(
 
 /// Mint an enemy from `metadata` at `location_id` and engage it as
 /// `engages` says: with an investigator named outright, or by prey among the
-/// investigators there. The body of [`spawn_enemy`] and [`spawn_enemy_at`], and so the one
-/// place an enemy entering play is announced
+/// investigators there. The body of [`spawn_enemy`] and [`spawn_enemy_at`], and
+/// so the one place an enemy entering play is announced
 /// ([`TimingEvent::EnemyEnteredPlay`]).
 fn spawn_enemy_engaging(
     cx: &mut Cx,
@@ -984,7 +984,7 @@ pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
 ///   carrying a non-`Revelation` ability) placed itself during its Revelation
 ///   and owns its own disposition, so it is skipped. Persistence is re-derived
 ///   from the registry by card code — the frame stays payload-minimal.
-/// - `Spawn` (enemy, RR p.24 step 4): re-derive the enemy metadata from the
+/// - `Spawn` (enemy, `glossary/Spawn.md`): re-derive the enemy metadata from the
 ///   registry and [`spawn_enemy`] as its instruction says, owned by the
 ///   frame's owner. The spawn may push a spawn choice, which takes the card
 ///   over, or an engagement tie; the `drive` loop surfaces either from the

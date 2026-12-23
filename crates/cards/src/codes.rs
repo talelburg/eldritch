@@ -104,7 +104,7 @@ pub const UNIMPLEMENTED_FIRE_AXE: CardCode = CardCode::from_static("02032");
 
 /// Thrall (02086), an enemy from The Dunwich Legacy whose Spawn clause isn't
 /// modelled. TODO(#1794): model it.
-pub const THRALL: CardCode = CardCode::from_static("02086");
+pub const UNIMPLEMENTED_THRALL: CardCode = CardCode::from_static("02086");
 
 /// Finding A Way Inside (02122), an act from The Miskatonic Museum.
 pub const FINDING_A_WAY_INSIDE: CardCode = CardCode::from_static("02122");

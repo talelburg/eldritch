@@ -52,7 +52,7 @@ fn reveal_top(state: GameState) -> TestSession {
 
 #[test]
 fn thrall_refuses_rather_than_spawning_at_the_drawers_location() {
-    let session = reveal_top(state_with_top_encounter(&codes::THRALL));
+    let session = reveal_top(state_with_top_encounter(&codes::UNIMPLEMENTED_THRALL));
 
     let reason = session.expect_rejected();
     assert!(

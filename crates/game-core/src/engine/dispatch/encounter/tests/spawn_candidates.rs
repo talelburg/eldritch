@@ -113,40 +113,36 @@ fn two_locations_with_the_printed_name_are_a_choice() {
     assert_no_event!(events, Event::EnemySpawned { .. });
 }
 
+/// `THERE` is taken by what `put_there` stages, so the probe spawns, unasked,
+/// at the one other location the drawer isn't at.
+#[track_caller]
+fn assert_not_empty(what: &str, put_there: impl FnOnce(GameStateBuilder) -> GameStateBuilder) {
+    let mut state = put_there(board().with_seat(seat(1).at(HERE))).build();
+    draw(&mut state, SpawnLocation::AnyEmptyLocation, Prey::Default);
+    let probe = state.enemies.values().find(|e| e.code.as_str() == PROBE);
+    assert_eq!(
+        probe.expect("one location is empty").current_location,
+        Some(ELSEWHERE),
+        "{what}"
+    );
+}
+
 /// An enemy at a location, whatever its state, keeps it from being empty, and
-/// so does an investigator. `glossary/Empty_Location.md`.
+/// so does an investigator. `glossary/Empty_Location.md`. An engaged enemy is
+/// never without its investigator.
+///
+/// TODO(#653): an aloof enemy does too.
 #[test]
 fn a_location_with_any_enemy_or_investigator_is_not_empty() {
-    let ready = enemy(1).at(THERE);
-    let exhausted = enemy(1).at(THERE).exhausted();
-    let engaged = enemy(1).at(THERE).engaged_with(OTHER);
-    for (what, there) in [
-        ("ready", ready),
-        ("exhausted", exhausted),
-        ("engaged", engaged),
-    ] {
-        let mut state = board()
-            .with_location(location(ELSEWHERE).unrevealed())
-            .with_seat(seat(1).at(HERE))
-            .with_seat(seat(2).at(THERE))
-            .with_enemy(there)
-            .build();
-        // Leave the enemy alone there, so only it can rule the location out.
-        if what != "engaged" {
-            state
-                .investigators
-                .get_mut(&OTHER)
-                .unwrap()
-                .current_location = None;
-        }
-        draw(&mut state, SpawnLocation::AnyEmptyLocation, Prey::Default);
-        let probe = state.enemies.values().find(|e| e.code.as_str() == PROBE);
-        assert_eq!(
-            probe.expect("one location is empty").current_location,
-            Some(ELSEWHERE),
-            "{what}"
-        );
-    }
+    assert_not_empty("a ready enemy", |b| b.with_enemy(enemy(1).at(THERE)));
+    assert_not_empty("an exhausted enemy", |b| {
+        b.with_enemy(enemy(1).at(THERE).exhausted())
+    });
+    assert_not_empty("an investigator", |b| b.with_seat(seat(2).at(THERE)));
+    assert_not_empty("an engaged enemy", |b| {
+        b.with_seat(seat(2).at(THERE))
+            .with_enemy(enemy(1).at(THERE).engaged_with(OTHER))
+    });
 }
 
 #[test]
@@ -163,19 +159,7 @@ fn no_empty_location_discards_the_enemy() {
         .with_enemy(enemy(1).at(THERE))
         .with_enemy(enemy(2).at(ELSEWHERE))
         .build();
-    let events = {
-        let mut events = Vec::new();
-        let metadata = probe(SpawnLocation::AnyEmptyLocation, Prey::Default);
-        let mut cx = Cx::for_test(&mut state, &mut events);
-        spawn_enemy(
-            &mut cx,
-            DRAWER,
-            PROBE.into(),
-            &metadata,
-            Owner::EncounterDeck,
-        );
-        events
-    };
+    let events = draw(&mut state, SpawnLocation::AnyEmptyLocation, Prey::Default);
     assert_eq!(state.enemies.len(), 2);
     assert_eq!(state.encounter_discard, [CardCode::new(PROBE)]);
     assert_event!(events, Event::CardDiscarded { .. });

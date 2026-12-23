@@ -314,7 +314,7 @@ fn health_value_lit(health: HealthValue) -> String {
 fn spawn_lit(spawn: &Spawn) -> String {
     let Spawn { location } = spawn;
     let location = match location {
-        SpawnLocation::Named(name) => format!("Named({name:?}.to_owned())"),
+        SpawnLocation::Named(name) => format!("Named({})", owned_str_lit(name)),
         SpawnLocation::AnyEmptyLocation => "AnyEmptyLocation".to_owned(),
         SpawnLocation::EngagedWithPrey => "EngagedWithPrey".to_owned(),
         SpawnLocation::Unrepresented(clause) => {

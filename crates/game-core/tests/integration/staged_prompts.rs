@@ -2,9 +2,10 @@
 //! state settles into a session showing its prompt.
 //!
 //! The kinds a step pushes and then returns from — a hunter's tie, an
-//! engagement tie, a spawn choice, a slot make-room pick, an additional-action choice, an attack-order
-//! pick, and the substitution offer (in `test_session.rs`) — are staged here
-//! first, then the kinds that do work before they rest. Each test stages the frame with
+//! engagement tie, a spawn choice, a slot make-room pick, an
+//! additional-action choice, an attack-order pick, and the substitution offer
+//! (in `test_session.rs`) — are staged here first, then the kinds that do work
+//! before they rest. Each test stages the frame with
 //! [`GameStateBuilder::with_frame`] and reads only the prompt and the board.
 //!
 //! Synthetic probes only (ADR 0016): the `_sp_*` codes model one primitive
