@@ -3,8 +3,8 @@
 //! The header holds the members, the invite link with Copy and the ⋯ menu;
 //! below it the banner, on the opening that made this account a member, and
 //! the campaign's difficulty; then the box a deck is imported into to pick a
-//! new investigator, the picks with their decks, and Begin campaign after
-//! them.
+//! new investigator, the picks with their decks, under a line saying when the
+//! decks' taboo lists differ, and Begin campaign after them.
 //!
 //! The header and the banner are the campaign page's too
 //! ([`campaign_page`](crate::campaign_page)).
@@ -14,7 +14,7 @@
 
 use card_dsl::card_data::CardCode;
 use cards::decklist::{DeckNote, DeckWarning, Decklist};
-use cards::impls::{dr_milan_christopher, elusive, lita_chantler};
+use cards::impls::lita_chantler;
 use game_core::card_registry::CardRegistry;
 use leptos::html;
 use leptos::prelude::*;
@@ -27,7 +27,8 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 use crate::more_menu::{MenuEntry, MoreMenu};
 use crate::store::{self, ClientState, DeckRefused, Screen, Store};
-use crate::{delete_campaign, registry, sender, url};
+use crate::taboo_lists::DifferingLists;
+use crate::{delete_campaign, registry, sender, taboo_lists, url};
 
 /// The lobby. Renders only at [`Screen::Lobby`], with a lobby in the store.
 ///
@@ -411,7 +412,8 @@ pub(crate) fn lines(class: &'static str, lines: Vec<String>) -> Option<impl Into
     })
 }
 
-/// The picks, side by side, in the order they were made.
+/// The picks, side by side, in the order they were made, under the line saying
+/// that their decks' taboo lists differ, while they do.
 #[component]
 fn Picks() -> impl IntoView {
     let store = store::use_store();
@@ -424,7 +426,15 @@ fn Picks() -> impl IntoView {
                 .collect::<Vec<_>>()
         })
     });
+    let cards = registry::use_cards();
+    let differing = Memo::new(move |_| {
+        store.with(|s| {
+            let picks = s.lobby.iter().flat_map(|lobby| &lobby.picks);
+            taboo_lists::differing(cards, picks.map(|pick| &pick.deck.decklist))
+        })
+    });
     view! {
+        <DifferingLists text=differing/>
         <div class="lobby-pool">
             {move || {
                 investigators
@@ -596,13 +606,13 @@ pub(crate) fn Checklist(
     }
 }
 
-/// An imported deck, read-only: its name, its warnings and its notes, then
-/// each card it holds with its count, in code order, then the random basic
-/// weakness Begin campaign draws.
+/// An imported deck, read-only: its name, its taboo list if it is on one, its
+/// warnings and its notes, then each card it holds with its count, in code
+/// order, then the random basic weakness Begin campaign draws.
 #[component]
 fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     let cards = registry::use_cards();
-    let warnings = warning_lines(cards, &deck.decklist);
+    let warnings = warning_lines(&deck.decklist);
     let notes: Vec<String> = deck
         .decklist
         .notes
@@ -626,6 +636,7 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
         .collect();
     view! {
         <p class="deck-name">{deck.name}</p>
+        {taboo_lists::list_line(deck.decklist.taboo)}
         {warnings}
         {notes}
         <ul class="pool-deck">
@@ -635,18 +646,21 @@ fn ImportedDeckList(deck: ImportedDeck) -> impl IntoView {
     }
 }
 
-/// Each warning about the imported `decklist`, as [`warning_text`] words it.
-pub(crate) fn warning_lines(cards: &CardRegistry, decklist: &Decklist) -> Vec<String> {
+/// Each warning about the imported `decklist`: those stored with it, as
+/// [`warning_text`] words them, then that its taboo list is newer than Eldritch
+/// has, if it is ([`taboo_lists::newer_list_warning`]).
+pub(crate) fn warning_lines(decklist: &Decklist) -> Vec<String> {
+    let newer_list = decklist.taboo.and_then(taboo_lists::newer_list_warning);
     decklist
         .warnings
         .iter()
-        .map(|warning| warning_text(cards, decklist, warning))
+        .map(warning_text)
+        .chain(newer_list)
         .collect()
 }
 
-/// `warning` about the imported `decklist`, as every member is shown it,
-/// naming cards from `cards`.
-fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning) -> String {
+/// `warning` about an imported deck, as every member is shown it.
+fn warning_text(warning: &DeckWarning) -> String {
     match warning {
         DeckWarning::Problem { problem } => {
             format!(
@@ -654,12 +668,6 @@ fn warning_text(cards: &CardRegistry, decklist: &Decklist, warning: &DeckWarning
                 problem.replace('_', " ")
             )
         }
-        DeckWarning::TabooNotApplied => format!(
-            "Built on taboo list {}, which isn't applied yet: {} and {} play as printed.",
-            decklist.taboo.unwrap_or_default(),
-            card_names::card_name(cards, &elusive::CODE),
-            card_names::card_name(cards, &dr_milan_christopher::CODE),
-        ),
     }
 }
 

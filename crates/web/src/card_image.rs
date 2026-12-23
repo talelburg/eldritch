@@ -17,6 +17,7 @@
 //! two generic backs bundled with the client.
 
 use card_dsl::card_data::{CardCode, CardMetadata, CardType};
+use cards::taboo;
 use game_core::card_registry::CardRegistry;
 use leptos::prelude::*;
 use protocol::card_names;
@@ -39,8 +40,12 @@ pub enum Side {
 
 /// The card image URL for `code`'s `side` under `base`: `ArkhamDB` names a
 /// front `<code>.png` and a back side `<code>b.png`.
+///
+/// A taboo version is asked for by its printed card's code, whose image it
+/// shares.
 #[must_use]
 pub fn image_url(base: &str, code: &CardCode, side: Side) -> String {
+    let code = taboo::printed_card_of(code).unwrap_or_else(|| code.clone());
     let suffix = match side {
         Side::Front => "",
         Side::Back => "b",
@@ -387,6 +392,8 @@ impl CardBack {
 
 #[cfg(test)]
 mod tests {
+    use cards::impls::elusive_t4;
+
     use super::*;
     use Orientation::{Landscape, Portrait};
 
@@ -434,6 +441,15 @@ mod tests {
                 "{card_type:?} back"
             );
         }
+    }
+
+    /// `ArkhamDB` has no image of its own for a taboo version.
+    #[test]
+    fn a_taboo_versions_image_is_the_printed_cards() {
+        assert_eq!(
+            image_url("https://arkhamdb.com", &elusive_t4::CODE, Side::Front),
+            "https://arkhamdb.com/bundles/cards/01050.png"
+        );
     }
 
     /// An art crop zooms in on the illustration, which sits where each card

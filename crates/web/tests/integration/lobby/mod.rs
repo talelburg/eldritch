@@ -13,6 +13,7 @@ pub(crate) mod more_menu;
 pub(crate) mod notes;
 mod picks;
 mod ready;
+pub(crate) mod taboo_lists;
 mod toast;
 
 use std::collections::BTreeMap;

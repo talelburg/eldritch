@@ -57,12 +57,13 @@ engine. Promotion is a deliberate edit to `PACK_FILES`.
   read or enforce them.
 - Top-level metadata: `cycles.json`, `encounters.json`, `factions.json`,
   `packs.json`, `subtypes.json`, `types.json`.
-- `taboos.json` — official taboo list. Carries errata (text changes that
-  affect how a card functions in play) plus XP / copy adjustments used at
-  deckbuilding time. Errata are gameplay-relevant before the deckbuilder
-  exists, so the data lives here even though the deckbuilding side
-  doesn't land until Phase 9. Players opt into a specific taboo version;
-  the engine applies whichever version a campaign was started under.
+- `taboos.json` — every version of the official taboo list. Each list is
+  whole: a card it leaves out is as printed on it. It carries text changes,
+  which affect how a card functions in play, plus XP / copy adjustments,
+  which only a deckbuilder uses. The pipeline reads the text changes and
+  generates a card for each (`docs/adr/0028-a-taboo-version-is-its-own-card.md`).
+  A deck says which list it was built on, and is seated with that list's
+  cards. The list is each deck's own, not the campaign's.
 - This `SOURCE.md`.
 
 ### Two file formats

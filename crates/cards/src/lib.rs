@@ -44,6 +44,7 @@ pub mod generated;
 pub mod impls;
 pub mod night_of_the_zealot_log;
 pub mod reprints;
+pub mod taboo;
 pub mod weakness_pool;
 
 /// All card metadata in the Eldritch corpus, lazily initialized on
@@ -296,14 +297,20 @@ mod tests {
         }
     }
 
-    /// `<5-digit code>:<kebab-case>`, the tail being `[a-z0-9]+` words joined
-    /// by single hyphens.
+    /// `<card code>:<kebab-case>`, the tail being `[a-z0-9]+` words joined by
+    /// single hyphens. The code is five digits, with `-t` and a list's number
+    /// after them for a taboo version's.
     fn is_well_formed_tag(tag: &str) -> bool {
         let Some((code, name)) = tag.split_once(':') else {
             return false;
         };
-        code.len() == 5
-            && code.bytes().all(|b| b.is_ascii_digit())
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        let (printed, list) = code
+            .split_once("-t")
+            .map_or((code, None), |(printed, list)| (printed, Some(list)));
+        printed.len() == 5
+            && digits(printed)
+            && list.is_none_or(digits)
             && name.split('-').all(|word| {
                 !word.is_empty()
                     && word
@@ -365,6 +372,25 @@ mod tests {
                     is_well_formed_tag(tag),
                     "{}: {kind:?} tag {tag:?} is not `<code>:<kebab-case>`",
                     record.code,
+                );
+            }
+        }
+    }
+
+    /// Implementing a card implements every taboo version of its text: a deck
+    /// on a list is seated with the version, so one left out would be refused
+    /// at Start.
+    #[test]
+    fn every_taboo_version_of_a_playable_card_is_playable() {
+        for meta in all() {
+            let Some(printed) = taboo::printed_card_of(&meta.code) else {
+                continue;
+            };
+            if REGISTRY.is_playable(&printed) {
+                assert!(
+                    REGISTRY.is_playable(&meta.code),
+                    "{printed} is implemented and its taboo version {} is not",
+                    meta.code,
                 );
             }
         }

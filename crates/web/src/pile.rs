@@ -33,7 +33,7 @@ use game_core::engine::OptionTarget;
 use leptos::ev::{self, MouseEvent};
 use leptos::prelude::*;
 
-use crate::card::Card;
+use crate::card::{self, Card};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover, Spot};
@@ -123,16 +123,20 @@ fn pile_card(code: &CardCode) -> impl IntoView {
 }
 
 /// What a pile's card slot holds: `code`'s front as a card image, and, while
-/// `hover` is open, the same image at native size in a [`Popover`]. The slot's
-/// image falls back to the card's printed name and the hover's to the
-/// whole [`Card`], and one failure breaks both.
+/// `hover` is open, the same image at native size in a [`Popover`], over its
+/// [`taboo_words`](card::taboo_words). The slot's image falls back to the
+/// card's printed name and the hover's to the whole [`Card`], and one failure
+/// breaks both.
 fn card_face(code: &CardCode, hover: Hover) -> impl IntoView {
     let image = CardImage::front(code);
     let name = image.alt().to_owned();
     let code = code.clone();
     view! {
         {image.view(Frame::Slot, view! { <span class="pile-card-name">{name}</span> })}
-        <Popover hover=hover>{image.view(Frame::Hover, view! { <Card code=code.clone()/> })}</Popover>
+        <Popover hover=hover>
+            {image.view(Frame::Hover, view! { <Card code=code.clone()/> })}
+            {card::taboo_words(&code)}
+        </Popover>
     }
 }
 

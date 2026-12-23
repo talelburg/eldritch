@@ -7,6 +7,7 @@
 use cards::codes::{OVERZEALOUS, RANDOM_BASIC_WEAKNESS};
 use cards::decklist::{DeckNote, DeckWarning};
 use cards::impls::{lita_chantler, paranoia};
+use cards::taboo;
 use protocol::lobby::{ImportedDeck, LobbyView};
 use serde_json::{json, Value};
 
@@ -74,19 +75,23 @@ async fn arkham_builds_own_problem_is_a_warning_both_members_see() {
     }
 }
 
+/// A list newer than Eldritch has is stored the same: the client warns of it
+/// for as long as it is newer.
 #[tokio::test]
-async fn a_taboo_list_is_a_warning_that_it_isnt_applied_and_both_members_see_it() {
-    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+async fn a_taboo_list_is_kept_with_the_deck_and_is_no_stored_warning() {
+    for list in [9, taboo::newest_list() + 1] {
+        let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
 
-    let seen = import_edited(&mut members, "rolandTaboo1", ROLAND_STARTER, |deck| {
-        deck["taboo_id"] = json!(9);
-    })
-    .await;
+        let seen = import_edited(&mut members, "rolandTaboo1", ROLAND_STARTER, |deck| {
+            deck["taboo_id"] = json!(list);
+        })
+        .await;
 
-    for deck in seen {
-        assert_eq!(deck.decklist.warnings, [DeckWarning::TabooNotApplied]);
-        assert_eq!(deck.decklist.taboo, Some(9));
-        assert!(deck.decklist.notes.is_empty());
+        for deck in seen {
+            assert!(deck.decklist.warnings.is_empty());
+            assert_eq!(deck.decklist.taboo, Some(list));
+            assert!(deck.decklist.notes.is_empty());
+        }
     }
 }
 
@@ -187,10 +192,7 @@ async fn begin_campaign_keeps_the_warnings_with_the_deck() {
     let view = begin_seen_by_both(&mut members).await;
 
     let decklist = &view.investigators[0].decklist;
-    assert_eq!(
-        decklist.warnings,
-        [half_done_warning(), DeckWarning::TabooNotApplied]
-    );
+    assert_eq!(decklist.warnings, [half_done_warning()]);
     assert_eq!(decklist.taboo, Some(9));
 }
 
@@ -212,12 +214,9 @@ async fn a_restart_keeps_the_notes_and_warnings() {
     assert_eq!(after.decklist.notes, [DeckNote::LitaLeftOut]);
     assert_eq!(
         after.decklist.warnings,
-        [
-            DeckWarning::Problem {
-                problem: "too_many_cards".to_string()
-            },
-            DeckWarning::TabooNotApplied,
-        ]
+        [DeckWarning::Problem {
+            problem: "too_many_cards".to_string()
+        }]
     );
     assert_eq!(after, before);
 }

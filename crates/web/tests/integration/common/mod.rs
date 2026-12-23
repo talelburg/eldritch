@@ -14,7 +14,10 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{EngineOutcome, Registries, Responder};
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::GameState;
+use game_core::state::{
+    GameState, GameStateBuilder, LocationId, MythosPhaseFrame, MythosResume, Phase,
+};
+use game_core::test_support::{location, seat, TestSession};
 use js_sys::{Object, Promise, Reflect};
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -37,6 +40,37 @@ use web_sys::{
     DomRect, Element, HtmlElement, HtmlIFrameElement, HtmlImageElement, MouseEvent, MouseEventInit,
     Node, PointerEvent, PointerEventInit,
 };
+
+/// Roland Banks 01001 holding `hand`, with nothing else on the board.
+pub(crate) fn roland_holding(hand: &[&str]) -> GameState {
+    GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(seat(1).as_card("01001").hand(hand.iter().copied()))
+        .build()
+}
+
+/// Roland Banks 01001 in the Mythos phase, asked to draw the encounter deck's
+/// one card, Ancient Evils 01166, with What's Going On?! 01105 the agenda.
+/// Confirming draws it, and the engine then waits for the drawn card to be
+/// acknowledged.
+pub(crate) fn roland_about_to_draw() -> TestSession {
+    const ROLAND: InvestigatorId = InvestigatorId(1);
+    const HERE: LocationId = LocationId(10);
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).as_card("01001").at(HERE))
+        .with_phase(Phase::Mythos)
+        .with_phase_anchor(MythosPhaseFrame {
+            resume: MythosResume::AfterDraws,
+        })
+        .with_mythos_draw_remaining([ROLAND])
+        .with_agenda_deck(["01105"])
+        .with_encounter_deck(["01166"])
+        .with_interactive_acknowledge(true)
+        .build();
+    TestSession::new(state, cards::TEST_REGISTRIES)
+}
 
 /// The last element matching `sel`: the browser tests share one page, where
 /// views mounted with `mount_to_body` stay, so a test reads the last match.

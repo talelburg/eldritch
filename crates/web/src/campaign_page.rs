@@ -15,8 +15,10 @@
 //! give ([`OfferPanel`]); then the investigators in
 //! seating order, sitting out, killed and insane included, each with their
 //! portrait, holder, trauma and fate, whether they sit out, and for those
-//! playing their ready mark and the lead's ★. A living investigator's row lists
-//! the warnings of their deck, in the lobby's words. Until their first Start,
+//! playing their ready mark and the lead's ★. A living investigator's row says
+//! which taboo list their deck is on and lists its warnings, in the lobby's
+//! words, and a line above the rows says when the decks of those playing are on
+//! different lists. Until their first Start,
 //! an investigator's row also shows the basic weakness they were dealt, as a
 //! small card that hovers larger. Their holder gets the button that marks them
 //! ready and, while they are alive, the one that updates their deck
@@ -58,9 +60,10 @@ use crate::offer_panel::OfferPanel;
 use crate::popover::{Hover, Popover};
 use crate::resolution_overlay::ReadTheResolution;
 use crate::store::{self, ClientState, Screen, Store};
+use crate::taboo_lists::DifferingLists;
 use crate::unresumable_summary::UnresumableDetail;
 use crate::update_dialog::{UpdateDeck, UpdateDeckDialog};
-use crate::{abandon, delete_campaign, names, registry, sender};
+use crate::{abandon, delete_campaign, names, registry, sender, taboo_lists};
 
 /// The campaign page. Renders only at [`Screen::CampaignPage`], with a page in
 /// the store.
@@ -572,7 +575,9 @@ fn UnresumableNotice() -> impl IntoView {
     }
 }
 
-/// The investigators in seating order, one numbered position each.
+/// The investigators in seating order, one numbered position each, under the
+/// line saying that the taboo lists of the decks being played differ, while
+/// they do.
 #[component]
 fn Seating() -> impl IntoView {
     let store = store::use_store();
@@ -583,7 +588,16 @@ fn Seating() -> impl IntoView {
                 .map_or(0, |page| page.investigators.len())
         })
     });
+    let cards = registry::use_cards();
+    let differing = Memo::new(move |_| {
+        store.with(|s| {
+            let seated = s.campaign_page.iter().flat_map(|page| &page.investigators);
+            let playing = seated.filter(|seated| seated.is_playing());
+            taboo_lists::differing(cards, playing.map(|seated| &seated.decklist))
+        })
+    });
     view! {
+        <DifferingLists text=differing/>
         <ol class="seating">
             {move || {
                 (0..count.get())
@@ -613,6 +627,8 @@ struct Seated {
     /// The basic weaknesses they were dealt, shown until their first Start:
     /// none once used.
     weaknesses: Vec<CardCode>,
+    /// The taboo list their deck is on, if any: none unless alive.
+    taboo: Option<u32>,
     /// Their deck's warnings, in the lobby's words: none unless alive.
     warnings: Vec<String>,
 }
@@ -621,8 +637,8 @@ struct Seated {
 /// their portrait, named with their holder, their trauma and fate where they
 /// have any, "Sitting out" if they sit out, and the reminder that their deck
 /// wasn't updated since the last finished scenario; for one playing, their
-/// [`ReadyMark`] and the ★ if they lead. One alive has their deck's warnings
-/// under the rest. The holder gets [`UpdateDeck`], the holder and the creator
+/// [`ReadyMark`] and the ★ if they lead. One alive has their deck's taboo list
+/// and warnings under the rest. The holder gets [`UpdateDeck`], the holder and the creator
 /// the [`PlayingControls`], and the creator also the [`SeatingControls`].
 #[component]
 fn SeatingPosition(position: usize) -> impl IntoView {
@@ -681,8 +697,12 @@ fn SeatingPosition(position: usize) -> impl IntoView {
                     .filter(|_| !seated.is_used())
                     .map(|r| r.basic_weaknesses.clone())
                     .unwrap_or_default(),
+                taboo: seated
+                    .decklist
+                    .taboo
+                    .filter(|_| seated.fate == InvestigatorFate::Alive),
                 warnings: if seated.fate == InvestigatorFate::Alive {
-                    lobby::warning_lines(cards, &seated.decklist)
+                    lobby::warning_lines(&seated.decklist)
                 } else {
                     Vec::new()
                 },
@@ -746,6 +766,9 @@ fn SeatingPosition(position: usize) -> impl IntoView {
             <PlayingControls position=position/>
             <HandOver position=position/>
             <SeatingControls position=position/>
+            {move || {
+                taboo_lists::list_line(seated.with(|s| s.as_ref().and_then(|s| s.taboo)))
+            }}
             {move || {
                 let warnings = seated
                     .with(|s| s.as_ref().map(|s| s.warnings.clone()).unwrap_or_default());

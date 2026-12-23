@@ -13,8 +13,8 @@ use cards::codes::{
 use cards::decklist::{ImportRefusal, UnplayableCard};
 use cards::impls::{
     automatic_45, blinding_light_2, bulletproof_vest, cryptic_research, daisy_walker,
-    elder_sign_amulet, hot_streak, leo_de_luca_1, lita_chantler, lucky_2, paranoia, roland_banks,
-    wendy_adams,
+    elder_sign_amulet, elusive, elusive_t4, hot_streak, leo_de_luca_1, lita_chantler, lucky_2,
+    paranoia, roland_banks, skids_otoole, wendy_adams,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::Registries;
@@ -28,8 +28,8 @@ use super::{
     stored_record, tal_and_sam_at_the_gathering, TwoMembers,
 };
 use crate::common::arkham_build::{
-    starter, starter_decklist, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, STARTERS,
-    WENDY_STARTER,
+    starter, starter_decklist, Answer, Endpoint, DAISY_STARTER, ROLAND_STARTER, SKIDS_STARTER,
+    STARTERS, WENDY_STARTER,
 };
 use crate::common::{self, Client};
 
@@ -372,6 +372,72 @@ async fn a_deck_holding_unplayable_cards_is_refused_naming_each_and_the_deck_hel
         "Roalnd Banks Starter Deck",
         "Sam keeps the deck they had"
     );
+}
+
+/// arkham.build never lists a taboo version's code, `01050-t4`: a deck names
+/// its list instead. One that does holds a card Eldritch doesn't have, though
+/// the version is implemented.
+#[tokio::test]
+async fn a_deck_listing_a_taboo_versions_code_is_refused_as_holding_an_unknown_card() {
+    let mut members = tal_and_sam_at_the_gathering(server::REGISTRIES).await;
+    let link = serve_deck(
+        &members,
+        "skidsVersion123",
+        edited(SKIDS_STARTER, |deck| {
+            deck["taboo_id"] = json!(10);
+            deck["slots"][elusive_t4::CODE.as_str()] = json!(1);
+        }),
+    );
+
+    import(&mut members.sam_ws, &link, None).await;
+
+    assert_eq!(
+        recv_deck_refusal(&mut members.sam_ws).await,
+        (
+            None,
+            DeckRefusal::Import(ImportRefusal::Unplayable {
+                cards: vec![UnplayableCard {
+                    code: elusive_t4::CODE,
+                    name: None,
+                    count: 1,
+                }]
+            })
+        )
+    );
+}
+
+/// Skids' starter deck on taboo list 10: the lobby and the database keep
+/// Elusive's printed code beside the list's number, and Start seats list 10's
+/// version of it.
+#[tokio::test]
+async fn a_deck_on_a_taboo_list_keeps_printed_codes_and_start_seats_its_versions() {
+    let mut members = tal_and_sam_at_the_gathering(PARANOIA_ONLY).await;
+    let link = serve_deck(
+        &members,
+        "skidsTaboo12345",
+        edited(SKIDS_STARTER, |deck| deck["taboo_id"] = json!(10)),
+    );
+
+    let view = import_seen_by_both(&mut members.sam_ws, &mut members.tal_ws, &link).await;
+    let printed = starter_cards(SKIDS_STARTER);
+    assert!(printed.contains(&elusive::CODE), "{printed:?}");
+    assert_eq!(imported_cards(&view), printed);
+    assert_eq!(lobby_now(&members).await.picks, view.picks);
+
+    let roster = begin_and_start(&mut members).await;
+
+    let mut seated: Vec<CardCode> = printed
+        .into_iter()
+        .map(|code| {
+            if code == elusive::CODE {
+                elusive_t4::CODE
+            } else {
+                code
+            }
+        })
+        .collect();
+    seated.push(paranoia::CODE);
+    assert_eq!(roster, [(skids_otoole::CODE, seated)]);
 }
 
 /// A Revised Core Set owner's deck names Roland 01501 and .45 Automatic 01516.

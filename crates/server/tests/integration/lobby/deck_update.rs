@@ -15,14 +15,16 @@ use cards::codes::{
     PARALLEL_ROLAND, REVISED_CORE_45_AUTOMATIC, REVISED_CORE_ROLAND,
     UNIMPLEMENTED_MAGNIFYING_GLASS_1,
 };
-use cards::decklist::{DeckWarning, ImportRefusal, UnplayableCard};
+use cards::decklist::{ImportRefusal, UnplayableCard};
 use cards::impls::{
     automatic_45, cover_up, cryptic_research, daisy_walker, lita_chantler, magnifying_glass,
     paranoia, roland_banks, wendy_adams, working_a_hunch,
 };
 use game_core::state::InvestigatorFate;
 use protocol::campaign_page::{CampaignInvestigator, CampaignPageRefusal, CampaignPageView};
-use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
+use protocol::deck_update::{
+    CheckNumber, CheckedDeck, DeckDifference, TabooListChange, UpdateAnswer,
+};
 use protocol::lobby::DeckRefusal;
 use protocol::{ClientMessage, ServerMessage};
 use serde_json::{json, Value};
@@ -80,6 +82,7 @@ fn upgrades_difference() -> DeckDifference {
     DeckDifference {
         added: BTreeMap::from([(cryptic_research::CODE, 2)]),
         removed: BTreeMap::from([(magnifying_glass::CODE, 1), (working_a_hunch::CODE, 1)]),
+        ..DeckDifference::default()
     }
 }
 
@@ -270,8 +273,8 @@ async fn a_check_tells_only_its_sender_what_the_newest_version_changes_and_store
     assert!(row(&after, &daisy_walker::CODE).ready);
 }
 
-/// arkham.build's complaint and the taboo list are the checked deck's
-/// warnings, and don't stop the update.
+/// arkham.build's complaint is the checked deck's warning, and doesn't stop
+/// the update. Its taboo list is no warning.
 #[tokio::test]
 async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
     let mut members = begun().await;
@@ -281,7 +284,7 @@ async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
     let link = serve_deck(&members, "daisyFlagged12", flagged);
 
     let checked = sam_checks_daisy(&mut members, Some(&link)).await;
-    let warnings = [half_done_warning(), DeckWarning::TabooNotApplied];
+    let warnings = [half_done_warning()];
     assert_eq!(checked.deck.decklist.warnings, warnings);
 
     let view = sam_confirms_daisy(&mut members, FIRST).await;
@@ -290,6 +293,32 @@ async fn a_checked_deck_with_warnings_says_them_and_can_be_confirmed() {
         warnings,
         "every member is sent them"
     );
+}
+
+/// Sam moves Daisy's deck to a taboo list on arkham.build and touches no card.
+/// The confirm keeps the list, which every member is sent.
+#[tokio::test]
+async fn a_deck_that_changes_only_its_taboo_list_says_so_and_can_be_confirmed() {
+    let mut members = begun().await;
+    let on_list_10 = edited(DAISY_STARTER, |deck| deck["taboo_id"] = json!(10));
+    members
+        .arkham_build
+        .history(DAISYS_DECK, vec![on_list_10, starter(DAISY_STARTER)]);
+
+    let checked = sam_checks_daisy(&mut members, None).await;
+    assert_eq!(
+        checked.difference,
+        DeckDifference {
+            taboo: Some(TabooListChange {
+                from: None,
+                to: Some(10),
+            }),
+            ..DeckDifference::default()
+        }
+    );
+
+    let view = sam_confirms_daisy(&mut members, FIRST).await;
+    assert_eq!(row(&view, &daisy_walker::CODE).decklist.taboo, Some(10));
 }
 
 /// Roland 01501 and .45 Automatic 01516 are Roland 01001 and .45 Automatic
@@ -335,8 +364,8 @@ async fn a_signature_card_the_new_list_drops_shows_as_removed_and_isnt_refused()
     assert_eq!(
         checked(answer).difference,
         DeckDifference {
-            added: BTreeMap::new(),
             removed: BTreeMap::from([(cover_up::CODE, 1)]),
+            ..DeckDifference::default()
         }
     );
 }

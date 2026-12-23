@@ -50,18 +50,25 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// 1 resource."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
-        dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay)),
-        dsl::reaction_on_event(
-            EventPattern::SkillTestResolved {
-                outcome: TestOutcome::Success,
-                kind: Some(SkillTestKind::Investigate),
-                by_controller: true,
-                tested_location: TestedLocationScope::Any,
-                margin: None,
-            },
-            EventTiming::After,
-            dsl::gain_resources(InvestigatorTarget::You, 1),
-        ),
-    ]
+    vec![plus_one_intellect(), gain_a_resource()]
+}
+
+/// *"You get +1 \[intellect\]."*
+pub(super) fn plus_one_intellect() -> Ability {
+    dsl::constant(dsl::modify(Stat::Intellect, 1, ModifierScope::WhileInPlay))
+}
+
+/// *"\[reaction\] After you successfully investigate: Gain 1 resource."*
+pub(super) fn gain_a_resource() -> Ability {
+    dsl::reaction_on_event(
+        EventPattern::SkillTestResolved {
+            outcome: TestOutcome::Success,
+            kind: Some(SkillTestKind::Investigate),
+            by_controller: true,
+            tested_location: TestedLocationScope::Any,
+            margin: None,
+        },
+        EventTiming::After,
+        dsl::gain_resources(InvestigatorTarget::You, 1),
+    )
 }

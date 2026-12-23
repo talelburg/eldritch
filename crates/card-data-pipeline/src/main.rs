@@ -19,8 +19,9 @@
 //! ```
 //!
 //! Inputs (relative to repo root): the Core + Dunwich player files and
-//! their `*_encounter.json` companions (see [`PACK_FILES`]). Encounter
-//! `scenario`/`story`-type cards are skipped (no `CardKind` variant).
+//! their `*_encounter.json` companions (see [`PACK_FILES`]), and the taboo
+//! lists in `taboos.json`. Encounter `scenario`/`story`-type cards are skipped
+//! (no `CardKind` variant).
 //!
 //! Output:
 //! - `crates/cards/src/generated/cards.rs`
@@ -31,6 +32,9 @@
 //! - `crates/cards/src/generated/reprints.rs`: the reprint map, the
 //!   parallel investigators and the basic weaknesses, read from every
 //!   vendored pack file (see [`reprints`])
+//! - `crates/cards/src/generated/taboo.rs`: the taboo versions of the corpus's
+//!   cards, which `cards.rs` holds too, each as a card of its own (see
+//!   [`taboo`])
 //!
 //! # Snapshot vs. corpus
 //!
@@ -47,8 +51,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
+use crate::corpus::Corpus;
 use crate::manifest::PACK_FILES;
 use crate::raw::{RawCard, RawPrinting};
+use crate::taboo::TabooLists;
 
 mod clauses;
 mod corpus;
@@ -57,12 +63,14 @@ mod manifest;
 mod notes;
 mod raw;
 mod reprints;
+mod taboo;
 
 const SNAPSHOT_DIR: &str = "data/arkhamdb-snapshot";
 const OUTPUT_PATH: &str = "crates/cards/src/generated/cards.rs";
 const TRAITS_OUTPUT_PATH: &str = "crates/cards/src/generated/traits.rs";
 const NOTES_OUTPUT_PATH: &str = "crates/cards/src/generated/ingestion-notes.txt";
 const REPRINTS_OUTPUT_PATH: &str = "crates/cards/src/generated/reprints.rs";
+const TABOO_OUTPUT_PATH: &str = "crates/cards/src/generated/taboo.rs";
 
 fn main() -> ExitCode {
     match run() {
@@ -118,6 +126,30 @@ fn write_files(repo_root: &Path, files: &[GeneratedFile]) -> Result<(), String> 
     Ok(())
 }
 
+/// Build the corpus from the [`PACK_FILES`] of `snapshot`: every printed card,
+/// and no taboo version.
+fn read_corpus(snapshot: &Path) -> Result<Corpus, String> {
+    let mut raw_cards: Vec<RawCard> = Vec::new();
+    for rel in PACK_FILES {
+        let path = snapshot.join(rel);
+        let raw =
+            fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+        let cards: Vec<RawCard> =
+            serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))?;
+        raw_cards.extend(cards);
+    }
+    corpus::build_corpus(raw_cards)
+}
+
+/// Read every taboo list of `snapshot`.
+fn read_taboo_lists(snapshot: &Path) -> Result<TabooLists, String> {
+    let path = snapshot.join("taboos.json");
+    let raw = fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    let lists =
+        serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))?;
+    TabooLists::new(lists)
+}
+
 /// Produce the contents of every generated file from the pinned snapshot
 /// under `repo_root`, writing none of them. A snapshot it refuses therefore
 /// leaves the checked-in files untouched.
@@ -135,16 +167,10 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
         )
     })?;
 
-    let mut raw_cards: Vec<RawCard> = Vec::new();
-    for rel in PACK_FILES {
-        let path = snapshot.join(rel);
-        let raw =
-            fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
-        let cards: Vec<RawCard> =
-            serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))?;
-        raw_cards.extend(cards);
-    }
-    let corpus = corpus::build_corpus(raw_cards)?;
+    let corpus = read_corpus(&snapshot)?;
+    let taboo_lists = read_taboo_lists(&snapshot)?;
+    let taboo_versions = taboo::versions(&corpus.cards, &taboo_lists)?;
+    let cards = taboo::with_versions(corpus.cards, &taboo_versions);
 
     // Every vendored file, not only the corpus's: a reprint or a parallel is
     // by definition a printing the corpus doesn't hold.
@@ -163,16 +189,16 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
     let basic_weaknesses = reprints::basic_weakness_map(printings.iter().map(|(_, p)| p))?;
 
     Ok(Generated {
-        card_count: corpus.cards.len(),
+        card_count: cards.len(),
         note_count: corpus.notes.len(),
         files: vec![
             GeneratedFile {
                 path: OUTPUT_PATH,
-                contents: emit::emit(&corpus.cards),
+                contents: emit::emit(&cards),
             },
             GeneratedFile {
                 path: TRAITS_OUTPUT_PATH,
-                contents: emit::render_traits(&corpus.cards)?,
+                contents: emit::render_traits(&cards)?,
             },
             GeneratedFile {
                 path: NOTES_OUTPUT_PATH,
@@ -181,6 +207,10 @@ fn generate(repo_root: &Path) -> Result<Generated, String> {
             GeneratedFile {
                 path: REPRINTS_OUTPUT_PATH,
                 contents: reprints::render(&reprints, &parallels, &basic_weaknesses),
+            },
+            GeneratedFile {
+                path: TABOO_OUTPUT_PATH,
+                contents: taboo::render(&taboo_versions, &taboo_lists),
             },
         ],
     })

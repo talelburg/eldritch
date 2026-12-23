@@ -20,6 +20,7 @@ mod ready;
 mod seating;
 mod sitting_out;
 mod start;
+mod taboo_lists;
 mod unresumable;
 mod warnings;
 mod what_happened;

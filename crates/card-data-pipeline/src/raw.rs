@@ -52,6 +52,38 @@ pub(crate) struct RawPack {
     pub(crate) cycle_code: String,
 }
 
+/// Fields of a taboo entry that say nothing about how the card plays: what the
+/// card costs and how many copies a deck may hold, which are the deckbuilder's
+/// (`docs/product-decisions.md`: *"Don't build a deckbuilder"*).
+const TABOO_NOT_NEEDED: &[&str] = &[
+    "deck_limit",
+    "deck_options",
+    "deck_requirements",
+    "exceptional",
+    "xp",
+];
+
+/// One taboo list in `taboos.json`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawTabooList {
+    /// The list's number, padded with zeros: `"004"`. Its `id` is the same
+    /// number, but only the later lists have one.
+    pub(crate) code: String,
+    pub(crate) cards: Vec<RawTabooEntry>,
+}
+
+/// What a taboo list says of one card.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawTabooEntry {
+    /// The printed card's code.
+    pub(crate) code: String,
+    /// What the list says of the card, where it says more than a number.
+    pub(crate) text: Option<String>,
+    /// Every field not declared above.
+    #[serde(flatten)]
+    pub(crate) undeclared: BTreeMap<String, Value>,
+}
+
 /// One entry of a pack file.
 ///
 /// A number is wider than any card needs, and a field every card has is still an
@@ -128,5 +160,15 @@ impl RawCard {
             .keys()
             .map(String::as_str)
             .find(|field| !NOT_NEEDED.contains(field) && !NOT_INGESTED_YET.contains(field))
+    }
+}
+
+impl RawTabooEntry {
+    /// The first field that is neither read nor knowingly left unread.
+    pub(crate) fn unknown_field(&self) -> Option<&str> {
+        self.undeclared
+            .keys()
+            .map(String::as_str)
+            .find(|field| !TABOO_NOT_NEEDED.contains(field))
     }
 }

@@ -24,7 +24,7 @@ use protocol::{card_names, ClientMessage};
 
 use crate::lobby::{self, Offer};
 use crate::store::{self, ClientState, Screen, Store};
-use crate::{campaign_page, registry, sender};
+use crate::{campaign_page, registry, sender, taboo_lists};
 
 /// The open dialog that updates an investigator's deck.
 #[derive(Debug, Clone, PartialEq)]
@@ -231,7 +231,7 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
         phase.with(|p| {
             p.as_ref()
                 .and_then(Phase::deck)
-                .is_some_and(|checked| !checked.deck.decklist.warnings.is_empty())
+                .is_some_and(|checked| !lobby::warning_lines(&checked.deck.decklist).is_empty())
         })
     };
     let input = NodeRef::<html::Input>::new();
@@ -305,10 +305,11 @@ fn OpenDialog(investigator: CardCode) -> impl IntoView {
     }
 }
 
-/// What a check read: the deck's name, its warnings, in the lobby's words, and
-/// its notes, read against the page as it stands ([`note_lines`]). Then come the
-/// cards it adds and those it removes, or, with the same cards, that it has
-/// them, and that its link won't find an upgrade when it won't.
+/// What a check read: the deck's name, its taboo list if it is on one, its
+/// warnings, in the lobby's words, and its notes, read against the page as it
+/// stands ([`note_lines`]). Then come the change of its taboo list, the cards it
+/// adds and those it removes, or, when none of that changes, that it has the
+/// same cards, and that its link won't find an upgrade when it won't.
 #[component]
 fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
     let store = store::use_store();
@@ -329,7 +330,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
             })}
         }
     });
-    let warnings = lobby::warning_lines(cards, &deck.decklist);
+    let warnings = lobby::warning_lines(&deck.decklist);
     let changed = |label: &'static str, class: &'static str, copies| {
         let lines = copies_lines(cards, copies);
         (!lines.is_empty()).then(|| {
@@ -341,6 +342,7 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
             }
         })
     };
+    let taboo = deck.decklist.taboo;
     let decklist = deck.decklist;
     let notes = Memo::new(move |_| {
         store.with(|s| {
@@ -352,9 +354,11 @@ fn CheckedDeckView(checked: CheckedDeck) -> impl IntoView {
     });
     view! {
         <p class="deck-name">{deck.name}</p>
+        {taboo_lists::list_line(taboo)}
         {lobby::lines("deck-warnings", warnings)}
         {move || lobby::lines("deck-notes", notes.get())}
         {same_cards}
+        {difference.taboo.map(taboo_lists::change_line)}
         <div class="deck-difference">
             {changed("Added", "cards-added", &difference.added)}
             {changed("Removed", "cards-removed", &difference.removed)}

@@ -32,11 +32,19 @@ A native **resolves in the order it is written** ([ADR 0020](../adr/0020-a-nativ
 
 **Why:** each exit owns a rule a hand-rolled write gets wrong. A card leaving play goes where its **owner** says, with its attachments, and emits one event: Crypt Chill 01167 routed its discarded asset by **controller**, so a Parleyed Lita Chantler 01117 landed in the investigator's discard instead of leaving the game, as her ruling requires (#918). Doom is not placed on an empty agenda deck: They're Getting Out 01107 wrote `agenda_doom` itself and skipped that guard while the rule was only a convention (#1008). And a card with uses is discarded the moment they run out, wherever they were spent from (#353).
 
-### Never hand-edit `cards.rs`, `traits.rs`, `reprints.rs` or `ingestion-notes.txt` in `crates/cards/src/generated/`
+### Never hand-edit `cards.rs`, `traits.rs`, `reprints.rs`, `taboo.rs` or `ingestion-notes.txt` in `crates/cards/src/generated/`
 
 They are pipeline output. A line leaves the notes when the pipeline learns to carry the fact, never by deleting it. Change the impl, or the snapshot and `PACK_FILES`, then re-run `cargo run -p card-data-pipeline` — see [`architecture.md`](architecture.md) → Card-data pipeline.
 
 **Why:** the next pipeline run reverts the edit, so the drift check (`crates/card-data-pipeline/src/tests.rs`) fails `cargo test` on any difference between the checked-in files and what the pinned snapshot generates.
+
+### Implementing a card implements every taboo version of its text
+
+Look the card up in `crates/cards/src/generated/taboo.rs` before starting. Each version listed there gets a module of its own in the same PR, named for the end of its code (`elusive_t4` is `01050-t4`), with its own `CODE`, `CARD` and native tags. The two share code through the printed card's module, as `elusive_t4` and `dr_milan_christopher_t1` do. The version's module quotes the printed text and the list's words, both verbatim, and says how it reads the one onto the other wherever the list leaves that open. A version is a card like any other, so its tests play it. [ADR 0028](../adr/0028-a-taboo-version-is-its-own-card.md) says why a version is its own card.
+
+`every_taboo_version_of_a_playable_card_is_playable` (`crates/cards/src/lib.rs`) fails for a version left out.
+
+**Why:** a deck on a taboo list is seated with the versions, so a missing one can't be played: the deck imports, because its decklist holds the printed code, and then Start refuses it. Playing the printed card instead breaks the rule the player opted into: *"if an investigator chooses to do so, they must do so in full"* (`data/official-faq/The_List_of_Taboos.md`).
 
 ### Never silently approximate a card
 
