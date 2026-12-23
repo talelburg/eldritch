@@ -105,7 +105,7 @@ impl Loader for StoredCampaigns {
                 ),
                 page: read_page().await?.map(Box::new),
             },
-            RowStage::CampaignPage(_) => match read_page().await? {
+            RowStage::CampaignPage => match read_page().await? {
                 Ok(page) => StoredStage::CampaignPage(Box::new(page)),
                 Err(reason) => StoredStage::Unreadable(reason),
             },

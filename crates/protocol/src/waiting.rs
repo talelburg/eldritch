@@ -144,6 +144,11 @@ pub fn in_lobby(creator: AccountId, picks: &[Pick], account: AccountId) -> Waits
 /// the card down. With none of those, it waits for an investigator to join if
 /// nobody is playing or such an offer is left, then for its next scenario to
 /// be built, and otherwise it is the creator's to start.
+///
+/// # Panics
+///
+/// If an offer in `offers` names an investigator not in `investigators`: the
+/// page asks none ([`AskedOffer`]).
 #[must_use]
 pub fn between_scenarios(
     membership: &Membership,

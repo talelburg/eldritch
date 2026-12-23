@@ -357,8 +357,10 @@ async fn after_a_finish_the_home_page_names_the_next_scenario_between_scenarios(
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
-    assert_eq!(entry.scenario_id.as_str(), FOLLOWING_SCENARIO_ID);
+    let CampaignEntryState::BetweenScenarios { next, .. } = &entry.state else {
+        panic!("listed between scenarios, got {:?}", entry.state);
+    };
+    assert_eq!(next.as_str(), FOLLOWING_SCENARIO_ID);
 }
 
 #[tokio::test]
@@ -710,7 +712,11 @@ async fn a_campaign_whose_next_scenario_is_not_built_yet_is_not_listed_as_ended(
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    assert_eq!(entry.state, CampaignEntryState::CampaignPage);
+    assert!(
+        matches!(entry.state, CampaignEntryState::BetweenScenarios { .. }),
+        "listed between scenarios, got {:?}",
+        entry.state
+    );
 }
 
 /// Finish [`begun`]'s scenario, then run `edit`, an `UPDATE` of its
@@ -804,7 +810,7 @@ async fn a_campaign_whose_sequence_is_over_is_listed_unresumable_and_deletable()
             panic!("one campaign, got {listing:?}");
         };
         assert!(
-            matches!(entry.state, CampaignEntryState::Unresumable(_)),
+            matches!(entry.state, CampaignEntryState::Unresumable { .. }),
             "listed as unresumable, got {:?}",
             entry.state
         );

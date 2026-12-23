@@ -168,7 +168,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
             .state
             .clone()
     };
-    let CampaignEntryState::Unresumable(summary) = state(&broken) else {
+    let CampaignEntryState::Unresumable { summary, .. } = state(&broken) else {
         panic!("the broken game is listed unresumable: {listing:?}");
     };
     assert_eq!(
@@ -180,7 +180,7 @@ async fn a_game_whose_replay_panics_is_listed_where_it_stopped_and_its_creator_d
     );
     assert_eq!(summary.logged_answers, 3);
     assert!(
-        matches!(state(&intact), CampaignEntryState::Live(_)),
+        matches!(state(&intact), CampaignEntryState::Playing { .. }),
         "the other game still loads: {listing:?}"
     );
 

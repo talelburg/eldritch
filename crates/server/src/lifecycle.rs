@@ -6,22 +6,20 @@ use axum::http::StatusCode;
 use axum::Json;
 use card_dsl::card_data::CardCode;
 use game_core::scenario::ScenarioId;
-use protocol::campaign_page::CampaignInvestigator;
-use protocol::lobby::Member;
+use game_core::state::{CampaignRecord, Difficulty, InvestigatorFate};
 use protocol::membership::Membership;
 use protocol::{
-    AccountId, CampaignEntry, CampaignEntryState, CampaignId, CreateCampaignRequest,
-    CreateCampaignResponse, EntryInvestigator, ListedCampaign, UnresumableCause,
+    waiting, AccountId, CampaignEntry, CampaignEntryState, CampaignId, CreateCampaignRequest,
+    CreateCampaignResponse, EntryInvestigator, GameId, HowItEnded, ListedCampaign,
 };
 use serde_json::Value;
 
 use crate::auth::SignedInAccount;
-use crate::campaign::RowStage;
+use crate::campaign::{MemberCampaign, RowStage, StoredRecord};
 use crate::room::DeleteError;
 use crate::rooms::LoadFailure;
 use crate::session::{self, UnresumableReason};
-use crate::store::{self, StartedGame};
-use crate::{auth, campaign, db, id, AppState};
+use crate::{auth, campaign, db, id, store, AppState};
 
 /// `POST /campaigns`: create a campaign of one the server knows, in its lobby,
 /// with the signed-in account as its creator and first member, and return its
@@ -65,15 +63,14 @@ pub(crate) async fn create_campaign(
 /// `GET /campaigns`: the "Your campaigns" listing, one [`CampaignEntry`] per
 /// campaign the signed-in account is a member of, in no particular order.
 ///
-/// A campaign in its lobby or on its campaign page is listed from its rows,
-/// and one this build can't read as unresumable. One with a current game is
-/// loaded through the room registry, as a socket's attach loads it, and
-/// summarised from the live game: nothing derived from its state is stored
-/// (ADR 0022). A loaded room stays for its usual idle grace. A game this
-/// build can't replay is listed as unresumable, with the reason its room
-/// holds and what its stored rows still say; a campaign that fails to load,
-/// such as on a database error, is left out and logged, and the next listing
-/// tries again.
+/// A campaign without a current game is listed from its rows. One with a
+/// current game is loaded through the room registry, as a socket's attach
+/// loads it, and summarised from the live game: nothing derived from its state
+/// is stored (ADR 0022). A loaded room stays for its usual idle grace. A game
+/// this build can't replay, and a campaign it can't read, are listed as
+/// unresumable, with what their stored rows still say; a campaign that fails to
+/// load, such as on a database error, is left out and logged, and the next
+/// listing tries again.
 ///
 /// `200 OK` with the entries; `401 Unauthorized` when not signed in; `500` on
 /// a persistence failure.
@@ -81,87 +78,12 @@ pub(crate) async fn list_campaigns(
     State(state): State<AppState>,
     account: SignedInAccount,
 ) -> Result<Json<Vec<CampaignEntry>>, StatusCode> {
-    let without_a_game = campaign::without_a_game_of(&state.db, account.id)
+    let campaigns = campaign::all_of(&state.db, account.id)
         .await
         .map_err(|error| auth::internal_error("listing campaigns", &error))?;
-    let mut entries = Vec::new();
-    for (campaign_id, row) in without_a_game {
-        let found = row.find_campaign(state.campaigns);
-        let (mut entry, unreadable) = match row.stage() {
-            RowStage::CampaignPage(record) => {
-                let page = match found {
-                    Ok(campaign) => campaign::read_page(
-                        &state.db,
-                        &campaign_id,
-                        &campaign,
-                        state.registries,
-                        row.creator,
-                        record,
-                    )
-                    .await
-                    .map_err(|error| auth::internal_error("reading a campaign page", &error))?,
-                    Err(reason) => Err(reason),
-                };
-                let (view, unreadable) = match page {
-                    Ok(page) => (page.view(), None),
-                    Err(reason) => {
-                        let unknown = ScenarioId::new(UNKNOWN_SCENARIO);
-                        let view = campaign::page_view(
-                            &state.db,
-                            &campaign_id,
-                            unknown,
-                            state.registries.scenarios,
-                            row.creator,
-                        )
-                        .await
-                        .map_err(|error| auth::internal_error("reading a campaign page", &error))?;
-                        (view, Some(reason))
-                    }
-                };
-                let entry = CampaignEntry::of_campaign_page(campaign_id, &view, row.created_at);
-                (entry, unreadable)
-            }
-            RowStage::Lobby => {
-                let scenario = found.and_then(|campaign| campaign::first_scenario(&campaign));
-                let (scenario_id, unreadable) = match scenario {
-                    Ok(scenario_id) => (scenario_id, None),
-                    Err(reason) => (ScenarioId::new(UNKNOWN_SCENARIO), Some(reason)),
-                };
-                let lobby = campaign::lobby(
-                    &state.db,
-                    &campaign_id,
-                    row.campaign.clone(),
-                    scenario_id,
-                    row.creator,
-                )
-                .await
-                .map_err(|error| auth::internal_error("reading a lobby", &error))?;
-                let entry = CampaignEntry::of_lobby(campaign_id, &lobby.view(), row.created_at);
-                (entry, unreadable)
-            }
-            RowStage::Game(_) => {
-                unreachable!("list_campaigns: a campaign without a game has no current game")
-            }
-        };
-        // A campaign its players ended lists as ended whatever comes next in
-        // its sequence, since it takes no command either way.
-        let ended_by_players = row.ended_at.is_some();
-        if let Some(reason) = unreadable.filter(|reason| {
-            !(ended_by_players && matches!(reason, UnresumableReason::NoNextScenario { .. }))
-        }) {
-            entry.state = CampaignEntryState::Unresumable(session::unresumable_summary(
-                reason.cause(),
-                0,
-                None,
-            ));
-        }
-        entries.push(entry);
-    }
-    for game in store::started_games_of(&state.db, account.id)
-        .await
-        .map_err(|error| auth::internal_error("listing started games", &error))?
-    {
-        if let Some(entry) = started_entry(&state, account.id, game).await? {
+    let mut entries = Vec::with_capacity(campaigns.len());
+    for campaign in campaigns {
+        if let Some(entry) = entry(&state, account.id, campaign).await? {
             entries.push(entry);
         }
     }
@@ -216,146 +138,224 @@ pub(crate) async fn delete_campaign(
     }
 }
 
-/// The entry `account` is shown for the started game `game`, loaded through
-/// the room registry: live, or unresumable with the reason its room holds;
-/// `None` if it is neither.
+/// The entry `account` is shown for `campaign`, or `None` if it is gone, or its
+/// game fails to load.
 ///
 /// # Errors
 ///
-/// `500` if its campaign's members or holders can't be read.
-async fn started_entry(
+/// `500` if the database failed.
+async fn entry(
     state: &AppState,
     account: AccountId,
-    game: StartedGame,
+    campaign: MemberCampaign,
 ) -> Result<Option<CampaignEntry>, StatusCode> {
-    let connection = match state.rooms.get_or_load(&game.campaign_id).await {
+    let Some((stands, lead)) = stands(state, account, &campaign).await? else {
+        return Ok(None);
+    };
+    let MemberCampaign {
+        campaign_id,
+        row,
+        last_activity,
+        ..
+    } = campaign;
+    let members = campaign::named_members(&state.db, &campaign_id)
+        .await
+        .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
+    let investigators = campaign::investigators(&state.db, &campaign_id)
+        .await
+        .map_err(|error| auth::internal_error("reading a campaign's investigators", &error))?;
+    // A lobby stores no record: nobody in it has a fate yet, and it will be
+    // played at Standard. TODO(#862): the difficulty chosen for it.
+    let record = row.record.as_ref().map(StoredRecord::read);
+    let fate = |investigator: &CardCode| match &record {
+        None => Some(InvestigatorFate::Alive),
+        Some(record) => {
+            let record = record.as_ref().ok()?;
+            Some(record.investigator_entry(investigator).fate)
+        }
+    };
+    let investigators = investigators
+        .into_iter()
+        .map(|seated| EntryInvestigator {
+            fate: fate(&seated.investigator),
+            lead: lead.as_ref() == Some(&seated.investigator),
+            investigator: seated.investigator,
+            holder: seated.holder,
+            sitting_out: seated.sitting_out,
+        })
+        .collect();
+    let difficulty = match &record {
+        None => Some(Difficulty::Standard),
+        Some(record) => record.as_ref().ok().map(CampaignRecord::difficulty),
+    };
+    Ok(Some(CampaignEntry::new(
+        ListedCampaign {
+            campaign_id,
+            campaign: row.campaign,
+            difficulty,
+            membership: Membership::new(row.creator, members),
+            investigators,
+            last_activity,
+        },
+        stands,
+    )))
+}
+
+/// Where `campaign` stands, as `account` is told it, and who leads it: `None`
+/// if its current game is gone, or fails to load.
+///
+/// A campaign its players ended is finished whatever else is true of it, so
+/// nothing more of it is read, and no deploy moves it.
+///
+/// # Errors
+///
+/// `500` if the database failed.
+async fn stands(
+    state: &AppState,
+    account: AccountId,
+    campaign: &MemberCampaign,
+) -> Result<Option<(CampaignEntryState, Option<CardCode>)>, StatusCode> {
+    let MemberCampaign {
+        campaign_id,
+        row,
+        lead,
+        last_finished,
+        ..
+    } = campaign;
+    let finished = |how| CampaignEntryState::Finished {
+        after: last_finished.clone(),
+        how,
+    };
+    let unreadable = |reason: &UnresumableReason| CampaignEntryState::Unresumable {
+        scenario: None,
+        summary: session::unresumable_summary(reason.cause(), 0, None),
+    };
+    if row.ended_at.is_some() {
+        return Ok(Some((finished(HowItEnded::ByThePlayers), lead.clone())));
+    }
+    let found = row.find_campaign(state.campaigns);
+    Ok(Some(match row.stage() {
+        RowStage::Lobby => {
+            let first = found.and_then(|campaign| campaign::first_scenario(&campaign));
+            let stands = match first {
+                Ok(_) => {
+                    let picks = campaign::picks(&state.db, campaign_id)
+                        .await
+                        .map_err(|error| auth::internal_error("reading a lobby", &error))?;
+                    CampaignEntryState::Lobby(waiting::in_lobby(row.creator, &picks, account))
+                }
+                Err(reason) => unreadable(&reason),
+            };
+            (stands, None)
+        }
+        RowStage::CampaignPage => {
+            let page = match found {
+                Ok(campaign) => campaign::read_row_page(
+                    &state.db,
+                    campaign_id,
+                    &campaign,
+                    state.registries,
+                    row,
+                )
+                .await
+                .map_err(|error| auth::internal_error("reading a campaign page", &error))?,
+                Err(reason) => Err(reason),
+            };
+            match page.map(|page| page.view()) {
+                Ok(page) if page.ended => (finished(HowItEnded::Lost), lead.clone()),
+                Ok(page) => {
+                    let waits_on = waiting::between_scenarios(
+                        &page.membership,
+                        &page.investigators,
+                        &page.offers,
+                        page.scenario_built,
+                        account,
+                    );
+                    let next = page.scenario_id;
+                    // The page's lead, which is the stored one unless they
+                    // no longer play.
+                    (
+                        CampaignEntryState::BetweenScenarios { next, waits_on },
+                        page.lead,
+                    )
+                }
+                Err(reason) => (unreadable(&reason), lead.clone()),
+            }
+        }
+        RowStage::Game(game_id) => {
+            return Ok(playing(state, account, campaign_id, game_id)
+                .await?
+                .map(|(stands, leads)| (stands, leads.or_else(|| lead.clone()))));
+        }
+    }))
+}
+
+/// [`stands`] for a campaign whose current game is `game_id`, loaded through
+/// the room registry: being played, with who leads it, or unresumable with the
+/// reason its room holds and the scenario its stored inputs name.
+///
+/// # Errors
+///
+/// `500` if an unresumable game's row can't be read.
+async fn playing(
+    state: &AppState,
+    account: AccountId,
+    campaign_id: &CampaignId,
+    game_id: &GameId,
+) -> Result<Option<(CampaignEntryState, Option<CardCode>)>, StatusCode> {
+    let connection = match state.rooms.get_or_load(campaign_id).await {
         Ok(connection) => connection,
-        // Gone since the query above.
+        // Gone since the listing was read.
         Err(LoadFailure::NotFound) => return Ok(None),
         Err(LoadFailure::Failed(err)) => {
             tracing::error!(
-                campaign_id = game.campaign_id.as_str(),
-                game_id = game.game_id.as_str(),
+                campaign_id = campaign_id.as_str(),
+                game_id = game_id.as_str(),
                 error = %err,
                 "leaving a campaign out of the listing: it failed to load",
             );
             return Ok(None);
         }
     };
-    let members = campaign::named_members(&state.db, &game.campaign_id)
-        .await
-        .map_err(|error| auth::internal_error("reading a campaign's members", &error))?;
-    let inputs = ListedInputs::read(&game.inputs);
-    let entry = connection
+    let live = connection
         .room()
         .current_game(|live| {
-            let listed = listed(&game, inputs.scenario_id.clone(), members.clone());
-            CampaignEntry::of_live(listed, live, account)
+            let scenario = live.state().scenario_id.clone();
+            let scenario =
+                scenario.expect("playing: a game started from its inputs has a scenario");
+            let stands = CampaignEntryState::Playing {
+                scenario,
+                summary: live.summary_for(account),
+            };
+            (stands, live.lead().cloned())
         })
         .await;
-    match entry {
-        Some(Ok(entry)) => Ok(Some(entry)),
-        Some(Err(cause)) => unresumable_entry(state, game, inputs, members, cause)
-            .await
-            .map(Some),
-        None => Ok(None),
-    }
-}
-
-/// The entry for the started game `game`, with its `inputs` and its campaign's
-/// `members`, which this build can't replay for `cause`. Its investigators
-/// come from its stored inputs, each with the holder its campaign stores for
-/// it, so the row reads like any other.
-///
-/// # Errors
-///
-/// `500` if its campaign's investigators can't be read.
-async fn unresumable_entry(
-    state: &AppState,
-    game: StartedGame,
-    inputs: ListedInputs,
-    members: Vec<Member>,
-    cause: UnresumableCause,
-) -> Result<CampaignEntry, StatusCode> {
-    let campaign_investigators = campaign::investigators(&state.db, &game.campaign_id)
+    let cause = match live {
+        Some(Ok(live)) => return Ok(Some(live)),
+        Some(Err(cause)) => cause,
+        // Finished or abandoned since the listing was read.
+        None => return Ok(None),
+    };
+    let game = store::started_game(&state.db, game_id)
         .await
-        .map_err(|error| auth::internal_error("reading a campaign's investigators", &error))?;
-    let investigators = inputs.investigators(&campaign_investigators);
-    let summary =
-        session::unresumable_summary(cause, game.logged_answers, Some(game.created_build.clone()));
-    Ok(CampaignEntry::of_unresumable(
-        listed(&game, inputs.scenario_id, members),
-        investigators,
-        summary,
-    ))
+        .map_err(|error| auth::internal_error("reading an unresumable game", &error))?;
+    Ok(game.map(|game| {
+        let stands = CampaignEntryState::Unresumable {
+            scenario: scenario_of(&game.inputs),
+            summary: session::unresumable_summary(
+                cause,
+                game.logged_answers,
+                Some(game.created_build),
+            ),
+        };
+        (stands, None)
+    }))
 }
 
-/// The started game `game` of `scenario_id` as its entry lists it, with its
-/// `members`.
-fn listed(game: &StartedGame, scenario_id: ScenarioId, members: Vec<Member>) -> ListedCampaign {
-    ListedCampaign {
-        campaign_id: game.campaign_id.clone(),
-        scenario_id,
-        membership: Membership::new(game.creator, members),
-        last_activity: game.last_activity,
-    }
-}
-
-/// The scenario id listed for a game whose inputs name none. The client shows
-/// an id it doesn't know as it stands, so it reads as words.
-const UNKNOWN_SCENARIO: &str = "unknown scenario";
-
-/// What "Your campaigns" shows of a started game's creation inputs.
+/// The scenario a game's stored creation `inputs` name, if they name one.
 ///
-/// Read leniently, since an unresumable game may be stored in another shape:
-/// each part is read on its own, so one that is missing or of another shape
-/// doesn't hide the rest.
-struct ListedInputs {
-    /// The scenario, or [`UNKNOWN_SCENARIO`].
-    scenario_id: ScenarioId,
-    /// Each roster entry's investigator, in seating order. Empty if the roster
-    /// isn't an array of entries each naming one.
-    investigators: Vec<CardCode>,
-    /// The roster index of the lead investigator.
-    lead: Option<u64>,
-}
-
-impl ListedInputs {
-    /// Read the stored `inputs` JSON.
-    fn read(inputs: &str) -> Self {
-        // Text that isn't JSON reads as `null`, which holds no part.
-        let inputs: Value = serde_json::from_str(inputs).unwrap_or_default();
-        let scenario_id = inputs
-            .get("scenario_id")
-            .and_then(Value::as_str)
-            .unwrap_or(UNKNOWN_SCENARIO);
-        let investigators: Option<Vec<CardCode>> = inputs
-            .get("roster")
-            .and_then(Value::as_array)
-            .and_then(|entries| {
-                entries
-                    .iter()
-                    .map(|entry| entry.get("investigator")?.as_str().map(CardCode::new))
-                    .collect()
-            });
-        Self {
-            scenario_id: ScenarioId::new(scenario_id),
-            investigators: investigators.unwrap_or_default(),
-            lead: inputs.get("lead").and_then(Value::as_u64),
-        }
-    }
-
-    /// The investigators as an entry lists them, each held by the holder of
-    /// the campaign's investigator among `campaign` with its card code
-    /// ([`campaign::holder_of`]).
-    fn investigators(&self, campaign: &[CampaignInvestigator]) -> Vec<EntryInvestigator> {
-        (0..)
-            .zip(&self.investigators)
-            .map(|(index, code)| EntryInvestigator {
-                investigator: code.clone(),
-                holder: campaign::holder_of(campaign, code),
-                lead: self.lead == Some(index),
-            })
-            .collect()
-    }
+/// Read leniently, since an unresumable game may be stored in another shape.
+fn scenario_of(inputs: &str) -> Option<ScenarioId> {
+    let inputs: Value = serde_json::from_str(inputs).ok()?;
+    Some(ScenarioId::new(inputs.get("scenario_id")?.as_str()?))
 }

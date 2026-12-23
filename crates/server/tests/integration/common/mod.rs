@@ -207,8 +207,8 @@ pub(crate) async fn start_game(
 /// [`TEST_CAMPAIGN`] `creator` created, in a transaction of its own, and return
 /// it and its campaign at the mulligan prompt. The campaign stores
 /// [`new_record`], as every campaign with a game does, its id is
-/// [`campaign_of`] the game's, and its investigators are `start`'s, in its
-/// seating order, each held as `start`'s assignment says.
+/// [`campaign_of`] the game's, and its investigators and its lead are
+/// `start`'s, in its seating order, each held as `start`'s assignment says.
 pub(crate) async fn store_game(
     pool: &SqlitePool,
     creator: AccountId,
@@ -219,14 +219,15 @@ pub(crate) async fn store_game(
     let campaign_id = campaign_of(game_id);
     let mut tx = pool.begin().await.expect("begin a transaction");
     sqlx::query(
-        "INSERT INTO campaigns (campaign_id, campaign, creator, created_at, record, record_format) \
-         VALUES (?, ?, ?, 0, ?, ?)",
+        "INSERT INTO campaigns (campaign_id, campaign, creator, created_at, record, record_format, lead) \
+         VALUES (?, ?, ?, 0, ?, ?, ?)",
     )
     .bind(campaign_id.as_str())
     .bind(TEST_CAMPAIGN.id)
     .bind(creator.0)
     .bind(serde_json::to_string(&new_record()).expect("a record serializes"))
     .bind(RECORD_FORMAT_VERSION)
+    .bind(start.roster[start.lead].investigator.as_str())
     .execute(&mut *tx)
     .await
     .expect("store the campaign");

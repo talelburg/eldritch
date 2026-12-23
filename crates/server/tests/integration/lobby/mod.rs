@@ -437,7 +437,7 @@ pub(crate) async fn assert_unresumable_and_deletable(addr: SocketAddr, campaign_
     let [entry] = listing.as_slice() else {
         panic!("one campaign, got {listing:?}");
     };
-    let CampaignEntryState::Unresumable(summary) = &entry.state else {
+    let CampaignEntryState::Unresumable { summary, .. } = &entry.state else {
         panic!("listed as unresumable, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::Version);

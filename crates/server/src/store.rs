@@ -2,7 +2,7 @@
 //! JSON (de)serialization lives in [`crate::session`]; this layer only moves
 //! strings and integers in and out of `SQLite`.
 
-use protocol::{AccountId, CampaignId, GameId};
+use protocol::{CampaignId, GameId};
 use sqlx::{Error, SqliteConnection, SqlitePool};
 
 /// What a `games` row holds to rebuild its game: the creation inputs as
@@ -10,8 +10,9 @@ use sqlx::{Error, SqliteConnection, SqlitePool};
 /// them. No serialized engine state (ADR 0022), and neither who holds each
 /// investigator nor its creator: both are its campaign's (ADR 0026). The
 /// row's `created_build` and `created_at` are written beside it.
-/// [`load_game`] reads `created_build` back, as the build an unresumable game
-/// started on, and [`started_games_of`] both, `created_at` as a game's last
+/// [`load_game`] and [`started_game`] read `created_build` back, as the build an
+/// unresumable game started on, and
+/// [`campaign::all_of`](crate::campaign::all_of) `created_at`, as a game's last
 /// activity before any answer is logged.
 pub(crate) struct GameRow {
     /// The stored shape's version; only the current one loads.
@@ -100,18 +101,8 @@ pub(crate) async fn store_setup_fingerprint(
     }
 }
 
-/// The current game of a campaign an account is a member of, as "Your
-/// campaigns" lists it.
+/// What "Your campaigns" lists of a stored game this build can't resume.
 pub(crate) struct StartedGame {
-    /// The game's campaign.
-    pub(crate) campaign_id: CampaignId,
-    /// The game.
-    pub(crate) game_id: GameId,
-    /// The campaign's creator.
-    pub(crate) creator: AccountId,
-    /// When the game last moved, in unix millis: its last logged answer's
-    /// `at`, or its `created_at` with none logged.
-    pub(crate) last_activity: i64,
     /// The build that created it.
     pub(crate) created_build: String,
     /// Its creation inputs as stored, which may be in another shape for a
@@ -121,49 +112,28 @@ pub(crate) struct StartedGame {
     pub(crate) logged_answers: u32,
 }
 
-/// The columns [`started_games_of`] selects, in order.
-type StartedColumns = (String, String, i64, i64, String, String, i64);
-
-/// The current game of every campaign `account` is a member of that has one.
-pub(crate) async fn started_games_of(
+/// The stored game `game_id`, or `None` if there is none.
+pub(crate) async fn started_game(
     db: &SqlitePool,
-    account: AccountId,
-) -> Result<Vec<StartedGame>, Error> {
-    let rows: Vec<StartedColumns> = sqlx::query_as(
-        "SELECT c.campaign_id, g.game_id, c.creator, \
-         COALESCE((SELECT MAX(a.at) FROM actions a WHERE a.game_id = g.game_id), g.created_at), \
-         g.created_build, g.inputs, \
+    game_id: &GameId,
+) -> Result<Option<StartedGame>, Error> {
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "SELECT g.created_build, g.inputs, \
          (SELECT COUNT(*) FROM actions a WHERE a.game_id = g.game_id) \
-         FROM campaign_members m JOIN campaigns c ON c.campaign_id = m.campaign_id \
-         JOIN games g ON g.game_id = c.current_game WHERE m.account_id = ?",
+         FROM games g WHERE g.game_id = ?",
     )
-    .bind(account.0)
-    .fetch_all(db)
+    .bind(game_id.as_str())
+    .fetch_optional(db)
     .await?;
-    rows.into_iter()
-        .map(
-            |(
-                campaign_id,
-                game_id,
-                creator,
-                last_activity,
-                created_build,
-                inputs,
-                logged_answers,
-            )| {
-                Ok(StartedGame {
-                    campaign_id: CampaignId::new(campaign_id),
-                    game_id: GameId::new(game_id),
-                    creator: AccountId(creator),
-                    last_activity,
-                    created_build,
-                    inputs,
-                    logged_answers: u32::try_from(logged_answers)
-                        .map_err(|err| Error::Decode(Box::new(err)))?,
-                })
-            },
-        )
-        .collect()
+    row.map(|(created_build, inputs, logged_answers)| {
+        Ok(StartedGame {
+            created_build,
+            inputs,
+            logged_answers: u32::try_from(logged_answers)
+                .map_err(|err| Error::Decode(Box::new(err)))?,
+        })
+    })
+    .transpose()
 }
 
 /// The columns [`load_game`] selects, in order.

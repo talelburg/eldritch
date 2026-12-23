@@ -50,9 +50,6 @@ pub(crate) struct CampaignRow {
     /// The game being played, or `None` in the lobby and on the campaign
     /// page.
     pub(crate) current_game: Option<GameId>,
-    /// When it was created, in unix millis: its last activity until a game is
-    /// started.
-    pub(crate) created_at: i64,
     /// When its players ended it, in unix millis, or `None` while they
     /// haven't.
     pub(crate) ended_at: Option<i64>,
@@ -88,9 +85,9 @@ impl StoredRecord {
 pub(crate) enum RowStage<'a> {
     /// Its lobby: Begin campaign hasn't written a record.
     Lobby,
-    /// Its campaign page: Begin campaign wrote this record, and no game is
-    /// being played.
-    CampaignPage(&'a StoredRecord),
+    /// Its campaign page: Begin campaign wrote a record, and no game is being
+    /// played.
+    CampaignPage,
     /// This game is being played.
     Game(&'a GameId),
 }
@@ -100,7 +97,7 @@ impl CampaignRow {
     pub(crate) fn stage(&self) -> RowStage<'_> {
         match (&self.current_game, &self.record) {
             (Some(game_id), _) => RowStage::Game(game_id),
-            (None, Some(record)) => RowStage::CampaignPage(record),
+            (None, Some(_)) => RowStage::CampaignPage,
             (None, None) => RowStage::Lobby,
         }
     }
@@ -312,7 +309,7 @@ pub(crate) async fn read(
     campaign_id: &CampaignId,
 ) -> Result<Option<CampaignRow>, sqlx::Error> {
     let row: Option<RowColumns> = sqlx::query_as(
-        "SELECT campaign, creator, record_format, record, current_game, created_at, ended_at \
+        "SELECT campaign, creator, record_format, record, current_game, ended_at \
          FROM campaigns WHERE campaign_id = ?",
     )
     .bind(campaign_id.as_str())
@@ -322,21 +319,20 @@ pub(crate) async fn read(
 }
 
 /// A `campaigns` row's columns as [`read`] selects them: the campaign, the
-/// creator, the record's format and JSON, the current game, when it was
-/// created and when its players ended it.
+/// creator, the record's format and JSON, the current game and when its players
+/// ended it.
 type RowColumns = (
     String,
     i64,
     Option<i64>,
     Option<String>,
     Option<String>,
-    i64,
     Option<i64>,
 );
 
 /// The row `columns` hold.
 fn campaign_row(
-    (campaign, creator, record_format, record, current_game, created_at, ended_at): RowColumns,
+    (campaign, creator, record_format, record, current_game, ended_at): RowColumns,
 ) -> CampaignRow {
     CampaignRow {
         campaign,
@@ -345,7 +341,6 @@ fn campaign_row(
             .zip(record)
             .map(|(format, json)| StoredRecord { format, json }),
         current_game: current_game.map(GameId::new),
-        created_at,
         ended_at,
     }
 }
@@ -537,7 +532,10 @@ impl DeckColumns {
 ///
 /// The database failed, or an investigator's stored decklist, taboo, notes
 /// or warnings don't read.
-async fn picks(db: &SqlitePool, campaign_id: &CampaignId) -> Result<Vec<Pick>, sqlx::Error> {
+pub(crate) async fn picks(
+    db: &SqlitePool,
+    campaign_id: &CampaignId,
+) -> Result<Vec<Pick>, sqlx::Error> {
     Ok(investigator_rows(db, campaign_id)
         .await?
         .into_iter()
@@ -666,33 +664,85 @@ pub(crate) async fn named_members(
         .collect())
 }
 
-/// Every campaign `account` is a member of that has no game being played, in
-/// its lobby or on its campaign page, as its id and its row.
+/// A campaign an account is a member of, as "Your campaigns" reads it from the
+/// rows before opening its page or its game.
+pub(crate) struct MemberCampaign {
+    /// The campaign's id.
+    pub(crate) campaign_id: CampaignId,
+    /// Its row.
+    pub(crate) row: CampaignRow,
+    /// The lead its row stores, or `None` in the lobby.
+    pub(crate) lead: Option<CardCode>,
+    /// The scenario it finished last, if any. Read from the result's own
+    /// column, so it reads whatever format the rest of the result is in.
+    pub(crate) last_finished: Option<ScenarioId>,
+    /// When it was last played, in unix millis: the latest of its creation,
+    /// its last result's finish, its current game's start and last answer, and
+    /// End campaign.
+    pub(crate) last_activity: i64,
+}
+
+/// The columns [`all_of`] selects: a [`CampaignRow`]'s, then what only a
+/// [`MemberCampaign`] holds.
+#[derive(sqlx::FromRow)]
+struct MemberColumns {
+    campaign_id: String,
+    campaign: String,
+    creator: i64,
+    record_format: Option<i64>,
+    record: Option<String>,
+    current_game: Option<String>,
+    ended_at: Option<i64>,
+    lead: Option<String>,
+    last_finished: Option<String>,
+    last_activity: i64,
+}
+
+/// Every campaign `account` is a member of, at whatever stage.
 ///
 /// # Errors
 ///
 /// The database failed.
-pub(crate) async fn without_a_game_of(
+pub(crate) async fn all_of(
     db: &SqlitePool,
     account: AccountId,
-) -> Result<Vec<(CampaignId, CampaignRow)>, sqlx::Error> {
-    let ids: Vec<(String,)> = sqlx::query_as(
-        "SELECT c.campaign_id FROM campaign_members m \
-         JOIN campaigns c ON c.campaign_id = m.campaign_id \
-         WHERE m.account_id = ? AND c.current_game IS NULL",
+) -> Result<Vec<MemberCampaign>, sqlx::Error> {
+    // MAX of several arguments is the largest, or NULL if any is NULL.
+    let campaigns: Vec<MemberColumns> = sqlx::query_as(
+        "SELECT c.campaign_id, c.campaign, c.creator, c.record_format, c.record, \
+         c.current_game, c.ended_at, c.lead, \
+         (SELECT r.scenario FROM scenario_results r WHERE r.campaign_id = c.campaign_id \
+          ORDER BY r.result_id DESC LIMIT 1) AS last_finished, \
+         MAX(c.created_at, \
+          COALESCE(c.ended_at, c.created_at), \
+          COALESCE((SELECT MAX(r.finished_at) FROM scenario_results r \
+           WHERE r.campaign_id = c.campaign_id), c.created_at), \
+          COALESCE(g.created_at, c.created_at), \
+          COALESCE((SELECT MAX(a.at) FROM actions a WHERE a.game_id = c.current_game), \
+           c.created_at)) AS last_activity \
+         FROM campaign_members m JOIN campaigns c ON c.campaign_id = m.campaign_id \
+         LEFT JOIN games g ON g.game_id = c.current_game WHERE m.account_id = ?",
     )
     .bind(account.0)
     .fetch_all(db)
     .await?;
-    let mut campaigns = Vec::with_capacity(ids.len());
-    for (campaign_id,) in ids {
-        let campaign_id = CampaignId::new(campaign_id);
-        // Gone since the query above.
-        if let Some(row) = read(db, &campaign_id).await? {
-            campaigns.push((campaign_id, row));
-        }
-    }
-    Ok(campaigns)
+    Ok(campaigns
+        .into_iter()
+        .map(|columns| MemberCampaign {
+            campaign_id: CampaignId::new(columns.campaign_id),
+            row: campaign_row((
+                columns.campaign,
+                columns.creator,
+                columns.record_format,
+                columns.record,
+                columns.current_game,
+                columns.ended_at,
+            )),
+            lead: columns.lead.map(CardCode::new),
+            last_finished: columns.last_finished.map(ScenarioId::new),
+            last_activity: columns.last_activity,
+        })
+        .collect())
 }
 
 /// Store what Begin campaign decided for the campaign `campaign_id`, on `db`:

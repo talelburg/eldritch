@@ -5,23 +5,30 @@ use std::net::SocketAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{agnes_baker, daisy_walker, roland_banks};
+use cards::impls::{agnes_baker, daisy_walker, lita_chantler, roland_banks, wendy_adams};
 use game_core::action::{InputResponse, PlayerAction};
+use game_core::scenario::ScenarioId;
 use game_core::state::investigator::InvestigatorId;
-use game_core::state::Phase;
+use game_core::state::{Difficulty, InvestigatorFate, Phase};
 use game_core::test_support;
 use protocol::live::LiveSummary;
+use protocol::waiting::{Need, WaitsOn};
 use protocol::{
-    AccountId, CampaignEntry, CampaignEntryState, CampaignId, ClientMessage, LogPosition,
-    ReplayCause, ServerMessage, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, ClientMessage, EntryInvestigator,
+    HowItEnded, LogPosition, ReplayCause, ServerMessage, UnresumableCause, UnresumableSummary,
 };
 use reqwest::StatusCode;
+use scenarios::night_of_the_zealot;
 use scenarios::the_gathering::ID as GATHERING;
 use serde_json::json;
 use sqlx::SqlitePool;
 
-use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
-use crate::lobby::{self};
+use crate::common::finishing::{
+    self, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID, KILLING_CAMPAIGN,
+};
+use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_CAMPAIGN, TEST_SCENARIO_ID};
+use crate::lobby::{self, TwoMembers};
+use crate::scenario_result;
 
 /// `GET /campaigns` at `addr` with `cookie`, if there is one.
 async fn get_campaigns(addr: SocketAddr, cookie: Option<&str>) -> reqwest::Response {
@@ -50,7 +57,7 @@ fn now_millis() -> i64 {
 }
 
 /// An entry's investigators as `(card code, holder, lead)`, in seating order.
-fn investigators(entry: &CampaignEntry) -> Vec<(CardCode, Option<AccountId>, bool)> {
+fn investigators(entry: &CampaignEntry) -> Vec<(CardCode, AccountId, bool)> {
     entry
         .investigators
         .iter()
@@ -87,14 +94,18 @@ async fn a_member_sees_the_lobby_with_its_picks_and_never_a_campaign_it_is_not_a
         entry.campaign_id,
         CampaignId::new(members.campaign_id.as_str())
     );
-    assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
+    assert_eq!(entry.campaign, TEST_CAMPAIGN.id);
+    assert_eq!(entry.difficulty, Some(Difficulty::Standard));
     assert_eq!(entry.creator, members.tal);
-    assert_eq!(entry.state, CampaignEntryState::Lobby);
+    assert_eq!(
+        entry.state,
+        CampaignEntryState::Lobby(WaitsOn::You(vec![Need::NotReady(daisy_walker::CODE)]))
+    );
     assert_eq!(
         investigators(entry),
         [
-            (daisy_walker::CODE, Some(members.sam), false),
-            (roland_banks::CODE, Some(members.tal), false)
+            (daisy_walker::CODE, members.sam, false),
+            (roland_banks::CODE, members.tal, false)
         ],
         "the picks in the order made, none leading before Begin campaign"
     );
@@ -136,21 +147,12 @@ async fn expect_frame(ws: &mut Client, kind: &str) {
     assert_eq!(seen, kind, "{frame:?}");
 }
 
-/// The summary of a Live entry.
-fn summary(entry: &CampaignEntry) -> &LiveSummary {
-    let CampaignEntryState::Live(summary) = &entry.state else {
-        panic!("expected a Live entry, got {:?}", entry.state);
+/// The scenario an entry's game plays, and its summary.
+fn playing(entry: &CampaignEntry) -> (&str, &LiveSummary) {
+    let CampaignEntryState::Playing { scenario, summary } = &entry.state else {
+        panic!("expected a game being played, got {:?}", entry.state);
     };
-    summary
-}
-
-/// The investigators a summary waits on, as `(card code, holder, yours)`.
-fn waited(summary: &LiveSummary) -> Vec<(CardCode, Option<AccountId>, bool)> {
-    summary
-        .waiting_on
-        .iter()
-        .map(|waited| (waited.card.clone(), waited.holder, waited.yours))
-        .collect()
+    (scenario.as_str(), summary)
 }
 
 /// Tal and Sam start The Gathering with Sam's Daisy leading, so the mulligan
@@ -175,25 +177,26 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
         entry.campaign_id,
         CampaignId::new(members.campaign_id.as_str())
     );
-    assert_eq!(entry.scenario_id.as_str(), GATHERING);
+    assert_eq!(entry.campaign, night_of_the_zealot::CAMPAIGN.id);
     assert_eq!(entry.creator, members.tal);
     assert_eq!(
         investigators(entry),
         [
-            (daisy_walker::CODE, Some(members.sam), true),
-            (roland_banks::CODE, Some(members.tal), false),
-            (agnes_baker::CODE, Some(members.tal), false)
+            (daisy_walker::CODE, members.sam, true),
+            (roland_banks::CODE, members.tal, false),
+            (agnes_baker::CODE, members.tal, false)
         ],
         "the seated investigators in seating order, Daisy leading"
     );
     assert_eq!(entry.name(members.tal), Some(TEST_ACCOUNT));
     assert_eq!(entry.name(members.sam), Some(OTHER_ACCOUNT));
-    let sams = summary(entry);
+    let (scenario, sams) = playing(entry);
+    assert_eq!(scenario, GATHERING);
     assert_eq!(
-        waited(sams),
-        [(daisy_walker::CODE, Some(members.sam), true)]
+        sams.waits_on,
+        WaitsOn::You(vec![Need::Prompt(daisy_walker::CODE)]),
+        "the mulligan asks Sam's Daisy"
     );
-    assert!(sams.needs_you(), "the mulligan asks Sam's Daisy");
     assert_eq!((sams.round, sams.phase), (1, Phase::Investigation));
     assert!(
         (before_start..=after_start).contains(&entry.last_activity),
@@ -222,13 +225,11 @@ async fn a_started_game_is_live_with_who_it_waits_on_and_its_last_activity() {
     let [entry] = listing.as_slice() else {
         panic!("Sam is a member of one game: {listing:?}");
     };
-    let sams = summary(entry);
     assert_eq!(
-        waited(sams),
-        [(roland_banks::CODE, Some(members.tal), false)]
+        playing(entry).1.waits_on,
+        WaitsOn::Others(vec![members.tal]),
+        "the mulligan now asks Tal's Roland"
     );
-    assert!(!sams.needs_you(), "the mulligan now asks Tal's Roland");
-    assert_eq!(sams.waiting_for(), [members.tal]);
     assert!(
         (before_answer..=after_answer).contains(&entry.last_activity),
         "last activity is when the last answer was logged: {}",
@@ -294,11 +295,10 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
         panic!("the Tester is a member of one game: {listing:?}");
     };
     assert_eq!(entry.campaign_id, campaign);
-    assert_eq!(entry.scenario_id.as_str(), TEST_SCENARIO_ID);
     assert_eq!(entry.creator, tester);
     assert_eq!(
         investigators(entry),
-        [(test_support::TEST_INV.into(), Some(tester), true)]
+        [(test_support::TEST_INV.into(), tester, true)]
     );
     assert_eq!(entry.name(tester), Some(TEST_ACCOUNT));
     assert!(
@@ -308,65 +308,272 @@ async fn a_game_whose_log_no_longer_replays_is_listed_unresumable_with_where_it_
     );
     assert_eq!(
         entry.state,
-        CampaignEntryState::Unresumable(UnresumableSummary {
-            reason: UnresumableCause::Replay {
-                seq: 0,
-                cause: ReplayCause::Rejected,
+        CampaignEntryState::Unresumable {
+            scenario: Some(ScenarioId::new(TEST_SCENARIO_ID)),
+            summary: UnresumableSummary {
+                reason: UnresumableCause::Replay {
+                    seq: 0,
+                    cause: ReplayCause::Rejected,
+                },
+                logged_answers: 1,
+                created_build: Some("older-build".to_owned()),
+                server_build: protocol::build_id().to_owned(),
             },
-            logged_answers: 1,
-            created_build: Some("older-build".to_owned()),
-            server_build: protocol::build_id().to_owned(),
-        })
+        }
     );
 }
 
-/// The one game listed to the [`TEST_ACCOUNT`] after its stored format
-/// version became 99 and its creation inputs `inputs`.
-async fn listed_from_another_format(inputs: &str) -> CampaignEntry {
+/// The scenario of the one campaign listed to the [`TEST_ACCOUNT`] after its
+/// game's stored format version became 99 and its creation inputs `inputs`,
+/// still listed with the campaign's own investigator.
+async fn scenario_listed_from_another_format(inputs: &str) -> Option<String> {
     let pool = common::memory_pool().await;
     played_by_an_older_build(&pool, "other-format").await;
     common::set_format_version(&pool, "other-format", 99).await;
     common::set_inputs(&pool, "other-format", inputs).await;
+    let tester = common::test_account(&pool).await;
     let addr = common::spawn_server(pool).await;
-    let mut listing = listing_for(addr, TEST_ACCOUNT).await;
-    assert_eq!(listing.len(), 1, "the game is listed: {listing:?}");
-    let entry = listing.remove(0);
-    let CampaignEntryState::Unresumable(summary) = &entry.state else {
-        panic!("expected an Unresumable entry, got {:?}", entry.state);
+    let entry = only_entry(addr, TEST_ACCOUNT).await;
+    assert_eq!(
+        investigators(&entry),
+        [(test_support::TEST_INV.into(), tester, true)],
+        "{inputs}"
+    );
+    let CampaignEntryState::Unresumable { scenario, summary } = entry.state else {
+        panic!("expected an unresumable game, got {:?}", entry.state);
     };
     assert_eq!(summary.reason, UnresumableCause::Version);
-    entry
+    scenario.map(|scenario| scenario.as_str().to_owned())
 }
 
 /// Inputs that lack most fields and carry one this build doesn't know, but
-/// still name the scenario, the investigators and the lead as this build does.
+/// still name the scenario. Their roster isn't read: the investigators are the
+/// campaign's own.
 #[tokio::test]
-async fn a_game_of_another_format_is_listed_with_what_its_inputs_still_say() {
+async fn a_game_of_another_format_is_listed_with_the_scenario_its_inputs_still_name() {
     let inputs = json!({
         "scenario_id": "a-later-scenario",
         "roster": [{"investigator": roland_banks::CODE}, {"investigator": daisy_walker::CODE}],
         "lead": 1,
         "later": true,
     });
-    let entry = listed_from_another_format(&inputs.to_string()).await;
 
-    assert_eq!(entry.scenario_id.as_str(), "a-later-scenario");
-    let codes: Vec<(CardCode, bool)> = investigators(&entry)
-        .into_iter()
-        .map(|(code, _, lead)| (code, lead))
-        .collect();
-    assert_eq!(
-        codes,
-        [(roland_banks::CODE, false), (daisy_walker::CODE, true)]
-    );
+    let scenario = scenario_listed_from_another_format(&inputs.to_string()).await;
+
+    assert_eq!(scenario.as_deref(), Some("a-later-scenario"));
 }
 
 #[tokio::test]
-async fn a_game_whose_inputs_say_nothing_is_still_listed() {
+async fn a_game_whose_inputs_say_nothing_is_still_listed_naming_no_scenario() {
     for inputs in ["not JSON", "[]", r#"{"scenario_id": 7, "roster": "none"}"#] {
-        let entry = listed_from_another_format(inputs).await;
-
-        assert_eq!(entry.scenario_id.as_str(), "unknown scenario", "{inputs}");
-        assert!(entry.investigators.is_empty(), "{inputs}");
+        assert_eq!(
+            scenario_listed_from_another_format(inputs).await,
+            None,
+            "{inputs}"
+        );
     }
+}
+
+/// The one entry of the listing the account named `name` gets.
+async fn only_entry(addr: SocketAddr, name: &str) -> CampaignEntry {
+    let mut listing = listing_for(addr, name).await;
+    assert_eq!(listing.len(), 1, "one campaign: {listing:?}");
+    listing.remove(0)
+}
+
+/// What Tal's listing and then Sam's say the one campaign waits on.
+async fn waits_on(members: &TwoMembers) -> [WaitsOn; 2] {
+    let mut told = Vec::new();
+    for name in [TEST_ACCOUNT, OTHER_ACCOUNT] {
+        let entry = only_entry(members.addr, name).await;
+        told.push(
+            entry
+                .state
+                .waits_on()
+                .unwrap_or_else(|| panic!("it waits on someone: {:?}", entry.state))
+                .clone(),
+        );
+    }
+    told.try_into().expect("two accounts")
+}
+
+/// Sam marks Daisy ready, so only Tal's Roland isn't, in the lobby and after
+/// the scenario that took both marks back.
+#[tokio::test]
+async fn a_campaign_with_only_tals_investigator_unready_needs_tal_and_not_sam() {
+    let tals = |members: &TwoMembers| {
+        [
+            WaitsOn::You(vec![Need::NotReady(roland_banks::CODE)]),
+            WaitsOn::Others(vec![members.tal]),
+        ]
+    };
+    let mut members =
+        lobby::tal_and_sam_at(finishing::finishing_registries(), &FINISHING_CAMPAIGN).await;
+    lobby::pick_seen_by_both(
+        &mut members.tal_ws,
+        &mut members.sam_ws,
+        &roland_banks::CODE,
+    )
+    .await;
+    lobby::pick_seen_by_both(
+        &mut members.sam_ws,
+        &mut members.tal_ws,
+        &daisy_walker::CODE,
+    )
+    .await;
+    lobby::set_ready(&mut members.sam_ws, &daisy_walker::CODE, true).await;
+    let _ = lobby::recv_lobby(&mut members.sam_ws).await;
+    let _ = lobby::recv_lobby(&mut members.tal_ws).await;
+    assert_eq!(waits_on(&members).await, tals(&members), "in the lobby");
+
+    lobby::begin_seen_by_both(&mut members).await;
+    let _ = scenario_result::finish(&mut members).await;
+    lobby::decline_every_offer(&mut members).await;
+    lobby::page_seen_by_both(&mut members, false, async |ws| {
+        lobby::set_ready(ws, &daisy_walker::CODE, true).await;
+    })
+    .await;
+    assert_eq!(
+        waits_on(&members).await,
+        tals(&members),
+        "between scenarios"
+    );
+}
+
+/// The killing scenario ends in the shape of The Gathering's Resolution 3:
+/// everyone who played is killed and Lita is offered to nobody.
+#[tokio::test]
+async fn an_offer_naming_nobody_needs_the_creator_only_once_an_investigator_is_added() {
+    let mut members = scenario_result::begun_of(&KILLING_CAMPAIGN).await;
+    let _ = scenario_result::finish(&mut members).await;
+    assert_eq!(
+        waits_on(&members).await,
+        [WaitsOn::Investigator, WaitsOn::Investigator]
+    );
+    let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
+    assert!(
+        entry
+            .investigators
+            .iter()
+            .all(|seated| seated.fate == Some(InvestigatorFate::Killed)),
+        "both are listed killed: {:?}",
+        entry.investigators
+    );
+
+    lobby::sam_adds_wendy(&mut members).await;
+
+    assert_eq!(
+        waits_on(&members).await,
+        [
+            WaitsOn::You(vec![Need::ChooseWhoEarns(lita_chantler::CODE)]),
+            WaitsOn::You(vec![Need::NotReady(wendy_adams::CODE)]),
+        ]
+    );
+}
+
+/// Each campaign is backdated, so its creation can't be mistaken for what
+/// happened in it since.
+#[tokio::test]
+async fn last_activity_is_the_finish_then_end_campaign_and_never_the_creation() {
+    let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
+    sqlx::query("UPDATE campaigns SET created_at = 1000")
+        .execute(&members.pool)
+        .await
+        .expect("backdate the campaign");
+    let listed =
+        async |members: &TwoMembers| only_entry(members.addr, OTHER_ACCOUNT).await.last_activity;
+    assert_eq!(listed(&members).await, 1000, "nothing has happened in it");
+
+    let _ = scenario_result::finish(&mut members).await;
+    let (finished_at,): (i64,) = sqlx::query_as("SELECT finished_at FROM scenario_results")
+        .fetch_one(&members.pool)
+        .await
+        .expect("one result");
+    assert_eq!(listed(&members).await, finished_at);
+
+    lobby::decline_every_offer(&mut members).await;
+    lobby::ready_everyone(&mut members).await;
+    assert_eq!(
+        listed(&members).await,
+        finished_at,
+        "an answered offer and a ready mark aren't play"
+    );
+
+    let before = now_millis();
+    common::send(&mut members.tal_ws, &ClientMessage::EndCampaign).await;
+    let _ = lobby::recv_page(&mut members.tal_ws).await;
+    let ended = listed(&members).await;
+    assert!(
+        (before..=now_millis()).contains(&ended) && ended >= finished_at,
+        "End campaign is the last thing that happened: {ended}"
+    );
+}
+
+/// Sam's Daisy sits the following scenario out, and Tal's Roland plays it
+/// alone.
+#[tokio::test]
+async fn an_investigator_sitting_out_stays_listed_while_the_others_play() {
+    let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
+    let _ = scenario_result::finish(&mut members).await;
+    lobby::page_seen_by_both(&mut members, false, async |ws| {
+        lobby::sit_out(ws, &daisy_walker::CODE).await;
+    })
+    .await;
+    lobby::decline_every_offer(&mut members).await;
+    let _ = scenario_result::start(&mut members).await;
+
+    let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
+
+    assert_eq!(playing(&entry).0, FOLLOWING_SCENARIO_ID);
+    let alive = Some(InvestigatorFate::Alive);
+    assert_eq!(
+        entry.investigators,
+        [
+            EntryInvestigator {
+                investigator: roland_banks::CODE,
+                holder: members.tal,
+                lead: true,
+                sitting_out: false,
+                fate: alive,
+            },
+            EntryInvestigator {
+                investigator: daisy_walker::CODE,
+                holder: members.sam,
+                lead: false,
+                sitting_out: true,
+                fate: alive,
+            },
+        ]
+    );
+}
+
+/// Nothing a deploy changes moves a campaign its players ended: neither its
+/// finished game's format nor its record's, which only leaves its difficulty
+/// and its investigators' fates out.
+#[tokio::test]
+async fn an_ended_campaign_is_listed_finished_whatever_no_longer_reads() {
+    let mut members = scenario_result::begun_of(&FINISHING_CAMPAIGN).await;
+    let _ = scenario_result::finish(&mut members).await;
+    common::send(&mut members.tal_ws, &ClientMessage::EndCampaign).await;
+    let _ = lobby::recv_page(&mut members.tal_ws).await;
+    let finished = CampaignEntryState::Finished {
+        after: Some(ScenarioId::new(FINISHING_SCENARIO_ID)),
+        how: HowItEnded::ByThePlayers,
+    };
+    let game_id = scenario_result::last_game(&members.pool, &members.campaign_id).await;
+
+    common::set_format_version(&members.pool, &game_id, 99).await;
+    let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
+    assert_eq!(entry.state, finished);
+    assert_eq!(entry.difficulty, Some(Difficulty::Standard));
+
+    lobby::store_record_json(&members.pool, &members.campaign_id, "not JSON").await;
+    let entry = only_entry(members.addr, OTHER_ACCOUNT).await;
+    assert_eq!(entry.state, finished);
+    assert_eq!(entry.difficulty, None);
+    assert_eq!(entry.investigators.len(), 2);
+    assert!(entry
+        .investigators
+        .iter()
+        .all(|seated| seated.fate.is_none()));
 }
