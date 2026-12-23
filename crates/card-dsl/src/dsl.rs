@@ -3766,7 +3766,7 @@ pub enum ResultController {
 
 /// Lists a card's abilities, in printed order, as a `Vec<Ability>`.
 ///
-/// Each entry is converted with [`Ability::from`], so an entry may be any
+/// Each entry is converted with `Ability::from`, so an entry may be any
 /// value that converts to an [`Ability`], and the call site writes no
 /// `.into()`. Reach it through this module, as `dsl::abilities![..]`.
 ///
