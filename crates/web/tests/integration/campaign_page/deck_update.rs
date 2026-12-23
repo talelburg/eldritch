@@ -103,6 +103,7 @@ fn upgrade() -> UpdateAnswer {
         difference: DeckDifference {
             added: BTreeMap::from([(CardCode::new("01040"), 1), (CardCode::new("01043"), 2)]),
             removed: BTreeMap::from([(CardCode::new("01030"), 1)]),
+            taboo: None,
         },
     })
 }

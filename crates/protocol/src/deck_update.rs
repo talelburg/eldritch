@@ -67,12 +67,13 @@ pub struct CheckedDeck {
     /// another link: an `ArkhamDB` deck's, a published decklist's or an old
     /// share link. Pasted JSON has no link to stay anywhere.
     pub fixed_link: bool,
-    /// How its cards differ from those the investigator has.
+    /// How it differs from the deck the investigator has.
     pub difference: DeckDifference,
 }
 
-/// How one decklist's cards differ from another's: each card with the copies
-/// added, and each with the copies removed.
+/// How one decklist differs from another: each card with the copies added, each
+/// with the copies removed, and the taboo list if it changes, since the same
+/// cards then play differently. Its default is no difference.
 ///
 /// It compares what a [`Decklist`] holds. So a reprint is the card it
 /// reprints, and the cards the campaign supplies are never in it: the import
@@ -84,14 +85,30 @@ pub struct DeckDifference {
     pub added: BTreeMap<CardCode, u32>,
     /// The cards the new list holds fewer copies of, with how many fewer.
     pub removed: BTreeMap<CardCode, u32>,
+    /// The taboo list each is built on, or `None` if it is the same one, or
+    /// none for both.
+    pub taboo: Option<TabooListChange>,
+}
+
+/// The change from one decklist's taboo list to another's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TabooListChange {
+    /// The number of the old decklist's taboo list, if it is on one.
+    pub from: Option<u32>,
+    /// The number of the new decklist's, if it is on one.
+    pub to: Option<u32>,
 }
 
 impl DeckDifference {
-    /// What going from `old` to `new` adds and removes.
+    /// What going from `old` to `new` changes.
     fn between(old: &Decklist, new: &Decklist) -> Self {
         Self {
             added: more_copies(new, old),
             removed: more_copies(old, new),
+            taboo: (old.taboo != new.taboo).then_some(TabooListChange {
+                from: old.taboo,
+                to: new.taboo,
+            }),
         }
     }
 }
@@ -120,4 +137,63 @@ pub enum UpdateAnswer {
     /// The check or the confirm was refused, and there is nothing to confirm:
     /// the investigator keeps the deck they have.
     Refused(CampaignPageRefusal),
+}
+
+#[cfg(test)]
+mod tests {
+    use cards::impls::{knife, roland_banks};
+
+    use super::*;
+    use crate::fixtures;
+
+    /// What a check says of going from [`fixtures::deck`] on the taboo list
+    /// `from`, to `cards` on `to`.
+    fn difference(
+        from: Option<u32>,
+        to: Option<u32>,
+        cards: &BTreeMap<CardCode, u32>,
+    ) -> DeckDifference {
+        let mut deck = fixtures::deck(roland_banks::CODE);
+        let mut compared_with = deck.decklist.clone();
+        compared_with.taboo = from;
+        deck.decklist.taboo = to;
+        deck.decklist.cards.clone_from(cards);
+        DeckUpdate {
+            deck,
+            fixed_link: false,
+            compared_with,
+        }
+        .checked()
+        .difference
+    }
+
+    #[test]
+    fn the_same_cards_on_another_taboo_list_differ_by_the_list_alone() {
+        let cards = fixtures::decklist(roland_banks::CODE).cards;
+        for (from, to) in [(None, Some(10)), (Some(10), None), (Some(9), Some(10))] {
+            assert_eq!(
+                difference(from, to, &cards),
+                DeckDifference {
+                    taboo: Some(TabooListChange { from, to }),
+                    ..DeckDifference::default()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_deck_that_stays_on_its_taboo_list_differs_by_its_cards_alone() {
+        let mut cards = fixtures::decklist(roland_banks::CODE).cards;
+        for list in [None, Some(10)] {
+            assert_eq!(difference(list, list, &cards), DeckDifference::default());
+        }
+        cards.remove(&knife::CODE);
+        assert_eq!(
+            difference(Some(10), Some(10), &cards),
+            DeckDifference {
+                removed: BTreeMap::from([(knife::CODE, 2)]),
+                ..DeckDifference::default()
+            }
+        );
+    }
 }

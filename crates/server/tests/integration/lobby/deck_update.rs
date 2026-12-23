@@ -80,6 +80,7 @@ fn upgrades_difference() -> DeckDifference {
     DeckDifference {
         added: BTreeMap::from([(cryptic_research::CODE, 2)]),
         removed: BTreeMap::from([(magnifying_glass::CODE, 1), (working_a_hunch::CODE, 1)]),
+        ..DeckDifference::default()
     }
 }
 
@@ -335,8 +336,8 @@ async fn a_signature_card_the_new_list_drops_shows_as_removed_and_isnt_refused()
     assert_eq!(
         checked(answer).difference,
         DeckDifference {
-            added: BTreeMap::new(),
             removed: BTreeMap::from([(cover_up::CODE, 1)]),
+            ..DeckDifference::default()
         }
     );
 }
