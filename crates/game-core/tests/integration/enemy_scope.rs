@@ -120,7 +120,7 @@ fn symbols() -> Vec<Ability> {
 }
 
 fn evade_each_probe_here() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::SkillTestResolved {
             outcome: TestOutcome::Success,
             kind: None,

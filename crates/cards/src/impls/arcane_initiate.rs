@@ -50,7 +50,7 @@ const PLACE_DOOM: &str = "01063:place-doom";
 /// The forced doom placement, then the `[fast]` Spell search, in printed order.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(
             EventPattern::EnteredPlay,
             EventTiming::After,

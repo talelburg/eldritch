@@ -49,7 +49,7 @@ const DISCARD_AFTER_TAG: &str = "01074:discard-after-attack";
 /// after the attack if a `[skull]` or `[auto_fail]` is revealed.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(2i8, 1u8).with_reveal_clause(RevealClause {
             symbols: vec![ChaosSymbol::Skull, ChaosSymbol::AutoFail],
             effect: Box::new(dsl::native(DISCARD_AFTER_TAG)),

@@ -29,7 +29,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Arcane Studies' two activated `[fast]` abilities.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         // Index 0: +1 willpower for this skill test.
         dsl::activated(
             0,

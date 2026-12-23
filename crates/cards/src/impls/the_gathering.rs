@@ -53,7 +53,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// The three symbols the Easy / Standard face prints.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::scenario_symbol(
             ScenarioSymbol::Skull,
             TokenOutcome::modifier(dsl::minus(dsl::enemy_count(ghouls_here()))),

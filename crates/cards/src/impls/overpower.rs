@@ -24,7 +24,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On any successful test this is committed to, draw 1 card.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::adds_result(
+    dsl::abilities![dsl::adds_result(
         TestOutcome::Success,
         dsl::draw_cards(InvestigatorTarget::You, 1u8),
     )]

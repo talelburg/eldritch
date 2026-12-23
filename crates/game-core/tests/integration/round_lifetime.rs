@@ -64,7 +64,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(SUBSTITUTE_ACT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::PhaseEnded {
                         phase: dsl::Phase::Enemy,
                     },
@@ -74,14 +74,14 @@ fn registries() -> Registries {
             })
             .with_native_effect("test:substitute", substitute)
             .with_abilities(ROUND_END_AGENDA, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     combat_test(),
                 )]
             })
             .with_abilities(UPKEEP_END_AGENDA, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::PhaseEnded {
                         phase: dsl::Phase::Upkeep,
                     },

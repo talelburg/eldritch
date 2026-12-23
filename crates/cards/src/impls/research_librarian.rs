@@ -43,7 +43,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Tome asset, add it to your hand, shuffle."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EnteredPlay,
         EventTiming::After,
         dsl::search_deck(

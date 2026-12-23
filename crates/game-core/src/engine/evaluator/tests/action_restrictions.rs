@@ -8,14 +8,14 @@ use crate::test_support::MockRegistry;
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities("willpower-plus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("intellect-plus-2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Intellect,
                 2,
                 ModifierScope::WhileInPlay,
@@ -25,61 +25,61 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         // willpower, which proves the `controlled_card_instances()` scan sums
         // the investigator card as well as `cards_in_play`.
         .with_abilities("inv-willpower-plus-2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 2,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("intellect-plus-1-while-investigating", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Intellect,
                 1,
                 ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
             ))]
         })
         .with_abilities("willpower-plus-1-this-test-only", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 1,
                 ModifierScope::ThisSkillTest,
             ))]
         })
         .with_abilities("willpower-minus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 -1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("non-constant-willpower", || {
-            vec![dsl::on_play(dsl::modify(
+            dsl::abilities![dsl::on_play(dsl::modify(
                 Stat::Willpower,
                 5,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("max-health-plus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::MaxHealth,
                 1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("shroud-plus-2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Shroud,
                 2,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("cannot-play-assets", || {
-            vec![dsl::constant(dsl::restrict(Restriction::CannotPlay(
+            dsl::abilities![dsl::constant(dsl::restrict(Restriction::CannotPlay(
                 CardType::Asset,
             )))]
         })
         .with_abilities("frozen-surcharge", || {
-            vec![dsl::constant(dsl::restrict(Restriction::ExtraActionCost {
+            dsl::abilities![dsl::constant(dsl::restrict(Restriction::ExtraActionCost {
                 actions: vec![ActionClass::Move, ActionClass::Fight, ActionClass::Evade],
                 first_each_round: true,
             }))]

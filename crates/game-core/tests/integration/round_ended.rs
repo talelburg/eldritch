@@ -32,14 +32,14 @@ fn registries() -> Registries {
         // reads work under this registry.
         cards: MockRegistry::new()
             .with_abilities(AGENDA, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     dsl::native("test:set-doom"),
                 )]
             })
             .with_abilities(DISSONANT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),

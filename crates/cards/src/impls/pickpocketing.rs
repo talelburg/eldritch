@@ -34,7 +34,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// card."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EnemyEvaded,
         EventTiming::After,
         dsl::draw_cards(InvestigatorTarget::You, 1u8),

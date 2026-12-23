@@ -42,7 +42,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// leave-location forced self-discard.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::on_play(dsl::attach_self_to_location()),
         dsl::constant(dsl::restrict(Restriction::EnemyMovementBlocked {
             exempt: Some(CardFilter::with_trait(ELITE)),

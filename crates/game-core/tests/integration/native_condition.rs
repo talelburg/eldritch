@@ -26,7 +26,7 @@ const INV: InvestigatorId = InvestigatorId(1);
 /// Forced at end of the enemy phase: gain 2 resources when the native
 /// predicate holds, 5 when it does not — two distinct observable branches.
 fn gated(tag: &'static str) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },

@@ -58,7 +58,7 @@ const DAMAGE: u8 = 3;
 /// Dynamite Blast's `OnPlay` area-of-effect.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::native(BLAST))]
+    dsl::abilities![dsl::on_play(dsl::native(BLAST))]
 }
 
 /// Candidate target locations: the controller's location followed by each

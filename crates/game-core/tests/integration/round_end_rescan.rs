@@ -48,7 +48,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(TEST_ACT, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::When,
                     dsl::native("when:remove_x"),
@@ -57,7 +57,7 @@ fn registries() -> Registries {
             .with_abilities(TEST_X, || {
                 // Give the controller (the card's owner) one resource: the
                 // observable signal that the `at` forced fired.
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     EventPattern::RoundEnded,
                     EventTiming::At,
                     dsl::gain_resources(InvestigatorTarget::You, 1),

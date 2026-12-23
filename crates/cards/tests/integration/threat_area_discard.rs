@@ -48,7 +48,7 @@ const DISCARD_AS_EFFECT: u8 = 0;
 const DISCARD_AS_COST: u8 = 1;
 
 fn probe_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::activated(2, vec![], dsl::discard_self()),
         dsl::activated(
             1,

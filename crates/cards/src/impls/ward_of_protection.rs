@@ -39,7 +39,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// revelation effect. Then, take 1 horror."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EncounterCardDrawn {
             filter: CardFilter::of_kind(CardType::Treachery).and_non_weakness(),
         },

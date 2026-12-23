@@ -28,56 +28,56 @@ mod sweep;
 fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
     registry
         .with_abilities("willpower-plus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("willpower-minus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 -1,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("intellect-plus-2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Intellect,
                 2,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("inv-willpower-plus-2", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 2,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("intellect-plus-1-while-investigating", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Intellect,
                 1,
                 ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),
             ))]
         })
         .with_abilities("willpower-plus-1-this-test-only", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::Willpower,
                 1,
                 ModifierScope::ThisSkillTest,
             ))]
         })
         .with_abilities("non-constant-willpower", || {
-            vec![dsl::on_play(dsl::modify(
+            dsl::abilities![dsl::on_play(dsl::modify(
                 Stat::Willpower,
                 5,
                 ModifierScope::WhileInPlay,
             ))]
         })
         .with_abilities("max-health-plus-1", || {
-            vec![dsl::constant(dsl::modify(
+            dsl::abilities![dsl::constant(dsl::modify(
                 Stat::MaxHealth,
                 1,
                 ModifierScope::WhileInPlay,
@@ -86,7 +86,7 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         // Obscuring Fog 01168's shape: "Attached location gets +2
         // shroud."
         .with_abilities("shroud-plus-2", || {
-            vec![dsl::constant(dsl::modify_for(
+            dsl::abilities![dsl::constant(dsl::modify_for(
                 ModifierAudience::AttachedCard,
                 Stat::Shroud,
                 2,
@@ -96,7 +96,7 @@ fn with_probe_abilities(registry: MockRegistry) -> MockRegistry {
         // Lita Chantler 01117's buff, printed: "Each investigator at your
         // location gets +1 [combat]."
         .with_abilities("combat-plus-1-here", || {
-            vec![dsl::constant(dsl::modify_for(
+            dsl::abilities![dsl::constant(dsl::modify_for(
                 ModifierAudience::EachInvestigatorAtSourceLocation,
                 Stat::Combat,
                 1,
@@ -111,10 +111,10 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // Grants a card it does not sit on — `grant-recipient` — a modifier
         // for that card's controller.
         .with_abilities("grants-combat-to-recipient", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("grant-recipient".into()),
                 None,
-                vec![dsl::constant(dsl::modify(
+                dsl::abilities![dsl::constant(dsl::modify(
                     Stat::Combat,
                     1,
                     ModifierScope::WhileInPlay,
@@ -122,7 +122,7 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
             ))]
         })
         .with_abilities("elder-sign-clues-here", || {
-            vec![dsl::elder_sign(IntExpr::Count(
+            dsl::abilities![dsl::elder_sign(IntExpr::Count(
                 Quantity::CluesAtControllerLocation,
             ))]
         })
@@ -130,17 +130,17 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // your location, treat your investigator as if his or her printed
         // text box were blank (except for [[Traits]])."
         .with_abilities("blanks-investigators-here", || {
-            vec![dsl::constant(Effect::BlankText {
+            dsl::abilities![dsl::constant(Effect::BlankText {
                 target: BlankTarget::InvestigatorsAtThisLocation,
             })]
         })
         // Grants `elder-sign-clues-here` a second elder sign, `+5`, so a
         // granted elder sign can be told from the printed one.
         .with_abilities("grants-elder-sign", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::Card("elder-sign-clues-here".into()),
                 None,
-                vec![dsl::elder_sign(IntExpr::Lit(5))],
+                dsl::abilities![dsl::elder_sign(IntExpr::Lit(5))],
             ))]
         })
         // Lita Chantler 01117's exact shape: the card prints no
@@ -149,13 +149,13 @@ fn with_grant_probes(registry: MockRegistry) -> MockRegistry {
         // same card can be asked from both placements — controlled, and
         // sitting at a location under nobody's control.
         .with_abilities("self-granting-combat", || {
-            vec![dsl::constant(dsl::grant(
+            dsl::abilities![dsl::constant(dsl::grant(
                 GrantTarget::SelfCard,
                 Some(dsl::control_status(
                     "self-granting-combat",
                     ControlStatus::ByAPlayer,
                 )),
-                vec![dsl::constant(dsl::modify_for(
+                dsl::abilities![dsl::constant(dsl::modify_for(
                     ModifierAudience::EachInvestigatorAtSourceLocation,
                     Stat::Combat,
                     1,

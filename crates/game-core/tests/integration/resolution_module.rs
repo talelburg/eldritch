@@ -236,7 +236,7 @@ fn registries() -> Registries {
                     treachery,
                 ))
                 .with_abilities(LETHAL_TREACHERY, || {
-                    vec![dsl::revelation(dsl::deal_damage(
+                    dsl::abilities![dsl::revelation(dsl::deal_damage(
                         InvestigatorTarget::You,
                         LETHAL,
                     ))]
@@ -250,7 +250,7 @@ fn registries() -> Registries {
                 .with_card(asset(SOAKER, Some(2)))
                 .with_card(asset(WARY, None))
                 .with_abilities(WARY, || {
-                    vec![dsl::reaction_on_event(
+                    dsl::abilities![dsl::reaction_on_event(
                         EventPattern::HarmTaken {
                             kind: HarmKind::Horror,
                             scope: HarmTakenScope::You,

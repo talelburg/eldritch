@@ -66,7 +66,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 ///   \[\[Tome\]\] you control."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::constant(dsl::restricted_additional_action_while_in_play(
             AdditionalActionRestriction::ActivatedAbilityOn(CardFilter::with_trait(TOME)),
         )),

@@ -75,18 +75,18 @@ fn granted_activation() -> Ability {
 
 /// "While RECIPIENT is not controlled by a player, it gains: <activation>."
 fn granter_abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::constant(dsl::grant(
             GrantTarget::Card(RECIPIENT.into()),
             Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
-            vec![
+            dsl::abilities![
                 granted_activation(),
                 // A **granted grant**. The sweep reads printed abilities only,
                 // so this one never reaches SECOND_HAND.
                 dsl::constant(dsl::grant(
                     GrantTarget::Card(SECOND_HAND.into()),
                     None,
-                    vec![granted_activation()],
+                    dsl::abilities![granted_activation()],
                 )),
             ],
         )),
@@ -95,7 +95,11 @@ fn granter_abilities() -> Vec<Ability> {
         dsl::activated(
             1,
             vec![],
-            dsl::grant(GrantTarget::SelfCard, None, vec![granted_activation()]),
+            dsl::grant(
+                GrantTarget::SelfCard,
+                None,
+                dsl::abilities![granted_activation()]
+            ),
         ),
     ]
 }
@@ -103,14 +107,14 @@ fn granter_abilities() -> Vec<Ability> {
 /// "While you have a clue at your location, RECIPIENT gains: …" — a condition
 /// that needs a "you", which an uncontrolled recipient has not got.
 fn needs_you_abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::grant(
+    dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::Card(RECIPIENT.into()),
         Some(Condition::Compare {
             quantity: Quantity::CluesAtControllerLocation,
             op: CmpOp::Gt,
             value: 0,
         }),
-        vec![granted_activation()],
+        dsl::abilities![granted_activation()],
     ))]
 }
 
@@ -370,10 +374,10 @@ const BACK_GRANTER: &str = "GRANTBCK";
 
 /// "RECIPIENT gains: <activation>." — printed on [`BACK_GRANTER`]'s back.
 fn back_granter_abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::grant(
+    dsl::abilities![dsl::constant(dsl::grant(
         GrantTarget::Card(RECIPIENT.into()),
         None,
-        vec![granted_activation()],
+        dsl::abilities![granted_activation()],
     ))]
 }
 

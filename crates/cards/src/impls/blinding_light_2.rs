@@ -36,7 +36,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// non-elder-sign symbol is revealed.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play_as(
+    dsl::abilities![dsl::on_play_as(
         dsl::evade()
             .testing(SkillKind::Willpower)
             .with_reveal_clause(RevealClause {

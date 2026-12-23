@@ -36,7 +36,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// discovering clues` ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::investigate(0i8).instead_of_discovery(dsl::gain_resources(InvestigatorTarget::You, 3)),
         1,
         vec![Cost::Exhaust],

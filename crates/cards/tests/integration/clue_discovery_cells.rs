@@ -128,11 +128,13 @@ fn assert_no_queued_frames(state: &GameState, why: &str) {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_abilities(WHEN, || vec![on_discovery(EventTiming::When, 4)])
-            .with_abilities(AT, || vec![on_discovery(EventTiming::At, 1)])
-            .with_abilities(AFTER, || vec![on_discovery(EventTiming::After, 2)])
+            .with_abilities(WHEN, || dsl::abilities![on_discovery(EventTiming::When, 4)])
+            .with_abilities(AT, || dsl::abilities![on_discovery(EventTiming::At, 1)])
+            .with_abilities(AFTER, || {
+                dsl::abilities![on_discovery(EventTiming::After, 2)]
+            })
             .with_abilities(CANCEL, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::When,
                     Effect::Cancel,

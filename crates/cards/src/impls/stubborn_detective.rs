@@ -46,7 +46,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::blank_text(
+    dsl::abilities![dsl::constant(dsl::blank_text(
         BlankTarget::InvestigatorsAtThisLocation,
     ))]
 }

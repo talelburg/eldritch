@@ -33,5 +33,5 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// *"You may take an additional action during your turn."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::additional_action_while_in_play())]
+    dsl::abilities![dsl::constant(dsl::additional_action_while_in_play())]
 }

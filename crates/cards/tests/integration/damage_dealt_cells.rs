@@ -106,7 +106,7 @@ fn registries() -> Registries {
             .with_card(soaker_metadata(SOAKER))
             .with_card(soaker_metadata(CANCELLING_SOAKER))
             .with_abilities(SOAKER, || {
-                vec![
+                dsl::abilities![
                     on_dealt(
                         EventTiming::When,
                         dsl::gain_resources(InvestigatorTarget::You, 1),
@@ -118,7 +118,7 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(CANCELLING_SOAKER, || {
-                vec![
+                dsl::abilities![
                     on_dealt(EventTiming::When, Effect::Cancel),
                     on_dealt(
                         EventTiming::After,
@@ -127,7 +127,7 @@ fn registries() -> Registries {
                 ]
             })
             .with_abilities(PLACED, || {
-                vec![
+                dsl::abilities![
                     on_placed(EventTiming::When, 2),
                     on_placed(EventTiming::After, 4),
                 ]

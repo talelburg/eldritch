@@ -704,7 +704,7 @@ mod tests {
     }
 
     fn fake_abilities() -> Vec<Ability> {
-        vec![dsl::constant(dsl::modify(
+        dsl::abilities![dsl::constant(dsl::modify(
             Stat::Willpower,
             1,
             ModifierScope::WhileInPlay,

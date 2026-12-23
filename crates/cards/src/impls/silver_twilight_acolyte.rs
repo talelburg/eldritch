@@ -62,7 +62,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::EnemyAttacks {
             attacker: AttackerScope::This,
             target: TargetScope::Any,

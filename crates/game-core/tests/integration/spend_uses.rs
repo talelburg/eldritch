@@ -79,7 +79,7 @@ fn pouch_metadata() -> CardMetadata {
 
 /// Forced at end of enemy phase -> the native effect tagged `tag`.
 fn forced_native(tag: &'static str) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },

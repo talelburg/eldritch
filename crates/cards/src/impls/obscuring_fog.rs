@@ -50,7 +50,7 @@ const LIMIT1_ATTACH: &str = "01168:limit1-attach";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::native(LIMIT1_ATTACH)),
         dsl::constant(dsl::modify_for(
             ModifierAudience::AttachedCard,

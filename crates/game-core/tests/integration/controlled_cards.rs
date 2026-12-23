@@ -72,7 +72,7 @@ fn registries() -> Registries {
                 ..test_investigator_card(COUNTER)
             })
             .with_abilities(COUNTER, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     on_success: Some(dsl::draw_cards(
                         InvestigatorTarget::You,
                         IntExpr::Count(Quantity::ControlledCards(Box::new(

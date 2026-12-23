@@ -51,7 +51,7 @@ const RETALIATE: &str = "01021:retaliate";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EnemyAttackDamagedSelf,
         EventTiming::When,
         dsl::native(RETALIATE),

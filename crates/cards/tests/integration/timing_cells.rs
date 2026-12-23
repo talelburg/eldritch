@@ -157,18 +157,18 @@ fn resolved_before_first_gain(events: &[Event]) -> bool {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_abilities(AT, || vec![on_success(EventTiming::At, 1)])
-            .with_abilities(AFTER, || vec![on_success(EventTiming::After, 2)])
-            .with_abilities(WHEN, || vec![on_success(EventTiming::When, 4)])
+            .with_abilities(AT, || dsl::abilities![on_success(EventTiming::At, 1)])
+            .with_abilities(AFTER, || dsl::abilities![on_success(EventTiming::After, 2)])
+            .with_abilities(WHEN, || dsl::abilities![on_success(EventTiming::When, 4)])
             .with_abilities(REACT, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     succeeded(),
                     EventTiming::At,
                     dsl::gain_resources(InvestigatorTarget::You, 7),
                 )]
             })
             .with_abilities(RESCAN, || {
-                vec![
+                dsl::abilities![
                     dsl::forced_on_event(
                         succeeded(),
                         EventTiming::At,

@@ -105,7 +105,7 @@ fn vanishes(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
 
 /// A Forced ability running the native `tag` at the end of the Enemy phase.
 fn forced_after_the_enemy_phase(tag: &str) -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::PhaseEnded {
             phase: dsl::Phase::Enemy,
         },

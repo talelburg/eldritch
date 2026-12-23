@@ -71,7 +71,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(treachery_metadata())
             .with_abilities(TREACHERY, || {
-                vec![dsl::revelation(dsl::gain_resources(
+                dsl::abilities![dsl::revelation(dsl::gain_resources(
                     InvestigatorTarget::You,
                     1,
                 ))]

@@ -53,7 +53,7 @@ const KEEP_ONE: &str = "01096:keep-one";
 /// "**Revelation** - Choose and discard all but 1 card from your hand."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::native(KEEP_ONE))]
+    dsl::abilities![dsl::revelation(dsl::native(KEEP_ONE))]
 }
 
 /// The hand indices of the cards `investigator` may keep, in hand order: the

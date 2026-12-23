@@ -54,7 +54,7 @@ fn registries() -> Registries {
             // evaluator rejects — a mid-resolution reject after a committed
             // mutation.
             .with_abilities(PROBE, || {
-                vec![dsl::on_play(dsl::seq([
+                dsl::abilities![dsl::on_play(dsl::seq([
                     dsl::gain_resources(InvestigatorTarget::Active, 2),
                     dsl::modify(Stat::Willpower, 1, ModifierScope::ThisSkillTest),
                 ]))]

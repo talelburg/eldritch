@@ -85,14 +85,14 @@ fn treachery_metadata(code: &str, name: &str, text: &str, surge: bool) -> CardMe
 }
 
 fn gain_one_revelation() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::gain_resources(
+    dsl::abilities![dsl::revelation(dsl::gain_resources(
         InvestigatorTarget::You,
         1,
     ))]
 }
 
 fn choice_revelation() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::choose_one([
+    dsl::abilities![dsl::revelation(dsl::choose_one([
         (
             "Gain 2 resources",
             dsl::gain_resources(InvestigatorTarget::You, 2),

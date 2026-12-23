@@ -275,7 +275,7 @@ fn permission_registry() -> &'static CardRegistry {
         ))
         .with_abilities(SOME_CODE, Vec::new)
         .with_abilities(PERMITTER, || {
-            vec![dsl::constant(Effect::PlayTopmostEventInDiscardPile)]
+            dsl::abilities![dsl::constant(Effect::PlayTopmostEventInDiscardPile)]
         })
         .build()
 }

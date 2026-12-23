@@ -34,7 +34,7 @@ const CRYPT_CHILL_FAIL: &str = "01167:crypt-chill-fail";
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::revelation(dsl::skill_test(
+    dsl::abilities![dsl::revelation(dsl::skill_test(
         SkillKind::Willpower,
         4,
         None,

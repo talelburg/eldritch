@@ -17,7 +17,7 @@ fn probes() -> &'static CardRegistry {
     static PROBES: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_abilities(WHEN_DISCOVERY_REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::When,
                     dsl::gain_resources(InvestigatorTarget::You, 1),

@@ -40,11 +40,11 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(test_investigator_card(COUNTS_HORROR))
             .with_abilities(COUNTS_HORROR, || {
-                vec![dsl::elder_sign(IntExpr::Count(Quantity::HorrorOnSource))]
+                dsl::abilities![dsl::elder_sign(IntExpr::Count(Quantity::HorrorOnSource))]
             })
             .with_card(test_investigator_card(TAKES_THEN_COUNTS))
             .with_abilities(TAKES_THEN_COUNTS, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     immediate: Some(Effect::Deal {
                         kind: HarmKind::Horror,
                         target: InvestigatorTarget::You,

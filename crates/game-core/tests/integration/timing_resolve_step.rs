@@ -76,7 +76,7 @@ fn mark_at() -> Effect {
 /// The `when`/`at` marker pair a bare milestone's card declares, so both cells
 /// are observable in order.
 fn both_cells(pattern: EventPattern) -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::forced_on_event(pattern.clone(), EventTiming::When, mark_when()),
         dsl::forced_on_event(pattern, EventTiming::At, mark_at()),
     ]
@@ -92,14 +92,14 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(WHEN_ACT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     upkeep_ended(),
                     EventTiming::When,
                     mark_when(),
                 )]
             })
             .with_abilities(AT_ACT, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     upkeep_ended(),
                     EventTiming::At,
                     mark_at(),

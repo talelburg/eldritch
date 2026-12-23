@@ -30,7 +30,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Beat Cop's constant `+1 [combat]` and its `[fast]` discard-to-damage ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         // You get +1 [combat] (while in play).
         dsl::constant(dsl::modify(Stat::Combat, 1, ModifierScope::WhileInPlay)),
         // [fast] Discard Beat Cop: Deal 1 damage to an enemy at your location.

@@ -86,10 +86,10 @@ fn registries() -> Registries {
                     damage: 1,
                     horror: 0,
                 };
-                vec![dsl::constant(dsl::grant(
+                dsl::abilities![dsl::constant(dsl::grant(
                     GrantTarget::Card(RECIPIENT),
                     Some(dsl::control_status(RECIPIENT, ControlStatus::ByNoPlayer)),
-                    vec![
+                    dsl::abilities![
                         dsl::activated(1, vec![], test()),
                         dsl::activated(0, vec![one_damage], test()),
                         dsl::activated(0, vec![Cost::DiscardCardFromHand], test()),

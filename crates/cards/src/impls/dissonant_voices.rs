@@ -35,7 +35,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         dsl::revelation(dsl::put_into_threat_area(CODE)),
         dsl::constant(dsl::restrict(Restriction::CannotPlay(CardType::Asset))),
         dsl::constant(dsl::restrict(Restriction::CannotPlay(CardType::Event))),

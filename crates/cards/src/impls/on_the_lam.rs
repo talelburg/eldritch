@@ -60,7 +60,7 @@ const PROTECT: &str = "01010:cannot-attack";
 /// enemies cannot attack you."*
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::TurnBegan,
         EventTiming::After,
         dsl::native(PROTECT),

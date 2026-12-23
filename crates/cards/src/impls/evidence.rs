@@ -45,7 +45,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// location." — Roland 01001's reaction without the usage limit.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::reaction_on_event(
+    dsl::abilities![dsl::reaction_on_event(
         EventPattern::EnemyDefeated {
             by_controller: true,
             code: None,

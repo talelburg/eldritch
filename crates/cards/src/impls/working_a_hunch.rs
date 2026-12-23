@@ -26,7 +26,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// On play, discover 1 clue at the controller's location.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::on_play(dsl::discover_clue(
+    dsl::abilities![dsl::on_play(dsl::discover_clue(
         LocationTarget::YourLocation,
         1,
     ))]

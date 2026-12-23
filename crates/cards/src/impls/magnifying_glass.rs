@@ -37,7 +37,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Magnifying Glass's +1 intellect while investigating constant ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::modify(
+    dsl::abilities![dsl::constant(dsl::modify(
         Stat::Intellect,
         1,
         ModifierScope::WhileInPlayDuring(SkillTestKind::Investigate),

@@ -110,11 +110,11 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(treachery(&PREVENT))
             .with_abilities(PREVENT, || {
-                vec![on_horror_taken(EventTiming::When, Effect::Cancel)]
+                dsl::abilities![on_horror_taken(EventTiming::When, Effect::Cancel)]
             })
             .with_card(treachery(&DIRECT))
             .with_abilities(DIRECT, || {
-                vec![
+                dsl::abilities![
                     dsl::reaction_on_event(
                         EventPattern::HarmPlaced {
                             kind: HarmKind::Horror,

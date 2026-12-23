@@ -76,7 +76,7 @@ fn registries() -> Registries {
             .with_card(hand_asset(PINNED, vec![Slot::Hand], true))
             .with_card(hand_asset(TWO_HANDED, vec![Slot::Hand, Slot::Hand], false))
             .with_abilities(PINNED, || {
-                vec![dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
+                dsl::abilities![dsl::constant(dsl::restrict(Restriction::CannotLeavePlay {
                     while_: Condition::Compare {
                         quantity: Quantity::HorrorOnSource,
                         op: CmpOp::Ge,

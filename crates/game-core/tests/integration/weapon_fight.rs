@@ -99,7 +99,7 @@ fn registries() -> Registries {
             .with_card(bare_metadata())
             // [action] Spend 1 ammo: Fight. +1 [combat], +1 damage.
             .with_abilities(WEAPON, || {
-                vec![dsl::activated_as(
+                dsl::abilities![dsl::activated_as(
                     dsl::fight(IntExpr::Lit(1), 1u8),
                     1,
                     vec![Cost::SpendUses {
@@ -111,7 +111,7 @@ fn registries() -> Registries {
             })
             // [action]: Fight. No modification at all.
             .with_abilities(BARE, || {
-                vec![dsl::activated_as(
+                dsl::abilities![dsl::activated_as(
                     dsl::fight(0u8, 0u8),
                     1,
                     vec![],

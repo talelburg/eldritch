@@ -86,7 +86,7 @@ fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
             .with_abilities(REACTION, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::When,
                     dsl::native("_hd:mark_count"),
@@ -95,28 +95,28 @@ fn registries() -> Registries {
             })
             .with_native_effect("_hd:mark_count", mark_count)
             .with_abilities(FAST_GAIN, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::DiscardCardFromHand],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(FAST_DISCOVERY, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::DiscardCardFromHand],
                     dsl::discover_clue(LocationTarget::YourLocation, 1),
                 )]
             })
             .with_abilities(ACTION_GAIN, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     1,
                     vec![Cost::DiscardCardFromHand],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(CANCEL_DISCOVERY, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     EventPattern::DiscoverClues,
                     EventTiming::When,
                     Effect::Cancel,

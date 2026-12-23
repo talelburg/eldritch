@@ -75,7 +75,7 @@ const LEAD_TAKES_HORROR_LABEL: &str = "The lead investigator takes 2 horror";
 /// investigator discarding 1 random card or the lead taking 2 horror.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::AgendaAdvanced,
         EventTiming::After,
         // The labels split the one printed sentence quoted in the module doc:

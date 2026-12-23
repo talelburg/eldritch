@@ -87,7 +87,7 @@ fn cards() -> &'static CardRegistry {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_abilities(TWO_ACTION_PROBE, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     2,
                     Vec::new(),
                     dsl::gain_resources(InvestigatorTarget::You, 1),

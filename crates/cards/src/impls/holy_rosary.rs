@@ -31,7 +31,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// capacity rides on corpus metadata, not on an ability (see module doc).
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::constant(dsl::modify(
+    dsl::abilities![dsl::constant(dsl::modify(
         Stat::Willpower,
         1,
         ModifierScope::WhileInPlay,

@@ -54,14 +54,14 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_card(test_investigator_card(ON_SUCCESS))
             .with_abilities(ON_SUCCESS, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     on_success: Some(dsl::gain_resources(InvestigatorTarget::You, 2)),
                     ..TokenOutcome::modifier(IntExpr::Lit(2))
                 })]
             })
             .with_card(test_investigator_card(ON_FAIL))
             .with_abilities(ON_FAIL, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     on_fail: Some(Effect::Deal {
                         kind: HarmKind::Horror,
                         target: InvestigatorTarget::You,
@@ -73,7 +73,7 @@ fn registries() -> Registries {
             })
             .with_card(test_investigator_card(AUTO_SUCCESS))
             .with_abilities(AUTO_SUCCESS, || {
-                vec![dsl::elder_sign_with(TokenOutcome {
+                dsl::abilities![dsl::elder_sign_with(TokenOutcome {
                     immediate: Some(dsl::auto_resolve(Determination::AutomaticSuccess)),
                     ..TokenOutcome::default()
                 })]

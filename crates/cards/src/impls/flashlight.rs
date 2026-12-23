@@ -40,7 +40,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// Flashlight's `[action] Spend 1 supply: Investigate with -2 shroud` ability.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::investigate(-2i8),
         1,
         vec![Cost::SpendUses {

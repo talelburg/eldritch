@@ -78,7 +78,7 @@ fn weapon_metadata(code: &str) -> CardMetadata {
 
 /// A costless `[action]` Fight whose `[skull]` clause runs `tag`.
 fn fight_with_skull_clause(tag: &str) -> Vec<Ability> {
-    vec![dsl::activated_as(
+    dsl::abilities![dsl::activated_as(
         dsl::fight(0i8, 0u8).with_reveal_clause(RevealClause {
             symbols: vec![ChaosSymbol::Skull],
             effect: Box::new(dsl::native(tag)),

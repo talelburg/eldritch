@@ -26,7 +26,7 @@ const SUCCEED_BY_TWO_OR_MORE: &str = "MOCK-MARGIN-SUCCESS-GE2";
 const FAIL_BY_TWO_OR_LESS: &str = "MOCK-MARGIN-FAILURE-LE2";
 
 fn listener(outcome: TestOutcome, margin: MarginScope) -> Vec<dsl::Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::SkillTestResolved {
             outcome,
             kind: None,
@@ -78,49 +78,49 @@ fn registries() -> Registries {
                 listener(TestOutcome::Failure, MarginScope::at_most(2))
             })
             .with_abilities(FLIP_TO_SUCCESS, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     would(TestOutcome::Failure, None),
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, 3, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(FLIP_TO_FAILURE, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     would(TestOutcome::Success, None),
                     EventTiming::When,
                     dsl::modify(Stat::TestedSkill, -3, ModifierScope::ThisSkillTest),
                 )]
             })
             .with_abilities(SPARE_ON_FAILURE, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     would(TestOutcome::Failure, None),
                     EventTiming::When,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(SPARE_ON_SUCCESS, || {
-                vec![dsl::forced_on_event(
+                dsl::abilities![dsl::forced_on_event(
                     would(TestOutcome::Success, None),
                     EventTiming::When,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(REACT_FAIL_BY_TWO_OR_LESS, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     would(TestOutcome::Failure, Some(MarginScope::at_most(2))),
                     EventTiming::When,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(REACT_SUCCEED_BY_ONE_OR_MORE, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     would(TestOutcome::Success, Some(MarginScope::at_least(1))),
                     EventTiming::When,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),
                 )]
             })
             .with_abilities(REACT_ON_FAILURE, || {
-                vec![dsl::reaction_on_event(
+                dsl::abilities![dsl::reaction_on_event(
                     would(TestOutcome::Failure, None),
                     EventTiming::When,
                     dsl::deal_horror(InvestigatorTarget::You, 1u8),

@@ -70,7 +70,7 @@ fn an_ability_with_no_natives_references_nothing() {
 fn a_granted_abilitys_native_eligibility_is_reported_as_a_condition() {
     let granted = reaction_on_event(EventPattern::RoundEnded, EventTiming::When, Effect::Cancel)
         .with_eligibility(native_condition("x:granted-gate"));
-    let ability = constant(grant(GrantTarget::SelfCard, None, vec![granted]));
+    let ability = constant(grant(GrantTarget::SelfCard, None, abilities![granted]));
     assert_eq!(ability.native_refs(), [condition_ref("x:granted-gate")]);
 }
 

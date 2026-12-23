@@ -120,7 +120,7 @@ fn play_auto_succeed_metadata() -> CardMetadata {
 /// The mock reference card: a `[skull]` contributes nothing to the total and
 /// deals 1 damage at ST.4.
 fn symbols() -> Vec<Ability> {
-    vec![dsl::scenario_symbol(
+    dsl::abilities![dsl::scenario_symbol(
         ScenarioSymbol::Skull,
         TokenOutcome {
             immediate: Some(Effect::Deal {
@@ -152,26 +152,26 @@ fn registries() -> Registries {
             .with_card(play_auto_succeed_metadata())
             .with_abilities(REFERENCE, symbols)
             .with_abilities(AUTO_SUCCEED, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::Resources(1)],
                     dsl::auto_resolve(Determination::AutomaticSuccess),
                 )]
             })
             .with_abilities(PLAY_AUTO_SUCCEED, || {
-                vec![dsl::on_play(dsl::auto_resolve(
+                dsl::abilities![dsl::on_play(dsl::auto_resolve(
                     Determination::AutomaticSuccess,
                 ))]
             })
             .with_abilities(PLAIN_GAIN, || {
-                vec![dsl::activated(
+                dsl::abilities![dsl::activated(
                     0,
                     vec![Cost::Resources(1)],
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(ON_RESOLUTION_GAIN, || {
-                vec![dsl::adds_result(
+                dsl::abilities![dsl::adds_result(
                     TestOutcome::Success,
                     dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]

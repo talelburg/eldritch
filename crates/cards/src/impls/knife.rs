@@ -42,7 +42,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// the discard-self `+2 [combat]` / `+1` damage fight.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![
+    dsl::abilities![
         // [action]: Fight. You get +1 [combat] for this attack.
         dsl::activated_as(dsl::fight(1u8, 0u8), 1, vec![], dsl::seq([]))
             .distinguished_as("+1 [combat]"),

@@ -72,7 +72,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// count before the Investigate follow-up discovers.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::modifies_result(
+    dsl::abilities![dsl::modifies_result(
         TestOutcome::Success,
         dsl::if_(
             Condition::SkillTestKind(SkillTestKind::Investigate),

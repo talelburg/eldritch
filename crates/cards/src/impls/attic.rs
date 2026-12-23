@@ -33,7 +33,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// The Attic's Forced "After you enter the Attic: Take 1 horror."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::EnteredLocation,
         EventTiming::After,
         dsl::deal_horror(InvestigatorTarget::You, 1u8),

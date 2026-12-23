@@ -31,7 +31,7 @@ pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 /// The Cellar's Forced "After you enter the Cellar: Take 1 damage."
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::forced_on_event(
+    dsl::abilities![dsl::forced_on_event(
         EventPattern::EnteredLocation,
         EventTiming::After,
         dsl::deal_damage(InvestigatorTarget::You, 1u8),

@@ -96,7 +96,7 @@ const STAY_LABEL: &str = "Do not move";
 /// connecting location, then the engagement rule.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    vec![dsl::adds_result_for_performer(
+    dsl::abilities![dsl::adds_result_for_performer(
         TestOutcome::Success,
         dsl::if_(
             Condition::SkillTestKind(SkillTestKind::Evade),
