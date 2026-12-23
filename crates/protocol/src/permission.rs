@@ -713,10 +713,10 @@ fn started(investigators: &[CampaignInvestigator]) -> Result<(), CampaignPageRef
 ///
 /// An offer naming an investigator is their holder's, who accepts it for
 /// them or declines it. One naming nobody is the creator's, who gives it to
-/// an investigator not yet used or declines it: The Gathering's Resolution 3
-/// prints *"choose an investigator to earn the Lita Chantler card"* after
-/// *"Each investigator who has not resigned is killed."*, and nothing in The
-/// Gathering prints Resign, so those not yet used are the ones left.
+/// a living investigator of the campaign or declines it: The Gathering's
+/// Resolution 3 prints *"choose an investigator to earn the Lita Chantler
+/// card."* and no limit on who. One already used, sitting out, or whose holder
+/// has left can be given it.
 fn answerable(
     page: &OnThePage<'_>,
     account: AccountId,
@@ -741,7 +741,7 @@ fn answerable(
             return Err(CampaignPageRefusal::NotCreator);
         }
         return match answer {
-            OfferAnswer::Accepted { investigator } => unused(seated(investigator)?),
+            OfferAnswer::Accepted { investigator } => alive(seated(investigator)?),
             OfferAnswer::Declined => Ok(()),
         };
     };

@@ -6,9 +6,12 @@
 //! Chantler card and may include it in his or her deck."*), whose holder
 //! answers yes or no. After Resolution 3 it names nobody (*"If the lead
 //! investigator was killed, choose an investigator to earn the Lita Chantler
-//! card."*), and the creator answers with an investigator not yet used, or
-//! nobody. Resolution 3 kills everyone who hasn't resigned, and nothing in The
-//! Gathering prints Resign, so those are the investigators left to choose.
+//! card."*), and the creator answers with a living investigator of the
+//! campaign, or nobody. Resolution 3 kills everyone who hasn't resigned, and
+//! nobody has: it is reached only *"If the investigators are at Act 1 or 2"*
+//! (01107's reverse), the scenario's one Resign is on the Parlor 01115, and
+//! until act 3 *"You cannot move into the Parlor."* (01115's reverse). So the
+//! living are those who didn't play that game, used by an abandoned one or not.
 //!
 //! The campaign stores the answers keyed to the game whose result offered
 //! them ([`OfferAnswers`]), and Start applies them to the record and marks

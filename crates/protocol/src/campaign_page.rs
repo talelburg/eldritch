@@ -686,9 +686,9 @@ impl CampaignPage {
     /// scenario's offers with `answer`, in place of any answer it had: Start
     /// applies it ([`record_at_start`](Self::record_at_start)), and until
     /// then it can change. An offer naming an investigator is their holder's
-    /// to answer; one naming nobody is the creator's, who names an
-    /// investigator not yet used or declines. Removing the investigator named
-    /// resets the answer.
+    /// to answer; one naming nobody is the creator's, who names a living
+    /// investigator of the campaign or declines. Removing the investigator
+    /// named resets the answer.
     ///
     /// # Errors
     ///

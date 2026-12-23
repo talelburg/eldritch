@@ -5,12 +5,13 @@
 //! earns the Lita Chantler card and may include it in his or her deck."*,
 //! gets Accept and Decline for that investigator's holder. One naming
 //! nobody, Resolution 3's *"choose an investigator to earn the Lita Chantler
-//! card."*, gets a choice per investigator not yet used, and Nobody, for the
-//! creator. Every member sees the answer so far, which can change until
-//! Start. Each control is offered as
+//! card."*, gets a choice per living investigator of the campaign, and
+//! Nobody, for the creator. Every member sees the answer so far, which can
+//! change until Start. Each control is offered as
 //! [`permission::check`](protocol::permission::check) decides.
 
 use card_dsl::card_data::CardCode;
+use game_core::state::InvestigatorFate;
 use leptos::prelude::*;
 use protocol::campaign_page::CampaignPageView;
 use protocol::offer::{AskedOffer, OfferAnswer};
@@ -147,10 +148,10 @@ fn row(
             .membership
             .member_name(page.membership.creator)
             .unwrap_or_default();
-        let not_yet_used = page
+        let living = page
             .investigators
             .iter()
-            .filter(|seated| !seated.is_used())
+            .filter(|seated| seated.fate == InvestigatorFate::Alive)
             .map(|seated| {
                 (
                     name(&seated.investigator),
@@ -160,8 +161,8 @@ fn row(
                 )
             });
         (
-            format!("{card} is offered to an investigator not yet used, chosen by {creator}."),
-            not_yet_used
+            format!("{card} is offered to an investigator chosen by {creator}."),
+            living
                 .chain([("Nobody".to_string(), OfferAnswer::Declined)])
                 .collect(),
         )

@@ -1468,7 +1468,7 @@ fn only_the_holder_of_the_investigator_named_answers_their_offer() {
 
 /// The guide's Resolution 3: *"If the lead investigator was killed, choose an
 /// investigator to earn the Lita Chantler card."* The creator enters the
-/// choice: an investigator not yet used, or nobody.
+/// choice: a living investigator of the campaign, or nobody.
 #[test]
 fn only_the_creator_answers_an_offer_naming_nobody() {
     let offers = [fixtures::lita_offered(None, None)];
@@ -1480,18 +1480,59 @@ fn only_the_creator_answers_an_offer_naming_nobody() {
     }
 }
 
+/// Used or not, playing, sitting out, or with a holder who has left: the guide
+/// prints no limit on who is chosen.
 #[test]
-fn an_offer_naming_nobody_goes_only_to_an_investigator_not_yet_used() {
+fn an_offer_naming_nobody_goes_to_any_living_investigator_of_the_campaign() {
     let offers = [fixtures::lita_offered(None, None)];
-    let tal = |answer| answering(&with_wendy_added(), &offers, &answer)[0].clone();
+    let without_sam = fixtures::membership(TAL, &[(TAL, "Tal"), (ALEX, "Alex")]);
+    let sitting_out = with_daisy(|daisy| daisy.sitting_out = true);
+    for (membership, investigators, daisy_is) in [
+        (membership(), with_daisy(|_| ()), "playing"),
+        (membership(), sitting_out.clone(), "sitting out"),
+        (without_sam, sitting_out, "sitting out, her holder gone"),
+    ] {
+        assert_eq!(
+            with_kind(check(
+                offering(&membership, &investigators, &offers),
+                TAL,
+                Command::CampaignPage(CampaignPageCommand::AnswerOffer {
+                    offer: 0,
+                    answer: &accepted(daisy_walker::CODE),
+                }),
+            )),
+            Ok(()),
+            "Daisy is used, and {daisy_is}"
+        );
+    }
+}
+
+#[test]
+fn an_offer_naming_nobody_goes_to_no_investigator_killed_insane_or_not_in_the_campaign() {
+    let offers = [fixtures::lita_offered(None, None)];
+    let tal = |investigators: &[CampaignInvestigator], investigator| {
+        answering(investigators, &offers, &accepted(investigator)).swap_remove(0)
+    };
     assert_eq!(
-        tal(accepted(daisy_walker::CODE)),
-        not_now_on_the_page(CampaignPageRefusal::Used {
+        tal(
+            &with_daisy(|daisy| daisy.fate = InvestigatorFate::Killed),
+            daisy_walker::CODE
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Killed {
             investigator: daisy_walker::CODE
         })
     );
     assert_eq!(
-        tal(accepted(agnes_baker::CODE)),
+        tal(
+            &with_daisy(|daisy| daisy.fate = InvestigatorFate::Insane),
+            daisy_walker::CODE
+        ),
+        not_now_on_the_page(CampaignPageRefusal::Insane {
+            investigator: daisy_walker::CODE
+        })
+    );
+    assert_eq!(
+        tal(&with_daisy(|_| ()), agnes_baker::CODE),
         not_now_on_the_page(CampaignPageRefusal::NotSeated {
             investigator: agnes_baker::CODE
         })
