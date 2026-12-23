@@ -21,4 +21,4 @@ Tal and Sam finish The Gathering on Thursday. Roland takes 1 mental trauma, and 
 
 ---
 
-*Folded: #1667.*
+*Folded: #1667, #1670.*
