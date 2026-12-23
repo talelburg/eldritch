@@ -236,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234, #1244, #1536, #1699.*
+*Folded: #868, #878, #1038, #1234, #1244, #1536, #1647, #1699.*

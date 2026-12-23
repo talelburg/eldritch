@@ -14,7 +14,7 @@ A card declaring `EventTiming::When` on a triggering condition whose resolve ste
 
 ### Don't add DSL primitives speculatively
 
-A new `Effect` (or `EventPattern`) variant waits until **two or more hand-written cards want the same pattern**. Until then the card gets a Rust impl or a card-local native tag. *"Place N doom on the current agenda"* is the worked case: Ancient Evils 01166 and Silver Twilight Acolyte 01102 each carried a byte-identical `<code>:place-doom` tag until #716 made the second consumer graduate it to `Effect::PlaceDoomOnCurrentAgenda`.
+A new `Effect` (or `EventPattern`) variant waits until **two or more hand-written cards want the same pattern**, with the two exceptions below: a native that would be a single engine exit, and a constant the engine reads. Until then the card gets a Rust impl or a card-local native tag.
 
 **Why:** a variant added for one card fixes the DSL's shape around a sample of one, and the kernel then has to keep resolving it. One consumer is a card-local detail; two is a pattern.
 
@@ -22,7 +22,7 @@ A new `Effect` (or `EventPattern`) variant waits until **two or more hand-writte
 
 **A native that would be a single engine exit is declared in the DSL at its first consumer.** When a new card's native would call one exit, with only literals or targets the DSL already names as arguments, it gets an `Effect` variant instead of the native. Anything compound still waits for two consumers. Existing natives are not swept. A scenario reference card's symbols follow the same rule as any card.
 
-**Why:** such a native adds a tag, a registration and a function that only repeat the exit's name, and the exit already fixes the shape the threshold guards against guessing.
+**Why:** the exit already fixes the shape the threshold guards against guessing, so waiting only buys a tag, a registration and a function that repeat the exit's name. Paranoia 01097's native is one call to `discard_all_resources`, and Abandoned and Alone 01015's is one call to `remove_discard_pile_from_game`. Ancient Evils 01166 and Silver Twilight Acolyte 01102 each carried a byte-identical `<code>:place-doom` tag over one exit until #716 replaced both with `Effect::PlaceDoomOnCurrentAgenda`.
 
 **The threshold covers executed effects, where a native is the cheap alternative.** A constant the engine *reads* has no such alternative: the read-only native kinds are `Condition::Native`, a yes or no, and `IntExpr::Native`, a number, so no card-local tag can tell the engine what an additional action may pay for. Such a constant gets the smallest declarative variant at its first consumer. The variants under this clause: `AdditionalActionRestriction::ActivatedAbilityOn` (Daisy Walker 01002), `Effect::AdditionalSlots` (Daisy's Tote Bag 01008), `Effect::TreatRevealedToken` and `Restriction::CannotLeavePlay` (both The Necronomicon 01009), `Effect::PlaceEventsOnBottomOfDeck` and `Effect::PlayTopmostEventInDiscardPile` (both Wendy's Amulet 01014), and `Effect::BlankText` (Stubborn Detective 01103).
 

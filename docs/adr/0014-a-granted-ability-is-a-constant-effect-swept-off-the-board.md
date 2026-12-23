@@ -74,4 +74,4 @@ So `Condition::ControlStatus { code, status }`, board-global by construction. **
 
 ---
 
-*Folded: #773, #977, #1038, #1127, #1186, #1501, #1536, #1595.*
+*Folded: #773, #977, #1038, #1127, #1186, #1501, #1536, #1595, #1647.*

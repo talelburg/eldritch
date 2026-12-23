@@ -2356,15 +2356,17 @@ pub enum Effect {
     },
     /// A card-local Rust effect, resolved by tag through the host's
     /// `CardRegistry.native_effect_for`. The generic escape hatch for
-    /// single-use card logic that doesn't earn a shared `Effect` variant
+    /// single-use card logic that doesn't earn a shared `Effect` variant.
     /// The `cards` crate maps the tag to a Rust fn; the
     /// evaluator rejects loudly on an unknown tag or absent registry.
     ///
-    /// **A pattern a second card wants graduates to a variant**
-    /// (`docs/agents/standards-engine.md`). *"Place N doom on the current agenda"* was
-    /// one: Ancient Evils 01166 and Silver Twilight Acolyte 01102 both place
-    /// doom through [`PlaceDoomOnCurrentAgenda`](Self::PlaceDoomOnCurrentAgenda).
-    /// Reach for that variant, not a fresh tag.
+    /// **A compound pattern graduates to a variant once a second card wants it,
+    /// and a single engine exit is a variant from its first card**
+    /// (`docs/agents/standards-engine.md`). *"Place N doom on the current
+    /// agenda"* is one: Ancient Evils 01166 and Silver Twilight Acolyte 01102
+    /// both place doom through
+    /// [`PlaceDoomOnCurrentAgenda`](Self::PlaceDoomOnCurrentAgenda). Reach for
+    /// that variant, not a fresh tag.
     Native { tag: String },
     /// Initiate a skill test as part of a card effect (treachery
     /// Revelation, agenda forced effect, …). The evaluator maps `skill`
@@ -3466,7 +3468,7 @@ pub enum Condition {
     /// panics on an unknown tag. [`IntExpr::Native`] is the same hatch for a
     /// number.
     ///
-    /// Its consumers today:
+    /// What it is used for, by example:
     ///
     /// - **Machete 01020** — *"If the attacked enemy is the only enemy engaged
     ///   with you, this attack deals +1 damage."* A *conjunction* over the
@@ -4002,8 +4004,14 @@ pub fn elder_sign(modifier: IntExpr) -> Ability {
 /// sign; a sign's effects belong in its outcome's arms, never in that slot.
 #[must_use]
 pub fn elder_sign_with(outcome: TokenOutcome) -> Ability {
+    token_ability(Trigger::ElderSign { outcome })
+}
+
+/// An ability a revealed chaos symbol initiates: everything it does is in its
+/// `trigger`'s [`TokenOutcome`], so every other field is inert.
+fn token_ability(trigger: Trigger) -> Ability {
     Ability {
-        trigger: Trigger::ElderSign { outcome },
+        trigger,
         designator: None,
         costs: Vec::new(),
         effect: Effect::Seq(Vec::new()),
@@ -4375,16 +4383,7 @@ pub fn succeeded_by(n: i8) -> Condition {
 /// [`elder_sign_with`]'s is.
 #[must_use]
 pub fn scenario_symbol(symbol: ScenarioSymbol, outcome: TokenOutcome) -> Ability {
-    Ability {
-        trigger: Trigger::ScenarioSymbol { symbol, outcome },
-        designator: None,
-        costs: Vec::new(),
-        effect: Effect::Seq(Vec::new()),
-        usage_limit: None,
-        eligibility: None,
-        active_in: AbilityZone::InPlay,
-        distinguisher: None,
-    }
+    token_ability(Trigger::ScenarioSymbol { symbol, outcome })
 }
 
 /// Build an [`IntExpr::Native`] referencing a host-registered Rust number by

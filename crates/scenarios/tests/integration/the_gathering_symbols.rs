@@ -36,7 +36,7 @@ fn gathering_board(token: ChaosToken, ghouls: u8, in_play: &[CardCode]) -> GameS
         .with_scenario_id(ScenarioId::new(the_gathering::ID));
     for i in 0..ghouls {
         // Ghoul Minion 01160 (Humanoid. Monster. Ghoul.): its printed traits
-        // drive ghoul_count.
+        // are what the skull and the tablet read.
         builder = builder.with_enemy(
             enemy(u32::from(i) + 1)
                 .as_card(codes::GHOUL_MINION)

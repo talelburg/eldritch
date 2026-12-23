@@ -312,8 +312,7 @@ impl ScenarioRegistry {
 /// scenario module (no active scenario, or an id the scenario registry doesn't
 /// know).
 ///
-/// `scenario` is the module the apply resolved once from `state.scenario_id`;
-/// mirrors [`reference_card_outcome`].
+/// `scenario` is the module the apply resolved once from `state.scenario_id`.
 ///
 /// An absent layout is not an error: it connects nothing.
 #[must_use]
