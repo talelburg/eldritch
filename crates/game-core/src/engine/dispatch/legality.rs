@@ -532,57 +532,27 @@ fn reject_costs_unpayable_on_an_action(
     Ok(())
 }
 
-/// Reject an ability whose *"Limit X per \[period\]"* sits on a source with no
-/// card instance to record the use against — a location, an enemy, the act or
-/// the agenda.
+/// Reject a **granted** ability that carries a *"Limit X per \[period\]"*.
 ///
-/// Usage state is `CardInPlay::ability_usage`, a per-instance map, and a
-/// location has no instance (`initiation::record_initiation`'s `unreachable!`
-/// says so for the reaction path). Making these sources activatable is what first puts that
-/// branch behind player input, and **a panic reachable from player input must
-/// not ship** — so the limit is refused, loudly, rather than silently ignored
-/// or crashed into.
-///
-/// No Core or Dunwich card in the corpus reaches this: the Parlor 01115's
-/// Resign is unlimited. Dunwich prints two that will — Base of the Hill 02282
-/// (*"\[action\]: **Investigate.** … (Limit once per round.)"*) and Ten-Acre
-/// Meadow 02246 (*"(Group limit once per game)"*). TODO(#699): build the
-/// state-level counter they need. `glossary/Limits_and_Maximums.md` makes the key scoped
-/// rather than global there, verbatim: *"Unless stated otherwise, limits are
-/// player specific"*, while a group limit *"applies to the entire group of
-/// investigators"*.
-fn reject_untrackable_usage_limit(
-    source: AbilitySource,
+/// Uses are counted by printed index — a `BTreeMap<u8, _>`, because a JSON
+/// object key is a string and an enum key does not survive the wire — so a
+/// granted ability has nowhere to record one. Silently uncapping a printed limit
+/// is worse than saying so. No implemented card grants one. Clover Club Lounge
+/// 02071 and Clover Club Bar 02072 each print a grant that does: *"(Limit once
+/// per game.)"*.
+fn reject_usage_limit_on_a_grant(
     code: &CardCode,
     address: &AbilityAddress,
     usage_limit: Option<UsageLimit>,
 ) -> Result<(), Cow<'static, str>> {
-    if usage_limit.is_none() {
+    if usage_limit.is_none() || address.printed_index().is_some() {
         return Ok(());
     }
-    // The second untrackable shape: a **granted** ability. The counter is
-    // keyed by printed index — `BTreeMap<u8, _>`, because a JSON object key is a
-    // string and an enum key does not survive the wire — so a granted ability
-    // has nowhere to record a use. Refused for the same reason as the first
-    // shape: silently uncapping a printed limit is worse than saying so. No
-    // corpus grant prints one; the Parlor 01115's Parley is unlimited.
-    if address.printed_index().is_none() {
-        // TODO(#829): a granted ability with a printed limit needs its own
-        // counter key.
-        return Err(format!(
-            "ActivateAbility: {code}'s granted ability at {address:?} carries a usage limit, \
-             which is not supported yet: uses are counted only for an ability the card prints"
-        )
-        .into());
-    }
-    if source.instance().is_some() {
-        return Ok(());
-    }
-    // TODO(#699): usage limits on a location / act / agenda need a state-level
-    // counter.
+    // TODO(#829): a granted ability with a printed limit needs its own counter
+    // key.
     Err(format!(
-        "ActivateAbility: {code}'s ability carries a usage limit, which is not supported yet \
-         on {source:?}: uses are counted only on a card in play"
+        "ActivateAbility: {code}'s granted ability at {address:?} carries a usage limit, \
+         which is not supported yet: uses are counted only for an ability the card prints"
     )
     .into())
 }
@@ -670,7 +640,7 @@ pub(crate) fn check_activate_ability(
             unreachable!("resolve_activated_ability returned non-Rejected outcome: {other:?}")
         }
     };
-    reject_untrackable_usage_limit(source, &source_code, address, usage_limit)?;
+    reject_usage_limit_on_a_grant(&source_code, address, usage_limit)?;
 
     // Gate: branch on action_cost now that we have it.
     // Zero-action abilities (action_cost == 0) may be used at any player window.

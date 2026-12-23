@@ -3,7 +3,7 @@
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, ClueValue};
 use serde::{Deserialize, Serialize};
 
-use crate::state::CardInPlay;
+use crate::state::{CardInPlay, InPlayState};
 
 crate::state::define_id! {
     /// Stable identifier for a location within a scenario.
@@ -75,7 +75,7 @@ pub struct Location {
     /// **Take control** moves the *same* [`CardInPlay`] out of here and into
     /// the new controller's `cards_in_play`. Moving the instance rather than
     /// minting a fresh one is the contract: the struct carries
-    /// `accumulated_damage`, `accumulated_horror`, `uses` and `ability_usage`,
+    /// `accumulated_damage`, `accumulated_horror`, `uses` and `in_play`,
     /// and a card that changes hands is the same card — *"When you 'take
     /// control' of a card, it enters your play area (not your hand)"*
     /// (<https://arkhamdb.com/card/01117>). The play-card path's
@@ -92,6 +92,9 @@ pub struct Location {
     /// player's deck), remove her from the game (do not place her into any
     /// discard pile)"* (<https://arkhamdb.com/card/01117>).
     pub cards_at_location: Vec<CardInPlay>,
+    /// What the location has only while it is in play: its used limits. Required
+    /// on the wire.
+    pub in_play: InPlayState,
 }
 
 impl Location {
@@ -121,6 +124,7 @@ impl Location {
             connections: Vec::new(),
             attachments: Vec::new(),
             cards_at_location: Vec::new(),
+            in_play: InPlayState::default(),
         })
     }
 }

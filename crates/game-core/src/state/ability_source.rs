@@ -86,9 +86,10 @@ impl AbilitySource {
     /// [`CardInstanceId`]. Mirrors
     /// [`CandidateSource::instance`](crate::state::CandidateSource::instance).
     ///
-    /// Callers that need per-instance state (an exhaust or uses cost, a usage
-    /// counter) read this and reject when it is `None`, rather than assuming
-    /// every source has a card instance behind it.
+    /// Callers that need per-instance state (an exhaust or uses cost) read this
+    /// and reject when it is `None`, rather than assuming every source has a card
+    /// instance behind it. Used limits are not such state: every kind of source
+    /// has an [`InPlayState`](crate::state::InPlayState).
     #[must_use]
     pub fn instance(self) -> Option<CardInstanceId> {
         match self {
@@ -154,13 +155,13 @@ impl AbilityAddress {
 
     /// The printed index this address names, or `None` for a granted ability.
     ///
-    /// The per-instance usage counter (`CardInPlay::ability_usage`) is keyed by
-    /// printed index — a `BTreeMap<u8, _>`, because JSON object keys are
-    /// strings and an enum key does not survive the wire. A granted ability
+    /// The usage counter
+    /// ([`InPlayState::ability_usage`](crate::state::InPlayState::ability_usage))
+    /// is keyed by printed index — a `BTreeMap<u8, _>`, because JSON object keys
+    /// are strings and an enum key does not survive the wire. A granted ability
     /// therefore has nowhere to record a *"Limit X per \[period\]"* cap, which
-    /// is why `reject_untrackable_usage_limit` refuses one before any cost is
-    /// paid. No corpus card grants an ability with a printed limit; the Parlor
-    /// 01115's Parley has none.
+    /// is why `reject_usage_limit_on_a_grant` refuses one before any cost is
+    /// paid. TODO(#829): count one.
     #[must_use]
     pub fn printed_index(&self) -> Option<u8> {
         match self {
@@ -297,9 +298,9 @@ mod tests {
         }
     }
 
-    /// Only a printed address has an index the per-instance usage counter can
-    /// be keyed by; a granted one is refused a *"Limit X per \[period\]"* cap
-    /// rather than silently uncapped (`reject_untrackable_usage_limit`).
+    /// Only a printed address has an index the usage counter can be keyed by; a
+    /// granted one is refused a *"Limit X per \[period\]"* cap
+    /// rather than silently uncapped (`reject_usage_limit_on_a_grant`).
     #[test]
     fn only_a_printed_address_has_an_index_to_key_a_usage_limit_by() {
         assert_eq!(AbilityAddress::Printed(2).printed_index(), Some(2));

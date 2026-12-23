@@ -27,15 +27,14 @@
 //!
 //! The abilities are **purpose-built** rather than borrowed from the corpus, so
 //! that "reachable here" and "unreachable there" differ only in the source: the
-//! same three probes sit on the location, on the enemy, on the threat-area card
-//! and on the investigator card, and only one of them (`gain_resources`) is
-//! observable. The Parlor 01115's Resign is a real implementation, but it is
+//! same probes sit on the location, on the enemy, on the threat-area card and on
+//! the investigator card. The Parlor 01115's Resign is a real implementation, but it is
 //! the wrong instrument here — it eliminates its user, so every case
 //! after the first would be reasoning about a board that no longer has an
 //! investigator on it. Prior art: `ability_source_control.rs`.
 
 use card_dsl::card_data::CardKind;
-use card_dsl::dsl::{self, Ability, InvestigatorTarget, UsageLimit, UsagePeriod};
+use card_dsl::dsl::{self, Ability, InvestigatorTarget, LimitScope, UsageLimit, UsagePeriod};
 use game_core::assert_event;
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
@@ -43,7 +42,7 @@ use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
     AbilityAddress, AbilitySource, CardInstanceId, EnemyId, GameState, GameStateBuilder,
-    InvestigatorId, LocationId,
+    InvestigatorId, LocationId, Status,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession, TEST_INV};
 use std::sync::LazyLock;
@@ -73,12 +72,12 @@ const CULTIST_THERE: EnemyId = EnemyId(2);
 const LIVE: u8 = 0;
 /// Ability index of an activation whose effect cannot change the game state.
 const INERT: u8 = 1;
-/// Ability index of an activation carrying a *"Limit once per round"* — which
-/// a source with no card instance cannot record.
-/// TODO(#699): track usage limits on a board source.
+/// Ability index of an activation carrying a *"Limit once per round"*.
 const LIMITED: u8 = 2;
+/// Ability index of an activation carrying a *"Group limit once per game"*.
+const GROUP_LIMITED: u8 = 3;
 
-/// The same three abilities on every synthetic card — and on the investigator
+/// The same abilities on every synthetic card — and on the investigator
 /// card, so the control bullet can be re-checked against the same
 /// probe — so "offered from this source" and "not offered from that one"
 /// differ only in the source.
@@ -100,6 +99,17 @@ fn probe_abilities() -> Vec<Ability> {
         .with_usage_limit(UsageLimit {
             count: 1,
             period: UsagePeriod::Round,
+            scope: LimitScope::Player,
+        }),
+        dsl::activated(
+            1,
+            vec![],
+            dsl::gain_resources(InvestigatorTarget::Active, 1),
+        )
+        .with_usage_limit(UsageLimit {
+            count: 1,
+            period: UsagePeriod::Game,
+            scope: LimitScope::Group,
         }),
     ]
 }
@@ -135,8 +145,16 @@ fn ward_of(state: &GameState, bearer: InvestigatorId) -> CardInstanceId {
 }
 
 fn activation(source: AbilitySource, ability_index: u8) -> TurnAction {
+    activation_by(MINE, source, ability_index)
+}
+
+fn activation_by(
+    investigator: InvestigatorId,
+    source: AbilitySource,
+    ability_index: u8,
+) -> TurnAction {
     TurnAction::ActivateAbility {
-        investigator: MINE,
+        investigator,
         source,
         address: AbilityAddress::Printed(ability_index),
     }
@@ -310,46 +328,89 @@ fn an_inert_ability_stays_unoffered_from_every_newly_reachable_source() {
     }
 }
 
-/// Usage state is per-instance (`CardInPlay::ability_usage`), and a location
-/// has no instance — so a limited location ability reaches an
-/// unreachable-branch panic, and making it activatable puts that branch behind
-/// player input. It must **reject**, with a reason that says the limit is not
-/// supported yet.
-/// TODO(#699): track usage limits on a location, which Base of the Hill 02282
-/// (*"(Limit once per round.)"*) and Ten-Acre Meadow 02246 (*"(Group limit once
-/// per game)"*) need.
+/// Whether the turn menu offers `action`.
+fn offered(session: &TestSession, action: &TurnAction) -> bool {
+    enumerate::legal_actions(session.state(), registries().cards).contains(action)
+}
+
+/// *"Each instance of an ability with such a limit may be initiated X times
+/// during the designated period"* (`glossary/Limits_and_Maximums.md`), whatever
+/// kind of card prints it.
 #[test]
-fn a_usage_limited_ability_on_a_location_rejects_rather_than_panicking() {
+fn a_limited_ability_leaves_the_menu_once_used_on_every_kind_of_colocated_card() {
     let state = board();
-    let action = activation(AbilitySource::Location(HERE), LIMITED);
+    for source in [
+        AbilitySource::Location(HERE),
+        AbilitySource::Enemy(CULTIST_HERE),
+        AbilitySource::InPlay(ward_of(&state, NEIGHBOUR)),
+    ] {
+        let action = activation(source, LIMITED);
+        let session = TestSession::new(state.clone(), registries());
+        assert!(offered(&session, &action), "{source:?} is unused");
+        let session = session.take(&action);
+        session.assert_at_turn_menu(MINE);
+        assert!(!offered(&session, &action), "{source:?} is used up");
+        let reason = session.assert_rejects(|s| s.submit_off_menu(&action));
+        assert!(
+            reason.contains("usage limit"),
+            "the refusal names the limit, got: {reason}",
+        );
+    }
+}
 
-    assert!(
-        !enumerate::legal_actions(&state, registries().cards).contains(&action),
-        "an ability the engine cannot cap must not be offered; menu was {:?}",
-        enumerate::legal_actions(&state, registries().cards),
-    );
+/// `MINE` uses the ability at `ability_index` on the location, then ends their
+/// turn, and `NEIGHBOUR` takes the next one.
+fn neighbours_turn_after_mine_used(ability_index: u8) -> TestSession {
+    let session = TestSession::new(board(), registries())
+        .take(&activation(AbilitySource::Location(HERE), ability_index))
+        .take(&TurnAction::EndTurn)
+        .choose_turn(NEIGHBOUR);
+    session.assert_at_turn_menu(NEIGHBOUR);
+    session
+}
 
-    // A usage-limited location ability must reject.
-    let reason =
-        TestSession::new(state, registries()).assert_rejects(|s| s.submit_off_menu(&action));
+/// *"Unless stated otherwise, limits are player specific."*
+/// (`glossary/Limits_and_Maximums.md`)
+#[test]
+fn a_player_limit_leaves_a_second_investigator_their_own_use() {
+    let theirs = activation_by(NEIGHBOUR, AbilitySource::Location(HERE), LIMITED);
+    let session = neighbours_turn_after_mine_used(LIMITED);
+    assert!(offered(&session, &theirs), "their own use is left");
+    let session = session.take(&theirs);
+    assert!(!offered(&session, &theirs), "and it is one use");
+}
+
+/// *"if an investigator triggers an ability that is "group limit once per
+/// game," no other investigator may trigger that ability during that game."*
+/// (`glossary/Limits_and_Maximums.md`)
+#[test]
+fn a_group_limit_leaves_a_second_investigator_no_use() {
+    let session = neighbours_turn_after_mine_used(GROUP_LIMITED);
     assert!(
-        reason.contains("usage limit") && reason.contains("not supported yet"),
-        "the reason should name the limit and say it is not supported yet, got: {reason}",
+        !offered(
+            &session,
+            &activation_by(NEIGHBOUR, AbilitySource::Location(HERE), GROUP_LIMITED)
+        ),
+        "the group has used it",
     );
 }
 
-/// The same limit on an in-play instance is *not* refused: the rejection is
-/// about the source having nowhere to record a use, not about limits.
+/// The use stays counted when the investigator who made it leaves the game.
 #[test]
-fn the_same_limit_on_a_card_instance_is_not_refused() {
-    let state = board();
+fn a_group_limit_counts_a_use_by_an_investigator_since_eliminated() {
+    let source = AbilitySource::Location(HERE);
+    let session = TestSession::new(board(), registries())
+        .take(&activation(source, GROUP_LIMITED))
+        .take_damage(MINE, 8);
+    assert_ne!(session.state().investigators[&MINE].status, Status::Active);
+    let session = session.choose_turn(NEIGHBOUR);
     assert!(
-        enumerate::legal_actions(&state, registries().cards).contains(&activation(
-            AbilitySource::InPlay(ward_of(&state, NEIGHBOUR)),
-            LIMITED
-        )),
-        "a threat-area card carries per-instance usage state; menu was {:?}",
-        enumerate::legal_actions(&state, registries().cards),
+        !offered(&session, &activation_by(NEIGHBOUR, source, GROUP_LIMITED)),
+        "eliminating the user gives the group nothing back",
+    );
+    assert!(
+        offered(&session, &activation_by(NEIGHBOUR, source, LIVE)),
+        "the location's unlimited ability is still offered",
     );
 }
 

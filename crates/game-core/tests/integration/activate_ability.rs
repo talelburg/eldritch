@@ -8,8 +8,8 @@ use std::sync::LazyLock;
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Cost, Effect, EventPattern, EventTiming, IntExpr, InvestigatorTarget, LocationTarget,
-    ModifierScope, Stat, UsageLimit, UsagePeriod,
+    self, Cost, Effect, EventPattern, EventTiming, IntExpr, InvestigatorTarget, LimitScope,
+    LocationTarget, ModifierScope, Stat, UsageLimit, UsagePeriod,
 };
 use game_core::card_registry::CardRegistry;
 use game_core::engine::enumerate::{self, TurnAction};
@@ -51,7 +51,7 @@ const DISCARD_COST_ABILITY: &str = "MOCK4";
 const SKILL_BOOST: &str = "MOCK5";
 
 /// Mock card code: `[fast] Gain 1 resource. (Limit once per round.)` — a
-/// usage-limited activated ability, a primitive no corpus card prints yet.
+/// usage-limited activated ability.
 const ONCE_PER_ROUND_GAIN: &str = "MOCK6";
 
 /// Mock card code: `[fast] Gain 1 resource.`, gated by a native eligibility
@@ -120,6 +120,7 @@ fn registries() -> Registries {
                 .with_usage_limit(UsageLimit {
                     count: 1,
                     period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
                 })]
             })
             .with_abilities(CLUE_GATED_GAIN, || {
@@ -140,6 +141,7 @@ fn registries() -> Registries {
                 .with_usage_limit(UsageLimit {
                     count: 1,
                     period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
                 })]
             })
             .with_abilities(CANCEL_DISCOVERY, || {

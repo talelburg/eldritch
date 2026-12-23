@@ -4,7 +4,7 @@
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, HealthValue, Prey};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{CardInPlay, InvestigatorId, LocationId, Owner};
+use crate::state::{CardInPlay, InPlayState, InvestigatorId, LocationId, Owner};
 
 crate::state::define_id! {
     /// Stable identifier for an enemy within a scenario.
@@ -98,6 +98,9 @@ pub struct Enemy {
     /// investigator who started the game with the weakness in his or her deck
     /// or play area."*). Required on the wire.
     pub owner: Owner,
+    /// What the enemy has only while it is in play: its used limits. Required
+    /// on the wire.
+    pub in_play: InPlayState,
 }
 
 impl Enemy {
@@ -157,6 +160,7 @@ impl Enemy {
             victory: *victory,
             attachments: Vec::new(),
             owner,
+            in_play: InPlayState::default(),
         })
     }
 }

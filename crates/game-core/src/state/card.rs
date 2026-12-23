@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{UsageLimit, UsagePeriod};
 use serde::{Deserialize, Serialize};
 
-use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
+use crate::state::{InPlayState, InvestigatorId};
 
 /// One of the decks a card effect can look into: an investigator's deck or
 /// the encounter deck. Both keep their top card at index 0.
@@ -223,36 +222,9 @@ pub struct CardInPlay {
     /// (`data/official-faq/Frequently_Asked_Questions.md`). They leave play
     /// with the card. Required on the wire.
     pub resources: u8,
-    /// Per-ability usage counter for "Limit X per \[period\]" caps. Key
-    /// is the ability index within the card's `abilities()`; value maps each
-    /// investigator who has triggered it to their [`AbilityUsageRecord`], the
-    /// [`UsageClock`] reading (round, phase and turn) that investigator last
-    /// fired it at and how many times.
-    ///
-    /// **Counted per instance and per triggering investigator.**
-    /// `glossary/Limits_and_Maximums.md`: *"Each instance of an ability with
-    /// such a limit may be initiated X times during the designated period."*
-    /// and *"Unless stated otherwise, limits are player specific."* The
-    /// Stranger's ruling (<https://arkhamdb.com/card/03047a>) applies the
-    /// second to a period limit: *"Limit once per round is player-specific, so
-    /// another investigator will trigger the ability even if you have already
-    /// triggered it this round."* So a co-located friend triggering Hospital
-    /// Debts 01011 gets their own two a round, beside its bearer's. A "group
-    /// limit" (shared by every investigator) is not modelled.
-    ///
-    /// Reset is **lazy** — when a query needs the count for the current
-    /// period, it reads the record; if the stored clock is outside the
-    /// period containing the current [`UsageClock`] (a different round for a
-    /// round limit; a different round or phase for a phase limit; a different
-    /// round, phase or active investigator for a turn limit), the count is
-    /// treated as 0 (and overwritten on next fire). No period-end hook is
-    /// required.
-    ///
-    /// Empty for cards with no [`UsageLimit`] on any ability. Required on the
-    /// wire.
-    ///
-    /// [`UsageLimit`]: card_dsl::dsl::UsageLimit
-    pub ability_usage: BTreeMap<u8, BTreeMap<InvestigatorId, AbilityUsageRecord>>,
+    /// What the card has only while it is in play: its used limits. Required
+    /// on the wire.
+    pub in_play: InPlayState,
     /// **Who owns this card**, as distinct from who controls it — one of the
     /// three owners `GLOSSARY.md`'s **Owner / Controller** entry names.
     ///
@@ -305,171 +277,6 @@ pub enum Owner {
     Scenario,
 }
 
-/// A reading of the clock a [`UsagePeriod`] is measured on.
-///
-/// It reads the [`GameState::round`](crate::state::GameState::round), the
-/// [`GameState::phase`](crate::state::GameState::phase), and whose turn it is
-/// ([`GameState::active_investigator`](crate::state::GameState::active_investigator)).
-///
-/// The turn is the active investigator rather than a turn counter: each
-/// investigator takes one turn per Investigation phase, so round, phase and
-/// investigator together name the turn. Outside the Investigation phase the
-/// engine clears the active investigator, so `turn` is `None` there.
-///
-/// `skill_test` is the [`SkillTestId`] of the test in flight, `None` outside
-/// one: ids are never reused, so a new test is a new period.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct UsageClock {
-    pub round: u32,
-    pub phase: Phase,
-    pub turn: Option<InvestigatorId>,
-    pub skill_test: Option<SkillTestId>,
-}
-
-impl UsageClock {
-    /// A clock reading outside any skill test. `#[non_exhaustive]`, so
-    /// construct it through here; [`during_test`](Self::during_test) adds the
-    /// test.
-    #[must_use]
-    pub fn new(round: u32, phase: Phase, turn: Option<InvestigatorId>) -> Self {
-        Self {
-            round,
-            phase,
-            turn,
-            skill_test: None,
-        }
-    }
-
-    /// This reading, taken while the skill test `test` is in flight.
-    #[must_use]
-    pub fn during_test(self, test: SkillTestId) -> Self {
-        Self {
-            skill_test: Some(test),
-            ..self
-        }
-    }
-
-    /// The clock as `state` reads now.
-    #[must_use]
-    pub fn of(state: &GameState) -> Self {
-        Self {
-            skill_test: state.current_skill_test().map(|test| test.id),
-            ..Self::new(state.round, state.phase, state.active_investigator)
-        }
-    }
-
-    /// Whether `self` and `now` fall in the same `period`. A `Round` period
-    /// ignores the phase, so a round limit does not reset at a phase change; a
-    /// `Phase` period needs both to match, since the same phase recurs every
-    /// round; a `Turn` period also needs the same investigator's turn. A
-    /// `SkillTest` period reads the test alone, and no other period reads it,
-    /// so a new test resets no round, phase or turn limit.
-    fn same_period(self, period: UsagePeriod, now: Self) -> bool {
-        match period {
-            UsagePeriod::Round => self.round == now.round,
-            UsagePeriod::Phase => self.round == now.round && self.phase == now.phase,
-            UsagePeriod::Turn => {
-                self.round == now.round && self.phase == now.phase && self.turn == now.turn
-            }
-            UsagePeriod::SkillTest => self.skill_test == now.skill_test,
-        }
-    }
-}
-
-/// One investigator's firing record of one ability, for "Limit X per
-/// \[period\]" tracking.
-///
-/// Limits are player specific (see [`CardInPlay::ability_usage`]), so each
-/// triggering investigator has a record of their own, keyed by their id in
-/// that map. `clock` is the [`UsageClock`] reading at last fire —
-/// the clock every [`UsagePeriod`] reads its part of. `count` is the number of
-/// fires during the period that clock reading falls in (compared against the
-/// ability's [`UsageLimit::count`](card_dsl::dsl::UsageLimit::count) to gate
-/// further fires).
-///
-/// The two keys are separate. Whose record it is (the map key) answers *who
-/// triggered it*;
-/// the clock's `turn` answers *whose turn it was*, which is what tells one
-/// [`UsagePeriod::Turn`] from the next. They differ when an investigator
-/// triggers an ability during someone else's turn.
-///
-/// The record stores the whole clock whatever the ability's period, so its
-/// shape does not vary by limit; the period is applied when the record is read
-/// or bumped.
-///
-/// `#[non_exhaustive]` so future periods (`Game`) can add fields without
-/// breaking downstream construction. Use [`AbilityUsageRecord::new`] to
-/// construct from outside the crate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct AbilityUsageRecord {
-    pub clock: UsageClock,
-    pub count: u8,
-}
-
-impl AbilityUsageRecord {
-    /// Construct a usage record. The fields are `pub`, but the struct
-    /// is `#[non_exhaustive]` so downstream code (tests, future
-    /// scenario modules) must go through this constructor.
-    #[must_use]
-    pub fn new(clock: UsageClock, count: u8) -> Self {
-        Self { clock, count }
-    }
-}
-
-/// Whether `investigator` has used the ability at `ability_index` up to its
-/// [`UsageLimit::count`] for the period containing the clock reading `now`,
-/// reading their firing record out of `usage`.
-///
-/// Another investigator's uses do not count (limits are player specific; see
-/// [`CardInPlay::ability_usage`]). Shared by [`CardInPlay`] and
-/// [`Investigator`](crate::state::Investigator) so both usage-bearing sources
-/// apply the same lazy-reset semantics (see the field docs on
-/// [`CardInPlay::ability_usage`]). `None` limit ⇒ no cap ⇒ `false`.
-#[must_use]
-pub fn usage_exhausted(
-    usage: &BTreeMap<u8, BTreeMap<InvestigatorId, AbilityUsageRecord>>,
-    ability_index: u8,
-    investigator: InvestigatorId,
-    limit: Option<UsageLimit>,
-    now: UsageClock,
-) -> bool {
-    let Some(limit) = limit else {
-        return false;
-    };
-    usage
-        .get(&ability_index)
-        .and_then(|records| records.get(&investigator))
-        .is_some_and(|record| {
-            record.clock.same_period(limit.period, now) && record.count >= limit.count
-        })
-}
-
-/// Record one firing of the ability at `ability_index` by `investigator`
-/// against the `period` containing the clock reading `now`.
-///
-/// The firing goes into their record in `usage`, which resets lazily when the
-/// stored record is for a stale period. Shared by [`CardInPlay`] and [`Investigator`](crate::state::Investigator).
-pub fn bump_usage(
-    usage: &mut BTreeMap<u8, BTreeMap<InvestigatorId, AbilityUsageRecord>>,
-    ability_index: u8,
-    investigator: InvestigatorId,
-    period: UsagePeriod,
-    now: UsageClock,
-) {
-    let record = usage
-        .entry(ability_index)
-        .or_default()
-        .entry(investigator)
-        .or_insert(AbilityUsageRecord::new(now, 0));
-    if !record.clock.same_period(period, now) {
-        record.count = 0;
-    }
-    record.clock = now;
-    record.count = record.count.saturating_add(1);
-}
-
 impl CardInPlay {
     /// Construct a fresh in-play instance owned by `owner`: ready, no uses, no
     /// accumulated damage or horror. Caller threads the `instance_id`
@@ -491,48 +298,9 @@ impl CardInPlay {
             clues: 0,
             doom: 0,
             resources: 0,
-            ability_usage: BTreeMap::new(),
+            in_play: InPlayState::default(),
             owner,
         }
-    }
-
-    /// Returns `true` if `investigator` has already triggered the ability at
-    /// `ability_index` up to its [`UsageLimit::count`] for the current period.
-    ///
-    /// `None` for `limit` (the ability has no printed "Limit X per …"
-    /// clause) always returns `false` — that ability has no per-period
-    /// cap; the rules' default once-per-occurrence cap on reaction
-    /// abilities is enforced by the reaction-window dispatch itself,
-    /// not by this counter.
-    #[must_use]
-    pub fn is_usage_exhausted(
-        &self,
-        ability_index: u8,
-        investigator: InvestigatorId,
-        limit: Option<UsageLimit>,
-        now: UsageClock,
-    ) -> bool {
-        usage_exhausted(&self.ability_usage, ability_index, investigator, limit, now)
-    }
-
-    /// Record one firing of the ability at `ability_index` by `investigator`
-    /// against the current `period`. Resets the counter if the stored record is for
-    /// a stale period (lazy reset — see the field-level docs on
-    /// [`ability_usage`](Self::ability_usage)).
-    pub fn bump_ability_usage(
-        &mut self,
-        ability_index: u8,
-        investigator: InvestigatorId,
-        period: UsagePeriod,
-        now: UsageClock,
-    ) {
-        bump_usage(
-            &mut self.ability_usage,
-            ability_index,
-            investigator,
-            period,
-            now,
-        );
     }
 }
 
@@ -565,13 +333,13 @@ mod tests {
 
     #[test]
     fn omitting_any_required_field_is_rejected() {
-        // `clues`, `doom`, `resources`, `ability_usage` and `owner` are required on the
+        // `clues`, `doom`, `resources`, `in_play` and `owner` are required on the
         // wire: a payload missing one fails loudly rather than
         // silently defaulting.
         let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
         let full = serde_json::to_value(&c).expect("serialize");
         serde_json::from_value::<CardInPlay>(full.clone()).expect("full object deserializes");
-        for field in ["clues", "doom", "resources", "ability_usage", "owner"] {
+        for field in ["clues", "doom", "resources", "in_play", "owner"] {
             let mut v = full.clone();
             v.as_object_mut()
                 .expect("card serializes to a JSON object")

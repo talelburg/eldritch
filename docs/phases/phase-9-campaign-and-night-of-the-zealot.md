@@ -65,7 +65,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#1138](https://github.com/talelburg/eldritch/issues/1138) — one `EnemyScope` for choosing, counting and for-each | ✅ PR #1783 |
 | [#1085](https://github.com/talelburg/eldritch/issues/1085) — constants get their own type ([ADR 0029](../adr/0029-a-constants-effect-is-its-own-type-grouped-by-what-it-affects.md)) | ✅ PR #1789 |
 | [#679](https://github.com/talelburg/eldritch/issues/679) — a constant with a condition | ✅ PR #1789 |
-| [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ⏳ |
+| [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ✅ PR #1792 |
 | [#670](https://github.com/talelburg/eldritch/issues/670) — spawn lines | ⏳ |
 | [#792](https://github.com/talelburg/eldritch/issues/792) — doom on any card (Acolyte 01169, Wizard of the Order 01170) | ⏳ |
 | [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period; one PR with #578 | ⏳ |

@@ -60,7 +60,7 @@ use card_dsl::card_data::{CardCode, CardType};
 
 use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, BoardCard, Placement, SourceCard};
-use crate::state::{AbilitySource, CardInPlay, GameState, InvestigatorId, LocationId};
+use crate::state::{AbilitySource, CardInPlay, GameState, InPlayState, InvestigatorId, LocationId};
 
 /// Every ability source `investigator` can reach, paired with the record that
 /// carries the abilities.
@@ -249,6 +249,36 @@ pub(crate) fn source_card(state: &GameState, source: AbilitySource) -> Option<So
             .agenda_deck
             .get(state.agenda_index)
             .map(SourceCard::Agenda),
+    }
+}
+
+/// What the card `source` names has only while it is in play, to write to: the
+/// mutable twin of [`source_card`]'s [`SourceCard::in_play`], found the same
+/// way. `None` once the source has left the board.
+pub(crate) fn in_play_mut(
+    state: &mut GameState,
+    source: AbilitySource,
+) -> Option<&mut InPlayState> {
+    match source {
+        AbilitySource::InPlay(instance_id) => {
+            board::find_instance_mut(state, instance_id).map(|(card, _)| &mut card.in_play)
+        }
+        AbilitySource::Location(location_id) => state
+            .locations
+            .get_mut(&location_id)
+            .map(|location| &mut location.in_play),
+        AbilitySource::Enemy(enemy_id) => state
+            .enemies
+            .get_mut(&enemy_id)
+            .map(|enemy| &mut enemy.in_play),
+        AbilitySource::Act => state
+            .act_deck
+            .get_mut(state.act_index)
+            .map(|act| &mut act.in_play),
+        AbilitySource::Agenda => state
+            .agenda_deck
+            .get_mut(state.agenda_index)
+            .map(|agenda| &mut agenda.in_play),
     }
 }
 
@@ -705,7 +735,7 @@ mod tests {
         assert_eq!(study.code(), &state.locations[&STUDY].code);
         assert!(
             study.instance().is_none() && !study.exhausted() && study.uses().is_empty(),
-            "a location carries no per-instance state",
+            "a location has no card instance",
         );
 
         let ghoul = resolve(
@@ -939,7 +969,7 @@ mod tests {
         }
     }
 
-    /// Neither board card carries per-instance state, so neither can be the
+    /// Neither board card has a card instance, so neither can be the
     /// target of an exhaust, uses or discard-self cost.
     #[test]
     fn neither_board_card_carries_per_instance_state() {
@@ -949,7 +979,7 @@ mod tests {
                 resolve(&state, &TEST_REGISTRY, InvestigatorId(1), source).expect("reachable");
             assert!(
                 card.instance().is_none() && !card.exhausted() && card.uses().is_empty(),
-                "{source:?} should carry no per-instance state",
+                "{source:?} should have no card instance",
             );
             assert!(resolve_mut(&mut state, &TEST_REGISTRY, InvestigatorId(1), source).is_none());
         }

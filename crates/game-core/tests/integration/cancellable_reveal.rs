@@ -25,7 +25,7 @@ use std::sync::LazyLock;
 
 use card_dsl::dsl::{
     self, ChaosSymbol, Determination, Effect, EventPattern, EventTiming, IntExpr,
-    InvestigatorTarget, RevealClause, TokenOutcome, UsageLimit, UsagePeriod,
+    InvestigatorTarget, LimitScope, RevealClause, TokenOutcome, UsageLimit, UsagePeriod,
 };
 use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
@@ -81,6 +81,7 @@ fn registries() -> Registries {
                 .with_usage_limit(UsageLimit {
                     count: 1,
                     period: UsagePeriod::SkillTest,
+                    scope: LimitScope::Player,
                 })]
             })
             .with_abilities(CANCEL_ONLY, || {

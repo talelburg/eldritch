@@ -41,7 +41,8 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, Cost, IntExpr, InvestigatorTarget, TokenOutcome, UsageLimit, UsagePeriod,
+    self, Ability, Cost, IntExpr, InvestigatorTarget, LimitScope, TokenOutcome, UsageLimit,
+    UsagePeriod,
 };
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::{self, evaluator::EvalContext};
@@ -69,6 +70,7 @@ pub fn abilities() -> Vec<Ability> {
             .with_usage_limit(UsageLimit {
                 count: 1,
                 period: UsagePeriod::Turn,
+                scope: LimitScope::Player,
             })
             .with_eligibility(dsl::native_condition(DURING_YOUR_TURN_TAG)),
         dsl::elder_sign_with(TokenOutcome {

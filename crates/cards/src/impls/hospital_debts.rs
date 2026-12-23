@@ -54,7 +54,9 @@
 //! of 0 would absorb the penalty, which nobody can know before the count.
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::{self, Ability, EventPattern, EventTiming, UsageLimit, UsagePeriod};
+use card_dsl::dsl::{
+    self, Ability, EventPattern, EventTiming, LimitScope, UsageLimit, UsagePeriod,
+};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::board::{self, MoveResourcesError};
 use game_core::engine::evaluator::EvalContext;
@@ -96,6 +98,7 @@ pub fn abilities() -> Vec<Ability> {
             .with_usage_limit(UsageLimit {
                 count: 2,
                 period: UsagePeriod::Round,
+                scope: LimitScope::Player,
             })
             .with_eligibility(dsl::native_condition(HAS_RESOURCE_TAG)),
         dsl::forced_on_event(

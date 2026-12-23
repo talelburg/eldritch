@@ -89,7 +89,7 @@ use std::collections::BTreeMap;
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    AbilitySource, Act, Agenda, CardInPlay, CardInstanceId, Enemy, EnemyId, GameState,
+    AbilitySource, Act, Agenda, CardInPlay, CardInstanceId, Enemy, EnemyId, GameState, InPlayState,
     InvestigatorId, Location, LocationId, Status, UseKind,
 };
 
@@ -177,13 +177,13 @@ impl Placement {
 
 /// The record behind a card on the board, whichever kind of thing it is.
 ///
-/// Callers need four things from one — its card code, whether it is exhausted,
-/// its remaining uses, and its card instance (if it has one) — and only the
-/// first is available uniformly. A location is a [`Location`] keyed by
-/// `LocationId`, an enemy is an [`Enemy`] keyed by `EnemyId`, and neither
-/// carries the per-instance state a [`CardInPlay`] does. Answering all four
-/// here is what keeps every caller from re-deriving "does this kind of card
-/// have an instance behind it".
+/// Callers need five things from one — its card code, what it has only while it
+/// is in play, whether it is exhausted, its remaining uses, and its card
+/// instance (if it has one) — and only the first two are available uniformly. A
+/// location is a [`Location`] keyed by `LocationId`, an enemy is an [`Enemy`]
+/// keyed by `EnemyId`, and neither has the identity, exhaustion for a cost or
+/// uses a [`CardInPlay`] does. Answering all five here is what keeps every
+/// caller from re-deriving "does this kind of card have an instance behind it".
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum SourceCard<'a> {
     /// A card instance in play — an investigator card, a card in play, a
@@ -218,7 +218,7 @@ impl<'a> SourceCard<'a> {
     /// enemy readies and exhausts through its own `exhausted` field, which is
     /// not the card-instance state an `Exhaust` cost pays against; and for the
     /// act and the agenda, which are `Act` / `Agenda` records in the scenario
-    /// decks and carry no per-instance state at all.
+    /// decks and never exhaust or hold uses.
     pub(crate) fn instance(&self) -> Option<&'a CardInPlay> {
         match *self {
             SourceCard::Instance(card) => Some(card),
@@ -226,6 +226,17 @@ impl<'a> SourceCard<'a> {
             | SourceCard::Enemy(_)
             | SourceCard::Act(_)
             | SourceCard::Agenda(_) => None,
+        }
+    }
+
+    /// What the card has only while it is in play. Every kind of card has one.
+    pub(crate) fn in_play(&self) -> &'a InPlayState {
+        match *self {
+            SourceCard::Instance(card) => &card.in_play,
+            SourceCard::Location(location) => &location.in_play,
+            SourceCard::Enemy(enemy) => &enemy.in_play,
+            SourceCard::Act(act) => &act.in_play,
+            SourceCard::Agenda(agenda) => &agenda.in_play,
         }
     }
 

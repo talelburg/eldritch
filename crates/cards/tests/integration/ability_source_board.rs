@@ -33,9 +33,9 @@
 //! Purpose-built abilities prove reachability directly. Prior art:
 //! `ability_source_colocation.rs`.
 
-use card_dsl::dsl::{self, Ability, InvestigatorTarget, UsageLimit, UsagePeriod};
+use card_dsl::dsl::{self, Ability, InvestigatorTarget, LimitScope, UsageLimit, UsagePeriod};
 use game_core::engine::enumerate::{self, TurnAction};
-use game_core::engine::Registries;
+use game_core::engine::{OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
@@ -63,12 +63,12 @@ const THERE: LocationId = LocationId(2);
 const LIVE: u8 = 0;
 /// Ability index of an activation whose effect cannot change the game state.
 const INERT: u8 = 1;
-/// Ability index of an activation carrying a *"Limit once per round"* — which
-/// a source with no card instance cannot record.
-/// TODO(#699): track usage limits on a board source.
+/// Ability index of an activation carrying a *"Limit once per round"*.
 const LIMITED: u8 = 2;
+/// Ability index of an activation carrying a *"Limit once per game"*.
+const GAME_LIMITED: u8 = 3;
 
-/// The same three abilities on every synthetic board card, so "offered from
+/// The same abilities on every synthetic board card, so "offered from
 /// this source" and "not offered from that one" differ only in the source.
 fn probe_abilities() -> Vec<Ability> {
     dsl::abilities![
@@ -88,6 +88,17 @@ fn probe_abilities() -> Vec<Ability> {
         .with_usage_limit(UsageLimit {
             count: 1,
             period: UsagePeriod::Round,
+            scope: LimitScope::Player,
+        }),
+        dsl::activated(
+            1,
+            vec![],
+            dsl::gain_resources(InvestigatorTarget::Active, 1),
+        )
+        .with_usage_limit(UsageLimit {
+            count: 1,
+            period: UsagePeriod::Game,
+            scope: LimitScope::Player,
         }),
     ]
 }
@@ -290,30 +301,74 @@ fn an_inert_ability_stays_unoffered_from_the_board_cards() {
     }
 }
 
-/// Usage state is per-instance (`CardInPlay::ability_usage`), and neither board
-/// card has an instance — so a limited act or agenda ability reaches an
-/// unreachable-branch panic, and making them activatable is what puts that
-/// branch behind player input. It must **reject**, with a reason that says the
-/// limit is not supported yet.
-/// TODO(#699): track usage limits on a board source.
+/// Whether the turn menu offers `MINE` the ability at `ability_index` on
+/// `source`.
+fn offered(session: &TestSession, source: AbilitySource, ability_index: u8) -> bool {
+    enumerate::legal_actions(session.state(), registries().cards)
+        .contains(&activation(source, ability_index))
+}
+
+/// *"Each instance of an ability with such a limit may be initiated X times
+/// during the designated period."* (`glossary/Limits_and_Maximums.md`): a round
+/// limit comes back in the next round, and a game limit doesn't.
 #[test]
-fn a_usage_limited_board_ability_rejects_rather_than_panicking() {
-    let state = board();
+fn a_limited_board_ability_leaves_the_menu_until_its_period_ends() {
     for source in [AbilitySource::Act, AbilitySource::Agenda] {
-        let action = activation(source, LIMITED);
+        let session = table(seat(1).at(HERE).actions(3))
+            .with_round(1)
+            .with_act_deck([act(ACT_ONE, 99)])
+            .with_agenda_deck([agenda(AGENDA, 99)])
+            .with_encounter_deck([test_support::TEST_TREACHERY; 2])
+            .session();
+        for limited in [LIMITED, GAME_LIMITED] {
+            assert!(offered(&session, source, limited), "{source:?} is unused");
+        }
+        let session = session
+            .take(&activation(source, LIMITED))
+            .take(&activation(source, GAME_LIMITED));
+        for limited in [LIMITED, GAME_LIMITED] {
+            assert!(!offered(&session, source, limited), "{source:?} is used up");
+            let reason = TestSession::new(session.state().clone(), registries())
+                .assert_rejects(|s| s.submit_off_menu(&activation(source, limited)));
+            assert!(
+                reason.contains("usage limit"),
+                "the refusal names the limit, got: {reason}",
+            );
+        }
 
+        // The rest of the round, then each investigator's encounter card.
+        let session = session
+            .take(&TurnAction::EndTurn)
+            .take(&TurnAction::EndTurn);
+        session.assert_at_encounter_draw();
+        let session = session.confirm().confirm().choose_turn(MINE);
+        session.assert_at_turn_menu(MINE);
+        assert_eq!(session.state().round, 2);
         assert!(
-            !enumerate::legal_actions(&state, registries().cards).contains(&action),
-            "an ability the engine cannot cap must not be offered; menu was {:?}",
-            enumerate::legal_actions(&state, registries().cards),
+            offered(&session, source, LIMITED),
+            "the round limit on {source:?} is new in a new round",
         );
-
-        // A usage-limited ability on a board card must reject.
-        let reason = TestSession::new(state.clone(), registries())
-            .assert_rejects(|s| s.submit_off_menu(&action));
         assert!(
-            reason.contains("usage limit") && reason.contains("not supported yet"),
-            "the reason should name the limit and say it is not supported yet, got: {reason}",
+            !offered(&session, source, GAME_LIMITED),
+            "the game limit on {source:?} is still used",
         );
     }
+}
+
+/// A new act is a different card: *"Each instance of an ability with such a
+/// limit"* (`glossary/Limits_and_Maximums.md`) is a new one on it.
+#[test]
+fn an_act_that_has_just_become_current_has_none_of_its_limits_used() {
+    let session = table(seat(1).at(HERE).clues(1))
+        .with_act_deck([act(ACT_ONE, 1), act(ACT_TWO, 99)])
+        .with_agenda_deck([agenda(AGENDA, 99)])
+        .session()
+        .take(&activation(AbilitySource::Act, GAME_LIMITED));
+    assert!(!offered(&session, AbilitySource::Act, GAME_LIMITED));
+
+    // The clue pays for the advance, which the next player window offers.
+    let session = session.pick_for(MINE, OptionTarget::Act);
+    session.assert_at_turn_menu(MINE);
+    assert_eq!(session.state().act_index, 1);
+    assert!(offered(&session, AbilitySource::Act, GAME_LIMITED));
 }

@@ -28,7 +28,7 @@
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
     self, Ability, CmpOp, Condition, ControlStatus, GrantTarget, InitiatedAbility,
-    InvestigatorTarget, Quantity,
+    InvestigatorTarget, LimitScope, Quantity, UsageLimit, UsagePeriod,
 };
 use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::Registries;
@@ -53,6 +53,10 @@ const SECOND_HAND: &str = "GRANTSND";
 /// A granter whose grant is gated on a condition that needs a "you" — the case
 /// the sweep answers `false` for an uncontrolled recipient.
 const NEEDS_YOU: &str = "GRANTYOU";
+
+/// A granter whose granted activation carries a usage limit: Clover Club Lounge
+/// 02071's *"(Limit once per game.)"* shape.
+const GRANTS_LIMITED: &str = "GRANTLIM";
 
 const MINE: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(1);
@@ -103,6 +107,18 @@ fn needs_you_abilities() -> Vec<Ability> {
         op: CmpOp::Gt,
         value: 0,
     })]
+}
+
+/// "RECIPIENT gains: <activation> (Limit once per game.)"
+fn grants_limited_abilities() -> Vec<Ability> {
+    dsl::abilities![dsl::constant(dsl::grant(
+        GrantTarget::Card(RECIPIENT.into()),
+        dsl::abilities![granted_activation().with_usage_limit(UsageLimit {
+            count: 1,
+            period: UsagePeriod::Game,
+            scope: LimitScope::Player,
+        })],
+    ))]
 }
 
 /// The board: the investigator standing at [`HERE`], whose location card is
@@ -156,6 +172,7 @@ fn registries() -> Registries {
         cards: MockRegistry::new()
             .with_abilities(GRANTER, granter_abilities)
             .with_abilities(NEEDS_YOU, needs_you_abilities)
+            .with_abilities(GRANTS_LIMITED, grants_limited_abilities)
             .build(),
         scenarios: &ScenarioRegistry::EMPTY,
     });
@@ -173,6 +190,28 @@ fn a_granted_ability_is_offered_on_its_recipient() {
             .contains(&activation(RECIPIENT_INST, granted_address())),
         "the granted activation is offered on the recipient, got {:?}",
         enumerate::legal_actions(&state, registries().cards),
+    );
+}
+
+/// Uses are counted by printed index, which a granted ability has not got. So a
+/// limit on one is refused rather than ignored.
+#[test]
+fn a_granted_ability_with_a_usage_limit_is_refused() {
+    let state = board(GRANTS_LIMITED);
+    let action = activation(
+        RECIPIENT_INST,
+        AbilityAddress::Granted {
+            granter: CardCode::new(GRANTS_LIMITED),
+            ability: 0,
+            sub: 0,
+        },
+    );
+    assert!(!enumerate::legal_actions(&state, registries().cards).contains(&action));
+    let reason =
+        TestSession::new(state, registries()).assert_rejects(|s| s.submit_off_menu(&action));
+    assert!(
+        reason.contains("usage limit") && reason.contains("not supported yet"),
+        "the reason should name the limit and say it is not supported yet, got: {reason}",
     );
 }
 

@@ -250,9 +250,11 @@ impl<T> Reaching<'_, T> {
     /// The card instance that has the constant, for a reader that marks the
     /// constant used, or names it, by instance.
     ///
-    /// TODO(#699): a location, an enemy, an act or an agenda is no card
-    /// instance, so its additional action could not be marked used and would be
-    /// granted without end.
+    /// By instance rather than by [`AbilitySource`], because
+    /// [`Act`](AbilitySource::Act) and [`Agenda`](AbilitySource::Agenda) name
+    /// *the current* one: keyed by those, a new act would inherit the old one's
+    /// mark. No location, enemy, act or agenda in the snapshot prints such a
+    /// constant.
     #[must_use]
     pub(crate) fn marked_instance(&self) -> CardInstanceId {
         self.card.source.instance().unwrap_or_else(|| {

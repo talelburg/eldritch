@@ -48,6 +48,7 @@ mod derringer_41;
 mod dig_deep;
 mod dodge;
 mod dodge_aoo;
+mod downtown_first_bank_of_arkham;
 mod dr_milan;
 mod drawn_to_the_flame;
 mod drawn_weakness_order;

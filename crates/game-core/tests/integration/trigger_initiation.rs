@@ -5,22 +5,24 @@
 //!
 //! Synthetic probes only (ADR 0016). Each `_ti_*` code models one primitive —
 //! a usage-limited forced ability that names the attacking enemy or the
-//! discovered count, a second forced ability at the same timing point, a Fast
-//! event that names the attacking enemy — and none stands in for a printed
-//! card.
+//! discovered count, a second forced ability at the same timing point, a
+//! location with a usage-limited forced and reaction ability, a Fast event that
+//! names the attacking enemy — and none stands in for a printed card.
 
 use std::sync::LazyLock;
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, Class, SkillIcons};
-use card_dsl::dsl::{self, EventPattern, EventTiming, InvestigatorTarget, UsageLimit, UsagePeriod};
+use card_dsl::dsl::{
+    self, EventPattern, EventTiming, InvestigatorTarget, LimitScope, UsageLimit, UsagePeriod,
+};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, TimingEvent};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    Assignment, CardInstanceId, DamageSource, EnemyId, GameState, GameStateBuilder, InvestigatorId,
-    LocationId,
+    Assignment, CardInstanceId, ChaosBag, ChaosToken, DamageSource, EnemyId, GameState,
+    GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{self, seat, BoardLookup as _, MockRegistry, TestSession};
 
@@ -37,6 +39,11 @@ const HEARS_THE_SAME: &str = "_ti_forced_hears_the_same";
 /// Fast event. `[reaction] When an enemy attack deals damage: mark the
 /// attacking enemy.`
 const NAMES_ATTACKER: &str = "_ti_fast_names_attacker";
+
+/// A **location**. `Forced - When you discover clues at your location: mark 3.
+/// (Limit once per round.)` / `[reaction] After you discover clues at your
+/// location: mark 5. (Limit once per round.)`
+const LIMITED_PLACE: &str = "_ti_limited_place";
 
 const INV: InvestigatorId = InvestigatorId(1);
 
@@ -92,6 +99,7 @@ fn registries() -> Registries {
                 let once_per_round = UsageLimit {
                     count: 1,
                     period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
                 };
                 dsl::abilities![
                     dsl::forced_on_event(
@@ -120,6 +128,27 @@ fn registries() -> Registries {
                         EventTiming::When,
                         dsl::gain_resources(InvestigatorTarget::You, 2),
                     ),
+                ]
+            })
+            .with_abilities(LIMITED_PLACE, || {
+                let once_per_round = UsageLimit {
+                    count: 1,
+                    period: UsagePeriod::Round,
+                    scope: LimitScope::Player,
+                };
+                dsl::abilities![
+                    dsl::forced_on_event(
+                        EventPattern::DiscoverClues,
+                        EventTiming::When,
+                        dsl::gain_resources(InvestigatorTarget::You, 3),
+                    )
+                    .with_usage_limit(once_per_round),
+                    dsl::reaction_on_event(
+                        EventPattern::DiscoverClues,
+                        EventTiming::After,
+                        dsl::gain_resources(InvestigatorTarget::You, 5),
+                    )
+                    .with_usage_limit(once_per_round),
                 ]
             })
             .with_card(fast_event_metadata())
@@ -184,7 +213,8 @@ fn recorded_uses(state: &GameState, instance: CardInstanceId, ability: u8) -> u8
         .iter()
         .find(|c| c.instance_id == instance)
         .expect("the card is still in the threat area");
-    card.ability_usage
+    card.in_play
+        .ability_usage
         .get(&ability)
         .into_iter()
         .flat_map(|records| records.values())
@@ -285,6 +315,38 @@ fn a_forced_ability_at_its_usage_limit_does_not_initiate() {
         marks(&session),
         vec![(INV, 7)],
         "the second timing point found the once-per-round ability already used"
+    );
+}
+
+/// A limit on a location's forced and reaction abilities stops them as one on a
+/// card instance's does: *"Each instance of an ability with such a limit may be
+/// initiated X times during the designated period."*
+/// (`glossary/Limits_and_Maximums.md`)
+#[test]
+fn a_locations_forced_and_reaction_abilities_stop_at_their_usage_limits() {
+    let investigate = |session: TestSession| {
+        session
+            .take(&TurnAction::Investigate { investigator: INV })
+            .commit(&[])
+    };
+    let session = GameStateBuilder::new()
+        .with_registries(registries())
+        .with_seat(seat(INV.0).at(HERE))
+        .with_location(test_support::location(HERE).code(LIMITED_PLACE).clues(5))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session();
+    let session = investigate(session).pick(OptionTarget::Location(HERE));
+    session.assert_at_turn_menu(INV);
+    assert_eq!(marks(&session), vec![(INV, 3), (INV, 5)]);
+
+    let session = investigate(session);
+    session.assert_at_turn_menu(INV);
+    assert_eq!(session.state().investigators[&INV].clues, 2);
+    assert_eq!(
+        marks(&session),
+        vec![(INV, 3), (INV, 5)],
+        "the second discovery found both abilities already used this round"
     );
 }
 

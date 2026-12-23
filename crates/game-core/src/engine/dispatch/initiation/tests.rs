@@ -12,13 +12,13 @@ use std::sync::LazyLock;
 use card_dsl::card_data::{CardKind, Class, SkillIcons};
 use card_dsl::dsl::{
     self, CmpOp, Condition, Cost, Effect, EventPattern, EventTiming, InvestigatorConstant,
-    InvestigatorTarget, LocationTarget, Quantity, UsagePeriod,
+    InvestigatorTarget, LimitScope, LocationTarget, Quantity, UsagePeriod,
 };
 
 use super::*;
 
 use crate::state::{
-    AbilityAddress, CardInPlay, CardInstanceId, GameStateBuilder, LocationId, Owner,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, GameStateBuilder, LocationId, Owner,
 };
 use crate::test_support::{self, location, MockRegistry, TEST_REGISTRIES};
 
@@ -84,6 +84,7 @@ fn once_per_round() -> UsageLimit {
     UsageLimit {
         count: 1,
         period: UsagePeriod::Round,
+        scope: LimitScope::Player,
     }
 }
 

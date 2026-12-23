@@ -15,6 +15,7 @@ pub mod counter;
 pub mod enemy;
 mod engagement;
 pub mod game_state;
+pub mod in_play;
 pub mod investigator;
 pub mod location;
 pub mod phase;
@@ -28,8 +29,7 @@ pub use campaign::{
     InvestigatorRecord, LoggedList, LoggedNote,
 };
 pub use card::{
-    AbilityUsageRecord, CardInPlay, CardInstanceId, Deck, DeckIndex, DiscardIndex, DiscardPile,
-    Owner, UsageClock, UseKind, Zone,
+    CardInPlay, CardInstanceId, Deck, DeckIndex, DiscardIndex, DiscardPile, Owner, UseKind, Zone,
 };
 pub use card_dsl::card_data::{SkillKind, Skills};
 pub use chaos_bag::{
@@ -64,6 +64,7 @@ pub use game_state::{
     Lifetime, ModifierTarget, RecordedModifier, RecordedModifierKind, SkillSubstitution,
     SkillTestId,
 };
+pub use in_play::{AbilityUsageRecord, InPlayState, UsageClock};
 pub use investigator::{
     AdditionalActionGrant, Capacity, EliminationCause, Investigator, InvestigatorId, Status,
 };
