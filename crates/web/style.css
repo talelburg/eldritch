@@ -1392,12 +1392,15 @@ a { color: var(--accent); }
 .popover:has(> .card-image--hover:not(.broken)) {
     width: auto; padding: 0; border: none; background: none; box-shadow: none;
 }
-/* A line under the card, a map marker's stats: with no frame around the image,
-   it has a ground of its own. */
-.popover:has(> .card-image--hover:not(.broken)) > .popover-note {
+/* A line under the card, a map marker's stats or a taboo list's words: with no
+   frame around the image, it has a ground of its own. */
+.popover:has(> .card-image--hover:not(.broken)) > :is(.popover-note, .taboo-words) {
     padding: 0.4rem 0.6rem; background: var(--surface);
     border: 1px solid var(--accent-line); border-radius: 4px;
 }
+/* A taboo list's words (`card::taboo_words`), beneath the card: as wide as the
+   card they are under, which their own length never widens. */
+.taboo-words { box-sizing: border-box; width: 0; min-width: 100%; }
 
 /* === #1437 card backs === */
 /* A face-down card (`CardBack` in `card_image.rs`): the generic back of the
@@ -1426,6 +1429,11 @@ a { color: var(--accent); }
 .card-modal .card-image--whole > img { width: 15rem; }
 /* A drawn encounter card is the one thing to read: ArkhamDB's native size. */
 .drawn-card .card-image--whole > img { width: 300px; }
+
+/* A taboo version laid out whole is one item of its row, its list's words under
+   the card. */
+.card-over-words { flex: none; display: flex; flex-direction: column; gap: 0.3rem; }
+.card-over-words > .taboo-words { font-size: 0.8rem; text-align: left; }
 
 /* === #1435 card images in play and in the threat area === */
 /* A card in play, in the threat area or engaged is its card image, a little

@@ -83,6 +83,7 @@ mod skill_test_result_across_batches;
 mod smoke;
 mod status_bar;
 mod store;
+mod taboo_words;
 mod tabs;
 mod tiles;
 mod tracking_warnings;
