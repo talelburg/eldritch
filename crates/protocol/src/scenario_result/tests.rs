@@ -58,6 +58,7 @@ fn finished(before: Option<CampaignRecord>, after: CampaignRecord) -> FinishedSc
         game: GameId::new("the-gathering-game"),
         scenario: ScenarioId::new("the-gathering"),
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        finished_at: 3,
         record_at_start: before,
         record: after,
         result: StoredResult {
@@ -79,6 +80,7 @@ fn the_first_scenario_lists_its_note_the_leads_trauma_and_the_experience_lines()
         WhatHappened {
             scenario: ScenarioId::new("the-gathering"),
             ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+            finished_at: 3,
             notes: vec![HOUSE_BURNED],
             crossed_out: Vec::new(),
             lists: Vec::new(),

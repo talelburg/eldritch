@@ -14,8 +14,8 @@ use protocol::live::LiveSummary;
 use protocol::lobby::Member;
 use protocol::waiting::{Need, WaitsOn};
 use protocol::{
-    AccountId, CampaignEntry, CampaignEntryState, CampaignId, EntryInvestigator, HowItEnded,
-    SignedIn, UnresumableCause, UnresumableSummary,
+    AccountId, CampaignEntry, CampaignEntryState, CampaignId, CampaignReading, EntryInvestigator,
+    HowItEnded, SignedIn, UnresumableCause, UnresumableSummary,
 };
 use wasm_bindgen::JsCast as _;
 use web::socket_ending::{NextStep, SocketEnding};
@@ -197,7 +197,7 @@ async fn campaigns_are_listed_in_three_groups_newest_first_with_those_that_need_
         ended("c-ended", 7_000, HowItEnded::ByThePlayers),
         playing("c-tals", 6_000, for_tal()),
         playing("c-mine", 1_000, for_daisy()),
-        ended("c-lost", 8_000, HowItEnded::Lost),
+        ended("c-lost", 8_000, HowItEnded::NobodyCanPlay),
         lobby("c-lobby", 5_000, WaitsOn::Investigator),
         between_scenarios(
             "c-ready",
@@ -234,7 +234,12 @@ async fn campaigns_are_listed_in_three_groups_newest_first_with_those_that_need_
 
 #[wasm_bindgen_test::wasm_bindgen_test]
 async fn a_group_with_no_campaign_is_left_out() {
-    let handle = mount_page(Some(vec![ended("c-lost", 1_000, HowItEnded::Lost)])).await;
+    let handle = mount_page(Some(vec![ended(
+        "c-lost",
+        1_000,
+        HowItEnded::NobodyCanPlay,
+    )]))
+    .await;
 
     assert_eq!(texts(&handle, ".games-group-title"), ["Finished"]);
 }
@@ -250,7 +255,7 @@ async fn a_row_is_titled_with_its_campaign_and_says_where_it_stands() {
         lobby("c-1", 6_000, for_tal()),
         between_scenarios("c-2", 5_000, for_tal()),
         playing("c-3", 4_000, for_tal()),
-        ended("c-4", 3_000, HowItEnded::Lost),
+        ended("c-4", 3_000, HowItEnded::NobodyCanPlay),
         never_finished_one,
         stale("c-7", 1_000, UnresumableCause::Version),
     ]))
@@ -367,7 +372,7 @@ async fn a_row_that_doesnt_need_you_says_whom_or_what_it_waits_for() {
 async fn a_finished_row_says_how_it_ended_and_an_unresumable_one_only_that_it_cant_be() {
     let handle = mount_page(Some(vec![
         ended("c-1", 3_000, HowItEnded::ByThePlayers),
-        ended("c-2", 2_000, HowItEnded::Lost),
+        ended("c-2", 2_000, HowItEnded::NobodyCanPlay),
         stale("c-3", 1_000, UnresumableCause::Fingerprint),
     ]))
     .await;
@@ -441,7 +446,7 @@ fn tals_games_and_alexs_lobby() -> Vec<CampaignEntry> {
         lobby("g-lobby", 5_000, for_tal()),
         alexs,
         playing("g-live", 3_000, for_daisy()),
-        ended("g-done", 2_000, HowItEnded::Lost),
+        ended("g-done", 2_000, HowItEnded::NobodyCanPlay),
         stale("g-stale", 1_000, UnresumableCause::Version),
     ]
 }
@@ -565,5 +570,42 @@ async fn a_delete_that_failed_keeps_the_row_and_asks_for_a_retry() {
     assert_eq!(
         texts(&handle, ".toast"),
         ["Couldn't delete the campaign, try again."]
+    );
+}
+
+#[wasm_bindgen_test::wasm_bindgen_test]
+async fn an_ended_campaigns_row_says_how_it_ended_and_how_much_was_played() {
+    let sequence_over = |reading| HowItEnded::SequenceOver {
+        reading,
+        scenarios: 3,
+    };
+    let mut nothing_finished = ended("c-5", 1_000, HowItEnded::ByThePlayers);
+    nothing_finished.state = CampaignEntryState::Ended {
+        after: None,
+        how: HowItEnded::ByThePlayers,
+    };
+    let handle = mount_page(Some(vec![
+        ended("c-1", 5_000, sequence_over(CampaignReading::Won)),
+        ended("c-2", 4_000, sequence_over(CampaignReading::Lost)),
+        ended("c-3", 3_000, sequence_over(CampaignReading::Survived)),
+        ended("c-4", 2_000, HowItEnded::NobodyCanPlay),
+        nothing_finished,
+    ]))
+    .await;
+
+    assert_eq!(texts(&handle, ".games-group-title"), ["Finished"]);
+    assert_eq!(
+        texts(&handle, ".row-status"),
+        ["Won", "Lost", "Survived", "Lost", "Ended by the players"]
+    );
+    assert_eq!(
+        texts(&handle, ".row-place"),
+        [
+            "All 3 scenarios played",
+            "All 3 scenarios played",
+            "All 3 scenarios played",
+            "Stopped after The Gathering",
+            "No scenario finished",
+        ]
     );
 }

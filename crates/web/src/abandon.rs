@@ -42,7 +42,7 @@ pub(crate) fn abandonable(state: &ClientState) -> Option<Abandonable> {
         .as_ref()
         .filter(|_| state.screen == Screen::CampaignPage);
     let (standing, scenario_id) = match page {
-        Some(page) => (page.standing(), Some(&page.scenario_id)),
+        Some(page) => (page.standing(), page.next().map(|next| &next.scenario)),
         None => (state.standing()?, state.game.as_ref()?.scenario_id.as_ref()),
     };
     permission::check(standing, state.you?, Command::Abandon).ok()?;

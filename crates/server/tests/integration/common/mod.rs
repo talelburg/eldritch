@@ -32,7 +32,7 @@ use protocol::membership::Membership;
 use protocol::{AccountId, Assignment, CampaignId, ClientMessage, GameId, ServerMessage};
 use reqwest::redirect::Policy;
 use reqwest::{Client as HttpClient, RequestBuilder, Response};
-use scenarios::campaign::Campaign;
+use scenarios::campaign::{Campaign, NextScenario};
 use scenarios::night_of_the_zealot;
 use serde::Serialize;
 use server::accounts::{self, AccountsError};
@@ -116,21 +116,23 @@ pub(crate) const TEST_CAMPAIGN: Campaign = Campaign {
     name: "Test Campaign",
     standard_chaos_bag: night_of_the_zealot::CAMPAIGN.standard_chaos_bag,
     introduction: None,
-    next_scenario: |_, _| Some(ScenarioId::new(TEST_SCENARIO_ID)),
+    next_scenario: |_, _| NextScenario::Play(ScenarioId::new(TEST_SCENARIO_ID)),
 };
 
 /// The campaigns every test server serves: [`TEST_CAMPAIGN`], Night of the
 /// Zealot for a test that plays The Gathering, and the
 /// [finishing campaign](finishing::FINISHING_CAMPAIGN) for a test that finishes
 /// a scenario, the [unending one](finishing::UNENDING_CAMPAIGN) for a test
-/// that plays three, and the [killing one](finishing::KILLING_CAMPAIGN) for a
-/// test after an ending that kills everyone.
+/// that plays three, the [killing one](finishing::KILLING_CAMPAIGN) for a
+/// test after an ending that kills everyone, and the
+/// [survived one](finishing::SURVIVED_CAMPAIGN) for a test of that reading.
 pub(crate) const CAMPAIGNS: Campaigns = Campaigns(&[
     TEST_CAMPAIGN,
     night_of_the_zealot::CAMPAIGN,
     finishing::FINISHING_CAMPAIGN,
     finishing::UNENDING_CAMPAIGN,
     finishing::KILLING_CAMPAIGN,
+    finishing::SURVIVED_CAMPAIGN,
 ]);
 
 /// A one-investigator roster using the synthetic `TEST_INV` code.

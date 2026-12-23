@@ -1000,6 +1000,37 @@ a { color: var(--accent); }
 :is(.last-scenario, .campaign-introduction-box h3) { margin: 0.2rem 0; color: var(--accent); font-size: 1.02rem; }
 .what-happened ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; }
 
+/* An ended campaign's chronicle: how it ended over the last ending's story,
+   then its history as a timeline beside the investigators. */
+.chronicle-top {
+    width: 100%; max-width: 44rem; box-sizing: border-box; padding: 1.2rem 1.6rem; text-align: center;
+    background: var(--band-bg); border: 1px solid var(--accent-line); border-radius: 6px;
+}
+.how-it-ended { margin: 0.2rem 0; font-size: 2.2rem; color: var(--accent); }
+.how-it-ended.won { color: var(--gold); }
+.how-it-ended.lost { color: var(--weakness); }
+.chronicle-ending { margin: 0.2rem 0 0.8rem; font-size: 1.02rem; }
+.chronicle-top .resolution-story { text-align: left; line-height: 1.5; }
+.chronicle {
+    display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1.6rem;
+    width: 100%; max-width: 60rem;
+}
+@media (max-width: 45rem) { .chronicle { grid-template-columns: minmax(0, 1fr); } }
+.chronicle-history { border-left: 2px solid var(--accent-line); padding-left: 1.1rem; line-height: 1.4; }
+.chronicle-history .history-entry { position: relative; }
+.chronicle-history .history-entry::before {
+    content: ""; position: absolute; left: calc(-1.1rem - 6px); top: 1rem;
+    width: 10px; height: 10px; border-radius: 50%; background: var(--accent);
+}
+.chronicle-history h3 { margin: 0.4rem 0 0.2rem; font-size: 1.02rem; color: var(--accent); }
+.chronicle-history ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.history-date { margin: 0; font-size: 0.8rem; color: var(--faint); }
+.chronicle-investigators { display: flex; flex-direction: column; gap: 0.8rem; list-style: none; margin: 0; padding: 0; }
+.ended-up { display: flex; align-items: center; gap: 0.7rem; font-size: 0.85rem; }
+.ended-up .position-portrait { --marker-n: 4.6; }
+.ended-up-name { font-size: 1rem; }
+.ended-up-holder { color: var(--muted); }
+
 /* The campaign page's next scenario, above Start. */
 .next-scenario { margin: 0 0 0.5rem; font-size: 1.2rem; font-weight: bold; }
 

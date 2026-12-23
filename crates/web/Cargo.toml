@@ -28,13 +28,13 @@ form_urlencoded = { workspace = true }
 # only, so no `v4`: that would pull a random-number backend into the wasm
 # build. Not the server's entry either, which enables `v4`.
 uuid = { workspace = true }
+# `Date`: the pages that write a stored time in local time.
+js-sys = "0.3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-net = { version = "0.8", features = ["websocket", "http"] }
 gloo-timers = { version = "0.4", features = ["futures"] }
 futures = "0.3"
-# `Date`: the "Your campaigns" page writes a campaign's last activity in local time.
-js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 # `Navigator` and `Clipboard`: the lobby's Copy button.

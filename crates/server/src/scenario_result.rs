@@ -11,8 +11,8 @@
 //! investigator card code, as the record is keyed.
 //!
 //! The results are read back as the **scenarios played**, in the order they
-//! finished, which the campaign's sequence names the next scenario from
-//! ([`campaign::next_scenario`]), and each of which the campaign page
+//! finished, which the campaign's sequence names the next scenario from, or
+//! says it is over, and each of which the campaign page
 //! carries what happened in. A result row this build can't read makes its campaign
 //! unresumable, as an unreadable record does.
 
@@ -98,6 +98,8 @@ struct ResultColumns {
     result: String,
     /// The [`RECORD_FORMAT_VERSION`] it was written in.
     format_version: i64,
+    /// When its game finished, in unix millis.
+    finished_at: i64,
 }
 
 impl StoredResults {
@@ -139,6 +141,7 @@ impl StoredResults {
                     game: GameId::new(row.game_id.clone()),
                     scenario: scenario.clone(),
                     ending,
+                    finished_at: row.finished_at,
                     record_at_start,
                     record,
                     result,
@@ -170,8 +173,8 @@ pub(crate) async fn stored_results(
     campaign_id: &CampaignId,
 ) -> Result<StoredResults, sqlx::Error> {
     let rows = sqlx::query_as(
-        "SELECT game_id, scenario, ending, record_at_start, record, result, format_version \
-         FROM scenario_results WHERE campaign_id = ? ORDER BY result_id",
+        "SELECT game_id, scenario, ending, record_at_start, record, result, format_version, \
+         finished_at FROM scenario_results WHERE campaign_id = ? ORDER BY result_id",
     )
     .bind(campaign_id.as_str())
     .fetch_all(db)

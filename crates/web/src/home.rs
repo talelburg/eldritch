@@ -12,16 +12,14 @@ use std::collections::BTreeMap;
 use game_core::card_registry::CardRegistry;
 use game_core::scenario::ScenarioId;
 use game_core::state::Phase;
-use js_sys::Date;
 use leptos::prelude::*;
 use protocol::permission;
 use protocol::waiting::{Need, WaitsOn};
 use protocol::{CampaignEntry, CampaignEntryState, EntryInvestigator, HowItEnded};
-use wasm_bindgen::JsValue;
 
 use crate::more_menu::MoreMenu;
 use crate::store::{self, ConnStatus, Screen};
-use crate::{campaign_page, delete_campaign, names, registry, transport, url};
+use crate::{campaign_page, dates, delete_campaign, names, registry, transport, url};
 
 /// The "Your campaigns" page. Renders only at [`Screen::Home`], and is
 /// `inert` while the sign-in card covers it.
@@ -165,7 +163,7 @@ fn GameRow(entry: CampaignEntry) -> impl IntoView {
             <ul class="row-investigators">{investigators}</ul>
             <div class="row-right">
                 {right_side(cards, &entry)}
-                <span class="row-activity">{local_time(entry.last_activity)}</span>
+                <span class="row-activity">{dates::local_time(entry.last_activity)}</span>
             </div>
         </a>
         <MoreMenu entries=entries/>
@@ -231,6 +229,10 @@ fn place(entry: &CampaignEntry) -> Option<String> {
             summary.round,
             phase_name(summary.phase)
         )),
+        CampaignEntryState::Ended {
+            how: HowItEnded::SequenceOver { scenarios, .. },
+            ..
+        } => Some(format!("All {scenarios} scenarios played")),
         CampaignEntryState::Ended { after, .. } => Some(after.as_ref().map_or_else(
             || "No scenario finished".to_owned(),
             |after| format!("Stopped after {}", names::scenario_name(after)),
@@ -267,10 +269,7 @@ fn right_side(cards: &'static CardRegistry, entry: &CampaignEntry) -> AnyView {
         CampaignEntryState::Playing { summary, .. } => {
             waiting(cards, entry, &summary.waits_on, None)
         }
-        CampaignEntryState::Ended { how, .. } => status(match how {
-            HowItEnded::ByThePlayers => "Ended by the players",
-            HowItEnded::Lost => "Lost",
-        }),
+        CampaignEntryState::Ended { how, .. } => status(names::how_it_ended(*how)),
         CampaignEntryState::Unresumable { .. } => status("Can't be resumed"),
     }
 }
@@ -329,15 +328,4 @@ fn phase_name(phase: Phase) -> &'static str {
         Phase::Enemy => "Enemy",
         Phase::Upkeep => "Upkeep",
     }
-}
-
-/// `millis` since the Unix epoch, as a date and time in the browser's locale
-/// and time zone.
-fn local_time(millis: i64) -> String {
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "millis since the epoch stay well inside f64's exact integers"
-    )]
-    let date = Date::new(&JsValue::from_f64(millis as f64));
-    date.to_locale_string("default", &JsValue::UNDEFINED).into()
 }

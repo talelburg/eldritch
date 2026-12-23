@@ -3,17 +3,27 @@
 //!
 //! Sam took Daisy, then Tal Roland and Agnes, and Tal pressed Begin campaign.
 
+use std::collections::BTreeMap;
+
 use cards::impls::{agnes_baker, amnesia, daisy_walker, paranoia, roland_banks, wendy_adams};
 use cards::weakness_pool::{self, PoolShortfall};
+use game_core::scenario::ScenarioEnding;
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{ChaosBag, ChaosToken, Difficulty, InvestigatorFate};
 
 use super::*;
 use crate::fixtures;
 use crate::lobby::{Lobby, LobbyRefusal};
+use crate::scenario_result::StoredResult;
+use crate::GameId;
 
 const TAL: AccountId = AccountId(1);
 const SAM: AccountId = AccountId(2);
+
+/// When the campaign was created.
+const CREATED_AT: i64 = 1;
+/// When its players pressed End campaign.
+const ENDED_AT: i64 = 9;
 
 /// `investigator`, held by `holder` and marked ready, as Begin campaign seats
 /// a ready pick.
@@ -65,6 +75,7 @@ fn lobby() -> Lobby {
 fn begin(lobby: &Lobby, account: AccountId) -> Result<CampaignPage, LobbyRefusal> {
     lobby.begin(
         account,
+        CREATED_AT,
         true,
         record(),
         weakness_pool::weakness_pool(),
@@ -79,7 +90,14 @@ fn begun() -> CampaignPage {
 #[test]
 fn begin_campaign_seats_the_picks_in_the_order_taken_and_the_first_leads() {
     let view = begun().view();
-    assert_eq!(view.scenario_id, ScenarioId::new("the-gathering"));
+    assert_eq!(
+        view.ahead,
+        Ahead::Next(NextScenario {
+            scenario: ScenarioId::new("the-gathering"),
+            built: true
+        })
+    );
+    assert_eq!(view.created_at, CREATED_AT);
     assert_eq!(
         view.membership,
         fixtures::membership(TAL, &[(TAL, "Tal"), (SAM, "Sam")])
@@ -117,7 +135,7 @@ fn begin_campaign_deals_each_investigator_a_basic_weakness_into_the_record() {
 fn begin_campaign_is_refused_when_the_pool_is_too_small() {
     assert_eq!(
         lobby()
-            .begin(TAL, true, record(), &[], |_| 0)
+            .begin(TAL, CREATED_AT, true, record(), &[], |_| 0)
             .map(|page| page.view()),
         Err(LobbyRefusal::WeaknessPoolShortfall(PoolShortfall {
             needed: 3,
@@ -283,8 +301,8 @@ fn a_stored_page_keeps_its_seating_lead_and_record() {
     let view = page.view();
     let restored = CampaignPage::new(
         view.so_far.campaign.clone(),
-        view.scenario_id.clone(),
-        view.scenario_built,
+        view.created_at,
+        Sequence::Next(view.next().expect("a next scenario").clone()),
         view.membership.clone(),
         view.investigators.clone(),
         view.lead.clone(),
@@ -300,9 +318,9 @@ fn after_a_start(record: impl FnOnce(&CampaignRecord) -> CampaignRecord) -> Camp
     let page = begun();
     let view = page.view();
     CampaignPage::new(
-        view.so_far.campaign,
-        view.scenario_id,
-        view.scenario_built,
+        view.so_far.campaign.clone(),
+        view.created_at,
+        Sequence::Next(view.next().expect("a next scenario").clone()),
         view.membership,
         view.investigators
             .into_iter()
@@ -438,10 +456,16 @@ fn a_lead_the_record_says_was_killed_moves_to_the_first_investigator_playing() {
 #[test]
 fn after_end_campaign_every_command_is_refused_as_ended() {
     let mut page = used();
-    assert!(!page.view().ended);
-    page.end_campaign(TAL)
+    assert_eq!(page.view().ended(), None);
+    page.end_campaign(TAL, ENDED_AT)
         .expect("Tal may end it after a Start");
-    assert!(page.view().ended);
+    assert_eq!(
+        page.view().ended(),
+        Some(&Ended {
+            how: HowItEnded::ByThePlayers,
+            at: ENDED_AT
+        })
+    );
     assert_eq!(
         page.set_ready(SAM, &daisy_walker::CODE, false, &[], |_| 0),
         Err(CampaignPageRefusal::Ended)
@@ -449,43 +473,119 @@ fn after_end_campaign_every_command_is_refused_as_ended() {
     assert_eq!(page.start(TAL), Err(CampaignPageRefusal::Ended));
 }
 
-/// [`after_a_start`] with the investigators `killed` killed.
-fn with_killed(killed: &[CardCode]) -> CampaignPage {
+/// Every investigator [`begun`] seats.
+const ALL_THREE: [CardCode; 3] = [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE];
+
+/// [`after_a_start`] with the investigators `lost` each come to `fate`.
+fn with_fate(lost: &[CardCode], fate: InvestigatorFate) -> CampaignPage {
     after_a_start(|record| {
-        killed.iter().fold(record.clone(), |record, investigator| {
+        lost.iter().fold(record.clone(), |record, investigator| {
             let mut entry = record.investigator_entry(investigator);
-            entry.fate = InvestigatorFate::Killed;
+            entry.fate = fate;
             record.with_investigator(investigator.clone(), entry)
         })
     })
 }
 
+/// The Gathering, finished at `finished_at` with nothing to tell.
+fn finished(finished_at: i64) -> FinishedScenario {
+    FinishedScenario {
+        game: GameId::new("a-game"),
+        scenario: ScenarioId::new("the-gathering"),
+        ending: ScenarioEnding::NoResolution,
+        finished_at,
+        record_at_start: None,
+        record: record(),
+        result: StoredResult {
+            experience: BTreeMap::new(),
+            offers: Vec::new(),
+        },
+    }
+}
+
 /// With Daisy, Roland and Agnes killed, nobody at all can play
-/// once they are every investigator there is, and the page has ended. While
-/// Wendy is still unused, or one of them alive, it hasn't.
+/// once they are every investigator there is, and the page has ended when the
+/// last scenario finished. While Wendy is still unused, or one of them alive,
+/// it hasn't.
 #[test]
 fn a_campaign_nobody_can_play_has_ended() {
-    let all_three = [daisy_walker::CODE, roland_banks::CODE, agnes_baker::CODE];
     let ended = |page: CampaignPage, playable: &[CardCode]| {
-        page.with_ended(false, || playable.to_vec()).view().ended
+        page.with_finished(vec![finished(5), finished(7)], None)
+            .with_ended(None, || playable.to_vec())
+            .view()
+            .ended()
+            .cloned()
     };
-    assert!(ended(with_killed(&all_three), &all_three));
-    let with_wendy = [all_three.as_slice(), &[wendy_adams::CODE]].concat();
-    assert!(
-        !ended(with_killed(&all_three), &with_wendy),
+    let killed = |investigators: &[CardCode]| with_fate(investigators, InvestigatorFate::Killed);
+    assert_eq!(
+        ended(killed(&ALL_THREE), &ALL_THREE),
+        Some(Ended {
+            how: HowItEnded::NobodyCanPlay,
+            at: 7
+        })
+    );
+    let with_wendy = [ALL_THREE.as_slice(), &[wendy_adams::CODE]].concat();
+    assert_eq!(
+        ended(killed(&ALL_THREE), &with_wendy),
+        None,
         "Wendy can still be added"
     );
-    assert!(
-        !ended(with_killed(&all_three[..2]), &all_three),
+    assert_eq!(
+        ended(killed(&ALL_THREE[..2]), &ALL_THREE),
+        None,
         "Agnes is alive"
     );
-    assert!(
-        !ended(used(), &[]),
+    assert_eq!(
+        ended(used(), &[]),
+        None,
         "an investigator alive plays on, whatever the corpus"
     );
 }
 
+/// `page`, its two scenarios finished and its sequence over, read as won, with
+/// Daisy, Roland and Agnes every investigator there is.
+fn won(page: CampaignPage, ended_by_players: Option<i64>) -> CampaignPage {
+    CampaignPage {
+        sequence: Sequence::Over(CampaignReading::Won),
+        ..page
+    }
+    .with_finished(vec![finished(5), finished(7)], None)
+    .with_ended(ended_by_players, || ALL_THREE.to_vec())
+}
+
+/// The guide prints *"The investigators win!"* whatever the ending's trauma
+/// did to the last of them.
 #[test]
-fn a_campaign_its_players_ended_has_ended_whoever_can_play() {
-    assert!(used().with_ended(true, Vec::new).view().ended);
+fn a_won_campaign_reads_won_though_everyone_was_driven_insane_and_nobody_is_left() {
+    let page = won(with_fate(&ALL_THREE, InvestigatorFate::Insane), None);
+    assert_eq!(
+        page.view().ended(),
+        Some(&Ended {
+            how: HowItEnded::SequenceOver {
+                reading: CampaignReading::Won,
+                scenarios: 2
+            },
+            at: 7
+        })
+    );
+}
+
+/// End campaign comes before both the sequence and nobody being left.
+#[test]
+fn a_campaign_its_players_ended_has_ended_by_them_whatever_else_is_true_of_it() {
+    let by_the_players = Ended {
+        how: HowItEnded::ByThePlayers,
+        at: ENDED_AT,
+    };
+    for page in [
+        used().with_ended(Some(ENDED_AT), Vec::new),
+        with_fate(&ALL_THREE, InvestigatorFate::Killed)
+            .with_ended(Some(ENDED_AT), || ALL_THREE.to_vec()),
+        won(
+            with_fate(&ALL_THREE, InvestigatorFate::Insane),
+            Some(ENDED_AT),
+        ),
+    ] {
+        assert_eq!(page.view().ended(), Some(&by_the_players));
+    }
 }

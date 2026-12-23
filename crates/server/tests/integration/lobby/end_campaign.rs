@@ -9,7 +9,7 @@ use card_dsl::card_data::CardCode;
 use cards::impls::{agnes_baker, daisy_walker, roland_banks, skids_otoole, wendy_adams};
 use game_core::scenario::ScenarioId;
 use game_core::state::InvestigatorFate;
-use protocol::campaign_page::CampaignPageRefusal;
+use protocol::campaign_page::{CampaignPageRefusal, Ended};
 use protocol::deck_update::CheckNumber;
 use protocol::lobby::Direction;
 use protocol::offer::OfferAnswer;
@@ -22,9 +22,8 @@ use super::{
 };
 use crate::common::arkham_build::WENDY_STARTER;
 use crate::common::finishing::{FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID};
-use crate::common::{self, Client, OTHER_ACCOUNT};
+use crate::common::{self, Client};
 use crate::scenario_result;
-use crate::your_games;
 
 /// Every page command a member might send about Roland or Daisy, or about
 /// Sam, the member `sam`, End campaign among them.
@@ -93,11 +92,7 @@ async fn assert_every_command_refused_as_ended(ws: &mut Client, sam: AccountId) 
 
 /// What Sam's "Your campaigns" says of the one campaign there is.
 async fn listed_state(members: &TwoMembers) -> CampaignEntryState {
-    let listing = your_games::listing_for(members.addr, OTHER_ACCOUNT).await;
-    let [entry] = listing.as_slice() else {
-        panic!("one campaign, got {listing:?}");
-    };
-    entry.state.clone()
+    scenario_result::listed_state(members.addr).await
 }
 
 /// Listed as ended `how`, after the finishing scenario.
@@ -141,7 +136,16 @@ async fn after_end_campaign_every_page_command_is_refused_across_a_restart() {
     common::send(&mut members.tal_ws, &ClientMessage::EndCampaign).await;
     let (_, seen_by_sam, _) = recv_page(&mut members.sam_ws).await;
     let (_, seen_by_tal, _) = recv_page(&mut members.tal_ws).await;
-    assert!(seen_by_sam.ended && seen_by_tal.ended);
+    let (ended_at,): (i64,) = sqlx::query_as("SELECT ended_at FROM campaigns")
+        .fetch_one(&members.pool)
+        .await
+        .expect("one campaign, ended");
+    let by_the_players = Some(Ended {
+        how: HowItEnded::ByThePlayers,
+        at: ended_at,
+    });
+    assert_eq!(seen_by_sam.ended(), by_the_players.as_ref());
+    assert_eq!(seen_by_tal, seen_by_sam);
     assert_every_command_refused_as_ended(&mut members.sam_ws, members.sam).await;
     assert_every_command_refused_as_ended(&mut members.tal_ws, members.sam).await;
     assert_eq!(
@@ -150,7 +154,7 @@ async fn after_end_campaign_every_page_command_is_refused_across_a_restart() {
     );
 
     let (view, mut ws) = after_a_restart(&members).await;
-    assert!(view.ended);
+    assert_eq!(view.ended(), by_the_players.as_ref());
     assert_every_command_refused_as_ended(&mut ws, members.sam).await;
 }
 
@@ -204,9 +208,14 @@ async fn a_campaign_nobody_can_play_refuses_every_page_command_and_is_listed_as_
     store_record(&members.pool, &members.campaign_id, &killed).await;
 
     let (view, mut ws) = after_a_restart(&members).await;
-    assert!(view.ended);
+    let last_finish = view.so_far.last_finished().map(|last| last.finished_at);
+    let how = HowItEnded::NobodyCanPlay;
+    assert_eq!(
+        view.ended().cloned(),
+        last_finish.map(|at| Ended { how, at })
+    );
     assert_every_command_refused_as_ended(&mut ws, members.sam).await;
-    assert_eq!(listed_state(&members).await, ended(HowItEnded::Lost));
+    assert_eq!(listed_state(&members).await, ended(how));
 }
 
 /// With one investigator not yet used, a campaign whose investigators are all
@@ -226,7 +235,7 @@ async fn a_campaign_with_an_investigator_not_yet_used_has_not_ended() {
     store_record(&members.pool, &members.campaign_id, &killed).await;
 
     let (view, mut ws) = after_a_restart(&members).await;
-    assert!(!view.ended);
+    assert_eq!(view.ended(), None);
     common::send(&mut ws, &ClientMessage::Start).await;
     assert_eq!(
         recv_page_refusal(&mut ws).await,

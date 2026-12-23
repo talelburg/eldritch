@@ -9,9 +9,9 @@ use protocol::lobby::LobbyRefusal;
 use protocol::{CampaignEntryState, ClientMessage, ServerMessage};
 
 use super::{
-    assert_unresumable_and_deletable, begin_seen_by_both, daisy_roland_agnes, no_random_weakness,
-    pick, ready_everyone, recv_page, recv_refusal, seating, set_lead, store_record,
-    store_record_json, tal_and_sam, tal_and_sam_at_the_gathering, JO,
+    assert_unresumable_and_deletable, begin_seen_by_both, daisy_roland_agnes, next_scenario,
+    no_random_weakness, pick, ready_everyone, recv_page, recv_refusal, seating, set_lead,
+    store_record, store_record_json, tal_and_sam, tal_and_sam_at_the_gathering, JO,
 };
 use crate::common::{self, OTHER_ACCOUNT, TEST_ACCOUNT, TEST_SCENARIO_ID};
 use crate::your_games;
@@ -31,11 +31,7 @@ async fn begin_campaign_moves_every_member_to_the_campaign_page_seated_in_the_or
         let (you, view, joined) = recv_page(ws).await;
         assert_eq!(you, account, "each connection is sent its own page");
         assert!(!joined);
-        assert_eq!(
-            view.scenario_id.as_str(),
-            TEST_SCENARIO_ID,
-            "the next scenario"
-        );
+        assert_eq!(next_scenario(&view), TEST_SCENARIO_ID, "the next scenario");
         assert_eq!(
             seating(&view),
             [

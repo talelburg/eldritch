@@ -55,7 +55,7 @@ enum StoredStage {
         page: Result<Box<CampaignPage>, UnresumableReason>,
     },
     /// Why this build can't read it: the campaign it plays, its record or a
-    /// result, or no next scenario for its page.
+    /// result.
     Unreadable(UnresumableReason),
 }
 
@@ -66,13 +66,12 @@ impl Loader for StoredCampaigns {
     /// The campaign's row is read first: it names the current game, if there
     /// is one, and holds the campaign record from Begin campaign. A campaign
     /// this build doesn't know, or whose record it can't read, is stored as
-    /// [`StoredStage::Unreadable`], whatever its stage. A campaign page's
-    /// next scenario is named from the stored results and the record's log,
-    /// and a result this build can't read, or no next scenario, is
-    /// unreadable too. A current game is stored with its campaign's page,
-    /// read the same way, and an unreadable page beside it stops nothing: the
-    /// game may still be played, and its `Hello` says the campaign can't be
-    /// read.
+    /// [`StoredStage::Unreadable`], whatever its stage. What is ahead of a
+    /// campaign page is worked out from the stored results and the record's
+    /// log, and a result this build can't read is unreadable too. A current
+    /// game is stored with its campaign's page, read the same way, and an
+    /// unreadable page beside it stops nothing: the game may still be played,
+    /// and its `Hello` says the campaign can't be read.
     ///
     /// # Errors
     ///
@@ -109,19 +108,16 @@ impl Loader for StoredCampaigns {
                 Ok(page) => StoredStage::CampaignPage(Box::new(page)),
                 Err(reason) => StoredStage::Unreadable(reason),
             },
-            RowStage::Lobby => match campaign::first_scenario(&campaign) {
-                Ok(scenario_id) => StoredStage::Lobby(
-                    campaign::lobby(
-                        &self.db,
-                        campaign_id,
-                        row.campaign.clone(),
-                        scenario_id,
-                        row.creator,
-                    )
-                    .await?,
-                ),
-                Err(reason) => StoredStage::Unreadable(reason),
-            },
+            RowStage::Lobby => StoredStage::Lobby(
+                campaign::lobby(
+                    &self.db,
+                    campaign_id,
+                    row.campaign.clone(),
+                    campaign::first_scenario(&campaign),
+                    row.creator,
+                )
+                .await?,
+            ),
         };
         Ok(Some(Stored {
             campaign_id: campaign_id.clone(),

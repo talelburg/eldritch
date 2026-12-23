@@ -20,11 +20,9 @@ pub struct Campaign {
     /// The **campaign introduction**: what its guide prints before its first
     /// scenario, verbatim, or `None` for a campaign that has none.
     pub introduction: Option<Passage>,
-    /// The scenario to play next, given the scenarios played so far, in order,
-    /// and the campaign log. `None` once the campaign is over. The scenario it
-    /// names may be a stub ([`Scenario`](crate::Scenario)), which can't be
-    /// started.
-    pub next_scenario: fn(&[PlayedScenario], &CampaignLog) -> Option<ScenarioId>,
+    /// The campaign's sequence: what comes next, given the scenarios played so
+    /// far, in order, and the campaign log.
+    pub next_scenario: fn(&[PlayedScenario], &CampaignLog) -> NextScenario,
 }
 
 impl Campaign {
@@ -35,6 +33,29 @@ impl Campaign {
         let bag = ChaosBag::new(self.standard_chaos_bag.iter().copied());
         CampaignRecord::new(Difficulty::Standard, bag)
     }
+}
+
+/// What a campaign's sequence says comes after the scenarios it has played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextScenario {
+    /// This scenario, which may be a stub ([`Scenario`](crate::Scenario)) that
+    /// can't be started.
+    Play(ScenarioId),
+    /// None: the campaign is over, and its last ending reads so.
+    Over(CampaignReading),
+}
+
+/// What a campaign's guide says of its last scenario's ending: whether the
+/// investigators won, lost or survived the campaign. Read from the ending each
+/// time, and stored nowhere (ADR 0012).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CampaignReading {
+    /// The investigators won.
+    Won,
+    /// The investigators lost.
+    Lost,
+    /// The investigators neither won nor lost, but survived.
+    Survived,
 }
 
 /// A scenario a campaign has finished.

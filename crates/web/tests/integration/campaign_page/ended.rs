@@ -1,15 +1,13 @@
 //! Ending a campaign: the creator's End campaign in the header's ⋯, once a
-//! Start has happened, which asks first; and an ended campaign's page, which
-//! says it has ended and offers no control but what can be
-//! read.
+//! Start has happened, which asks first.
 
 use leptos::task;
 use protocol::ClientMessage;
 use wasm_bindgen_test::*;
 
-use super::{mount_page, used_page, used_page_with};
+use super::{mount_page, used_page};
 use crate::common::{BoardHandle, YOU};
-use crate::lobby::{click, sent, texts, HEADER, SAM};
+use crate::lobby::{click, sent, texts, HEADER};
 use crate::more_menu::{choose, open_menu};
 
 /// What the confirmation asks.
@@ -54,27 +52,4 @@ async fn cancelling_end_campaign_sends_nothing() {
 
     assert!(asked(&handle).is_empty(), "the confirmation closes");
     assert!(handle.rx.try_recv().is_err(), "nothing was sent");
-}
-
-#[wasm_bindgen_test]
-async fn an_ended_campaign_with_no_finished_scenario_offers_only_its_introduction() {
-    let mut page = used_page_with(|record| record);
-    page.end_campaign(YOU).expect("Tal may end it");
-    for you in [YOU, SAM] {
-        let handle = mount_page(page.view(), you, false).await;
-        assert_eq!(
-            texts(&handle, ".campaign-page .campaign-ended"),
-            ["This campaign has ended."]
-        );
-        assert_eq!(
-            texts(
-                &handle,
-                ".campaign-page button:not(.more-menu-toggle):not(.copy-link)"
-            ),
-            ["Read the campaign introduction"],
-            "no Start, ready mark, Sit out or seating control"
-        );
-    }
-    let handle = mount_page(page.view(), YOU, false).await;
-    assert_eq!(open_menu(&handle, HEADER).await, ["Delete campaign"]);
 }

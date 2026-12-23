@@ -57,10 +57,10 @@ pub enum Stage<'a> {
         /// Whether this build has the next scenario's module, so Start can
         /// play it.
         scenario_built: bool,
-        /// Whether the campaign has ended: its players ended it, or nobody
-        /// at all can play it. Every command is refused.
-        ended: bool,
     },
+    /// On its campaign page, ended (GLOSSARY **Ended campaign**). Every
+    /// command is refused.
+    Ended,
     /// Playing a game.
     Playing {
         /// Which account holds each investigator.
@@ -296,7 +296,7 @@ fn abandon(standing: Standing<'_>, account: AccountId) -> Result<(), AbandonRefu
             ..
         }
         | Stage::Unresumable => Ok(()),
-        Stage::Playing { .. } | Stage::Lobby { .. } | Stage::CampaignPage { .. } => {
+        Stage::Playing { .. } | Stage::Lobby { .. } | Stage::CampaignPage { .. } | Stage::Ended => {
             Err(AbandonRefusal::NoUnfinishedGame)
         }
     }
@@ -333,7 +333,9 @@ pub fn check_campaign_page(
             scenario_built,
             ..
         } => (offers, scenario_built),
-        Stage::Lobby { .. } | Stage::Playing { .. } | Stage::Unresumable => (&[][..], false),
+        Stage::Lobby { .. } | Stage::Ended | Stage::Playing { .. } | Stage::Unresumable => {
+            (&[][..], false)
+        }
     };
     campaign_page(
         &OnThePage {
@@ -374,7 +376,7 @@ pub fn lobby_gate(standing: Standing<'_>, account: AccountId) -> Result<&[Pick],
     }
     match standing.stage {
         Stage::Lobby { picks } => Ok(picks),
-        Stage::CampaignPage { .. } | Stage::Playing { .. } | Stage::Unresumable => {
+        Stage::CampaignPage { .. } | Stage::Ended | Stage::Playing { .. } | Stage::Unresumable => {
             Err(LobbyRefusal::Begun)
         }
     }
@@ -400,8 +402,8 @@ pub fn campaign_page_gate(
         return Err(CampaignPageRefusal::SenderNotAMember);
     }
     match standing.stage {
-        Stage::CampaignPage { ended: true, .. } => Err(CampaignPageRefusal::Ended),
         Stage::CampaignPage { investigators, .. } => Ok(investigators),
+        Stage::Ended => Err(CampaignPageRefusal::Ended),
         Stage::Lobby { .. } => Err(CampaignPageRefusal::NotBegun),
         Stage::Playing { .. } | Stage::Unresumable => Err(CampaignPageRefusal::Started),
     }

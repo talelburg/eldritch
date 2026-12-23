@@ -7,7 +7,7 @@
 use game_core::scenario::{GuideLine, Passage, ScenarioId};
 use game_core::state::{CampaignLog, ChaosToken};
 
-use crate::campaign::{Campaign, PlayedScenario};
+use crate::campaign::{Campaign, NextScenario, PlayedScenario};
 use crate::{the_devourer_below, the_gathering, the_midnight_masks};
 
 /// The Night of the Zealot.
@@ -102,12 +102,20 @@ const SCENARIOS: [&str; 3] = [
     the_devourer_below::SCENARIO.id,
 ];
 
-/// The first scenario not yet played. No ending and no note changes the order.
-fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> Option<ScenarioId> {
-    SCENARIOS
-        .into_iter()
-        .find(|id| played.iter().all(|p| p.scenario.as_str() != *id))
-        .map(ScenarioId::new)
+/// The first scenario not yet played, and once all three are, the campaign is
+/// over as The Devourer Below's ending reads. No ending and no note changes the
+/// order.
+fn next_scenario(played: &[PlayedScenario], _log: &CampaignLog) -> NextScenario {
+    let ending_of = |id: &str| {
+        let played = played.iter().find(|p| p.scenario.as_str() == id)?;
+        Some(played.ending)
+    };
+    if let Some(next) = SCENARIOS.into_iter().find(|id| ending_of(id).is_none()) {
+        return NextScenario::Play(ScenarioId::new(next));
+    }
+    let last = ending_of(the_devourer_below::SCENARIO.id)
+        .expect("next_scenario: every scenario of SCENARIOS is played");
+    NextScenario::Over(the_devourer_below::reading(last))
 }
 
 /// The Standard bag. Campaign guide, Campaign Setup step 4: *"Standard (I want a
@@ -138,9 +146,10 @@ mod tests {
     use game_core::state::Difficulty;
 
     use super::*;
+    use crate::campaign::CampaignReading;
 
-    /// The next scenario once `played` have been, in order.
-    fn next(played: &[(&str, ScenarioEnding)]) -> Option<String> {
+    /// What the sequence says once `played` have been, in order.
+    fn after(played: &[(&str, ScenarioEnding)]) -> NextScenario {
         let played: Vec<PlayedScenario> = played
             .iter()
             .map(|&(id, ending)| PlayedScenario {
@@ -148,30 +157,55 @@ mod tests {
                 ending,
             })
             .collect();
-        (CAMPAIGN.next_scenario)(&played, &CampaignLog::default()).map(|id| id.as_str().to_owned())
+        (CAMPAIGN.next_scenario)(&played, &CampaignLog::default())
+    }
+
+    /// Resolution `n`.
+    fn resolution(n: u8) -> ScenarioEnding {
+        ScenarioEnding::Resolution(ResolutionId::new(n))
     }
 
     #[test]
-    fn the_three_scenarios_follow_each_other_and_then_the_campaign_is_over() {
-        let r1 = ScenarioEnding::Resolution(ResolutionId::new(1));
+    fn the_three_scenarios_follow_each_other() {
+        let play = |id| NextScenario::Play(ScenarioId::new(id));
         let none = ScenarioEnding::NoResolution;
-        assert_eq!(next(&[]).as_deref(), Some("the-gathering"));
+        assert_eq!(after(&[]), play("the-gathering"));
         assert_eq!(
-            next(&[("the-gathering", none)]).as_deref(),
-            Some("the-midnight-masks")
+            after(&[("the-gathering", none)]),
+            play("the-midnight-masks")
         );
         assert_eq!(
-            next(&[("the-gathering", none), ("the-midnight-masks", r1)]).as_deref(),
-            Some("the-devourer-below")
-        );
-        assert_eq!(
-            next(&[
+            after(&[
                 ("the-gathering", none),
-                ("the-midnight-masks", r1),
-                ("the-devourer-below", r1)
+                ("the-midnight-masks", resolution(1))
             ]),
-            None
+            play("the-devourer-below")
         );
+    }
+
+    /// By what the guide prints for each of The Devourer Below's endings,
+    /// whatever the first two scenarios came to: *"The investigators win!"* for
+    /// Resolutions 1 and 2, *"The investigators lose."* for no resolution, and
+    /// *"The investigators have survived, but their actions weigh heavily on
+    /// their consciences."* for Resolution 3.
+    #[test]
+    fn after_the_devourer_below_the_campaign_is_over_and_its_ending_says_how() {
+        for (ending, reading) in [
+            (resolution(1), CampaignReading::Won),
+            (resolution(2), CampaignReading::Won),
+            (ScenarioEnding::NoResolution, CampaignReading::Lost),
+            (resolution(3), CampaignReading::Survived),
+        ] {
+            assert_eq!(
+                after(&[
+                    ("the-gathering", ScenarioEnding::NoResolution),
+                    ("the-midnight-masks", resolution(1)),
+                    ("the-devourer-below", ending),
+                ]),
+                NextScenario::Over(reading),
+                "{ending:?}"
+            );
+        }
     }
 
     /// The bag's tokens in the order the guide prints them.

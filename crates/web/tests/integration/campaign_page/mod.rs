@@ -7,6 +7,7 @@
 #![cfg(target_arch = "wasm32")]
 
 mod adding;
+mod chronicle;
 mod connection;
 mod deck_update;
 mod ended;
@@ -28,8 +29,8 @@ pub(crate) use what_happened::{after_the_gathering_with, the_gathering};
 use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorRecord};
 use leptos::task;
-use protocol::campaign_page::{CampaignPage, CampaignPageView};
-use protocol::{AccountId, CampaignId, ServerMessage};
+use protocol::campaign_page::{Ahead, CampaignPage, CampaignPageView, Ended, Sequence};
+use protocol::{AccountId, CampaignId, HowItEnded, ServerMessage};
 use web::store::{self, ClientState};
 
 use crate::common::{self, BoardHandle, YOU};
@@ -37,6 +38,14 @@ use crate::lobby::{tals_ready_lobby, CAMPAIGN_ID, DAISY, ROLAND, SAM};
 
 /// Sam's Daisy, then Tal's Roland: Daisy leads.
 pub(crate) const PICKS: [(&str, AccountId); 2] = [(DAISY, SAM), (ROLAND, YOU)];
+
+/// When Tal's campaign was created, in September 2020.
+pub(crate) const CREATED_AT: i64 = 1_600_000_000_000;
+
+/// Some days after [`CREATED_AT`], at the same time of day.
+pub(crate) fn days_in(days: i64) -> i64 {
+    CREATED_AT + days * 24 * 60 * 60 * 1_000
+}
 
 /// Tal's campaign of Night of the Zealot, created by [`YOU`] with Sam a
 /// member, begun with `picks` taken in order: each an investigator's card
@@ -46,6 +55,7 @@ pub(crate) fn tals_begun_page(picks: &[(&str, AccountId)]) -> CampaignPage {
     tals_ready_lobby(picks)
         .begin(
             YOU,
+            CREATED_AT,
             true,
             scenarios::night_of_the_zealot::CAMPAIGN.new_standard_record(),
             cards::weakness_pool::weakness_pool(),
@@ -71,6 +81,22 @@ pub(crate) fn used_first(mut view: CampaignPageView, count: usize) -> CampaignPa
     view
 }
 
+/// What the sequence of the campaign on `view` says: its next scenario.
+pub(crate) fn next_of(view: &CampaignPageView) -> Sequence {
+    Sequence::Next(view.next().expect("the campaign hasn't ended").clone())
+}
+
+/// `view`, its campaign ended `how`, thirty days in.
+pub(crate) fn ended_page(view: CampaignPageView, how: HowItEnded) -> CampaignPageView {
+    CampaignPageView {
+        ahead: Ahead::Ended(Ended {
+            how,
+            at: days_in(30),
+        }),
+        ..view
+    }
+}
+
 /// [`PICKS`]' page once a Start has seated them both.
 pub(crate) fn used_page() -> CampaignPageView {
     used_first(tals_page_with(&PICKS), PICKS.len())
@@ -81,9 +107,9 @@ pub(crate) fn used_page() -> CampaignPageView {
 pub(crate) fn used_page_with(edit: impl FnOnce(CampaignRecord) -> CampaignRecord) -> CampaignPage {
     let view = used_page();
     CampaignPage::new(
-        view.so_far.campaign,
-        view.scenario_id,
-        view.scenario_built,
+        view.so_far.campaign.clone(),
+        view.created_at,
+        next_of(&view),
         view.membership,
         view.investigators,
         view.lead,

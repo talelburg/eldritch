@@ -1,8 +1,8 @@
 //! Display names for the web UI: an entity code or id as its printed name, or
 //! raw when it has none.
 //!
-//! It also words a scenario's ending, a skill test's outcome and an additional
-//! action's restriction.
+//! It also words a scenario's ending, a campaign's, a skill test's outcome and
+//! an additional action's restriction.
 //!
 //! UI display only — never used for engine input.
 
@@ -12,6 +12,7 @@ use game_core::card_registry::CardRegistry;
 use game_core::event::{Event, FailureReason, SuccessReason};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{Difficulty, ResolvedTest};
+use protocol::{CampaignReading, HowItEnded};
 
 /// Printed card name for `code` in `cards`, or the raw code when `cards` has
 /// no metadata for it (an unimplemented-stub card).
@@ -139,6 +140,18 @@ pub fn ending_in_a_sentence(ending: ScenarioEnding) -> String {
     match ending {
         ScenarioEnding::Resolution(_) => ending_title(ending),
         ScenarioEnding::NoResolution => "no resolution reached".to_owned(),
+    }
+}
+
+/// How an ended campaign ended, in one word where there is one: "Won", "Lost",
+/// "Survived" or "Ended by the players".
+#[must_use]
+pub fn how_it_ended(how: HowItEnded) -> &'static str {
+    match how.reading() {
+        None => "Ended by the players",
+        Some(CampaignReading::Won) => "Won",
+        Some(CampaignReading::Lost) => "Lost",
+        Some(CampaignReading::Survived) => "Survived",
     }
 }
 

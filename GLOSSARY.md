@@ -235,7 +235,7 @@ What a campaign has recorded: notes, and named lists of cards. Night of the Zeal
 _Avoid_: The bare "log", which already means the event log or the action log. Also avoid it for an investigator's trauma and experience: the printed sheet has boxes for them, but here they are kept per investigator, beside the log.
 
 **Campaign log drawer**:
-What the header's **Campaign log** button opens over the board or the campaign page. Its **Log** tab shows the **campaign log** as it stands now, and each investigator with trauma, an earned card, or a fate other than alive. Its **History** tab tells the campaign in order: the campaign introduction, then each finished scenario with **What happened** and the resolution's text, with the basic weaknesses drawn between them. The button's label follows the printed Campaign Log sheet, which has boxes for trauma and earned story cards too.
+What the header's **Campaign log** button opens over the board or the campaign page. Its **Log** tab shows the **campaign log** as it stands now, and each investigator with trauma, an earned card, or a fate other than alive. Its **History** tab tells the campaign in order: the campaign introduction, then each finished scenario with **What happened** and the resolution's text, with the basic weaknesses drawn between them. On an ended campaign's page it shows the Log alone, without tabs, since the **chronicle** there tells what History would. The button's label follows the printed Campaign Log sheet, which has boxes for trauma and earned story cards too.
 _Avoid_: "Campaign log" for the drawer, which shows more than the log's notes and lists. Also avoid "history" for the **event log**, which is another drawer.
 
 **Trauma**:
@@ -333,8 +333,12 @@ A living **used investigator** who isn't playing the next scenario. Their holder
 _Avoid_: "Left" or "removed" for the investigator: those are a member's. An investigator not yet used is removed, not sat out.
 
 **Ended campaign**:
-A campaign that takes no more commands. Either its **creator** pressed **End campaign** after its first Start, which stores only when, or nobody at all can play it: no investigator is alive, and every investigator a deck can be imported for has been **used**. The second is worked out whenever the campaign is read. Nothing is stored about whether it was won or lost. Its page says it has ended, with no controls, until #1671 replaces that page. A campaign whose sequence has run out is not ended: it stays unresumable until #1671.
-_Avoid_: "Finished" for it, which is a game's word (**Finished game**), outside the "Your campaigns" heading that groups ended campaigns. And "won" or "lost", which are worked out when shown and stored nowhere: "Your campaigns" says "Lost" for one nobody can play, and "Ended by the players" for the other.
+A campaign that takes no more commands. Its **creator** pressed **End campaign** after its first Start, which stores only when; or its sequence is over, the last scenario finished; or nobody at all can play it: no investigator is alive, and every investigator a deck can be imported for has been **used**. Both of the others are worked out whenever the campaign is read, and nothing is stored about whether it was won or lost. Where more than one is true, End campaign comes first, then the sequence. Its link opens its **chronicle**.
+_Avoid_: "Finished" for it, which is a game's word (**Finished game**), outside the "Your campaigns" heading that groups ended campaigns. And "won" or "lost" for how it is stored: they are worked out when shown. A campaign whose sequence is over is Won, Lost or Survived, as its guide says of the last scenario's ending; one nobody can play is Lost; one its creator ended is "Ended by the players", whatever else is true of it.
+
+**Chronicle**:
+What an ended campaign's link opens: how the campaign ended, then each finished scenario in order with **What happened**, and each **used investigator** as they ended up.
+_Avoid_: "Finished campaign's page": "finished" is a game's word. Also avoid "history" for it, which is the **campaign log drawer**'s tab.
 
 **Needs you** (a campaign):
 A campaign needs an account when the next step is that account's to take: a prompt waiting on an investigator it holds, an investigator of its not ready, an offer it answers, or, for the creator, Begin campaign or Start with nothing else left. An offer naming nobody needs the creator only once the campaign has an investigator who can be given it. A campaign can need several accounts at once, or nobody.
@@ -385,7 +389,7 @@ A stored game whose load fails: an unknown format version, a game that no longer
 _Avoid_: "Stranded". Also "corrupt" or "broken". Nothing is wrong with its rows; this build can't replay them. And never report it as a missing game.
 
 **Finished game**:
-A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone. Opening the campaign's link shows the campaign page, which tells what happened in it, and only the players connected as it ends can still look at its final board, until they continue. **#1671 changes this** for a campaign's last game, which has no page after it yet.
+A game whose scenario reached an ending and finished resolving it, "No resolution reached" included. Nothing in it waits on anyone. Opening the campaign's link shows the campaign page, which tells what happened in it, and only the players connected as it ends can still look at its final board, until they continue.
 _Avoid_: "Won" or "lost", which are a standalone-mode reading of the ending, not whether the game is over. Also avoid "ended" for a game still resolving its ending: it has an ending but isn't finished.
 
 ## UI vocabulary

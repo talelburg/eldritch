@@ -24,13 +24,13 @@ use protocol::campaign_so_far::{CampaignSoFar, HelloCampaign, InvestigatorSoFar}
 use protocol::event_log::Answered;
 use protocol::logged_answer::LoggedResponse;
 use protocol::scenario_result::WhatHappened;
-use protocol::{Applied, LogPosition, ServerMessage};
+use protocol::{Applied, HowItEnded, LogPosition, ServerMessage};
 use wasm_bindgen_test::*;
 use web::store::{ClientState, ConnStatus, Screen};
 
 use crate::campaign_page::{
-    after_the_gathering_with, client_on_page, page_arrives, stopped, tals_page_with, the_gathering,
-    used_page, PICKS,
+    after_the_gathering_with, client_on_page, ended_page, page_arrives, stopped, tals_page_with,
+    the_gathering, used_page, PICKS,
 };
 use crate::common::{self, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
@@ -43,9 +43,9 @@ const BUTTON: &str = ".app-header .campaign-log-toggle";
 const DRAWER: &str = ".campaign-log-drawer";
 
 /// Amnesia, a basic weakness.
-const AMNESIA: &str = "01096";
+pub(crate) const AMNESIA: &str = "01096";
 /// Paranoia, a basic weakness.
-const PARANOIA: &str = "01097";
+pub(crate) const PARANOIA: &str = "01097";
 /// Lita Chantler.
 const LITA: &str = "01117";
 
@@ -238,10 +238,11 @@ async fn on_the_campaign_page_the_log_is_the_campaigns() {
 }
 
 /// The Midnight Masks, finished with nothing to tell.
-fn the_midnight_masks() -> WhatHappened {
+pub(crate) fn the_midnight_masks() -> WhatHappened {
     WhatHappened {
         scenario: ScenarioId::new("the-midnight-masks"),
         ending: ScenarioEnding::Resolution(ResolutionId::new(1)),
+        finished_at: 0,
         notes: Vec::new(),
         crossed_out: Vec::new(),
         lists: Vec::new(),
@@ -466,17 +467,63 @@ async fn someone_holding_no_investigator_reads_it_during_a_game() {
 }
 
 #[wasm_bindgen_test]
-async fn the_page_of_an_ended_or_unresumable_campaign_has_the_drawer() {
-    let mut ended = after_the_gathering_with(InvestigatorFate::Killed);
-    ended.ended = true;
+async fn the_page_of_an_unresumable_campaign_has_the_drawer() {
     let mut unresumable = after_the_gathering_with(InvestigatorFate::Killed);
     unresumable.unresumable = stopped().unresumable;
-    for view in [ended, unresumable] {
-        let handle = open_on_the_page(view).await;
-        turn_to_history(&handle).await;
+    let handle = open_on_the_page(unresumable).await;
+    turn_to_history(&handle).await;
 
-        assert!(told(&handle).contains(&"The Gathering: Resolution 1".to_owned()));
-    }
+    assert!(told(&handle).contains(&"The Gathering: Resolution 1".to_owned()));
+}
+
+/// The Gathering finished, and the campaign ended with it.
+fn ended_with_the_gathering() -> CampaignPageView {
+    let view = after_the_gathering_with(InvestigatorFate::Killed);
+    ended_page(view, HowItEnded::NobodyCanPlay)
+}
+
+#[wasm_bindgen_test]
+async fn over_a_chronicle_the_drawer_is_the_log_alone_without_tabs() {
+    let handle = open_on_the_page(ended_with_the_gathering()).await;
+
+    assert!(in_drawer(&handle, ".drawer-tab").is_empty());
+    assert_eq!(
+        in_drawer(&handle, ".logged-investigators li"),
+        ["Roland Banks: 1 mental trauma", "Daisy Walker: killed"]
+    );
+}
+
+/// The campaign's last scenario has finished, and its player has History open
+/// over the final board.
+#[wasm_bindgen_test]
+async fn left_on_history_the_drawer_turns_to_the_log_as_its_player_continues_to_a_chronicle() {
+    let mut finished = rolands_game(new_record());
+    finished.ending = Some(ScenarioEnding::Resolution(ResolutionId::new(1)));
+    let client = common::hello_in(
+        campaign(Vec::new(), Vec::new()),
+        finished,
+        EngineOutcome::Done,
+    );
+    let handle = mount(client).await;
+    page_arrives(&handle, ended_with_the_gathering(), YOU).await;
+    press(&handle, BUTTON).await;
+    turn_to_history(&handle).await;
+    assert_eq!(in_drawer(&handle, ".drawer-tab"), ["Log", "History"]);
+    assert!(told(&handle).contains(&"The Gathering: Resolution 1".to_owned()));
+    assert!(
+        in_drawer(&handle, ".history-date").is_empty(),
+        "the drawer's History shows no dates"
+    );
+
+    handle.store.update(|s| _ = s.continue_to_page());
+    task::tick().await;
+
+    assert!(in_drawer(&handle, ".drawer-tab").is_empty());
+    assert!(told(&handle).is_empty());
+    assert_eq!(
+        in_drawer(&handle, ".logged-investigators li"),
+        ["Roland Banks: 1 mental trauma", "Daisy Walker: killed"]
+    );
 }
 
 /// End campaign's confirmation is the page's own dialog, not an in-game one.

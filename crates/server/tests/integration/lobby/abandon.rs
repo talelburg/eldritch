@@ -19,8 +19,8 @@ use crate::common::finishing::{self, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID};
 use crate::common::{self, Client, OTHER_ACCOUNT, TEST_ACCOUNT};
 use crate::lobby::end_campaign::every_page_command;
 use crate::lobby::{
-    page_now, recv_hello, recv_page, recv_page_refusal, store_record_json, stored_record,
-    TwoMembers, JO,
+    next_scenario, page_now, recv_hello, recv_page, recv_page_refusal, store_record_json,
+    stored_record, TwoMembers, JO,
 };
 use crate::scenario_result;
 use crate::your_games;
@@ -116,7 +116,7 @@ async fn abandoning_a_game_being_played_puts_everyone_on_the_page_and_start_work
     let (scenario, view) = abandon_seen_by_both(&mut members).await;
 
     assert_eq!(scenario, FINISHING_SCENARIO_ID);
-    assert_eq!(view.scenario_id.as_str(), FINISHING_SCENARIO_ID);
+    assert_eq!(next_scenario(&view), FINISHING_SCENARIO_ID);
     assert_eq!(view.unresumable, None);
     assert!(
         view.investigators

@@ -222,7 +222,6 @@ fn can_be_given(
             investigators,
             offers,
             scenario_built: true,
-            ended: false,
         },
     };
     offers

@@ -20,7 +20,7 @@ use game_core::scenario::ScenarioId;
 use game_core::state::{CampaignRecord, InvestigatorFate};
 use serde::{Deserialize, Serialize};
 
-use crate::campaign_page::{CampaignInvestigator, CampaignPage};
+use crate::campaign_page::{CampaignInvestigator, CampaignPage, NextScenario, Sequence};
 use crate::membership::Membership;
 use crate::permission::{self, LobbyCommand, RefusalKind, Stage, Standing};
 use crate::AccountId;
@@ -210,8 +210,9 @@ impl Lobby {
         self.picks.retain(|pick| pick.account != account);
     }
 
-    /// `account` presses **Begin campaign**: the campaign page it opens onto,
-    /// whose first scenario is `scenario_built` or not.
+    /// `account` presses **Begin campaign** in the campaign created at
+    /// `created_at` (unix millis): the campaign page it opens onto, whose first
+    /// scenario is `scenario_built` or not.
     /// The picks, in the order they were taken, become the campaign's
     /// investigators in seating order, each held by the member who took it
     /// with its imported decklist and still ready, and the first leads (Appendix III step 3:
@@ -232,6 +233,7 @@ impl Lobby {
     pub fn begin(
         &self,
         account: AccountId,
+        created_at: i64,
         scenario_built: bool,
         mut record: CampaignRecord,
         pool: &[CardCode],
@@ -266,8 +268,11 @@ impl Lobby {
             .ok_or(LobbyRefusal::NoPicks)?;
         Ok(CampaignPage::new(
             self.campaign.clone(),
-            self.scenario_id.clone(),
-            scenario_built,
+            created_at,
+            Sequence::Next(NextScenario {
+                scenario: self.scenario_id.clone(),
+                built: scenario_built,
+            }),
             self.membership.clone(),
             investigators,
             Some(lead),

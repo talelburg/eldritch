@@ -777,8 +777,20 @@ impl CampaignRoom {
         // Drawn with randomness of its own, not a game's seed: the stored
         // record holds the result, so no Start or reload draws again.
         let built = campaign::is_built(*self.registries.scenarios, lobby.scenario_id());
+        let created_at = campaign::created_at(&self.db, &self.campaign_id)
+            .await
+            .map_err(|error| {
+                self.failed(
+                    LobbyRefusal::Failed,
+                    None,
+                    "Begin campaign",
+                    "the campaign couldn't be read",
+                    &error,
+                )
+            })?;
         let page = lobby.begin(
             account,
+            created_at,
             built,
             campaign.new_standard_record(),
             self.registries.cards.weakness_pool(),
@@ -1065,9 +1077,10 @@ impl CampaignRoom {
             return Err(state.stage.refuse_page(account));
         };
         let mut ended = page.clone();
-        ended.end_campaign(account)?;
+        let now = db::unix_millis();
+        ended.end_campaign(account, now)?;
         let view = ended.view();
-        campaign::end(&self.db, &self.campaign_id, db::unix_millis())
+        campaign::end(&self.db, &self.campaign_id, now)
             .await
             .map_err(|error| {
                 self.failed(
@@ -1227,8 +1240,7 @@ impl CampaignRoom {
     /// [`RoomEvent::CampaignPage`]: every connection is sent the final board,
     /// then the page. Nothing follows the board where there is no page to
     /// send: one that can't be read is logged, and the room keeps the finished
-    /// game until it is next loaded, from the stored campaign page; and a
-    /// sequence that names no next scenario leaves the campaign unresumable.
+    /// game until it is next loaded, from the stored campaign page.
     ///
     /// # Errors
     ///
@@ -1311,11 +1323,11 @@ impl CampaignRoom {
 
     /// The campaign page the campaign is back on once its game has finished,
     /// read from the database, which the finishing answer's transaction left
-    /// holding the merged record, the new result and no current game. Its
-    /// next scenario is the one the sequence names after the stored results,
-    /// with the merged record's log. A record or a result this build can't
-    /// read, or no next scenario, leaves the campaign unresumable instead, as
-    /// a load would. `creator` is the room's.
+    /// holding the merged record, the new result and no current game. What is
+    /// ahead of it is what the sequence says after the stored results, with
+    /// the merged record's log: the next scenario, or that the campaign has
+    /// ended. A record or a result this build can't read leaves the campaign
+    /// unresumable instead, as a load would. `creator` is the room's.
     async fn stage_after_a_finish(&self, creator: AccountId) -> Result<RoomStage, SessionError> {
         let campaign = self
             .campaign
@@ -1452,6 +1464,10 @@ impl CampaignRoom {
                 &reason,
             )
         })?;
+        let abandoned = page
+            .next()
+            .expect("abandon: a campaign with an unfinished game hasn't ended")
+            .scenario;
         campaign::abandon(&self.db, &self.campaign_id, &game_id)
             .await
             .map_err(|error| failed(Some(&game_id), "it couldn't be stored", &error))?;
@@ -1462,7 +1478,7 @@ impl CampaignRoom {
         // command is.
         let _ = self.tx.send(RoomEvent::Abandoned {
             by: account,
-            scenario_id: view.scenario_id.clone(),
+            scenario_id: abandoned,
         });
         let _ = self.tx.send(RoomEvent::CampaignPage(Arc::new(view)));
         Ok(())
@@ -1603,8 +1619,7 @@ mod tests {
             .await
             .expect("store Sam's membership");
         let (tal_id, sam_id) = (tal.account, sam.account);
-        let scenario_id =
-            campaign::first_scenario(&notz).expect("Night of the Zealot begins with a scenario");
+        let scenario_id = campaign::first_scenario(&notz);
         let membership = Membership::new(tal_id, vec![tal, sam]);
         let stage = RoomStage::Lobby(Lobby::new(notz.id.to_string(), scenario_id, membership));
         TalsLobby {

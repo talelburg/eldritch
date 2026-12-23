@@ -68,7 +68,6 @@ fn on_the_page<'a>(
             investigators,
             scenario_built: true,
             offers: &[],
-            ended: false,
         },
     }
 }
@@ -458,7 +457,6 @@ fn tal_starts(
                 investigators,
                 scenario_built,
                 offers: &[],
-                ended: false,
             },
         },
         TAL,
@@ -1344,15 +1342,9 @@ fn ending_the_campaign_before_its_first_start_is_not_possible_now() {
 #[test]
 fn every_command_to_an_ended_campaign_is_not_possible_now_for_every_member() {
     let membership = membership();
-    let investigators = fixtures::used(investigators());
     let ended = Standing {
         membership: &membership,
-        stage: Stage::CampaignPage {
-            investigators: &investigators,
-            scenario_built: true,
-            offers: &[],
-            ended: true,
-        },
+        stage: Stage::Ended,
     };
     let ended_for_every_member = [
         not_now_on_the_page(CampaignPageRefusal::Ended),
@@ -1406,7 +1398,6 @@ fn offering<'a>(
             investigators,
             offers,
             scenario_built: true,
-            ended: false,
         },
     }
 }

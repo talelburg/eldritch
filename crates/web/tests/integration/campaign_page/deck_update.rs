@@ -20,14 +20,14 @@ use protocol::campaign_page::{CampaignPageRefusal, CampaignPageView};
 use protocol::deck_update::{CheckNumber, CheckedDeck, DeckDifference, UpdateAnswer};
 use protocol::lobby::DeckRefusal;
 use protocol::offer::OfferAnswer;
-use protocol::{ClientMessage, ServerMessage};
+use protocol::{ClientMessage, HowItEnded, ServerMessage};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web::store::{self, ConnStatus};
 use web_sys::{HtmlButtonElement, HtmlInputElement};
 
 use super::offers::{accepted, offered_to_daisy, LITA};
-use super::{mount_page, page_arrives, record_mut, tals_page_with, used_page, PICKS};
+use super::{ended_page, mount_page, page_arrives, record_mut, tals_page_with, used_page, PICKS};
 use crate::common::{self, arrives, BoardHandle, YOU};
 use crate::lobby::connection::connection_becomes;
 use crate::lobby::notes::{warn, WARNINGS};
@@ -577,8 +577,7 @@ async fn the_dialog_closes_once_the_investigator_isnt_this_accounts_to_update() 
     handed_over.investigators[0].holder = YOU;
     let mut removed = tals_page_with(&PICKS);
     removed.investigators.remove(0);
-    let mut ended = used_page();
-    ended.ended = true;
+    let ended = ended_page(used_page(), HowItEnded::ByThePlayers);
     for view in [handed_over, removed, ended] {
         let (handle, _) = opened_on_daisy().await;
         page_arrives(&handle, view, SAM).await;

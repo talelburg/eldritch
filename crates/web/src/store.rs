@@ -1137,11 +1137,16 @@ pub fn begin_checklist(lobby: &LobbyView) -> Vec<String> {
 }
 
 /// What Start waits for on `page`, one line each, as its checklist lists
-/// them: [`permission::start_waits`], with a line per investigator not ready.
-/// Empty once it can be pressed.
+/// them.
+///
+/// It is [`permission::start_waits`], with a line per investigator not ready,
+/// and empty once Start can be pressed or the campaign has ended.
 #[must_use]
 pub fn start_checklist(page: &CampaignPageView) -> Vec<String> {
-    permission::start_waits(&page.investigators, &page.offers, page.scenario_built)
+    let Some(next) = page.next() else {
+        return Vec::new();
+    };
+    permission::start_waits(&page.investigators, &page.offers, next.built)
         .iter()
         .flat_map(|wait| match wait {
             CampaignPageRefusal::NotReady { investigators } => {
@@ -1301,11 +1306,8 @@ pub fn page_not_now_reason(
         CampaignPageRefusal::NotOffered { investigator } => {
             format!("The offer isn't to {}.", name(investigator))
         }
-        CampaignPageRefusal::NotBuilt => match page {
-            Some(page) => format!(
-                "{} isn't built yet.",
-                names::scenario_name(&page.scenario_id)
-            ),
+        CampaignPageRefusal::NotBuilt => match page.and_then(CampaignPageView::next) {
+            Some(next) => format!("{} isn't built yet.", names::scenario_name(&next.scenario)),
             None => "The next scenario isn't built yet.".into(),
         },
         CampaignPageRefusal::NoNeighbour { investigator } => format!(

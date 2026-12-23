@@ -19,14 +19,15 @@ use cards::decklist::Decklist;
 use game_core::engine::Registries;
 use game_core::scenario::{ScenarioId, ScenarioRegistry};
 use game_core::state::{CampaignLog, CampaignRecord, InvestigatorFate};
-use protocol::campaign_page::{CampaignInvestigator, CampaignPage, CampaignPageView};
-use protocol::campaign_so_far::CampaignSoFar;
+use protocol::campaign_page::{
+    self, CampaignInvestigator, CampaignPage, CampaignPageView, Sequence,
+};
 use protocol::lobby::{ImportedDeck, Lobby, LobbyView, Member, Pick};
 use protocol::membership::Membership;
 use protocol::offer::OfferAnswers;
 use protocol::scenario_result::FinishedScenario;
 use protocol::{AccountId, CampaignId, GameId};
-use scenarios::campaign::{Campaign, PlayedScenario};
+use scenarios::campaign::{self, Campaign};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
 
 use crate::session::{SessionError, UnresumableReason};
@@ -118,50 +119,60 @@ impl CampaignRow {
     }
 }
 
-/// The scenario `campaign` plays next, as its sequence names it after
-/// `played`, the scenarios it has played in the order they finished, with
-/// `log`, its stored record's campaign log.
-///
-/// # Errors
-///
-/// [`UnresumableReason::NoNextScenario`] if the sequence names none: the
-/// campaign is over, which has no page yet, so it is listed as unresumable
-/// and stays deletable. TODO(#1671): a finished campaign's page.
-pub(crate) fn next_scenario(
-    campaign: &Campaign,
-    played: &[PlayedScenario],
-    log: &CampaignLog,
-) -> Result<ScenarioId, UnresumableReason> {
-    (campaign.next_scenario)(played, log).ok_or(UnresumableReason::NoNextScenario {
-        played: played.len(),
-    })
-}
-
 /// The scenario a campaign plays first: what its sequence names with no
 /// scenario played and an empty log, as in its lobby.
 ///
-/// # Errors
+/// # Panics
 ///
-/// As [`next_scenario`], which no campaign the server plays meets: Night of
-/// the Zealot's
-/// `the_three_scenarios_follow_each_other_and_then_the_campaign_is_over`
+/// If the sequence is over before it begins, which no campaign the server
+/// plays has: Night of the Zealot's `the_three_scenarios_follow_each_other`
 /// proves it begins with a scenario.
-pub(crate) fn first_scenario(campaign: &Campaign) -> Result<ScenarioId, UnresumableReason> {
-    next_scenario(campaign, &[], &CampaignLog::default())
+pub(crate) fn first_scenario(campaign: &Campaign) -> ScenarioId {
+    match (campaign.next_scenario)(&[], &CampaignLog::default()) {
+        campaign::NextScenario::Play(scenario) => scenario,
+        campaign::NextScenario::Over(_) => {
+            unreachable!("first_scenario: {} begins with a scenario", campaign.id)
+        }
+    }
+}
+
+/// What `campaign`'s sequence says comes after `finished`, the scenarios it has
+/// finished in order, with `log`, its stored record's campaign log. A scenario
+/// it names is built if `scenarios` has its module.
+fn sequence(
+    campaign: &Campaign,
+    scenarios: ScenarioRegistry,
+    finished: &[FinishedScenario],
+    log: &CampaignLog,
+) -> Sequence {
+    let played = scenario_result::played(finished);
+    match (campaign.next_scenario)(&played, log) {
+        campaign::NextScenario::Play(scenario) => Sequence::Next(campaign_page::NextScenario {
+            built: is_built(scenarios, &scenario),
+            scenario,
+        }),
+        campaign::NextScenario::Over(reading) => Sequence::Over(match reading {
+            campaign::CampaignReading::Won => protocol::CampaignReading::Won,
+            campaign::CampaignReading::Lost => protocol::CampaignReading::Lost,
+            campaign::CampaignReading::Survived => protocol::CampaignReading::Survived,
+        }),
+    }
 }
 
 /// The campaign page of the campaign `campaign_id`, of `campaign` and created
 /// by `creator`, whose row stores `stored` as its record: read from the
-/// database, with the record read, and the scenario [`page_scenario`] names,
-/// built if `registries` has its module. It has ended if its players ended
-/// it, or if nobody at all can play it among the investigators `registries`
-/// can play ([`CampaignPage::with_ended`]).
+/// database, with the record and the stored results read. What is ahead of it
+/// is what the campaign's sequence says after those results, with the
+/// record's log, unless its players ended it, or nobody at all can play it
+/// among the investigators `registries` can play
+/// ([`CampaignPage::with_ended`]).
 ///
 /// # Errors
 ///
-/// The outer error if the database failed, as [`campaign_page`]. The inner
-/// one if the record or a stored result doesn't read, or the sequence names
-/// no scenario: the campaign is unresumable, and stays listed and deletable.
+/// The outer error if the database failed, or an investigator's stored deck
+/// doesn't read. The inner one if the record, a stored result or the answers
+/// to the last scenario's offers don't read: the campaign is unresumable, and
+/// stays listed and deletable.
 pub(crate) async fn read_page(
     db: &SqlitePool,
     campaign_id: &CampaignId,
@@ -174,17 +185,41 @@ pub(crate) async fn read_page(
         Ok(record) => record,
         Err(reason) => return Ok(Err(reason)),
     };
-    let (scenario_id, finished) = match page_scenario(db, campaign_id, campaign, &record).await? {
-        Ok(page_scenario) => page_scenario,
+    let results = scenario_result::stored_results(db, campaign_id).await?;
+    let finished = match results.read() {
+        Ok(finished) => finished,
         Err(reason) => return Ok(Err(reason)),
     };
-    let answers = match offer_answers(db, campaign_id).await? {
+    let row: PageColumns = sqlx::query_as(
+        "SELECT lead, created_at, ended_at, offer_answers FROM campaigns WHERE campaign_id = ?",
+    )
+    .bind(campaign_id.as_str())
+    .fetch_one(db)
+    .await?;
+    let answers: Option<OfferAnswers> = match row
+        .offer_answers
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+    {
         Ok(answers) => answers,
-        Err(reason) => return Ok(Err(reason)),
+        Err(error) => return Ok(Err(UnresumableReason::OfferAnswers(error.to_string()))),
     };
-    campaign_page(db, campaign_id, scenario_id, registries, creator, record)
-        .await
-        .map(|page| Ok(page.with_finished(finished, answers)))
+    let sequence = sequence(campaign, *registries.scenarios, &finished, record.log());
+    let page = CampaignPage::new(
+        campaign.id.to_owned(),
+        row.created_at,
+        sequence,
+        Membership::new(creator, named_members(db, campaign_id).await?),
+        investigators(db, campaign_id).await?,
+        row.lead.map(CardCode::new),
+        record,
+    );
+    Ok(Ok(page
+        .with_finished(finished, answers)
+        .with_ended(row.ended_at, || {
+            registries.cards.investigators()
+        })))
 }
 
 /// [`read_page`] of the page `row`, the campaign `campaign_id`'s, is on, or
@@ -206,29 +241,6 @@ pub(crate) async fn read_row_page(
     read_page(db, campaign_id, campaign, registries, row.creator, record).await
 }
 
-/// The answers the campaign `campaign_id` stores to its last scenario's
-/// offers, or `None` while none is answered.
-///
-/// # Errors
-///
-/// The outer error if the database failed. The inner one if they don't
-/// parse: the campaign is unresumable, and stays listed and deletable.
-async fn offer_answers(
-    db: &SqlitePool,
-    campaign_id: &CampaignId,
-) -> Result<Result<Option<OfferAnswers>, UnresumableReason>, sqlx::Error> {
-    let (json,): (Option<String>,) =
-        sqlx::query_as("SELECT offer_answers FROM campaigns WHERE campaign_id = ?")
-            .bind(campaign_id.as_str())
-            .fetch_one(db)
-            .await?;
-    Ok(json
-        .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|error| UnresumableReason::OfferAnswers(error.to_string())))
-}
-
 /// Store `answers` as the campaign `campaign_id`'s answers to its last
 /// scenario's offers, on `tx`.
 ///
@@ -246,29 +258,6 @@ pub(crate) async fn save_offer_answers(
         .execute(&mut *tx)
         .await?;
     Ok(())
-}
-
-/// The scenario the campaign `campaign_id`, of `campaign`, plays next on its
-/// campaign page, whose stored record is `record`: what its sequence names
-/// after its stored results, with the record's log. Beside it, the scenarios it
-/// has finished, in the order they finished.
-///
-/// # Errors
-///
-/// The outer error if the database failed. The inner one if a stored result
-/// doesn't read, or the sequence names no scenario: the campaign is
-/// unresumable, and stays listed and deletable.
-async fn page_scenario(
-    db: &SqlitePool,
-    campaign_id: &CampaignId,
-    campaign: &Campaign,
-    record: &CampaignRecord,
-) -> Result<Result<(ScenarioId, Vec<FinishedScenario>), UnresumableReason>, sqlx::Error> {
-    let results = scenario_result::stored_results(db, campaign_id).await?;
-    Ok(results.read().and_then(|finished| {
-        let next = next_scenario(campaign, &scenario_result::played(&finished), record.log())?;
-        Ok((next, finished))
-    }))
 }
 
 /// Store a new campaign of `campaign` under `campaign_id`, created by
@@ -370,75 +359,30 @@ pub(crate) fn is_built(scenarios: ScenarioRegistry, scenario_id: &ScenarioId) ->
     (scenarios.module_for)(scenario_id).is_some()
 }
 
-/// The campaign page of the campaign `campaign_id`, whose next scenario is
-/// built if `scenarios` has its module, created by `creator`: which campaign it
-/// plays, its members with their display names, its investigators in seating
-/// order with their ready marks and whether they sit out, its lead, if any, and
-/// whether its players ended it. It reads neither the record nor the stored
-/// results, so each investigator's fate is the default and it holds no
-/// campaign log, no investigator's record, no What happened and no offers, and
-/// it doesn't work out whether nobody can play: [`read_page`]'s page, through
-/// [`CampaignPage::new`], renders those.
+/// When the campaign `campaign_id` was created, in unix millis.
 ///
 /// # Errors
 ///
-/// The database failed, or an investigator's stored deck doesn't read.
-async fn page_view(
+/// The database failed, or no campaign `campaign_id` is stored.
+pub(crate) async fn created_at(
     db: &SqlitePool,
     campaign_id: &CampaignId,
-    scenario_id: ScenarioId,
-    scenarios: &ScenarioRegistry,
-    creator: AccountId,
-) -> Result<CampaignPageView, sqlx::Error> {
-    let (campaign, lead, ended_at): (String, Option<String>, Option<i64>) =
-        sqlx::query_as("SELECT campaign, lead, ended_at FROM campaigns WHERE campaign_id = ?")
-            .bind(campaign_id.as_str())
-            .fetch_one(db)
-            .await?;
-    Ok(CampaignPageView {
-        so_far: CampaignSoFar {
-            campaign,
-            finished: Vec::new(),
-            investigators: Vec::new(),
-        },
-        log: CampaignLog::default(),
-        scenario_built: is_built(*scenarios, &scenario_id),
-        scenario_id,
-        membership: Membership::new(creator, named_members(db, campaign_id).await?),
-        investigators: investigators(db, campaign_id).await?,
-        lead: lead.map(CardCode::new),
-        offers: Vec::new(),
-        ended: ended_at.is_some(),
-        unresumable: None,
-    })
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT created_at FROM campaigns WHERE campaign_id = ?")
+        .bind(campaign_id.as_str())
+        .fetch_one(db)
+        .await
 }
 
-/// The campaign page of the campaign `campaign_id`, as [`page_view`] reads
-/// it against `registries`' scenarios, with `record`, ended if its players
-/// ended it or nobody at all can play it among `registries`' investigators.
-///
-/// # Errors
-///
-/// As [`page_view`].
-async fn campaign_page(
-    db: &SqlitePool,
-    campaign_id: &CampaignId,
-    scenario_id: ScenarioId,
-    registries: Registries,
-    creator: AccountId,
-    record: CampaignRecord,
-) -> Result<CampaignPage, sqlx::Error> {
-    let view = page_view(db, campaign_id, scenario_id, registries.scenarios, creator).await?;
-    Ok(CampaignPage::new(
-        view.so_far.campaign,
-        view.scenario_id,
-        view.scenario_built,
-        view.membership,
-        view.investigators,
-        view.lead,
-        record,
-    )
-    .with_ended(view.ended, || registries.cards.investigators()))
+/// The `campaigns` columns only a campaign page reads.
+#[derive(sqlx::FromRow)]
+struct PageColumns {
+    lead: Option<String>,
+    created_at: i64,
+    ended_at: Option<i64>,
+    /// The JSON of the [`OfferAnswers`], or `None` while no offer of the last
+    /// scenario is answered.
+    offer_answers: Option<String>,
 }
 
 /// The campaign `campaign_id`'s investigators, in seating order.
