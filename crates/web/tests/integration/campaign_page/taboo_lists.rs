@@ -12,8 +12,10 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::sitting_out::{daisy_was, sat_out};
-use super::{mount_page, page_arrives, stopped, tals_page_with, used_page, used_page_with, PICKS};
+use crate::campaign_page::sitting_out::{daisy_was, sat_out};
+use crate::campaign_page::{
+    mount_page, page_arrives, stopped, tals_page_with, used_page, used_page_with, PICKS,
+};
 use crate::common::{self, YOU};
 use crate::lobby::taboo_lists::{newer_list_warning, DIFFERING};
 use crate::lobby::{click, sent, texts, DAISY, SAM};

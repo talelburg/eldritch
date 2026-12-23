@@ -9,14 +9,15 @@ use wasm_bindgen::JsCast as _;
 use wasm_bindgen_test::*;
 use web_sys::HtmlButtonElement;
 
-use super::{
+use crate::common::{self, BoardHandle, YOU};
+use crate::lobby::{
     click, entry, mount_lobby, pick_of, sent, tals_ready_lobby_with_picks, texts, DAISY, ROLAND,
     SAM, SKIDS,
 };
-use crate::common::{self, BoardHandle, YOU};
 
-/// Tal's lobby, seen by `you`, with one ready pick for each of `decks`: an investigator, the
-/// member who picked them, and the taboo list their deck is on.
+/// Tal's lobby, seen by `you`, with one ready pick for each of `decks`: an
+/// investigator, the member who picked them, and the taboo list their deck is
+/// on.
 async fn lobby_on_lists(decks: &[(&str, AccountId, Option<u32>)], you: AccountId) -> BoardHandle {
     let picks: Vec<_> = decks.iter().map(|&(who, by, _)| (who, by)).collect();
     let mut view = tals_ready_lobby_with_picks(&picks);
