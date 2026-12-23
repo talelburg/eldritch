@@ -6,5 +6,6 @@ use crate::Scenario;
 pub const SCENARIO: Scenario = Scenario {
     id: "the-midnight-masks",
     name: "The Midnight Masks",
+    resolutions: 2,
     module: None,
 };

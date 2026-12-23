@@ -17,7 +17,7 @@ use cards::impls::{
 use cards::night_of_the_zealot_log;
 use form_urlencoded::Serializer;
 use protocol::{card_names, RETURN_TO_PARAM};
-use scenarios::night_of_the_zealot;
+use scenarios::{night_of_the_zealot, the_gathering};
 use serde::Deserialize;
 
 use crate::auth::{self, LoopbackDevAuth, SignedInAccount, DEV_PICKER};
@@ -83,11 +83,13 @@ pub(super) async fn create(
 }
 
 /// A campaign to edit, which can be created as it stands: Night of the Zealot
-/// before The Gathering, with trauma, a note and an earned card.
+/// before The Midnight Masks, with what The Gathering's Resolution 1 can leave:
+/// trauma, a note and an earned card.
 fn example() -> String {
     format!(
         r#"{{
   "campaign": "{campaign}",
+  "finished": [{{ "scenario": "{gathering}", "ending": 1 }}],
   "notes": ["{note}"],
   "investigators": [
     {{ "deck": "{ROLAND_STARTER}", "mental_trauma": 1 }},
@@ -95,6 +97,7 @@ fn example() -> String {
   ]
 }}"#,
         campaign = night_of_the_zealot::CAMPAIGN.id,
+        gathering = the_gathering::ID,
         note = night_of_the_zealot_log::HOUSE_BURNED.as_str(),
         lita = lita_chantler::CODE,
     )
@@ -131,7 +134,10 @@ fn campaign_page(json: &str, refusal: Option<&str>) -> String {
              <p><button>Create</button></p></form>\
              <p>Only <code>campaign</code> and <code>investigators</code>, each with a \
              <code>deck</code>, are required. The campaign may also have:</p>\
-             <ul><li><code>notes</code> and <code>crossed_out</code>: notes of its log.</li>\
+             <ul><li><code>finished</code>: the scenarios it has finished, in order from its \
+             first, each a <code>scenario</code> and its <code>ending</code>, the resolution's \
+             number. Leave <code>ending</code> out for no resolution.</li>\
+             <li><code>notes</code> and <code>crossed_out</code>: notes of its log.</li>\
              <li><code>lists</code>: card codes by the list's name.</li></ul>\
              <p>And each investigator:</p>\
              <ul><li><code>physical_trauma</code>, <code>mental_trauma</code> and \

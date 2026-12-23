@@ -18,7 +18,9 @@
 use cards::impls::{lita_chantler, parlor};
 use game_core::engine::{EngineOutcome, Registries, ResolutionCx, SetupCx};
 use game_core::event::TraumaKind;
-use game_core::scenario::{ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry};
+use game_core::scenario::{
+    ResolutionText, ScenarioEnding, ScenarioId, ScenarioModule, ScenarioRegistry,
+};
 use game_core::state::{CampaignLog, CampaignNote, InvestigatorId};
 use game_core::test_support::NO_OP_MODULE;
 use scenarios::campaign::{Campaign, CampaignReading, NextScenario, PlayedScenario};
@@ -90,9 +92,16 @@ fn killing_resolution(ending: ScenarioEnding, cx: &mut ResolutionCx) -> EngineOu
 }
 
 /// The scenario at [`KILLING_SCENARIO_ID`]: the finishing scenario's board,
-/// ending in [`killing_resolution`].
+/// ending in [`killing_resolution`], with the text of the one ending it
+/// reaches.
 static KILLING_MODULE: ScenarioModule = ScenarioModule {
     resolution: killing_resolution,
+    resolution_texts: &[ResolutionText {
+        ending: ScenarioEnding::NoResolution,
+        heading: "If no resolution was reached:",
+        story: &[],
+        instructions: &["Each investigator is killed."],
+    }],
     ..FINISHING_MODULE
 };
 

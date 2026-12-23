@@ -99,7 +99,8 @@ pub struct FinishedScenario {
     pub finished_at: i64,
     /// The record its game was created with: only the investigators who
     /// played it. `None` for a result stored before the record at Start was
-    /// kept, whose game no longer said: it is compared with an empty record.
+    /// kept, whose game no longer said, and for a dev campaign's, which no
+    /// game was played for: it is compared with an empty record.
     pub record_at_start: Option<CampaignRecord>,
     /// The record its game left: only the investigators who played it.
     pub record: CampaignRecord,

@@ -10,6 +10,7 @@ use crate::Scenario;
 pub const SCENARIO: Scenario = Scenario {
     id: "the-devourer-below",
     name: "The Devourer Below",
+    resolutions: 3,
     module: None,
 };
 
@@ -20,8 +21,9 @@ pub const SCENARIO: Scenario = Scenario {
 ///
 /// # Panics
 ///
-/// On any other resolution, which the guide doesn't print. Nothing stores one,
-/// since a stub can't be started. TODO(#1689): the test that the module's cards
+/// On any other resolution, which the guide doesn't print. Nothing stores one: a
+/// stub can't be started, and a dev campaign refuses an ending past
+/// [`SCENARIO`]'s `resolutions`. TODO(#1689): the test that the module's cards
 /// reach only these.
 pub(crate) fn reading(ending: ScenarioEnding) -> CampaignReading {
     match ending {

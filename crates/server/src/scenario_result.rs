@@ -52,28 +52,57 @@ pub(crate) async fn store(
 ) -> Result<(), SessionError> {
     let scenario = state
         .scenario_id
-        .as_ref()
+        .clone()
         .expect("store: a game started from its inputs has a scenario");
-    let played = state.campaign_record().clone();
+    let finished = FinishedScenario {
+        game: game_id.clone(),
+        scenario,
+        ending,
+        finished_at: db::unix_millis(),
+        record_at_start: Some(record_at_start.clone()),
+        record: state.campaign_record().clone(),
+        result: StoredResult::of(state),
+    };
+    insert(&mut *db, campaign_id, &finished).await?;
+    let stored = campaign::record_in(&mut *db, campaign_id).await?;
+    campaign::finish(db, campaign_id, &finished.record.merge_back(&stored)).await
+}
+
+/// Insert `finished` as the campaign `campaign_id`'s next result row, on `db`.
+/// Its game must be stored, and have no result yet.
+///
+/// # Errors
+///
+/// [`SessionError::Db`] if the write fails, and [`SessionError::Serde`] if a
+/// column fails to serialize.
+pub(crate) async fn insert(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    finished: &FinishedScenario,
+) -> Result<(), SessionError> {
+    let record_at_start = finished
+        .record_at_start
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
     sqlx::query(
         "INSERT INTO scenario_results \
          (game_id, campaign_id, scenario, ending, record_at_start, record, result, \
          format_version, finished_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(game_id.as_str())
+    .bind(finished.game.as_str())
     .bind(campaign_id.as_str())
-    .bind(scenario.as_str())
-    .bind(serde_json::to_string(&ending)?)
-    .bind(serde_json::to_string(record_at_start)?)
-    .bind(serde_json::to_string(&played)?)
-    .bind(serde_json::to_string(&StoredResult::of(state))?)
+    .bind(finished.scenario.as_str())
+    .bind(serde_json::to_string(&finished.ending)?)
+    .bind(record_at_start)
+    .bind(serde_json::to_string(&finished.record)?)
+    .bind(serde_json::to_string(&finished.result)?)
     .bind(RECORD_FORMAT_VERSION)
-    .bind(db::unix_millis())
-    .execute(&mut *db)
+    .bind(finished.finished_at)
+    .execute(db)
     .await?;
-    let stored = campaign::record_in(&mut *db, campaign_id).await?;
-    campaign::finish(db, campaign_id, &played.merge_back(&stored)).await
+    Ok(())
 }
 
 /// A campaign's `scenario_results` rows, in the order they finished, as
@@ -90,7 +119,7 @@ struct ResultColumns {
     /// Its ending's JSON.
     ending: String,
     /// The JSON of the campaign record its game was created with, or `None`
-    /// for a row stored before it was kept.
+    /// for a row stored before it was kept and for a dev campaign's.
     record_at_start: Option<String>,
     /// The JSON of the campaign record its game left.
     record: String,

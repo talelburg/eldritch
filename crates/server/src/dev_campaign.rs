@@ -2,28 +2,33 @@
 //! JSON a developer wrote instead of by playing up to there.
 //!
 //! [`create`] reads the JSON, checks it and stores the rows Begin campaign
-//! would have left, with what the JSON adds to the campaign record. Everything
-//! it leaves out is what Begin campaign gives. Its page is
-//! `/auth/dev/campaign`, served only with `--dev-auth`.
+//! would have left, with what the JSON adds to the campaign record, and a result
+//! for each scenario it says is finished. Everything it leaves out is what Begin
+//! campaign gives. Its page is `/auth/dev/campaign`, served only with
+//! `--dev-auth`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use card_dsl::card_data::{CardCode, CardKind};
 use cards::weakness_pool::{self, PoolShortfall};
 use game_core::card_registry::CardRegistry;
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId, ScenarioRegistry};
 use game_core::state::{
-    CampaignListName, CampaignNote, CampaignRecord, InvestigatorFate, InvestigatorRecord,
+    CampaignListName, CampaignLog, CampaignNote, CampaignRecord, InvestigatorFate,
+    InvestigatorRecord,
 };
 use protocol::lobby::{self, DeckRefusal, ImportedDeck, Pick, MAX_PICKS};
-use protocol::{card_names, AccountId, CampaignId};
-use scenarios::campaign::Campaign;
+use protocol::scenario_result::{FinishedScenario, StoredResult};
+use protocol::{card_names, AccountId, CampaignId, GameId};
+use scenarios::campaign::{Campaign, NextScenario, PlayedScenario};
 use serde::Deserialize;
 use serde_json::Value;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use thiserror::Error;
 
 use crate::session::SessionError;
-use crate::{campaign, db, id, AppState};
+use crate::store::{self, GameRow};
+use crate::{campaign, db, id, scenario_result, AppState};
 
 /// The JSON of a dev campaign: a shape of its own, not the stored record's.
 #[derive(Deserialize)]
@@ -31,6 +36,9 @@ use crate::{campaign, db, id, AppState};
 struct DevCampaign {
     /// A [`Campaign::id`].
     campaign: String,
+    /// The scenarios it has finished, in order.
+    #[serde(default)]
+    finished: Vec<DevFinished>,
     /// The notes its log has recorded.
     #[serde(default)]
     notes: Vec<String>,
@@ -42,6 +50,16 @@ struct DevCampaign {
     lists: BTreeMap<String, Vec<CardCode>>,
     /// Its investigators, in seating order.
     investigators: Vec<DevInvestigator>,
+}
+
+/// One finished scenario of a [`DevCampaign`].
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DevFinished {
+    /// Its id.
+    scenario: String,
+    /// The number of the resolution reached, or `None` for no resolution.
+    ending: Option<u8>,
 }
 
 /// One investigator of a [`DevCampaign`].
@@ -83,6 +101,30 @@ pub(crate) enum Refusal {
     /// The server doesn't know the campaign.
     #[error("There is no campaign \"{id}\". The campaigns are: {known}.")]
     UnknownCampaign { id: String, known: String },
+    /// The campaign plays another scenario there.
+    #[error(
+        "\"{scenario}\" isn't {campaign}'s scenario {position}, which is \"{next}\". \
+         \"finished\" is the campaign's scenarios in order, from its first."
+    )]
+    NotNextScenario {
+        campaign: &'static str,
+        scenario: String,
+        position: usize,
+        next: String,
+    },
+    /// The campaign has no scenario left there.
+    #[error("\"{scenario}\" can't be finished: {campaign} is over after {after} scenarios.")]
+    CampaignOver {
+        campaign: &'static str,
+        scenario: String,
+        after: usize,
+    },
+    /// The scenario's guide prints no such resolution.
+    #[error("{scenario} has no {resolution}. Leave \"ending\" out for no resolution.")]
+    NoSuchResolution {
+        scenario: String,
+        resolution: ResolutionId,
+    },
     /// The campaign's scenarios record no such note.
     #[error("{campaign} has no note \"{note}\". Its notes are: {known}.")]
     UnknownNote {
@@ -131,7 +173,8 @@ pub(crate) enum Refusal {
 
 /// Create the campaign `json` describes for `account`, which is its creator and
 /// its only member and holds every investigator; return its id. It is before
-/// its first scenario, with every living investigator ready.
+/// the scenario after those the JSON says are finished, with every living
+/// investigator ready, or has ended if they are the whole campaign.
 ///
 /// # Errors
 ///
@@ -146,6 +189,7 @@ pub(crate) async fn create(
     let cards = state.registries.cards;
     let DevCampaign {
         campaign,
+        finished,
         notes,
         crossed_out,
         lists,
@@ -166,6 +210,12 @@ pub(crate) async fn create(
         &crossed_out,
         lists,
     )?;
+    let played = played(
+        finished,
+        &campaign,
+        record.log(),
+        *state.registries.scenarios,
+    )?;
     if investigators.is_empty() {
         return Err(Refusal::NoInvestigator.into());
     }
@@ -176,7 +226,7 @@ pub(crate) async fn create(
         seats.push(seat(state, position, investigator, weakness).await?);
     }
     check_seating(&seats, cards)?;
-    Ok(store(&state.db, &campaign, account, record, seats).await?)
+    Ok(store(&state.db, &campaign, account, record, seats, played).await?)
 }
 
 /// `record` with its log as the JSON has it: `notes` recorded, `crossed_out`
@@ -222,6 +272,73 @@ fn with_log(
         }
     }
     Ok(record)
+}
+
+/// The scenarios `finished` names, which must be `campaign`'s sequence with
+/// `log` from its beginning, each ended as it can be.
+fn played(
+    finished: Vec<DevFinished>,
+    campaign: &Campaign,
+    log: &CampaignLog,
+    scenarios: ScenarioRegistry,
+) -> Result<Vec<PlayedScenario>, Refusal> {
+    let mut played = Vec::new();
+    for DevFinished { scenario, ending } in finished {
+        match (campaign.next_scenario)(&played, log) {
+            NextScenario::Play(next) if next.as_str() == scenario => {
+                played.push(PlayedScenario {
+                    ending: ending_of(&next, ending, scenarios)?,
+                    scenario: next,
+                });
+            }
+            NextScenario::Play(next) => {
+                return Err(Refusal::NotNextScenario {
+                    campaign: campaign.name,
+                    scenario,
+                    position: played.len() + 1,
+                    next: next.as_str().to_owned(),
+                });
+            }
+            NextScenario::Over(_) => {
+                return Err(Refusal::CampaignOver {
+                    campaign: campaign.name,
+                    scenario,
+                    after: played.len(),
+                });
+            }
+        }
+    }
+    Ok(played)
+}
+
+/// How `scenario` ended: at the resolution `number`, or at none. The number
+/// must be one its guide prints. For a scenario [`scenarios`] doesn't know, it
+/// must be one of the resolutions its module has the texts of, or any but 0 if
+/// it has none.
+fn ending_of(
+    scenario: &ScenarioId,
+    number: Option<u8>,
+    registry: ScenarioRegistry,
+) -> Result<ScenarioEnding, Refusal> {
+    let Some(number) = number else {
+        return Ok(ScenarioEnding::NoResolution);
+    };
+    let resolution = ResolutionId::new(number);
+    let ending = ScenarioEnding::Resolution(resolution);
+    let printed = match scenarios::resolutions_for(scenario) {
+        Some(count) => number <= count,
+        None => (registry.module_for)(scenario).is_none_or(|module| {
+            module.resolution_texts.is_empty() || module.resolution_text(ending).is_some()
+        }),
+    };
+    if number == 0 || !printed {
+        return Err(Refusal::NoSuchResolution {
+            scenario: scenarios::name_for(scenario)
+                .map_or_else(|| format!("\"{}\"", scenario.as_str()), str::to_owned),
+            resolution,
+        });
+    }
+    Ok(ending)
 }
 
 /// Refuse a card earned that `cards` can't play: Start would refuse the deck
@@ -383,16 +500,23 @@ fn check_seating(seats: &[Seat], cards: &CardRegistry) -> Result<(), Refusal> {
 /// in one transaction: the rows of a campaign past Begin campaign, all of whose
 /// living investigators are ready and the first of them leading. Returns the
 /// campaign's id.
+///
+/// Each of `played` gets a result row, with no experience line and no offer.
+/// The last one's holds the whole record and none at its Start, so What
+/// happened credits everything to it, and an earlier one's holds a blank record.
+/// Every investigator is used, first seated for the first of `played`.
 async fn store(
     db: &SqlitePool,
     campaign: &Campaign,
     account: AccountId,
     mut record: CampaignRecord,
     seats: Vec<Seat>,
+    played: Vec<PlayedScenario>,
 ) -> Result<CampaignId, SessionError> {
     let campaign_id = id::random_campaign_id();
+    let now = db::unix_millis();
     let mut tx = db.begin().await?;
-    campaign::insert(&mut tx, &campaign_id, campaign, account, db::unix_millis()).await?;
+    campaign::insert(&mut tx, &campaign_id, campaign, account, now).await?;
     let mut lead = None;
     for (position, seat) in (0..).zip(seats) {
         let investigator = seat.code().clone();
@@ -411,8 +535,52 @@ async fn store(
     }
     campaign::save_record(&mut tx, &campaign_id, &record).await?;
     campaign::set_lead(&mut tx, &campaign_id, lead.as_ref()).await?;
+    if let Some(first) = played.first() {
+        let used: Vec<CardCode> = record.investigators().keys().cloned().collect();
+        campaign::mark_used(&mut tx, &campaign_id, &used, &first.scenario).await?;
+    }
+    let last = played.len().saturating_sub(1);
+    for (position, PlayedScenario { scenario, ending }) in played.into_iter().enumerate() {
+        let finished = FinishedScenario {
+            game: insert_placeholder_game(&mut tx, &campaign_id, now).await?,
+            scenario,
+            ending,
+            finished_at: now,
+            record_at_start: None,
+            record: if position == last {
+                record.clone()
+            } else {
+                campaign.new_standard_record()
+            },
+            result: StoredResult {
+                experience: BTreeMap::new(),
+                offers: Vec::new(),
+            },
+        };
+        scenario_result::insert(&mut tx, &campaign_id, &finished).await?;
+    }
     tx.commit().await?;
     Ok(campaign_id)
+}
+
+/// Insert a **placeholder** `games` row, created at `now` (unix millis), under
+/// the campaign `campaign_id`, on `db`, and return its id: the game a finished
+/// scenario's result must name, which nobody played. It is never a current
+/// game, and its format version, which no build wrote, would refuse to load.
+async fn insert_placeholder_game(
+    db: &mut SqliteConnection,
+    campaign_id: &CampaignId,
+    now: i64,
+) -> Result<GameId, sqlx::Error> {
+    let game_id = id::random_game_id();
+    let row = GameRow {
+        format_version: 0,
+        inputs: "{}".to_owned(),
+        start_fingerprint: "{}".to_owned(),
+        setup_fingerprint: None,
+    };
+    store::insert_game(db, &game_id, campaign_id, &row, protocol::build_id(), now).await?;
+    Ok(game_id)
 }
 
 /// Why the deck `pasted` was refused, in the lobby's words and on one line. A

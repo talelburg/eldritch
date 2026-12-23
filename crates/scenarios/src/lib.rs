@@ -1,10 +1,10 @@
 //! Scenarios and campaigns for Eldritch.
 //!
 //! Each scenario has a file of its own with its entry, a [`Scenario`]: its id,
-//! its printed name and, once it is built, its [`ScenarioModule`]. An entry with
-//! no module is a **stub**: it has a name, and it can't be started. A
-//! [`Campaign`] says which scenario comes next, and
-//! [`night_of_the_zealot`] is the one campaign.
+//! its printed name, how many resolutions its guide prints and, once it is
+//! built, its [`ScenarioModule`]. An entry with no module is a **stub**: it has a
+//! name, and it can't be started. A [`Campaign`] says which scenario comes next,
+//! and [`night_of_the_zealot`] is the one campaign.
 //!
 //! # Engine integration
 //!
@@ -43,6 +43,9 @@ pub struct Scenario {
     pub id: &'static str,
     /// Its printed name.
     pub name: &'static str,
+    /// How many resolutions its guide prints, numbered from 1, a stub's
+    /// included. "No resolution" isn't counted.
+    pub resolutions: u8,
     /// What the engine runs to play it, or `None` for a stub.
     pub module: Option<&'static ScenarioModule>,
 }
@@ -71,6 +74,13 @@ pub fn module_for(id: &ScenarioId) -> Option<&'static ScenarioModule> {
 #[must_use]
 pub fn name_for(id: &ScenarioId) -> Option<&'static str> {
     scenario_for(id).map(|s| s.name)
+}
+
+/// How many resolutions the guide prints for the scenario `id`, numbered from
+/// 1, a stub's included. Returns `None` for an id not known to this crate.
+#[must_use]
+pub fn resolutions_for(id: &ScenarioId) -> Option<u8> {
+    scenario_for(id).map(|s| s.resolutions)
 }
 
 /// Every campaign.

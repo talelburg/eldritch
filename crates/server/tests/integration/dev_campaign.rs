@@ -15,21 +15,27 @@ use cards::impls::{
 };
 use cards::night_of_the_zealot_log::{CULTISTS_WHO_GOT_AWAY, GHOUL_PRIEST_ALIVE, HOUSE_BURNED};
 use game_core::engine::Registries;
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::{
     CampaignLog, Difficulty, InvestigatorFate, InvestigatorRecord, LoggedList, LoggedNote,
 };
 use protocol::campaign_page::CampaignPageView;
-use protocol::ClientMessage;
+use protocol::scenario_result::{WhatHappened, WhatHappenedTo};
+use protocol::{CampaignEntryState, CampaignReading, ClientMessage, HowItEnded};
 use reqwest::{header, Response, StatusCode};
-use scenarios::{night_of_the_zealot, the_gathering};
+use scenarios::{night_of_the_zealot, the_devourer_below, the_gathering, the_midnight_masks};
 use serde_json::{json, Value};
+use sqlx::SqlitePool;
 use tower::ServiceExt as _;
 
 use crate::common::arkham_build::{
     self, FakeArkhamBuild, AGNES_STARTER, DAISY_STARTER, ROLAND_STARTER, SKIDS_STARTER, STARTERS,
     WENDY_STARTER,
 };
-use crate::common::finishing::{self, EVERYONE_RESIGNED, FINISHING_CAMPAIGN};
+use crate::common::finishing::{
+    self, EVERYONE_RESIGNED, FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, FOLLOWING_SCENARIO_ID,
+    KILLING_CAMPAIGN, KILLING_SCENARIO_ID, UNENDING_CAMPAIGN,
+};
 use crate::common::{self, Client, TEST_ACCOUNT, TEST_CAMPAIGN};
 use crate::lobby::{self, deck_link};
 use crate::{scenario_result, your_games};
@@ -50,8 +56,12 @@ struct Developer {
 impl Developer {
     /// Signed in to a server playing against `registries`.
     async fn at(registries: Registries) -> Self {
+        Self::on(common::memory_pool().await, registries).await
+    }
+
+    /// [`at`](Self::at), on the database `pool`.
+    async fn on(pool: SqlitePool, registries: Registries) -> Self {
         let arkham_build = FakeArkhamBuild::serve().await;
-        let pool = common::memory_pool().await;
         let addr = common::spawn_server_importing(pool, registries, arkham_build.base()).await;
         let cookie = common::sign_in_over_http(addr, TEST_ACCOUNT).await;
         Self { addr, cookie }
@@ -153,6 +163,23 @@ fn typed_text(page: &str) -> String {
 /// nothing else said.
 fn night_of_the_zealot_of(investigators: &Value) -> Value {
     json!({ "campaign": night_of_the_zealot::CAMPAIGN.id, "investigators": investigators })
+}
+
+/// The JSON of a Night of the Zealot campaign of Roland that has finished
+/// `finished`.
+fn night_of_the_zealot_after(finished: &Value) -> Value {
+    let mut json = night_of_the_zealot_of(&json!([{ "deck": deck_link(ROLAND_STARTER) }]));
+    json["finished"] = finished.clone();
+    json
+}
+
+/// The JSON of finished scenarios, each with the number of the resolution it
+/// ended at.
+fn finished(endings: &[(&str, u8)]) -> Value {
+    endings
+        .iter()
+        .map(|(scenario, ending)| json!({ "scenario": scenario, "ending": ending }))
+        .collect()
 }
 
 /// The JSON of a finishing campaign of `investigators`, whose weakness pool is
@@ -613,7 +640,7 @@ async fn the_page_links_the_starter_decks_and_its_example_creates_a_campaign_as_
 
     let (_, view) = developer.open(&campaign_id).await;
     assert_eq!(view.so_far.campaign, night_of_the_zealot::CAMPAIGN.id);
-    assert_eq!(lobby::next_scenario(&view), the_gathering::ID);
+    assert_eq!(lobby::next_scenario(&view), the_midnight_masks::SCENARIO.id);
 }
 
 #[tokio::test]
@@ -708,4 +735,265 @@ async fn without_the_flag_or_for_a_public_host_the_page_is_not_found_whatever_th
             }
         }
     }
+}
+
+/// The Midnight Masks can't be started, so the second scenario is the finishing
+/// campaign's.
+#[tokio::test]
+async fn a_campaign_with_a_finished_scenario_starts_its_second_with_the_trauma_and_the_note() {
+    let developer = Developer::at(finishing::finishing_registries()).await;
+    let mut json = two_weaknesses_of(&json!([
+        { "deck": deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
+        { "deck": deck_link(DAISY_STARTER), "physical_trauma": 2 },
+    ]));
+    json["finished"] = json!([{ "scenario": FINISHING_SCENARIO_ID }]);
+    json["notes"] = json!([EVERYONE_RESIGNED.as_str()]);
+
+    let (mut ws, page) = developer.create(&json).await;
+
+    assert_eq!(lobby::next_scenario(&page), FOLLOWING_SCENARIO_ID);
+    assert_eq!(page.offers, []);
+    for seated in &page.investigators {
+        assert_eq!(
+            seated.first_seated_for,
+            Some(ScenarioId::new(FINISHING_SCENARIO_ID))
+        );
+        assert_eq!(page.not_updated_since(seated), None);
+    }
+
+    common::send(&mut ws, &ClientMessage::Start).await;
+    let state = scenario_result::recv_board(&mut ws).await.state;
+    let harm: Vec<(u8, u8)> = state
+        .investigators
+        .values()
+        .map(|one| (one.damage(), one.horror()))
+        .collect();
+    assert_eq!(harm, [(0, 1), (2, 0)]);
+    assert!(state
+        .campaign_record()
+        .log()
+        .is_recorded(&EVERYONE_RESIGNED));
+}
+
+/// The last finished scenario is credited with everything in the JSON, and an
+/// earlier one shows its ending alone.
+#[tokio::test]
+async fn what_happened_shows_the_notes_and_trauma_under_the_last_finished_scenario() {
+    let developer = Developer::at(finishing::finishing_registries()).await;
+
+    let (_, page) = developer
+        .create(&json!({
+            "campaign": UNENDING_CAMPAIGN.id,
+            "finished": [
+                { "scenario": FINISHING_SCENARIO_ID },
+                { "scenario": FOLLOWING_SCENARIO_ID, "ending": 2 },
+            ],
+            "notes": [EVERYONE_RESIGNED.as_str()],
+            "investigators": [
+                { "deck": deck_link(ROLAND_STARTER), "mental_trauma": 1, "experience": 2 },
+                { "deck": deck_link(DAISY_STARTER), "physical_trauma": 5 },
+            ],
+        }))
+        .await;
+
+    let [first, last] = page.so_far.finished.as_slice() else {
+        panic!("two finished scenarios: {:?}", page.so_far.finished);
+    };
+    assert_eq!(
+        *first,
+        WhatHappened {
+            scenario: ScenarioId::new(FINISHING_SCENARIO_ID),
+            ending: ScenarioEnding::NoResolution,
+            finished_at: first.finished_at,
+            notes: vec![],
+            crossed_out: vec![],
+            lists: vec![],
+            investigators: vec![],
+        }
+    );
+    let happened_to = |investigator, physical_trauma, mental_trauma, fate| WhatHappenedTo {
+        investigator,
+        physical_trauma,
+        mental_trauma,
+        experience: None,
+        fate,
+    };
+    assert_eq!(
+        *last,
+        WhatHappened {
+            scenario: ScenarioId::new(FOLLOWING_SCENARIO_ID),
+            ending: ScenarioEnding::Resolution(ResolutionId::new(2)),
+            finished_at: last.finished_at,
+            notes: vec![EVERYONE_RESIGNED],
+            crossed_out: vec![],
+            lists: vec![],
+            investigators: vec![
+                happened_to(roland_banks::CODE, 0, 1, InvestigatorFate::Alive),
+                happened_to(daisy_walker::CODE, 5, 0, InvestigatorFate::Killed),
+            ],
+        }
+    );
+    for one in &page.so_far.investigators {
+        assert_eq!(
+            one.first_seated_for,
+            Some(ScenarioId::new(FINISHING_SCENARIO_ID))
+        );
+    }
+}
+
+#[tokio::test]
+async fn finished_scenarios_that_are_not_the_campaigns_from_its_beginning_are_refused() {
+    let developer = Developer::at(server::REGISTRIES).await;
+    let [gathering, masks, devourer] = [
+        the_gathering::ID,
+        the_midnight_masks::SCENARIO.id,
+        the_devourer_below::SCENARIO.id,
+    ];
+
+    for (finished, named) in [
+        (
+            vec!["the-gatherin"],
+            r#""the-gatherin" isn't Night of the Zealot's scenario 1, which is "the-gathering""#,
+        ),
+        (
+            vec![masks],
+            r#""the-midnight-masks" isn't Night of the Zealot's scenario 1"#,
+        ),
+        (
+            vec![gathering, devourer],
+            r#""the-devourer-below" isn't Night of the Zealot's scenario 2, which is "the-midnight-masks""#,
+        ),
+        (
+            vec![gathering, gathering],
+            r#""the-gathering" isn't Night of the Zealot's scenario 2"#,
+        ),
+        (
+            vec![gathering, masks, devourer, gathering],
+            r#""the-gathering" can't be finished: Night of the Zealot is over after 3 scenarios"#,
+        ),
+    ] {
+        let finished: Vec<Value> = finished
+            .into_iter()
+            .map(|scenario| json!({ "scenario": scenario }))
+            .collect();
+        let reason = developer
+            .refused(&night_of_the_zealot_after(&json!(finished)))
+            .await;
+        assert!(reason.contains(named), "{named}: {reason}");
+    }
+}
+
+/// The campaign guide prints Resolutions 1 to 3 for The Gathering and The
+/// Devourer Below, and 1 and 2 for The Midnight Masks. Of a scenario
+/// `scenarios` doesn't know, a resolution its module has no text for is
+/// refused, and only 0 if the module has no texts, as the finishing scenario's.
+#[tokio::test]
+async fn an_ending_the_scenario_does_not_print_is_refused() {
+    let developer = Developer::at(server::REGISTRIES).await;
+    let gathering = the_gathering::ID;
+    let masks = the_midnight_masks::SCENARIO.id;
+    let devourer = the_devourer_below::SCENARIO.id;
+
+    for (endings, named) in [
+        (vec![(gathering, 0)], "The Gathering has no Resolution 0"),
+        (vec![(gathering, 4)], "The Gathering has no Resolution 4"),
+        (
+            vec![(gathering, 1), (masks, 3)],
+            "The Midnight Masks has no Resolution 3",
+        ),
+        (
+            vec![(gathering, 1), (masks, 1), (devourer, 4)],
+            "The Devourer Below has no Resolution 4",
+        ),
+    ] {
+        let reason = developer
+            .refused(&night_of_the_zealot_after(&finished(&endings)))
+            .await;
+        assert!(reason.contains(named), "{named}: {reason}");
+    }
+
+    let developer = Developer::at(finishing::finishing_registries()).await;
+    for (campaign, scenario, ending) in [
+        (FINISHING_CAMPAIGN, FINISHING_SCENARIO_ID, 0),
+        (KILLING_CAMPAIGN, KILLING_SCENARIO_ID, 1),
+    ] {
+        let reason = developer
+            .refused(&json!({
+                "campaign": campaign.id,
+                "finished": finished(&[(scenario, ending)]),
+                "investigators": [{ "deck": deck_link(ROLAND_STARTER) }],
+            }))
+            .await;
+        let named = format!("\"{scenario}\" has no Resolution {ending}");
+        assert!(reason.contains(&named), "{named}: {reason}");
+    }
+}
+
+/// The readings are the campaign guide's for The Devourer Below: *"The
+/// investigators win!"* for Resolutions 1 and 2, *"The investigators have
+/// survived, but their actions weigh heavily on their consciences."* for
+/// Resolution 3, and *"The investigators lose."* for no resolution.
+#[tokio::test]
+async fn with_every_scenario_finished_the_link_opens_the_chronicle_as_its_last_ending_reads() {
+    let developer = Developer::at(server::REGISTRIES).await;
+
+    for (last, reading) in [
+        (Some(1), CampaignReading::Won),
+        (Some(2), CampaignReading::Won),
+        (Some(3), CampaignReading::Survived),
+        (None, CampaignReading::Lost),
+    ] {
+        let mut json = night_of_the_zealot_after(&finished(&[
+            (the_gathering::ID, 3),
+            (the_midnight_masks::SCENARIO.id, 2),
+        ]));
+        json["finished"]
+            .as_array_mut()
+            .expect("the finished scenarios")
+            .push(json!({ "scenario": the_devourer_below::SCENARIO.id, "ending": last }));
+
+        let (_, page) = developer.create(&json).await;
+
+        let ended = page.ended().expect("the campaign has ended");
+        assert_eq!(
+            ended.how,
+            HowItEnded::SequenceOver {
+                reading,
+                scenarios: 3
+            }
+        );
+        assert_eq!(page.so_far.finished.len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn a_campaign_with_finished_scenarios_is_listed_survives_a_restart_and_is_deleted() {
+    let pool = common::memory_pool().await;
+    let developer = Developer::on(pool.clone(), server::REGISTRIES).await;
+    let campaign_id = developer
+        .create_typed(&night_of_the_zealot_after(&finished(&[(the_gathering::ID, 1)])).to_string())
+        .await;
+    let (_, page) = developer.open(&campaign_id).await;
+
+    let restarted = Developer::on(pool, server::REGISTRIES).await;
+
+    let listing = your_games::listing_for(restarted.addr, TEST_ACCOUNT).await;
+    let [entry] = listing.as_slice() else {
+        panic!("one campaign: {listing:?}");
+    };
+    assert_eq!(entry.campaign_id.as_str(), campaign_id);
+    assert!(
+        matches!(&entry.state, CampaignEntryState::BetweenScenarios { next, .. }
+            if next.as_str() == the_midnight_masks::SCENARIO.id),
+        "{:?}",
+        entry.state
+    );
+    assert_eq!(restarted.open(&campaign_id).await.1, page);
+
+    let deleted = lobby::delete_as(restarted.addr, &campaign_id, Some(TEST_ACCOUNT)).await;
+    assert_eq!(deleted, StatusCode::NO_CONTENT);
+    assert_eq!(
+        your_games::listing_for(restarted.addr, TEST_ACCOUNT).await,
+        []
+    );
 }

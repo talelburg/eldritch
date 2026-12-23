@@ -36,8 +36,8 @@ trunk serve
 ```
 
 To try a campaign without playing up to it, open http://localhost:3000/auth/dev/campaign. It
-creates one from JSON, with the trauma, notes, earned cards and basic weaknesses you give it, and
-is there only with `--dev-auth`.
+creates one from JSON, with the finished scenarios, trauma, notes, earned cards and basic
+weaknesses you give it, and is there only with `--dev-auth`.
 
 Run the test suite:
 
