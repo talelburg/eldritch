@@ -79,6 +79,9 @@ pub const HERMAN_COLLINS: CardCode = CardCode::from_static("01138");
 /// Peter Warren (01139), a cultist The Midnight Masks can record.
 pub const PETER_WARREN: CardCode = CardCode::from_static("01139");
 
+/// Ruth Turner (01141), a cultist The Midnight Masks can record.
+pub const RUTH_TURNER: CardCode = CardCode::from_static("01141");
+
 /// Swarm of Rats (01159), an enemy in the Rats encounter set.
 pub const SWARM_OF_RATS: CardCode = CardCode::from_static("01159");
 

@@ -310,14 +310,13 @@ pub(super) fn push_revelation(
 /// state on `Rejected`, so the *same* answer re-rejects: the draw, with the
 /// offending card still on top of the encounter deck, or with
 /// [`interactive_acknowledge`](GameState::interactive_acknowledge) on, the
-/// drawn card's "Resolve". Six corpus enemies are consequently undrawable:
+/// drawn card's "Resolve". Five corpus enemies are consequently undrawable:
 /// Thrall 02086, Lupine Thrall 02095, Emergent Monstrosity 02183, Crazed
 /// Shoggoth 02295 and Interstellar Traveler 02329, one distinct clause each
-/// (TODO(#1794): model them), and Ruth Turner 01141, whose clause names a
-/// location the *parser* truncates (TODO(#575): parse the clause past its first
-/// period). No shipped scenario seeds any of them. Discarding such an enemy
-/// under the "no legal location" rule instead would apply a rule with an
-/// observable effect on the encounter deck because *we* cannot read the card.
+/// (TODO(#1794): model them). No shipped scenario seeds any of them. Discarding
+/// such an enemy under the "no legal location" rule instead would apply a rule
+/// with an observable effect on the encounter deck because *we* cannot read the
+/// card.
 fn spawn_enemy(
     cx: &mut Cx,
     investigator: InvestigatorId,

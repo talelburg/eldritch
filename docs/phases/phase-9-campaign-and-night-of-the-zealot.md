@@ -68,8 +68,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ✅ PR #1792 |
 | [#670](https://github.com/talelburg/eldritch/issues/670) — spawn lines | ✅ PR #1793 |
 | [#792](https://github.com/talelburg/eldritch/issues/792) — doom on any card (Acolyte 01169, Wizard of the Order 01170) | ✅ PR #1798 |
-| [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period; one PR with #578 | ⏳ |
-| [#578](https://github.com/talelburg/eldritch/issues/578) — duplicate location names, and location quantity | ⏳ |
+| [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period | ✅ PR #1799 |
 | [#1648](https://github.com/talelburg/eldritch/issues/1648) — the nearest enemy | ⏳ |
 | [#138](https://github.com/talelburg/eldritch/issues/138) — surge and peril ingested | ⏳ |
 | [#1060](https://github.com/talelburg/eldritch/issues/1060) — one way to draw an encounter card | ⏳ |
@@ -83,7 +82,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#1656](https://github.com/talelburg/eldritch/issues/1656) — Dodge before an attacker's Forced | ⏳ |
 | [#1031](https://github.com/talelburg/eldritch/issues/1031) — a cost that pauses: discard N cards | ⏳ |
 | [#1131](https://github.com/talelburg/eldritch/issues/1131) — prey lines | ⏳ |
-| [#1658](https://github.com/talelburg/eldritch/issues/1658) — encounter sets ingested | ⏳ |
+| [#1658](https://github.com/talelburg/eldritch/issues/1658) — encounter sets ingested, with every encounter card's quantity | ⏳ |
 | [#862](https://github.com/talelburg/eldritch/issues/862) — the four difficulties | ⏳ |
 
 ### 4. The other 15 XP cards

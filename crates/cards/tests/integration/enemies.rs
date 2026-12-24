@@ -190,11 +190,10 @@ fn swarm_of_rats_is_a_hunter() {
 /// a card printing none (`glossary/Spawn.md`: *"If an enemy has no spawn
 /// instruction, it spawns engaged with the investigator who drew it."*).
 ///
-/// These are all of them: five Dunwich enemies (TODO(#1794): model their
-/// clauses) and Ruth Turner 01141, whose *"St. Mary's Hospital"* the parser
-/// cuts at its first period (TODO(#575): parse the whole name).
+/// These are all of them, five Dunwich enemies (TODO(#1794): model their
+/// clauses).
 #[test]
-fn only_six_enemies_carry_an_unmodelled_spawn_clause() {
+fn only_five_enemies_carry_an_unmodelled_spawn_clause() {
     let unmodelled: Vec<(&str, &str)> = cards::all()
         .iter()
         .filter_map(|card| match &card.kind {
@@ -211,7 +210,6 @@ fn only_six_enemies_carry_an_unmodelled_spawn_clause() {
     assert_eq!(
         unmodelled,
         [
-            ("Ruth Turner", "St"),
             ("Thrall", "Location with the most clues"),
             ("Lupine Thrall", "Farthest location from you"),
             (
@@ -222,6 +220,21 @@ fn only_six_enemies_carry_an_unmodelled_spawn_clause() {
             ("Crazed Shoggoth", "Nearest [[Altered]] location"),
             ("Interstellar Traveler", "Any [[Extradimensional]] location"),
         ]
+    );
+}
+
+/// Regression for #575: Ruth Turner 01141 prints *"Spawn - St. Mary's
+/// Hospital."*, and the period inside the name doesn't end it.
+#[test]
+fn ruth_turner_spawns_at_st_marys_hospital() {
+    let CardKind::Enemy { spawn, .. } = enemy(&codes::RUTH_TURNER) else {
+        panic!("01141 is an enemy")
+    };
+    assert_eq!(
+        spawn,
+        Some(Spawn {
+            location: SpawnLocation::Named("St. Mary's Hospital".to_owned()),
+        })
     );
 }
 

@@ -106,3 +106,48 @@ fn a_spawn_name_several_locations_share_is_carried_without_a_note() {
     );
     assert!(notes.is_empty(), "{notes:?}");
 }
+
+/// Regression for #575: Ruth Turner 01141's line, whose location has a period in
+/// its name.
+#[test]
+fn a_spawn_name_with_a_period_in_it_is_read_whole() {
+    let mut hospital = raw_of_type("01128", "location");
+    hospital.name = Some("St. Mary's Hospital".to_owned());
+    let ruth = raw_with_text("01141", "enemy", "<b>Spawn</b> - St. Mary's Hospital.");
+    let Corpus { cards, notes } = build_corpus([hospital, ruth]).expect("both build");
+    let CardKind::Enemy { spawn, .. } = &cards[1].kind else {
+        panic!("01141 is the enemy");
+    };
+    assert_eq!(
+        *spawn,
+        Some(Spawn {
+            location: SpawnLocation::Named("St. Mary's Hospital".to_owned()),
+        })
+    );
+    assert!(notes.is_empty(), "{notes:?}");
+}
+
+/// Synthetic: no corpus card prints a keyword on its Spawn line. One before the
+/// clause is looked past. Anything after it is taken into the clause, so it is
+/// noted rather than dropped.
+#[test]
+fn a_spawn_clause_takes_the_rest_of_its_line() {
+    let named_attic = Some(Spawn {
+        location: SpawnLocation::Named("Attic".to_owned()),
+    });
+    assert_eq!(
+        spawn_of("Hunter. <b>Spawn</b> - Attic."),
+        (named_attic, vec![])
+    );
+    assert_eq!(
+        spawn_of("<b>Spawn</b> - Attic. Hunter."),
+        (
+            Some(Spawn {
+                location: SpawnLocation::Unrepresented("Attic. Hunter".to_owned()),
+            }),
+            vec!["01100 Card 01100: spawn \"Attic. Hunter\" not modelled, \
+                 emitted SpawnLocation::Unrepresented"
+                .to_owned()]
+        )
+    );
+}
