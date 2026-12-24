@@ -743,8 +743,8 @@ pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
 /// deck directly or after the reshuffle). Returns `None` when both
 /// the deck and the discard are empty, a state no rule defines: the
 /// Rules Reference covers only the empty deck ("shuffle the encounter
-/// discard pile back into the encounter deck"). The draw then draws
-/// nothing.
+/// discard pile back into the encounter deck"). Nothing is
+/// drawn then.
 fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
     if cx.state.encounter_deck.is_empty() {
         if cx.state.encounter_discard.is_empty() {
