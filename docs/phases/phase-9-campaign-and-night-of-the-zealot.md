@@ -67,7 +67,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#679](https://github.com/talelburg/eldritch/issues/679) — a constant with a condition | ✅ PR #1789 |
 | [#699](https://github.com/talelburg/eldritch/issues/699) — usage limits on any card | ✅ PR #1792 |
 | [#670](https://github.com/talelburg/eldritch/issues/670) — spawn lines | ✅ PR #1793 |
-| [#792](https://github.com/talelburg/eldritch/issues/792) — doom on any card (Acolyte 01169, Wizard of the Order 01170) | ⏳ |
+| [#792](https://github.com/talelburg/eldritch/issues/792) — doom on any card (Acolyte 01169, Wizard of the Order 01170) | ✅ PR #1798 |
 | [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period; one PR with #578 | ⏳ |
 | [#578](https://github.com/talelburg/eldritch/issues/578) — duplicate location names, and location quantity | ⏳ |
 | [#1648](https://github.com/talelburg/eldritch/issues/1648) — the nearest enemy | ⏳ |
