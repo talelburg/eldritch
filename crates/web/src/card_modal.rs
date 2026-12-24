@@ -3,12 +3,9 @@
 //! prompt strip.
 //!
 //! The engine anchors each offered card by its position, and the prompt by
-//! the area the choice is made among (ADR 0011), one of the [`CardArea`]s: the
-//! searched top N of a deck, a whole deck being searched, the encounter deck and
-//! discard pile being searched together, the top N of a deck or of the encounter
-//! deck being looked at, or a discard pile. This module reads the cards at the
-//! area [`CardArea::of`] names from the client's own state. It never parses the
-//! prompt's text or an option's label.
+//! the area the choice is made among (ADR 0011), one of the [`CardArea`]s. This
+//! module reads the cards at the area [`CardArea::of`] names from the client's
+//! own state. It never parses the prompt's text or an option's label.
 //!
 //! The modal is the **sole** surface for the choice, as the decision modal is
 //! for a decision: while it is up, the prompt strip renders neither the prompt
@@ -24,7 +21,7 @@
 use card_dsl::card_data::CardCode;
 use game_core::action::InputResponse;
 use game_core::engine::{InputRequest, OptionId};
-use game_core::state::{GameState, InvestigatorId};
+use game_core::state::{DeckIndex, DiscardIndex, GameState, InvestigatorId};
 use leptos::prelude::*;
 use protocol::card_area::{CardArea, CardPosition};
 
@@ -156,15 +153,17 @@ fn from_the_top<'a>(
 ) -> impl Iterator<Item = (CardPosition, CardCode)> + 'a {
     deck.into_iter()
         .enumerate()
-        .map(|(index, code)| (CardPosition::InDeck(index), code.clone()))
+        .map(|(index, code)| (CardPosition::InDeck(DeckIndex::new(index)), code.clone()))
 }
 
 /// A discard pile's cards, top first, each with its position.
 fn discarded_last_first(pile: &[CardCode]) -> impl Iterator<Item = (CardPosition, CardCode)> + '_ {
-    pile.iter()
-        .enumerate()
-        .rev()
-        .map(|(index, code)| (CardPosition::InDiscard(index), code.clone()))
+    pile.iter().enumerate().rev().map(|(index, code)| {
+        (
+            CardPosition::InDiscard(DiscardIndex::new(index)),
+            code.clone(),
+        )
+    })
 }
 
 /// The label of the row a card at `position` in `area` is shown in: its pile's

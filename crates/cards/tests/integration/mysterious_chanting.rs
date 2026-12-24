@@ -20,11 +20,10 @@ use cards::impls::{acolyte, ancient_evils, mysterious_chanting, wizard_of_the_or
 use cards::{codes, TEST_REGISTRIES};
 use game_core::engine::{OptionTarget, Responder};
 use game_core::event::Event;
-use game_core::state::{
-    DeckIndex, DiscardIndex, EnemyId, GameStateBuilder, InvestigatorId, LocationId,
-    MythosPhaseFrame, MythosResume, Phase,
+use game_core::state::{EnemyId, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::test_support::{
+    encounter_deck_card, encounter_discard_card, enemy, location, seat, BoardLookup as _,
 };
-use game_core::test_support::{enemy, location, seat, BoardLookup as _};
 use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -47,11 +46,7 @@ fn drawing_it(deck: &[CardCode]) -> GameStateBuilder {
         .with_location(location(NEXT).connections([HERE, FAR]))
         .with_location(location(FAR).connections([NEXT]))
         .with_seat(seat(1).at(HERE))
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV])
+        .at_encounter_draw([INV])
         .with_encounter_deck(
             [mysterious_chanting::CODE]
                 .into_iter()
@@ -98,21 +93,6 @@ fn with_a_cultist_in_play_the_nearest_takes_two_doom_and_nothing_is_searched() {
     );
 }
 
-/// The option for the card `index` cards below the top of the encounter deck.
-fn in_the_deck(index: u8) -> OptionTarget {
-    OptionTarget::EncounterDeckCard {
-        index: DeckIndex(index),
-    }
-}
-
-/// The option for the card `index` cards above the bottom of the encounter
-/// discard pile.
-fn in_the_discard(index: u8) -> OptionTarget {
-    OptionTarget::EncounterDiscardCard {
-        index: DiscardIndex(index),
-    }
-}
-
 /// The drawer picks, not the lead: the ruling's *"enemy of your choice"*.
 #[test]
 fn with_no_cultist_in_play_the_drawer_is_offered_each_different_one_once_per_pile() {
@@ -132,7 +112,12 @@ fn with_no_cultist_in_play_the_drawer_is_offered_each_different_one_once_per_pil
 
     assert_eq!(
         session.offered_targets(),
-        [in_the_deck(1), in_the_deck(4), in_the_discard(1)].map(Some),
+        [
+            encounter_deck_card(1),
+            encounter_deck_card(4),
+            encounter_discard_card(1)
+        ]
+        .map(Some),
     );
     assert_eq!(
         session.offered_labels(),
@@ -154,7 +139,7 @@ fn an_enemy_picked_from_the_deck_is_drawn_after_the_shuffle_and_spawns_by_its_ow
         .with_encounter_discard([acolyte::CODE])
         .session()
         .confirm()
-        .pick(in_the_deck(1))
+        .pick(encounter_deck_card(1))
         .pick(OptionTarget::Location(FAR));
 
     session.assert_at_turn_menu(INV);
@@ -179,7 +164,7 @@ fn an_enemy_picked_from_the_discard_pile_leaves_the_deck_whole_and_the_deck_is_s
         .with_encounter_discard([ancient_evils::CODE, acolyte::CODE, codes::GHOUL_MINION])
         .session()
         .confirm()
-        .pick(in_the_discard(1));
+        .pick(encounter_discard_card(1));
 
     assert_event_sequence!(
         session.events(),
@@ -211,17 +196,14 @@ fn in_interactive_play_the_enemy_found_waits_for_its_drawer_to_resolve_it() {
         .session()
         .confirm()
         .pick(OptionTarget::DrawnEncounterCard)
-        .pick(in_the_deck(1));
+        .pick(encounter_deck_card(1));
 
     assert_event_sequence!(
         paused.events(),
         Event::EncounterDeckShuffled,
         Event::CardRevealed { investigator: INV, code, .. } if *code == acolyte::CODE,
     );
-    let request = paused.prompt();
-    assert_eq!(request.prompt, "Resolve Acolyte.");
-    assert_eq!(paused.offered_at(&OptionTarget::DrawnEncounterCard), 1);
-    assert_eq!(request.responder, Responder::Investigator(INV));
+    paused.assert_at_drawn_card(INV, acolyte::CODE);
     assert!(paused.state().enemies.is_empty());
 
     let session = paused

@@ -252,12 +252,11 @@ fn mythos_phase_with_all_investigators_eliminated_opens_after_draws_window() {
     );
 }
 
-/// Site 2 fix (Rules Reference p.10): when advancing the encounter-draw
-/// queue after a completed draw, eliminated investigators in the middle of
-/// the queue must be skipped. Here inv2 is Defeated; the queue must advance
-/// from inv1 to inv3.
+/// `glossary/Elimination.md`: *"The only manner in which eliminated
+/// investigators interact with the game is when establishing "per investigator"
+/// values"*. Here inv2 is Defeated, so the draw passes from inv1 to inv3.
 #[test]
-fn advance_encounter_draw_skips_eliminated_middle_investigator() {
+fn the_encounter_draw_skips_an_eliminated_investigator() {
     let state = GameStateBuilder::default()
         .with_registries(TEST_REGISTRIES)
         .with_seat(test_support::seat(1))

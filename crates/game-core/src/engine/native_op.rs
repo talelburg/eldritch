@@ -23,7 +23,7 @@ use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
     AbilitySource, AdjustmentSource, CampaignNote, CardInstanceId, DamageSource, EffectOrigin,
-    EnemyId, InvestigatorId, LocationId, Owner, SkillSubstitution, Zone,
+    EnemyId, InvestigatorId, LocationId, Owner, SkillSubstitution, SurgeChain, Zone,
 };
 
 /// One call of an `ExitCx` exit that returns `()` or an [`EngineOutcome`],
@@ -244,7 +244,12 @@ impl NativeOp {
             }
             Self::ReshuffleEncounterDiscard => encounter::reshuffle_encounter_discard(cx),
             Self::ResolveEncounterCard { investigator, code } => {
-                return encounter::resolve_encounter_deck_card(cx, investigator, code);
+                return encounter::resolve_encounter_deck_card(
+                    cx,
+                    investigator,
+                    code,
+                    SurgeChain::START,
+                );
             }
             Self::RoundEndAdvance {
                 initiator,

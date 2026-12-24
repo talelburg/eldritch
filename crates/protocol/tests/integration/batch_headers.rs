@@ -40,9 +40,8 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, DeckIndex, DiscardIndex, EnemyId, FastWindowKind, GameStateBuilder,
-    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame,
-    UpkeepResume,
+    ChaosBag, ChaosToken, DeckIndex, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId,
+    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame, UpkeepResume,
 };
 use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, TestSession};
 use protocol::event_log::{Answered, AnsweredShare, MultiPick};
@@ -230,11 +229,7 @@ fn a_pick_from_the_searched_encounter_piles_is_headed_hidden() {
         .with_location(location(HERE))
         .with_seat(seat(1).at(HERE))
         .with_seat(seat(2).at(HERE))
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV, INV2])
+        .at_encounter_draw([INV, INV2])
         .with_encounter_deck([
             mysterious_chanting::CODE,
             ancient_evils::CODE,
@@ -245,12 +240,8 @@ fn a_pick_from_the_searched_encounter_piles_is_headed_hidden() {
         .confirm();
 
     for acolyte in [
-        OptionTarget::EncounterDeckCard {
-            index: DeckIndex(1),
-        },
-        OptionTarget::EncounterDiscardCard {
-            index: DiscardIndex(0),
-        },
+        test_support::encounter_deck_card(1),
+        test_support::encounter_discard_card(0),
     ] {
         let mut live = live_at(&searching);
         let picked = options_at(&live, std::slice::from_ref(&acolyte));

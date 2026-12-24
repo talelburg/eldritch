@@ -295,11 +295,7 @@ fn every_card_outside_play_homes_in_the_card_modal() {
 
     let draw = rolands_pick(
         "Search the encounter deck and discard pile",
-        vec![
-            ChoiceOption::new(OptionId(0), "Draw").at(OptionTarget::EncounterDiscardCard {
-                index: DiscardIndex(0),
-            }),
-        ],
+        vec![ChoiceOption::new(OptionId(0), "Draw").at(test_support::encounter_discard_card(0))],
     )
     .at(OptionTarget::SearchedEncounterDeckAndDiscard);
     let encounter_discard = seated_in_the_study()

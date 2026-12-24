@@ -1,6 +1,6 @@
 use game_core::engine::{ChoiceOption, OptionTarget, Responder};
 use game_core::state::{DeckIndex, DiscardIndex, GameStateBuilder};
-use game_core::test_support::{self, seat};
+use game_core::test_support::{self, encounter_deck_card, encounter_discard_card, seat};
 
 use super::*;
 use crate::decision;
@@ -356,18 +356,6 @@ fn searching_the_encounter_piles(
         ..Default::default()
     }
     .you_hold_every_investigator()
-}
-
-fn encounter_deck_card(index: u8) -> OptionTarget {
-    OptionTarget::EncounterDeckCard {
-        index: DeckIndex(index),
-    }
-}
-
-fn encounter_discard_card(index: u8) -> OptionTarget {
-    OptionTarget::EncounterDiscardCard {
-        index: DiscardIndex(index),
-    }
 }
 
 /// Mysterious Chanting 01171: *"search the encounter deck and discard pile for

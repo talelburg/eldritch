@@ -45,9 +45,9 @@ use cards::impls::{
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{OptionTarget, Responder};
+use game_core::engine::OptionTarget;
 use game_core::state::{
-    DeckIndex, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -81,21 +81,10 @@ fn mythos_draw(seats: Vec<Seat>, encounter: &[CardCode], interactive: bool) -> T
     TestSession::new(state, TEST_REGISTRIES)
 }
 
-/// `session` rests at the pause on the card named `card`: the one-option
-/// "Resolve" pick, anchored to the drawn card and answered by `drawer`.
-#[track_caller]
-fn assert_paused_on(session: &TestSession, card: &str, drawer: InvestigatorId) {
-    let request = session.prompt();
-    assert_eq!(request.prompt, format!("Resolve {card}."));
-    assert_eq!(session.offered_labels(), ["Resolve"]);
-    assert_eq!(session.offered_at(&OptionTarget::DrawnEncounterCard), 1);
-    assert_eq!(request.responder, Responder::Investigator(drawer));
-}
-
 #[test]
 fn ancient_evils_places_its_doom_only_once_the_drawer_resolves_it() {
     let paused = mythos_draw(vec![seat(1).at(HERE)], &[ancient_evils::CODE], true).confirm();
-    assert_paused_on(&paused, "Ancient Evils", INV);
+    paused.assert_at_drawn_card(INV, ancient_evils::CODE);
     assert_eq!(paused.state().agenda_doom(), 0);
     assert!(
         paused.state().encounter_deck.is_empty(),
@@ -117,7 +106,7 @@ fn with_interactive_acknowledge_off_the_draw_resolves_straight_through() {
 #[test]
 fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
     let paused = mythos_draw(vec![seat(1).at(HERE)], &[codes::GHOUL_MINION], true).confirm();
-    assert_paused_on(&paused, "Ghoul Minion", INV);
+    paused.assert_at_drawn_card(INV, codes::GHOUL_MINION);
     assert!(paused.state().enemies.is_empty());
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
@@ -140,10 +129,10 @@ fn ghoul_minion_spawns_only_once_the_drawer_resolves_it() {
 fn each_drawer_resolves_their_own_card() {
     let seats = vec![seat(1).at(HERE), seat(2).at(HERE)];
     let first = mythos_draw(seats, &[ancient_evils::CODE, codes::GHOUL_MINION], true).confirm();
-    assert_paused_on(&first, "Ancient Evils", INV);
+    first.assert_at_drawn_card(INV, ancient_evils::CODE);
 
     let second = first.pick(OptionTarget::DrawnEncounterCard).confirm();
-    assert_paused_on(&second, "Ghoul Minion", INV2);
+    second.assert_at_drawn_card(INV2, codes::GHOUL_MINION);
 }
 
 #[test]
@@ -157,7 +146,7 @@ fn rotting_remains_is_shown_before_ward_of_protection_is_offered() {
         .hand([ward_of_protection::CODE])
         .resources(5)];
     let paused = mythos_draw(seats, &[rotting_remains::CODE], true).confirm();
-    assert_paused_on(&paused, "Rotting Remains", INV);
+    paused.assert_at_drawn_card(INV, rotting_remains::CODE);
     assert_eq!(paused.offered_at(&ward), 0);
 
     let offered = paused.pick(OptionTarget::DrawnEncounterCard);
@@ -180,7 +169,7 @@ fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
         .with_interactive_acknowledge(true)
         .build();
     let paused = TestSession::new(state, TEST_REGISTRIES).play(INV, drawn_to_the_flame::CODE);
-    assert_paused_on(&paused, "Ancient Evils", INV);
+    paused.assert_at_drawn_card(INV, ancient_evils::CODE);
     assert_eq!(paused.state().agenda_doom(), 0);
     assert_eq!(paused.state().investigators[&INV].clues, 0);
 
@@ -208,7 +197,7 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
     let paused = TestSession::new(state, TEST_REGISTRIES)
         .pick(OptionTarget::Agenda)
         .pick(OptionTarget::Agenda);
-    assert_paused_on(&paused, "Ghoul Minion", INV);
+    paused.assert_at_drawn_card(INV, codes::GHOUL_MINION);
     assert!(paused.state().enemies.is_empty());
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
@@ -235,7 +224,7 @@ fn about_to_draw(code: CardCode) -> TestSession {
 #[test]
 fn a_treachery_weakness_drawn_from_a_player_deck_pauses() {
     let paused = about_to_draw(cover_up::CODE).take(&TurnAction::Draw { investigator: INV });
-    assert_paused_on(&paused, "Cover Up", INV);
+    paused.assert_at_drawn_card(INV, cover_up::CODE);
     assert!(paused.state().investigators[&INV].threat_area.is_empty());
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
@@ -246,7 +235,7 @@ fn a_treachery_weakness_drawn_from_a_player_deck_pauses() {
 #[test]
 fn an_enemy_weakness_drawn_from_a_player_deck_pauses() {
     let paused = about_to_draw(mob_enforcer::CODE).take(&TurnAction::Draw { investigator: INV });
-    assert_paused_on(&paused, "Mob Enforcer", INV);
+    paused.assert_at_drawn_card(INV, mob_enforcer::CODE);
     assert!(paused.state().enemies.is_empty());
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
@@ -265,7 +254,7 @@ fn a_weakness_drawn_on_anothers_turn_is_resolved_by_its_drawer() {
         .with_interactive_acknowledge(true)
         .session()
         .resolve(INV2, &dsl::draw_cards(InvestigatorTarget::You, 1_u8));
-    assert_paused_on(&paused, "Cover Up", INV2);
+    paused.assert_at_drawn_card(INV2, cover_up::CODE);
 }
 
 /// Old Book of Lore's searcher *"draws"* the card it finds, so a weakness found
@@ -286,11 +275,9 @@ fn a_treachery_weakness_found_by_a_search_pauses() {
         .session()
         .activate(INV, old_book_of_lore::CODE, 0);
     let searcher = asked.state().investigators[&INV].card_anchor();
-    let paused = asked.pick(searcher).pick(OptionTarget::DeckCard {
-        investigator: INV,
-        index: DeckIndex(0),
-    });
-    assert_paused_on(&paused, "Cover Up", INV);
+    let found = asked.state().deck_card(INV, cover_up::CODE);
+    let paused = asked.pick(searcher).pick(found);
+    paused.assert_at_drawn_card(INV, cover_up::CODE);
 }
 
 /// `glossary/Weakness.md`: *"When an investigator draws a weakness with a

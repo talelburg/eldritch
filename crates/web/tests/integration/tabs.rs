@@ -10,9 +10,7 @@ use game_core::action::{InputResponse, PlayerAction};
 use game_core::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
 };
-use game_core::state::{
-    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
-};
+use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{self, location, seat, TestSession};
 use leptos::prelude::*;
 use leptos::task;
@@ -78,11 +76,7 @@ pub(crate) fn table() -> GameStateBuilder {
 /// and another at the bottom of the discard pile, as the server plays.
 pub(crate) fn daisy_searches_for_a_cultist() -> TestSession {
     let state = table()
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([DAISY, AGNES])
+        .at_encounter_draw([DAISY, AGNES])
         .with_encounter_deck(["01171", "01166", "01169", "01160"])
         .with_encounter_discard(["01169", "01167"])
         .with_interactive_acknowledge(true)

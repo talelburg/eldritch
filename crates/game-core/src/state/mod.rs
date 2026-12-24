@@ -52,8 +52,8 @@ pub use continuation::{
     NativeTailFrame, PendingResults, PhaseStep, PlayFromHandFrame, ResolutionCandidate,
     ResolvedTest, ScenarioEndDisposition, ScenarioEndFrame, ScenarioEndStep, ScenarioSetupFrame,
     ScenarioSetupStep, SkillTestFollowUp, SkillTestPosition, SkillTestStep, SlotDiscardFrame,
-    SpawnCandidates, SpawnChoiceFrame, St7Result, SubstitutionPromptFrame, TailSource, TestToken,
-    TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
+    SpawnCandidates, SpawnChoiceFrame, St7Result, SubstitutionPromptFrame, SurgeChain, TailSource,
+    TestToken, TiedEngagement, TimingMode, TimingPointFrame, TimingPointWindowFrame, TimingSub,
     TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Verdict, WaitingWeaknessesFrame,
 };
 pub use counter::Counter;

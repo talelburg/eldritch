@@ -8,7 +8,6 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::test_support::{self, MockRegistry};
@@ -24,22 +23,12 @@ const SURGE_PROBE: &str = "_dc_surge_probe";
 fn probe_registries() -> Registries {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
-            .with_card(CardMetadata {
-                code: SURGE_PROBE.into(),
-                name: "Surge Probe".to_owned(),
-                text: Some("Surge. (Probe; not a printed card.)".to_owned()),
-                traits: Vec::new(),
-                back_name: None,
-                back_text: None,
-                pack_code: "_dc".to_owned(),
-                weakness: None,
-                is_unique: false,
-                kind: CardKind::Treachery {
-                    surge: true,
-                    peril: false,
-                    quantity: 1,
-                },
-            })
+            .with_card(test_support::test_treachery_card(
+                SURGE_PROBE,
+                "Surge Probe",
+                "Surge. (Probe; not a printed card.)",
+                true,
+            ))
             .over(&cards::TEST_REGISTRY)
     });
     Registries {
@@ -78,7 +67,7 @@ fn assert_shows_the_surged_pair(root: &Element) {
             .parse()
             .expect("a number")
     };
-    assert!(opacity(".drawn-card-previous") < 1.0, "dimmed");
+    assert!(opacity(".drawn-card-surged-from") < 1.0, "dimmed");
     assert!((opacity(".drawn-card-current") - 1.0).abs() < f64::EPSILON);
     assert_in_order_within_the_box(root, "the page");
 }
@@ -89,13 +78,13 @@ fn assert_shows_the_surged_pair(root: &Element) {
 fn assert_in_order_within_the_box(root: &Element, at: &str) {
     let rect = |sel| common::rect(root, sel);
     let frame = rect(".drawn-card");
-    let previous = rect(".drawn-card-previous .card-image");
+    let surged_from = rect(".drawn-card-surged-from .card-image");
     let arrow = rect(".drawn-card-surge");
     let current = rect(".drawn-card-current .card-image");
     let edges = [
         frame.left(),
-        previous.left(),
-        previous.right(),
+        surged_from.left(),
+        surged_from.right(),
         arrow.left(),
         arrow.right(),
         current.left(),
@@ -196,7 +185,7 @@ const ALONE: f64 = 300.0;
 async fn the_pair_shrinks_to_fit_a_narrow_screen() {
     let board = reconnected_at_the_surge_draw().await;
     let widths = |page: &Element| {
-        [".drawn-card-previous img", ".drawn-card-current img"]
+        [".drawn-card-surged-from img", ".drawn-card-current img"]
             .map(|sel| common::rect(page, sel).width())
     };
 
@@ -209,8 +198,11 @@ async fn the_pair_shrinks_to_fit_a_narrow_screen() {
     .await;
     common::in_a_window(&board, (375, 667), |page| {
         assert_on_a_phone(page);
-        let [previous, current] = widths(page);
-        assert!((previous - current).abs() < 1.0, "{previous}, {current}");
+        let [surged_from, current] = widths(page);
+        assert!(
+            (surged_from - current).abs() < 1.0,
+            "{surged_from}, {current}"
+        );
         assert!(current > 80.0 && current < ALONE, "{current}");
     })
     .await;

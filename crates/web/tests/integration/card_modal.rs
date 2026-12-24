@@ -7,9 +7,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use game_core::state::{
-    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, UseKind,
-};
+use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, UseKind};
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, Printed, Seat, TestSession,
 };
@@ -22,6 +20,7 @@ use crate::common::{self, Harness};
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HERE: LocationId = LocationId(10);
+const ATTIC: LocationId = LocationId(11);
 const ROLAND: &str = "01001";
 
 const OLD_BOOK_OF_LORE: &str = "01031";
@@ -398,12 +397,8 @@ async fn scrying_the_encounter_deck_shows_encounter_cards_by_name_and_text() {
 async fn mysterious_chanting_shows_each_piles_cultists_in_a_row_under_its_name() {
     let session = table(roland(&[GUTS]))
         // Empty, so the Acolyte has somewhere to spawn.
-        .with_location(location(LocationId(11)))
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV])
+        .with_location(location(ATTIC))
+        .at_encounter_draw([INV])
         .with_encounter_deck([
             MYSTERIOUS_CHANTING,
             ACOLYTE,

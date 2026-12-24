@@ -1324,8 +1324,8 @@ a { color: var(--accent); }
    border. On a screen narrower than that, the two cards share what is left. */
 .drawn-card--surged { box-sizing: border-box; width: calc(600px + 6.4rem + 4px); }
 .drawn-card-pair { align-self: stretch; display: flex; align-items: center; gap: 0.5rem; }
-.drawn-card-pair > :is(.drawn-card-previous, .drawn-card-current) { flex: 1 1 0; min-width: 0; }
-.drawn-card-previous { opacity: 0.6; }
+.drawn-card-pair > :is(.drawn-card-surged-from, .drawn-card-current) { flex: 1 1 0; min-width: 0; }
+.drawn-card-surged-from { opacity: 0.6; }
 .drawn-card-surge {
     flex: none; width: 3rem; display: flex; flex-direction: column; align-items: center;
     font-size: 0.85rem; font-weight: bold; color: var(--accent);

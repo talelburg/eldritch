@@ -68,6 +68,7 @@ use crate::state::{
     DamageSource, DeckIndex, DiscardIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
     EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
     Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, SkillTestFollowUp, Status,
+    SurgeChain,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -1548,8 +1549,10 @@ fn apply_draw_encounter_card(
     node: &Effect,
 ) -> EngineOutcome {
     let drawer = eval_ctx.controller;
-    let drawn = match source {
-        EncounterDrawSource::TopOfDeck => encounter::draw_encounter_top(cx),
+    match source {
+        EncounterDrawSource::TopOfDeck => {
+            encounter::draw_encounter_card(cx, drawer, SurgeChain::START)
+        }
         EncounterDrawSource::SearchDeckAndDiscard(filter) => {
             let found = match pick_searched_encounter_card(cx, &eval_ctx, filter) {
                 Grounded::Picked(found) => Some(found),
@@ -1562,63 +1565,58 @@ fn apply_draw_encounter_card(
                 }
             };
             let taken = found.map(|card| match card {
-                SearchedEncounterCard::InDeck(index) => cx
+                OptionTarget::EncounterDeckCard { index } => cx
                     .state
                     .encounter_deck
-                    .remove(index)
+                    .remove(index.to_usize())
                     .expect("apply_draw_encounter_card: the card found is in the deck"),
-                SearchedEncounterCard::InDiscard(index) => cx.state.encounter_discard.remove(index),
+                OptionTarget::EncounterDiscardCard { index } => {
+                    cx.state.encounter_discard.remove(index.to_usize())
+                }
+                other => unreachable!(
+                    "apply_draw_encounter_card: a search of the encounter piles offers only their \
+                     cards, got {other:?}"
+                ),
             });
             // `glossary/Search.md`: "If an effect searches an entire deck, the
             // deck must be shuffled upon completion of the search."
             encounter::shuffle_encounter_deck(cx);
-            taken
+            match taken {
+                Some(code) => {
+                    encounter::resolve_encounter_deck_card(cx, drawer, code, SurgeChain::START)
+                }
+                None => EngineOutcome::Done,
+            }
         }
-    };
-    match drawn {
-        Some(code) => encounter::resolve_encounter_deck_card(cx, drawer, code),
-        None => EngineOutcome::Done,
     }
-}
-
-/// Where a card an encounter search found sits, by its index in the pile as
-/// the game state stores it.
-#[derive(Debug, Clone, Copy)]
-enum SearchedEncounterCard {
-    InDeck(usize),
-    InDiscard(usize),
 }
 
 /// Have the controller pick a card passing `filter` from the encounter deck and
 /// the encounter discard pile, each different card offered once per pile: the
 /// copy nearest its top. The deck's come first, and each pile's from its top.
+/// Gives the picked card's anchor, which says where in which pile it is.
 fn pick_searched_encounter_card(
     cx: &Cx,
     eval_ctx: &EvalContext,
     filter: &CardFilter,
-) -> Grounded<SearchedEncounterCard> {
+) -> Grounded<OptionTarget> {
     let eligible = |code: &CardCode| card_registry::card_matches(cx.cards, code, filter);
     let in_deck = first_of_each_code(cx.state.encounter_deck.iter().enumerate(), eligible);
     let in_discard = first_of_each_code(
         cx.state.encounter_discard.iter().enumerate().rev(),
         eligible,
     );
-    let candidates: Vec<SearchedEncounterCard> = in_deck
+    let deck_anchors = in_deck
         .into_iter()
-        .map(SearchedEncounterCard::InDeck)
-        .chain(in_discard.into_iter().map(SearchedEncounterCard::InDiscard))
-        .collect();
-    let anchors: Vec<OptionTarget> = candidates
-        .iter()
-        .map(|card| match card {
-            SearchedEncounterCard::InDeck(index) => OptionTarget::EncounterDeckCard {
-                index: DeckIndex::new(*index),
-            },
-            SearchedEncounterCard::InDiscard(index) => OptionTarget::EncounterDiscardCard {
-                index: DiscardIndex::new(*index),
-            },
-        })
-        .collect();
+        .map(|index| OptionTarget::EncounterDeckCard {
+            index: DeckIndex::new(index),
+        });
+    let discard_anchors = in_discard
+        .into_iter()
+        .map(|index| OptionTarget::EncounterDiscardCard {
+            index: DiscardIndex::new(index),
+        });
+    let anchors: Vec<OptionTarget> = deck_anchors.chain(discard_anchors).collect();
     match choice::resolve_card_choice(
         cx.state,
         cx.cards,
@@ -1628,7 +1626,7 @@ fn pick_searched_encounter_card(
         Answerer::Controller,
         "Search: choose a card to draw",
     ) {
-        Grounded::Picked(i) => Grounded::Picked(candidates[i]),
+        Grounded::Picked(i) => Grounded::Picked(anchors[i].clone()),
         Grounded::Empty => Grounded::Empty,
         Grounded::Suspend(suspension) => Grounded::Suspend(suspension),
     }

@@ -28,7 +28,8 @@ use game_core::state::{
     UseKind,
 };
 use game_core::test_support::{
-    self, location, seat, uses, BoardLookup as _, SeatCard, TestSession,
+    self, encounter_deck_card, encounter_discard_card, location, seat, uses, BoardLookup as _,
+    SeatCard, TestSession,
 };
 use leptos::prelude::*;
 use leptos::task;
@@ -223,13 +224,6 @@ fn daisys_hand_card(hand_index: u8) -> OptionTarget {
     OptionTarget::HandCard {
         investigator: DAISY,
         hand_index,
-    }
-}
-
-/// The anchor of the card `index` from the top of the encounter deck.
-fn encounter_deck_card(index: usize) -> OptionTarget {
-    OptionTarget::EncounterDeckCard {
-        index: DeckIndex::new(index),
     }
 }
 
@@ -635,15 +629,7 @@ async fn a_scry_of_the_encounter_deck_names_the_cards_only_to_the_scriers_holder
 async fn a_search_of_the_encounter_piles_names_the_card_only_to_the_drawers_holder() {
     let mut table = Table::at(&tabs::daisy_searches_for_a_cultist()).await;
 
-    table
-        .pick(
-            SAM,
-            DAISY,
-            OptionTarget::EncounterDiscardCard {
-                index: DiscardIndex::new(0),
-            },
-        )
-        .await;
+    table.pick(SAM, DAISY, encounter_discard_card(0)).await;
 
     let sam = table.sam.log_text();
     assert!(

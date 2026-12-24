@@ -11,9 +11,9 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::{CardKind, CardMetadata};
+use card_dsl::card_data::CardMetadata;
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{InputRequest, Registries};
+use game_core::engine::{InputRequest, OptionTarget, Registries};
 use game_core::state::investigator::InvestigatorId;
 use game_core::state::{
     GameState, GameStateBuilder, LocationId, MythosPhaseFrame, MythosResume, Phase,
@@ -118,19 +118,40 @@ pub(crate) fn watching(you: AccountId, session: &TestSession) -> ClientState {
 /// Daisy has drawn Ancient Evils 01166 in the Mythos phase, and the game waits
 /// for Sam to resolve it.
 pub(crate) fn daisy_drew_ancient_evils() -> TestSession {
-    daisy_draws(&["01166"], cards::TEST_REGISTRIES)
+    daisy_draws(&["01166"], &[], cards::TEST_REGISTRIES)
 }
 
 /// Daisy has drawn [`FIRST_SURGE`] in the Mythos phase, with [`SECOND_SURGE`]
 /// and then Ancient Evils 01166 under it, and the game waits for Sam to resolve
 /// it. Resolving each of the two draws the next.
 pub(crate) fn daisy_drew_the_first_of_two_surges() -> TestSession {
-    daisy_draws(&[FIRST_SURGE, SECOND_SURGE, "01166"], surge_registries())
+    daisy_draws(
+        &[FIRST_SURGE, SECOND_SURGE, "01166"],
+        &[],
+        surge_registries(),
+    )
 }
 
-/// Daisy has drawn the top card of `encounter_deck` in the Mythos phase, with
-/// Agnes still to draw.
-fn daisy_draws(encounter_deck: &[&str], registries: Registries) -> TestSession {
+/// Daisy has drawn Mysterious Chanting 01171 in the Mythos phase with no
+/// Cultist in play, and searches both encounter piles: an Acolyte 01169 is
+/// second of the 3 cards in the deck, and another is alone in the discard pile.
+/// The game waits for Sam to pick one.
+pub(crate) fn daisy_searches_both_encounter_piles() -> TestSession {
+    daisy_draws(
+        &["01171", "01166", "01169", "01160"],
+        &["01169"],
+        cards::TEST_REGISTRIES,
+    )
+    .pick(OptionTarget::DrawnEncounterCard)
+}
+
+/// Daisy has drawn the top card of `encounter_deck` in the Mythos phase, over
+/// the encounter discard pile `encounter_discard`, with Agnes still to draw.
+fn daisy_draws(
+    encounter_deck: &[&str],
+    encounter_discard: &[&str],
+    registries: Registries,
+) -> TestSession {
     let state = seated()
         .with_registries(registries)
         .with_phase(Phase::Mythos)
@@ -140,6 +161,7 @@ fn daisy_draws(encounter_deck: &[&str], registries: Registries) -> TestSession {
         .with_mythos_draw_remaining([DAISY, AGNES])
         .with_agenda_deck(["01105"])
         .with_encounter_deck(encounter_deck.iter().copied())
+        .with_encounter_discard(encounter_discard.iter().copied())
         .with_interactive_acknowledge(true)
         .build();
     TestSession::new(state, registries).confirm()
@@ -167,20 +189,5 @@ fn surge_registries() -> Registries {
 
 /// A treachery with surge and no ability.
 fn surge_probe(code: &str, name: &str) -> CardMetadata {
-    CardMetadata {
-        code: code.into(),
-        name: name.to_owned(),
-        text: Some("Surge. (Probe; not a printed card.)".to_owned()),
-        traits: Vec::new(),
-        back_name: None,
-        back_text: None,
-        pack_code: "_tt".to_owned(),
-        weakness: None,
-        is_unique: false,
-        kind: CardKind::Treachery {
-            surge: true,
-            peril: false,
-            quantity: 1,
-        },
-    }
+    test_support::test_treachery_card(code, name, "Surge. (Probe; not a printed card.)", true)
 }

@@ -176,7 +176,8 @@ fn result_option(
                 .and_then(|source| OptionTarget::for_live_source(source, state));
             let name = match &target {
                 Some(target) => Some(choice::anchor_label(state, cards, target)),
-                None => resolving_encounter_card(state).map(|code| choice::card_name(cards, code)),
+                None => card_whose_revelation_is_testing(state)
+                    .map(|code| choice::card_name(cards, code)),
             };
             let label = name.map_or_else(
                 || "Result of the test".to_owned(),
@@ -229,7 +230,7 @@ fn result_option(
 /// is never named after a Revelation still resolving further down. `None` too
 /// once the card has left limbo: what runs above the frame then is the spawned
 /// enemy's own ability, not a Revelation.
-fn resolving_encounter_card(state: &GameState) -> Option<&CardCode> {
+fn card_whose_revelation_is_testing(state: &GameState) -> Option<&CardCode> {
     state
         .continuations
         .iter()

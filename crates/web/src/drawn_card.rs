@@ -10,7 +10,7 @@
 //!
 //! A card drawn by a surge comes with the card that surged: that one on the
 //! left, dimmed, then an arrow labelled "Surge", then the card drawn. Every
-//! account sees the pair. It is one previous card at most, however long the
+//! account sees the pair. It is one surged card at most, however long the
 //! chain.
 //!
 //! What shows follows from the live prompt alone, with no latch and no timer: a
@@ -18,7 +18,7 @@
 //! screen. Both codes are read from the client's own state
 //! ([`GameState::resolving_encounter_card`](game_core::state::GameState::resolving_encounter_card)
 //! and
-//! [`GameState::previous_encounter_card`](game_core::state::GameState::previous_encounter_card)),
+//! [`GameState::surged_from`](game_core::state::GameState::surged_from)),
 //! since the anchor carries none.
 //!
 //! The modal is the **sole** surface for its prompt, as the card modal is for a
@@ -47,7 +47,7 @@ pub struct DrawnCard {
     /// The card.
     pub code: CardCode,
     /// The card whose surge drew it, or `None` when no surge did.
-    pub previous: Option<CardCode>,
+    pub surged_from: Option<CardCode>,
     /// The option the Resolve button submits, for the account that answers.
     /// `None` for every other account, which gets no button.
     pub resolve: Option<OptionId>,
@@ -72,7 +72,7 @@ pub fn live_drawn_card(state: &ClientState) -> Option<DrawnCard> {
     Some(DrawnCard {
         drawer: state.investigator_name(drawer),
         code,
-        previous: game.previous_encounter_card().cloned(),
+        surged_from: game.surged_from().cloned(),
         resolve: state.holds(drawer).then_some(option.id),
     })
 }
@@ -112,7 +112,7 @@ pub fn DrawnCardView() -> impl IntoView {
         let DrawnCard {
             drawer,
             code,
-            previous,
+            surged_from,
             resolve,
         } = drawn.get()?;
         let backdrop = resolve.map(|_| {
@@ -131,9 +131,9 @@ pub fn DrawnCardView() -> impl IntoView {
                 </button>
             }
         });
-        let surged = previous.is_some();
-        let cards = match previous {
-            Some(previous) => surged_pair(previous, code).into_any(),
+        let surged = surged_from.is_some();
+        let cards = match surged_from {
+            Some(surged_from) => surged_pair(surged_from, code).into_any(),
             None => card::whole_card_image(code).into_any(),
         };
         Some(view! {
@@ -156,10 +156,10 @@ pub fn DrawnCardView() -> impl IntoView {
 }
 
 /// The card that surged, dimmed, then the "Surge" arrow, then the card it drew.
-fn surged_pair(previous: CardCode, drawn: CardCode) -> impl IntoView {
+fn surged_pair(surged_from: CardCode, drawn: CardCode) -> impl IntoView {
     view! {
         <div class="drawn-card-pair">
-            <div class="drawn-card-previous">{card::whole_card_image(previous)}</div>
+            <div class="drawn-card-surged-from">{card::whole_card_image(surged_from)}</div>
             <div class="drawn-card-surge">
                 <span>"Surge"</span>
                 <span class="drawn-card-arrow">"→"</span>

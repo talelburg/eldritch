@@ -44,8 +44,8 @@ use crate::state::{
     Counter, Difficulty, EncounterDrawFrame, Enemy, EnemyId, EnemyPhaseFrame, EnemyResume,
     FastWindowFrame, FastWindowKind, GameState, HandSizeDiscard, InvestigationPhaseFrame,
     InvestigationResume, Investigator, InvestigatorId, InvestigatorTurnFrame, Location, LocationId,
-    MulliganFrame, Phase, RoundPosition, ScenarioResult, TokenModifiers, UpkeepPhaseFrame,
-    UpkeepResume,
+    MulliganFrame, MythosPhaseFrame, MythosResume, Phase, RoundPosition, ScenarioResult,
+    TokenModifiers, UpkeepPhaseFrame, UpkeepResume,
 };
 
 /// Fluent builder for a [`GameState`].
@@ -547,6 +547,24 @@ impl GameStateBuilder {
             .into(),
         );
         self
+    }
+
+    /// Stage Mythos step 1.4, *"Each investigator draws 1 encounter card."*
+    /// (`Appendix_II_Timing_and_Gameplay.md`), with `drawers` still to draw, the
+    /// first of them asked now.
+    ///
+    /// Sets the Mythos phase, and stages its anchor at
+    /// [`AfterDraws`](MythosResume::AfterDraws) beneath the draw, so play goes on
+    /// to the Investigation phase once the last has drawn. `drawers` are in
+    /// player order, as for
+    /// [`with_mythos_draw_remaining`](Self::with_mythos_draw_remaining). What
+    /// they draw is [`with_encounter_deck`](Self::with_encounter_deck)'s.
+    pub fn at_encounter_draw(self, drawers: impl IntoIterator<Item = InvestigatorId>) -> Self {
+        self.with_phase(Phase::Mythos)
+            .with_phase_anchor(MythosPhaseFrame {
+                resume: MythosResume::AfterDraws,
+            })
+            .with_mythos_draw_remaining(drawers)
     }
 
     /// Stage an [`InvestigatorTurn`](Continuation::InvestigatorTurn) frame

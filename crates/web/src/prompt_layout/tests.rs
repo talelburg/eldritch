@@ -8,8 +8,9 @@ use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
 use crate::drawn_card::DrawnCard;
 use crate::test_table::{
-    daisy_drew_ancient_evils, daisy_drew_the_first_of_two_surges, seen_by, watching, AGNES, ALEX,
-    DAISY, FIRST_SURGE, JO, ROLAND, SAM, SECOND_SURGE, TAL, WENDY,
+    daisy_drew_ancient_evils, daisy_drew_the_first_of_two_surges,
+    daisy_searches_both_encounter_piles, seen_by, watching, AGNES, ALEX, DAISY, FIRST_SURGE, JO,
+    ROLAND, SAM, SECOND_SURGE, TAL, WENDY,
 };
 
 use super::*;
@@ -567,6 +568,53 @@ fn every_other_account_gets_the_searched_area_as_a_row_on_the_searchers_tab() {
     }
 }
 
+/// Mysterious Chanting 01171: *"search the encounter deck and discard pile for
+/// a \[\[Cultist\]\] enemy and draw it."* Sam, who answers for Daisy, gets the
+/// modal with a row for each pile. Every other account gets the encounter deck
+/// face down on her tab, and no modal: the discard pile is open on the board.
+#[test]
+fn a_search_of_both_encounter_piles_gives_the_answerer_two_rows_and_the_rest_a_face_down_deck() {
+    let session = daisy_searches_both_encounter_piles();
+
+    let sam = watching(SAM, &session);
+    let placed = layout_of(&sam);
+    assert_eq!(placed.card_choice, Some(CardChoice::Modal));
+    assert_eq!(placed.choice_row_on(DAISY), None);
+    let modal = card_modal::live_card_modal(&sam).expect("Sam's modal");
+    let rows: Vec<_> = modal
+        .shown
+        .iter()
+        .map(|row| {
+            let codes: Vec<&str> = row.cards.iter().map(|card| card.code.as_str()).collect();
+            (row.label, codes)
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (Some("Encounter deck"), vec!["01169"]),
+            (Some("Discard pile"), vec!["01169"]),
+        ]
+    );
+
+    let row = ChoiceRow {
+        caption: "being searched: 3 cards".to_owned(),
+        cards: RowCards::Deck(CardBack::Encounter),
+    };
+    for you in [TAL, JO, ALEX] {
+        let state = watching(you, &session);
+        assert_eq!(
+            layout_of(&state).card_choice,
+            Some(CardChoice::Row {
+                tab: DAISY,
+                row: row.clone(),
+            }),
+            "{you:?}",
+        );
+        assert_eq!(card_modal::live_card_modal(&state), None, "{you:?}");
+    }
+}
+
 /// A prompt that is no card choice places neither the modal nor a row.
 #[test]
 fn a_prompt_choosing_no_card_places_no_card_choice() {
@@ -584,7 +632,7 @@ fn the_account_answering_for_the_drawer_gets_the_drawn_card_with_resolve() {
         Some(DrawnCard {
             drawer: "Daisy Walker".to_owned(),
             code: CardCode::new("01166"),
-            previous: None,
+            surged_from: None,
             resolve: Some(OptionId(0)),
         })
     );
@@ -605,7 +653,7 @@ fn every_other_account_gets_the_drawn_card_with_no_button() {
             Some(DrawnCard {
                 drawer: "Daisy Walker".to_owned(),
                 code: CardCode::new("01166"),
-                previous: None,
+                surged_from: None,
                 resolve: None,
             }),
             "{you:?}"
@@ -640,7 +688,7 @@ fn every_account_gets_the_card_that_surged_beside_the_one_it_drew() {
             Some(DrawnCard {
                 drawer: "Daisy Walker".to_owned(),
                 code: CardCode::new(SECOND_SURGE),
-                previous: Some(CardCode::new(FIRST_SURGE)),
+                surged_from: Some(CardCode::new(FIRST_SURGE)),
                 resolve,
             }),
             "{you:?}"
@@ -653,7 +701,7 @@ fn a_card_that_will_surge_is_shown_alone_until_it_has() {
     let state = watching(SAM, &daisy_drew_the_first_of_two_surges());
     let drawn = layout_of(&state).drawn_card.expect("the drawn card");
     assert_eq!(drawn.code, CardCode::new(FIRST_SURGE));
-    assert_eq!(drawn.previous, None);
+    assert_eq!(drawn.surged_from, None);
 }
 
 /// Only the card just before is shown: the first of the three is gone.
@@ -667,7 +715,11 @@ fn the_third_card_of_a_surge_chain_is_shown_beside_the_second() {
             .drawn_card
             .expect("the drawn card");
         assert_eq!(drawn.code, CardCode::new("01166"), "{you:?}");
-        assert_eq!(drawn.previous, Some(CardCode::new(SECOND_SURGE)), "{you:?}");
+        assert_eq!(
+            drawn.surged_from,
+            Some(CardCode::new(SECOND_SURGE)),
+            "{you:?}"
+        );
     }
 }
 

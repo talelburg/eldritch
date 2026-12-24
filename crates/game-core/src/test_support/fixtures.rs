@@ -26,11 +26,11 @@ use crate::engine::{
     ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, PickCount, Responder,
 };
 use crate::state::{
-    CardInPlay, CardInstanceId, Continuation, ContinuationStack, DifficultyBasis, EffectOrigin,
-    EncounterCardFrame, EncounterCardStep, EncounterDisposition, Enemy, EnemyId, GameState,
-    InFlightSkillTest, InPlayState, Investigator, InvestigatorId, Location, LocationId, Owner,
-    ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep, Skills, Status,
-    TestToken, Verdict,
+    CardInPlay, CardInstanceId, Continuation, ContinuationStack, DeckIndex, DifficultyBasis,
+    DiscardIndex, EffectOrigin, EncounterCardFrame, EncounterCardStep, EncounterDisposition, Enemy,
+    EnemyId, GameState, InFlightSkillTest, InPlayState, Investigator, InvestigatorId, Location,
+    LocationId, Owner, ResolvedTest, SkillKind, SkillTestFollowUp, SkillTestId, SkillTestStep,
+    Skills, Status, SurgeChain, TestToken, Verdict,
 };
 use crate::test_support;
 
@@ -98,6 +98,32 @@ pub fn test_card_metadata(code: impl Into<CardCode>, name: &str, kind: CardKind)
         weakness: None,
         is_unique: false,
         kind,
+    }
+}
+
+/// Metadata for a synthetic treachery `code` named `name` that prints `text`,
+/// with the surge keyword if `surge`.
+///
+/// Metadata only, as [`test_card_metadata`]'s is: what its Revelation does is
+/// the abilities the test registers for it.
+#[must_use]
+pub fn test_treachery_card(
+    code: impl Into<CardCode>,
+    name: &str,
+    text: &str,
+    surge: bool,
+) -> CardMetadata {
+    CardMetadata {
+        text: Some(text.to_owned()),
+        ..test_card_metadata(
+            code,
+            name,
+            CardKind::Treachery {
+                surge,
+                peril: false,
+                quantity: 1,
+            },
+        )
     }
 }
 
@@ -273,8 +299,24 @@ pub fn test_encounter_card(
         step: EncounterCardStep::InLimbo,
         revelation_resolved: false,
         surges: false,
-        chain_length: 1,
-        previous: None,
+        surge_chain: SurgeChain::START,
+    }
+}
+
+/// The anchor of the card `index` cards below the top of the encounter deck.
+#[must_use]
+pub fn encounter_deck_card(index: usize) -> OptionTarget {
+    OptionTarget::EncounterDeckCard {
+        index: DeckIndex::new(index),
+    }
+}
+
+/// The anchor of the card `index` cards above the bottom of the encounter
+/// discard pile.
+#[must_use]
+pub fn encounter_discard_card(index: usize) -> OptionTarget {
+    OptionTarget::EncounterDiscardCard {
+        index: DiscardIndex::new(index),
     }
 }
 

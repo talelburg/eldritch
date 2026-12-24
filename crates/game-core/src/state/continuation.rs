@@ -2859,8 +2859,9 @@ pub enum HunterChoice {
 /// Each answer engages the head's chosen investigator and drops the head. The
 /// frame pops once the queue is empty, and the frame beneath continues, for
 /// example the spawned enemy's [`EncounterCard`](Continuation::EncounterCard)
-/// frame, which reads its surge, the Enemy-phase anchor's hunter cursor, the Upkeep anchor at 4.4, the move's
-/// `LeftLocation` cells, or a native's [`NativeTail`](Continuation::NativeTail).
+/// frame, which reads its surge, the Enemy-phase anchor's hunter cursor, the
+/// Upkeep anchor at 4.4, the move's `LeftLocation` cells, or a native's
+/// [`NativeTail`](Continuation::NativeTail).
 /// The frame holds only the picks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -3832,7 +3833,8 @@ pub struct MulliganFrame {
     pub remaining: Vec<InvestigatorId>,
 }
 
-/// The Mythos step-1.4 encounter-draw loop (Rules Reference p.24).
+/// The Mythos step-1.4 encounter-draw loop
+/// (`Appendix_II_Timing_and_Gameplay.md`).
 ///
 /// `remaining[0]` is the investigator currently prompted to draw; the queue
 /// is the Active investigators in [player order](crate::engine::player_order).
@@ -3841,7 +3843,8 @@ pub struct MulliganFrame {
 /// above this one, with each card its surge draws. The loop then moves on to
 /// the next drawer, and pops when drained, at which point the post-1.4
 /// `MythosAfterDraws` window opens. While present, the engine rejects every
-/// non-`ResolveInput` action. Read the head drawer via [`GameState::current_encounter_drawer`](crate::state::game_state::GameState::current_encounter_drawer).
+/// non-`ResolveInput` action. Read the head drawer via
+/// [`GameState::current_encounter_drawer`](crate::state::game_state::GameState::current_encounter_drawer).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncounterDrawFrame {
     /// Active investigators whose draw isn't finished, in player order; front
@@ -3910,11 +3913,26 @@ pub struct EncounterCardFrame {
     /// Whether the card surges: its printed keyword, set at the draw and read
     /// once the card has resolved.
     pub surges: bool,
-    /// How many cards this chain of surges has drawn, this one included: 1 for
-    /// a card no surge drew. Capped at [`MAX_SURGE_CHAIN`](crate::engine).
-    pub chain_length: usize,
+    /// Where the card stands in its chain of surges.
+    pub surge_chain: SurgeChain,
+}
+
+/// Where a drawn encounter card stands in its chain of surges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurgeChain {
+    /// How many cards the chain has drawn, this one included: 1 for a card no
+    /// surge drew. Capped at [`MAX_SURGE_CHAIN`](crate::engine).
+    pub length: usize,
     /// The card whose surge drew this one, or `None` for a card no surge drew.
-    pub previous: Option<CardCode>,
+    pub surged_from: Option<CardCode>,
+}
+
+impl SurgeChain {
+    /// A card no surge drew.
+    pub const START: Self = Self {
+        length: 1,
+        surged_from: None,
+    };
 }
 
 impl EncounterCardFrame {

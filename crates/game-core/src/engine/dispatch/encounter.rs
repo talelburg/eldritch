@@ -18,8 +18,8 @@ use crate::event::Event;
 use crate::state::{
     AcknowledgeDrawFrame, EncounterCardFrame, EncounterCardStep, EncounterDisposition,
     EncounterDrawFrame, EncounterDrawStep, Enemy, FastWindowKind, GameState, InvestigatorId,
-    Location, LocationId, Owner, PhaseStep, SpawnCandidates, SpawnChoiceFrame, SpawnSite, Status,
-    TiedEngagement, Zone,
+    Location, LocationId, Owner, PhaseStep, SpawnCandidates, SpawnChoiceFrame, SpawnSite,
+    SurgeChain, TiedEngagement, Zone,
 };
 
 /// Hard cap on a chain of surges, however it started. It exists purely to
@@ -106,22 +106,6 @@ pub(crate) fn resolve_encounter_card(
     resolve_card_in_chain(cx, investigator, code, metadata, owner, SurgeChain::START)
 }
 
-/// Where a drawn card stands in its chain of surges.
-struct SurgeChain {
-    /// How many cards the chain has drawn, this one included.
-    length: usize,
-    /// The card whose surge drew this one.
-    previous: Option<CardCode>,
-}
-
-impl SurgeChain {
-    /// A card no surge drew.
-    const START: Self = Self {
-        length: 1,
-        previous: None,
-    };
-}
-
 /// [`resolve_encounter_card`] for a card at `chain`'s place in its chain.
 fn resolve_card_in_chain(
     cx: &mut Cx,
@@ -173,8 +157,7 @@ fn resolve_card_in_chain(
         step: EncounterCardStep::InLimbo,
         revelation_resolved: false,
         surges: metadata.surge(),
-        chain_length: chain.length,
-        previous: chain.previous,
+        surge_chain: chain,
     });
     emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code });
     if cx.state.interactive_acknowledge {
@@ -186,8 +169,8 @@ fn resolve_card_in_chain(
 }
 
 /// Have `investigator` draw the top card of the encounter deck at `chain`'s
-/// place in its chain, and push its resolution: the draw of the Mythos phase
-/// and of a surge.
+/// place in its chain, and push its resolution: the draw of the Mythos phase, of
+/// a surge, and of an effect that draws the top card.
 ///
 /// With the encounter deck and its discard both empty, a state no rule defines,
 /// nothing is drawn and nothing is pushed.
@@ -196,31 +179,23 @@ fn resolve_card_in_chain(
 /// after the card has left the deck. `apply_via` restores the pre-apply
 /// snapshot (deck, discard, RNG, the stack) on `Rejected`, so the drawn card
 /// returns to `encounter_deck`.
-fn draw_encounter_card(
+pub(crate) fn draw_encounter_card(
     cx: &mut Cx,
     investigator: InvestigatorId,
     chain: SurgeChain,
 ) -> EngineOutcome {
     match draw_encounter_top(cx) {
-        Some(code) => resolve_deck_card_in_chain(cx, investigator, code, chain),
+        Some(code) => resolve_encounter_deck_card(cx, investigator, code, chain),
         None => EngineOutcome::Done,
     }
 }
 
 /// [`resolve_encounter_card`] for a card drawn from the encounter deck or its
-/// discard pile, by code: the draw effect's and a native's
+/// discard pile, by code, at `chain`'s place in its chain: a surge's, the draw
+/// effect's and a native's
 /// ([`NativeCx::resolve_encounter_card`](crate::engine::NativeCx::resolve_encounter_card)).
 /// `Rejected` for a code the card registry doesn't know.
 pub(crate) fn resolve_encounter_deck_card(
-    cx: &mut Cx,
-    investigator: InvestigatorId,
-    code: CardCode,
-) -> EngineOutcome {
-    resolve_deck_card_in_chain(cx, investigator, code, SurgeChain::START)
-}
-
-/// [`resolve_encounter_deck_card`] for a card at `chain`'s place in its chain.
-fn resolve_deck_card_in_chain(
     cx: &mut Cx,
     investigator: InvestigatorId,
     code: CardCode,
@@ -280,14 +255,13 @@ pub(super) fn resume_acknowledge_draw(cx: &mut Cx, response: &InputResponse) -> 
 ///
 /// Revelation effects on enemies (rare, but printed on some encounter enemies
 /// — e.g. Coven Initiate 05090's "Revelation - Discard the top 2 cards of the
-/// encounter deck. …") fire BEFORE the enemy spawns into play, per Rules
-/// Reference p.24 ("1.4 Each investigator draws 1 encounter card"): "3.
-/// Resolve the revelation ability on the drawn card." then "4. If the card is
-/// an enemy, spawn it following any spawn instruction the card bears." The
-/// spawn happens at disposal, after the condition's sequence has drained. The
-/// drawing investigator controls the
-/// Revelation; the card is the frame's `owner`'s — the encounter deck's, or the
-/// bearer's for a drawn weakness.
+/// encounter deck. …") fire BEFORE the enemy spawns into play, per
+/// `Appendix_II_Timing_and_Gameplay.md` step 1.4: *"3. Resolve the revelation
+/// ability on the drawn card."* then *"4. If the card is an enemy, spawn it
+/// following any spawn instruction the card bears."* The spawn happens at
+/// disposal, after the condition's sequence has drained. The drawing
+/// investigator controls the Revelation; the card is the frame's `owner`'s —
+/// the encounter deck's, or the bearer's for a drawn weakness.
 ///
 /// Nothing resolves for a weakness elimination has already taken off the frame
 /// and removed from the game: the game has ended for its bearer.
@@ -769,9 +743,9 @@ pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
 /// deck directly or after the reshuffle). Returns `None` when both
 /// the deck and the discard are empty, a state no rule defines: the
 /// Rules Reference covers only the empty deck ("shuffle the encounter
-/// discard pile back into the encounter deck"). Every caller then draws
+/// discard pile back into the encounter deck"). The draw then draws
 /// nothing.
-pub(crate) fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
+fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
     if cx.state.encounter_deck.is_empty() {
         if cx.state.encounter_discard.is_empty() {
             return None;
@@ -785,10 +759,10 @@ pub(crate) fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
 /// A card-local native reaches it as
 /// [`NativeCx::take_encounter_top`](crate::engine::NativeCx::take_encounter_top).
 ///
-/// Unlike the encounter draw (`draw_encounter_top`), this never reshuffles the discard into an
-/// empty deck: a deck search (Rise of the Ghouls 01106) discards what it takes,
-/// and a reshuffle would feed those discards back into the search. The caller
-/// owns the card it takes and must put it somewhere, as
+/// Unlike the encounter draw (`draw_encounter_top`), this never reshuffles the
+/// discard into an empty deck: a deck search (Rise of the Ghouls 01106) discards
+/// what it takes, and a reshuffle would feed those discards back into the
+/// search. The caller owns the card it takes and must put it somewhere, as
 /// [`discard_drawn_card`](crate::engine::board::discard_drawn_card)
 /// does for a miss.
 pub(crate) fn take_encounter_top(cx: &mut Cx) -> Option<CardCode> {
@@ -859,7 +833,9 @@ fn drive_encounter_draw_owned(
     mut frame: EncounterDrawFrame,
 ) -> Step<EncounterDrawFrame> {
     frame.remaining.remove(0);
-    frame.remaining.retain(|&id| is_active(cx.state, id));
+    frame
+        .remaining
+        .retain(|&id| cursor::is_active(cx.state, id));
     if !frame.remaining.is_empty() {
         frame.step = EncounterDrawStep::AwaitConfirm;
         return Step::Suspend(frame);
@@ -872,14 +848,6 @@ fn drive_encounter_draw_owned(
         "open_fast_window(MythosAfterDraws) unexpectedly suspended; this window has no suspending continuation",
     );
     Step::Done(EngineOutcome::Done)
-}
-
-/// Whether `investigator` is still in the game.
-fn is_active(state: &GameState, investigator: InvestigatorId) -> bool {
-    state
-        .investigators
-        .get(&investigator)
-        .is_some_and(|inv| inv.status == Status::Active)
 }
 
 /// Step the [`EncounterCard`](crate::state::Continuation::EncounterCard) frame
@@ -920,11 +888,11 @@ fn drive_encounter_card_owned(cx: &mut Cx, frame: EncounterCardFrame) -> Step<En
 ///
 /// When the chain would pass [`MAX_SURGE_CHAIN`].
 fn read_surge(cx: &mut Cx, frame: &EncounterCardFrame) -> EngineOutcome {
-    if !frame.surges || !is_active(cx.state, frame.investigator) {
+    if !frame.surges || !cursor::is_active(cx.state, frame.investigator) {
         return EngineOutcome::Done;
     }
     assert!(
-        frame.chain_length < MAX_SURGE_CHAIN,
+        frame.surge_chain.length < MAX_SURGE_CHAIN,
         "read_surge: a chain of surges never exceeds MAX_SURGE_CHAIN ({MAX_SURGE_CHAIN}) for \
          investigator {:?}. A deck of nothing but surging treacheries never runs out, because each \
          is discarded before the next draw reshuffles the discard: a malformed encounter deck, not \
@@ -935,8 +903,8 @@ fn read_surge(cx: &mut Cx, frame: &EncounterCardFrame) -> EngineOutcome {
         cx,
         frame.investigator,
         SurgeChain {
-            length: frame.chain_length + 1,
-            previous: Some(frame.card.clone()),
+            length: frame.surge_chain.length + 1,
+            surged_from: Some(frame.card.clone()),
         },
     )
 }

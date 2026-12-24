@@ -1196,8 +1196,10 @@ fn run_mythos_draws(cx: &mut Cx) -> EngineOutcome {
     // 1.4 Each investigator draws 1 encounter card.
     enter_round_position(cx, RoundPosition::EncounterDraws);
     set_mythos_resume(cx, MythosResume::AfterDraws);
-    // Per Rules Reference p.10 (Elimination), eliminated investigators (Defeated,
-    // Resigned) do not draw — seed Active only.
+    // Eliminated investigators (Defeated, Resigned) do not draw, so only the
+    // Active are seeded. `glossary/Elimination.md`: *"The only manner in which
+    // eliminated investigators interact with the game is when establishing "per
+    // investigator" values"*.
     let remaining = cursor::player_order(cx.state);
     if remaining.is_empty() {
         // No Active drawers: open + auto-skip the post-1.4 window inline (its

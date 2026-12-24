@@ -194,10 +194,10 @@ pub fn resolve_lead_tie<T: Clone>(
 ///
 /// Each of `anchors` names one offered card by its position
 /// ([`OptionTarget::DeckCard`], [`OptionTarget::EncounterDeckCard`],
-/// [`OptionTarget::DiscardCard`] or [`OptionTarget::EncounterDiscardCard`]), and its label is the card's name, derived
-/// from that anchor. `area` names the cards the choice is made among, such as
-/// the top 3 of a deck being searched, and it rides on the request as its
-/// target. A host renders the offered cards in its card modal, and reads the
+/// [`OptionTarget::DiscardCard`] or [`OptionTarget::EncounterDiscardCard`]), and
+/// its label is the card's name, derived from that anchor. `area` names the
+/// cards the choice is made among, such as the top 3 of a deck being searched,
+/// and it rides on the request as its target. A host renders the offered cards in its card modal, and reads the
 /// area's other cards from its own state (ADR 0011). The prompt stays a
 /// [`Selection`](PromptNature::Selection) (ADR 0015).
 ///

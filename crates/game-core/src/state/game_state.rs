@@ -988,10 +988,11 @@ impl GameState {
     /// [resolving encounter card](Self::resolving_encounter_card). `None` when
     /// no surge drew it, or no drawn encounter card is resolving.
     #[must_use]
-    pub fn previous_encounter_card(&self) -> Option<&CardCode> {
+    pub fn surged_from(&self) -> Option<&CardCode> {
         self.continuations
             .topmost_of::<EncounterCardFrame>()?
-            .previous
+            .surge_chain
+            .surged_from
             .as_ref()
     }
 

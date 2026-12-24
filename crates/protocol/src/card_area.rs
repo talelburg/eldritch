@@ -11,6 +11,7 @@
 
 use game_core::engine::{InputRequest, OptionTarget};
 use game_core::state::investigator::InvestigatorId;
+use game_core::state::{DeckIndex, DiscardIndex};
 
 /// The cards a card choice is made among, read from the prompt's area anchor.
 ///
@@ -57,13 +58,14 @@ pub enum CardArea {
 /// Where in a [`CardArea`] a card is: which pile, and how far into it.
 ///
 /// The pile is part of it because an area can span two
-/// ([`CardArea::SearchedEncounterDeckAndDiscard`]), each counted from 0.
+/// ([`CardArea::SearchedEncounterDeckAndDiscard`]), each counted from its own
+/// end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardPosition {
-    /// In the area's deck, 0 being the top card.
-    InDeck(usize),
-    /// In the area's discard pile, 0 being the bottom card.
-    InDiscard(usize),
+    /// In the area's deck.
+    InDeck(DeckIndex),
+    /// In the area's discard pile.
+    InDiscard(DiscardIndex),
 }
 
 impl CardArea {
@@ -149,9 +151,9 @@ impl CardArea {
             OptionTarget::DeckCard {
                 investigator,
                 index,
-            } if self.investigator() == Some(*investigator) => Some(index.to_usize()),
+            } if self.investigator() == Some(*investigator) => Some(*index),
             OptionTarget::EncounterDeckCard { index } if self.investigator().is_none() => {
-                Some(index.to_usize())
+                Some(*index)
             }
             _ => None,
         };
@@ -159,9 +161,9 @@ impl CardArea {
             OptionTarget::DiscardCard {
                 investigator,
                 index,
-            } if self.investigator() == Some(*investigator) => Some(index.to_usize()),
+            } if self.investigator() == Some(*investigator) => Some(*index),
             OptionTarget::EncounterDiscardCard { index } if self.investigator().is_none() => {
-                Some(index.to_usize())
+                Some(*index)
             }
             _ => None,
         };
@@ -169,7 +171,7 @@ impl CardArea {
             CardArea::SearchedTopOfDeck { count, .. }
             | CardArea::LookedAtTopOfDeck { count, .. }
             | CardArea::LookedAtTopOfEncounterDeck { count } => in_deck()
-                .filter(|index| *index < count)
+                .filter(|index| index.to_usize() < count)
                 .map(CardPosition::InDeck),
             CardArea::SearchedDeck(_) => in_deck().map(CardPosition::InDeck),
             CardArea::SearchedEncounterDeckAndDiscard => in_deck()

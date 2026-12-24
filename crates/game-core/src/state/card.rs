@@ -45,8 +45,8 @@ impl DeckIndex {
 }
 
 /// A card's zero-based position in a discard pile, an investigator's or the
-/// encounter discard pile, as the pile is stored: index 0 is the bottom (the first card discarded), and the
-/// last index is the top.
+/// encounter discard pile, as the pile is stored: index 0 is the bottom (the
+/// first card discarded), and the last index is the top.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DiscardIndex(pub u8);
