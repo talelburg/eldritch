@@ -74,7 +74,7 @@ fn a_searched_deck_shows_one_face_down_deck_with_its_count() {
         ChoiceRow::of(area, &no_request(), &game(27)),
         ChoiceRow {
             caption: "being searched: 27 cards".to_owned(),
-            cards: RowCards::Deck,
+            cards: RowCards::Deck(CardBack::Player),
         },
     );
     assert_eq!(
@@ -110,6 +110,28 @@ fn the_encounter_decks_looked_at_top_shows_encounter_backs() {
         ChoiceRow {
             caption: "being looked at".to_owned(),
             cards: RowCards::FaceDown(3, CardBack::Encounter),
+        },
+    );
+}
+
+/// Mysterious Chanting 01171 searches the encounter deck and discard pile:
+/// everyone else sees the encounter deck face down, with its count. The discard
+/// pile stays open to them on the board.
+#[test]
+fn the_searched_encounter_deck_shows_one_encounter_back_with_its_count() {
+    let game = GameStateBuilder::new()
+        .with_encounter_deck(["01169", "01166", "01160"])
+        .with_encounter_discard(["01169"])
+        .build();
+    assert_eq!(
+        ChoiceRow::of(
+            CardArea::SearchedEncounterDeckAndDiscard,
+            &no_request(),
+            &game
+        ),
+        ChoiceRow {
+            caption: "being searched: 3 cards".to_owned(),
+            cards: RowCards::Deck(CardBack::Encounter),
         },
     );
 }

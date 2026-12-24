@@ -1277,6 +1277,11 @@ a { color: var(--accent); }
 }
 .card-modal .card-modal-prompt { margin: 0 0 0.6rem; font-weight: bold; text-align: center; }
 .card-modal-row { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+/* A search of two piles: each pile's name over its row. */
+.card-modal-row-label {
+    margin: 0 0 0.35rem; font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; text-align: center;
+}
+.card-modal-row + .card-modal-row-label { margin-top: 0.75rem; }
 .card-modal-card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
 .card-modal-verb {
     background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;

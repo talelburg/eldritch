@@ -261,7 +261,7 @@ fn the_card_modal_carries_its_cards_and_the_strip_the_pass() {
     );
 }
 
-/// The encounter deck's cards and a discard pile's home in the card modal
+/// The encounter deck's cards and either discard pile's home in the card modal
 /// too, which is up for each choice among them.
 #[test]
 fn every_card_outside_play_homes_in_the_card_modal() {
@@ -293,7 +293,20 @@ fn every_card_outside_play_homes_in_the_card_modal() {
         .discard
         .push(CardCode::new("01020"));
 
-    for (game, request) in [(game, look), (discarded, take)] {
+    let draw = rolands_pick(
+        "Search the encounter deck and discard pile",
+        vec![
+            ChoiceOption::new(OptionId(0), "Draw").at(OptionTarget::EncounterDiscardCard {
+                index: DiscardIndex(0),
+            }),
+        ],
+    )
+    .at(OptionTarget::SearchedEncounterDeckAndDiscard);
+    let encounter_discard = seated_in_the_study()
+        .with_encounter_discard(["01169"])
+        .build();
+
+    for (game, request) in [(game, look), (discarded, take), (encounter_discard, draw)] {
         let state = seen_at(TAL, game, request);
         assert_eq!(
             reached(&state),
@@ -620,8 +633,8 @@ fn a_card_off_the_board_has_no_home() {
     );
 }
 
-/// The three anchors the engine gives a prompt's area, never an option, give
-/// an option no home.
+/// The anchors the engine gives a prompt's area, never an option, give an
+/// option no home.
 #[test]
 fn an_area_only_anchor_has_no_home() {
     for anchor in [
@@ -634,6 +647,7 @@ fn an_area_only_anchor_has_no_home() {
             count: 3,
         },
         OptionTarget::LookedAtTopOfEncounterDeck { count: 3 },
+        OptionTarget::SearchedEncounterDeckAndDiscard,
     ] {
         assert_eq!(
             home_of(the_board().build(), anchor.clone()),

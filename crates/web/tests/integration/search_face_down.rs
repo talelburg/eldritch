@@ -173,3 +173,35 @@ async fn every_other_account_sees_a_searched_deck_as_one_with_its_count() {
         "Tal searches it",
     );
 }
+
+/// Daisy searches the encounter deck and discard pile: everyone else sees the
+/// encounter deck face down on her tab, with its count, and the discard pile
+/// open on the board as ever. Sam, who answers for her, has the modal.
+#[wasm_bindgen_test]
+async fn every_other_account_sees_a_searched_encounter_deck_face_down() {
+    let session = tabs::daisy_searches_for_a_cultist();
+    for you in [YOU, ALEX] {
+        let handle = tabs::mount_as(you, &session).await;
+        common::click_tab(&handle.root, "Daisy Walker").await;
+
+        assert_eq!(
+            common::text_of(&handle.root, ".dock .choice-row .choice-row-caption"),
+            "being searched: 3 cards",
+            "{you:?}",
+        );
+        assert_eq!(
+            common::count(&handle.root, ".dock .choice-row .encounter-back"),
+            1,
+            "{you:?}"
+        );
+        assert!(
+            common::absent(&handle.root, ".choice-row button")
+                && common::absent(&handle.root, ".choice-row .card-name"),
+            "{you:?}: no controls and no card named",
+        );
+        assert!(common::absent(&handle.root, ".card-modal"), "{you:?}");
+    }
+    let sam = tabs::mount_as(SAM, &session).await;
+    assert_eq!(common::count(&sam.root, ".card-modal .card-modal-verb"), 2);
+    assert!(common::absent(&sam.root, ".choice-row"));
+}

@@ -46,15 +46,30 @@ pub enum CardArea {
         /// How many cards from the top.
         count: usize,
     },
+    /// The whole encounter deck and the encounter discard pile, being searched
+    /// together (Mysterious Chanting 01171).
+    SearchedEncounterDeckAndDiscard,
     /// `investigator`'s discard pile, chosen from (Scavenging 01073). A
     /// discard pile is open information, so its cards are face up to all.
     DiscardPile(InvestigatorId),
 }
 
+/// Where in a [`CardArea`] a card is: which pile, and how far into it.
+///
+/// The pile is part of it because an area can span two
+/// ([`CardArea::SearchedEncounterDeckAndDiscard`]), each counted from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardPosition {
+    /// In the area's deck, 0 being the top card.
+    InDeck(usize),
+    /// In the area's discard pile, 0 being the bottom card.
+    InDiscard(usize),
+}
+
 impl CardArea {
     /// The area `request` makes its choice among, when it is a card choice:
-    /// the request's anchor names one of the five areas, and every option is
-    /// anchored to a card in it. `None` for any other prompt.
+    /// the request's anchor names an area, and every option is anchored to a card
+    /// in it. `None` for any other prompt.
     #[must_use]
     pub fn of(request: &InputRequest) -> Option<Self> {
         let area = match request.target.as_ref()? {
@@ -78,6 +93,9 @@ impl CardArea {
                     count: usize::from(*count),
                 }
             }
+            OptionTarget::SearchedEncounterDeckAndDiscard => {
+                CardArea::SearchedEncounterDeckAndDiscard
+            }
             OptionTarget::DiscardPile(investigator) => CardArea::DiscardPile(*investigator),
             _ => return None,
         };
@@ -92,7 +110,7 @@ impl CardArea {
         every_option_in_it.then_some(area)
     }
 
-    /// Whose deck it is: `None` for the encounter deck.
+    /// Whose deck or pile it is: `None` for the encounter deck's.
     #[must_use]
     pub fn investigator(self) -> Option<InvestigatorId> {
         match self {
@@ -100,7 +118,8 @@ impl CardArea {
             | CardArea::SearchedDeck(investigator)
             | CardArea::LookedAtTopOfDeck { investigator, .. }
             | CardArea::DiscardPile(investigator) => Some(investigator),
-            CardArea::LookedAtTopOfEncounterDeck { .. } => None,
+            CardArea::LookedAtTopOfEncounterDeck { .. }
+            | CardArea::SearchedEncounterDeckAndDiscard => None,
         }
     }
 
@@ -108,48 +127,55 @@ impl CardArea {
     /// among them: a searched or looked-at deck. Everyone else sees them face
     /// down on the board, and unnamed in the event log. A discard pile is
     /// open information (`glossary/Discard_Piles.md`: *"Each discard pile is
-    /// open information"*).
+    /// open information"*), but one searched together with a deck is hidden with
+    /// it, since a pick may come from either.
     #[must_use]
     pub fn is_hidden(self) -> bool {
         match self {
             CardArea::SearchedTopOfDeck { .. }
             | CardArea::SearchedDeck(_)
             | CardArea::LookedAtTopOfDeck { .. }
-            | CardArea::LookedAtTopOfEncounterDeck { .. } => true,
+            | CardArea::LookedAtTopOfEncounterDeck { .. }
+            | CardArea::SearchedEncounterDeckAndDiscard => true,
             CardArea::DiscardPile(_) => false,
         }
     }
 
     /// The position in this area of the card `anchor` names, or `None` when it
-    /// names no card here: from the top of a deck, from the bottom of a
-    /// discard pile.
+    /// names no card here.
     #[must_use]
-    pub fn position_of(self, anchor: &OptionTarget) -> Option<usize> {
-        if let (
-            CardArea::DiscardPile(pile),
-            OptionTarget::DiscardCard {
-                investigator,
-                index,
-            },
-        ) = (self, anchor)
-        {
-            return (investigator == &pile).then_some(index.to_usize());
-        }
-        let (deck, index) = match anchor {
+    pub fn position_of(self, anchor: &OptionTarget) -> Option<CardPosition> {
+        let in_deck = || match anchor {
             OptionTarget::DeckCard {
                 investigator,
                 index,
-            } => (Some(*investigator), index.to_usize()),
-            OptionTarget::EncounterDeckCard { index } => (None, index.to_usize()),
-            _ => return None,
+            } if self.investigator() == Some(*investigator) => Some(index.to_usize()),
+            OptionTarget::EncounterDeckCard { index } if self.investigator().is_none() => {
+                Some(index.to_usize())
+            }
+            _ => None,
         };
-        let within = match self {
+        let in_discard = || match anchor {
+            OptionTarget::DiscardCard {
+                investigator,
+                index,
+            } if self.investigator() == Some(*investigator) => Some(index.to_usize()),
+            OptionTarget::EncounterDiscardCard { index } if self.investigator().is_none() => {
+                Some(index.to_usize())
+            }
+            _ => None,
+        };
+        match self {
             CardArea::SearchedTopOfDeck { count, .. }
             | CardArea::LookedAtTopOfDeck { count, .. }
-            | CardArea::LookedAtTopOfEncounterDeck { count } => index < count,
-            CardArea::SearchedDeck(_) => true,
-            CardArea::DiscardPile(_) => false,
-        };
-        (deck == self.investigator() && within).then_some(index)
+            | CardArea::LookedAtTopOfEncounterDeck { count } => in_deck()
+                .filter(|index| *index < count)
+                .map(CardPosition::InDeck),
+            CardArea::SearchedDeck(_) => in_deck().map(CardPosition::InDeck),
+            CardArea::SearchedEncounterDeckAndDiscard => in_deck()
+                .map(CardPosition::InDeck)
+                .or_else(|| in_discard().map(CardPosition::InDiscard)),
+            CardArea::DiscardPile(_) => in_discard().map(CardPosition::InDiscard),
+        }
     }
 }

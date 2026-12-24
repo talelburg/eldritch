@@ -74,7 +74,7 @@ pub enum Answered {
         /// The picked option's label.
         label: String,
         /// Whether the option is a card only the investigator answering sees:
-        /// one in a searched or looked-at deck ([`CardArea::is_hidden`]), or
+        /// one in a searched or looked-at area ([`CardArea::is_hidden`]), or
         /// one an effect has them choose in their hand.
         hidden: bool,
     },
@@ -162,7 +162,7 @@ impl Answered {
     /// applied and the outcome `answered` that awaited it.
     ///
     /// A pick is hidden when the prompt chose among the cards of a searched
-    /// or looked-at deck, the area the board shows face down to everyone else
+    /// or looked-at area, which the board shows face down to everyone else
     /// ([`CardArea::of`]), or when an effect chose among the cards of a hand
     /// (`effect_picks_from_hand`). A multi-pick is what `before`'s top frame
     /// says it did, and hidden when it is a mulligan. A `Confirm` carries
