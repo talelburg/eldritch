@@ -544,7 +544,8 @@ pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) ->
     measured
 }
 
-/// `style.css` with each file it names turned into an empty `data:` URL.
+/// `style.css` with each file it names turned into a `data:` URL, which makes
+/// no request.
 ///
 /// An `<iframe>`'s `load` waits for the files its stylesheet names. The test
 /// runner serves none of them, and a request it leaves unanswered would hang
