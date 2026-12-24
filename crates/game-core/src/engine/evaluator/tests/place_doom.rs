@@ -175,7 +175,7 @@ fn place_doom_without_an_agenda_deck_is_a_no_op() {
         None,
         "no agenda modeled ⇒ no rejection"
     );
-    assert_eq!(session.state().agenda_doom(), 0);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     session.assert_at_turn_menu(INV);
 }
 
@@ -202,23 +202,6 @@ fn enemies_board() -> TestSession {
         .session()
 }
 
-/// The doom on `id`.
-fn doom_on(session: &TestSession, id: EnemyId) -> u8 {
-    session.state().enemies[&id].in_play.doom
-}
-
-/// Each placement of doom the last step logged: on which card, and how much.
-fn doom_placed(session: &TestSession) -> Vec<(AbilitySource, u8)> {
-    session
-        .events()
-        .iter()
-        .filter_map(|event| match event {
-            Event::DoomPlaced { on, amount } => Some((*on, *amount)),
-            _ => None,
-        })
-        .collect()
-}
-
 /// *"Place 1 doom on it."* (Acolyte 01169), where "it" is the card with the
 /// ability, whichever kind of card that is. The doom waits for Mythos step
 /// 1.3, though it already meets the agenda's threshold.
@@ -235,7 +218,7 @@ fn place_doom_on_this_card_places_it_on_the_source() {
             EvalContext::for_controller_with_source(INV, source),
             &dsl::place_doom_on_this_card(2u8),
         );
-        assert_eq!(doom_placed(&session), [(source, 2)]);
+        assert_eq!(session.doom_placed(), [(source, 2)]);
         assert_eq!(board::doom_in_play(session.state()), 2);
         assert_eq!(session.state().agenda_index, 0, "{source:?}");
         session.assert_at_turn_menu(INV);
@@ -248,7 +231,7 @@ fn place_doom_on_this_card_is_a_no_op_once_the_card_has_left_play() {
         EvalContext::for_controller_with_source(INV, AbilitySource::Enemy(EnemyId(999))),
         &dsl::place_doom_on_this_card(1u8),
     );
-    assert_eq!(doom_placed(&session), []);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     assert_eq!(board::doom_in_play(session.state()), 0);
     session.assert_at_turn_menu(INV);
 }
@@ -273,10 +256,10 @@ fn place_doom_on_a_chosen_enemy_places_it_on_the_pick() {
     );
 
     let session = asked.pick(OptionTarget::Enemy(SECOND));
-    assert_eq!(doom_placed(&session), [(AbilitySource::Enemy(SECOND), 1)]);
+    assert_eq!(session.doom_placed(), [(AbilitySource::Enemy(SECOND), 1)]);
     assert_eq!(
-        (doom_on(&session, ENEMY), doom_on(&session, SECOND)),
-        (0, 1)
+        [ENEMY, SECOND].map(|id| session.state().enemy(id).in_play.doom),
+        [0, 1]
     );
     assert_eq!(session.state().agenda_index, 0, "no advance clause");
     session.assert_at_turn_menu(INV);
@@ -292,13 +275,17 @@ fn place_doom_on_each_enemy_of_a_fan_out() {
         ),
     );
     assert_eq!(
-        doom_placed(&session),
+        session.doom_placed(),
         [
             (AbilitySource::Enemy(ENEMY), 1),
             (AbilitySource::Enemy(SECOND), 1)
         ]
     );
-    assert_eq!(doom_on(&session, FAR), 0, "outside the scope");
+    assert_eq!(
+        session.state().enemy(FAR).in_play.doom,
+        0,
+        "outside the scope"
+    );
     session.assert_at_turn_menu(INV);
 }
 
@@ -308,7 +295,7 @@ fn place_doom_on_an_enemy_that_has_left_play_is_a_no_op() {
     bound.set_each(EachBinding::Enemy(EnemyId(999)));
     let session =
         enemies_board().resolve_in(bound, &dsl::place_doom_on_enemy(EnemyTarget::Each, 1u8));
-    assert_eq!(doom_placed(&session), []);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     session.assert_at_turn_menu(INV);
 }
 
@@ -328,7 +315,7 @@ fn place_doom_of_zero_or_less_is_a_no_op_on_every_target() {
                     target,
                 },
             );
-            assert_eq!(doom_placed(&session), []);
+            assert_no_event!(session.events(), Event::DoomPlaced { .. });
             assert_eq!(board::doom_in_play(session.state()), 0);
             session.assert_at_turn_menu(INV);
         }

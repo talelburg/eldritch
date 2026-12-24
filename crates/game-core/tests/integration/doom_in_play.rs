@@ -7,17 +7,18 @@
 
 use std::sync::LazyLock;
 
-use card_dsl::dsl::{self, EnemyTarget, EventPattern, EventTiming};
+use card_dsl::dsl::{self, EnemyTarget, EventPattern, EventTiming, InvestigatorTarget};
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{board, EngineOutcome, NativeCx, OptionTarget, Registries};
 use game_core::event::Event;
-use game_core::scenario::ScenarioRegistry;
+use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioRegistry};
 use game_core::state::{
     AbilitySource, CardInstanceId, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId,
 };
 use game_core::test_support::{
-    act, agenda, doom, enemy, location, seat, MockRegistry, TestSession,
+    act, agenda, doom, enemy, location, seat, terminal_code, BoardLookup as _, MockRegistry,
+    TestSession,
 };
 use game_core::{assert_event, assert_no_event};
 
@@ -36,7 +37,7 @@ const NEXT_AGENDA: &str = "_dp_agenda_next";
 
 /// Place a different number of doom on each kind of card.
 fn doom_on_every_kind(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    let holder = cx.state().investigators[&INV].cards_in_play[0].instance_id;
+    let holder = cx.state().in_play(INV, HOLDER);
     cx.place_doom(AbilitySource::InPlay(holder), 1);
     cx.place_doom(AbilitySource::Location(HERE), 2);
     cx.place_doom(AbilitySource::Enemy(FOE), 3);
@@ -73,7 +74,7 @@ fn registries() -> Registries {
                 dsl::abilities![dsl::forced_on_event(
                     EventPattern::AgendaAdvanced,
                     EventTiming::After,
-                    dsl::gain_resources(dsl::InvestigatorTarget::You, 1),
+                    dsl::gain_resources(InvestigatorTarget::You, 1),
                 )]
             })
             .with_abilities(DOOMING_AGENDA, || {
@@ -159,25 +160,13 @@ fn an_enemys_doom_stops_counting_once_it_leaves_play() {
     session.assert_at_encounter_draw();
 }
 
-/// Each placement of doom the last step logged: on which card, and how much.
-fn doom_placed(session: &TestSession) -> Vec<(AbilitySource, u8)> {
-    session
-        .events()
-        .iter()
-        .filter_map(|event| match event {
-            Event::DoomPlaced { on, amount } => Some((*on, *amount)),
-            _ => None,
-        })
-        .collect()
-}
-
 /// The doom on the holder, on the location and on the enemy, and on the
 /// current agenda.
 fn doom_on_each(state: &GameState) -> (u8, u8, u8, u8) {
     (
-        state.investigators[&INV].cards_in_play[0].in_play.doom,
-        state.locations[&HERE].in_play.doom,
-        state.enemies[&FOE].in_play.doom,
+        state.card_in_play(INV, HOLDER).in_play.doom,
+        state.location(HERE).in_play.doom,
+        state.enemy(FOE).in_play.doom,
         state.agenda_doom(),
     )
 }
@@ -219,7 +208,7 @@ fn doom_the_reverse_places_stays_on_an_enemy_and_leaves_with_the_agenda() {
     );
     assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
     assert_eq!(
-        doom_placed(&session),
+        session.doom_placed(),
         [
             (AbilitySource::Agenda, 1),
             (AbilitySource::Enemy(FOE), 1),
@@ -231,6 +220,25 @@ fn doom_the_reverse_places_stays_on_an_enemy_and_leaves_with_the_agenda() {
     assert_eq!(session.state().agenda_index, 1);
     assert_eq!(doom_on_each(session.state()), (0, 0, 1, 0));
     assert_eq!(board::doom_in_play(session.state()), 1);
+}
+
+/// The last agenda has none after it, so it stays current, and its own doom goes
+/// by step 1 alone.
+#[test]
+fn doom_is_gone_after_the_last_agenda_advances() {
+    let session = end_the_round(
+        board_under("_dp_agenda", 9)
+            .with_agenda_deck([agenda(terminal_code(1), 4)])
+            .with_enemy(enemy(FOE).at(HERE).exhausted().doom(2))
+            .session(),
+    );
+    assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
+    assert_eq!(
+        session.state().ending,
+        Some(ScenarioEnding::Resolution(ResolutionId::new(1)))
+    );
+    assert_eq!(session.state().agenda_index, 0);
+    assert_eq!(doom_on_each(session.state()), (0, 0, 0, 0));
 }
 
 #[test]
@@ -256,9 +264,9 @@ fn a_native_places_doom_on_every_kind_of_card() {
     assert_eq!(doom_on_each(session.state()), (1 + 1, 2, 3, 5));
     assert_eq!(session.state().act_deck[0].in_play.doom, 4);
     assert_eq!(board::doom_in_play(session.state()), 2 + 2 + 3 + 4 + 5);
-    let holder = session.state().investigators[&INV].cards_in_play[0].instance_id;
+    let holder = session.state().in_play(INV, HOLDER);
     assert_eq!(
-        doom_placed(&session),
+        session.doom_placed(),
         [
             (AbilitySource::InPlay(holder), 1),
             (AbilitySource::Location(HERE), 2),
@@ -276,7 +284,7 @@ fn doom_on_a_card_that_is_not_in_play_is_a_no_op() {
         .session()
         .resolve(INV, &dsl::native("test:doom-on-the-gone"));
     assert_eq!(board::doom_in_play(session.state()), 1, "the holder's own");
-    assert_eq!(doom_placed(&session), []);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     session.assert_at_turn_menu(INV);
 }
 
@@ -287,6 +295,6 @@ fn a_native_that_places_zero_doom_places_none_and_logs_nothing() {
         .session()
         .resolve(INV, &dsl::native("test:no-doom"));
     assert_eq!(doom_on_each(session.state()), (1, 0, 0, 0));
-    assert_eq!(doom_placed(&session), []);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     session.assert_at_turn_menu(INV);
 }

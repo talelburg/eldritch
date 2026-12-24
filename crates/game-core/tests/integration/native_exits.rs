@@ -183,11 +183,7 @@ fn place_doom_on_the_agenda_is_a_no_op_with_an_empty_agenda_deck() {
     let state = state_with_act(DOOM_ACT);
     assert!(state.agenda_deck.is_empty());
     let session = run(state);
-    assert_eq!(
-        session.state().agenda_doom(),
-        0,
-        "no agenda to place doom on"
-    );
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
 }
 
 /// `PLACE_ACT` current, with `HERE` and `DEST` on the board and investigator
