@@ -36,6 +36,9 @@ enum Form {
         before: &'static str,
         after: &'static str,
     },
+    /// The clause is the rest of the line after `before`, less its final period.
+    /// A period inside it doesn't end it.
+    RestOfLine { before: &'static str },
 }
 
 impl Form {
@@ -44,6 +47,7 @@ impl Form {
         match self {
             Form::Word(word) => (sentence == *word).then_some(sentence),
             Form::Clause { before, after } => sentence.strip_prefix(before)?.strip_suffix(after),
+            Form::RestOfLine { before } => sentence.strip_prefix(before),
         }
     }
 }
@@ -120,15 +124,12 @@ entries! {
     };
 
     /// An enemy's `Spawn - <clause>` line. The value is the clause: what it names
-    /// is for the caller to resolve, since that takes the whole corpus.
-    // TODO(#575): a location name with a period in it (St. Mary's Hospital) is cut
-    // at the period.
+    /// is for the caller to resolve, since that takes the whole corpus. It runs to
+    /// the end of the line because a location's name can have a period in it (St.
+    /// Mary's Hospital 01128).
     pub(crate) const SPAWN: Entry<String> = Entry {
         label: "spawn",
-        form: Form::Clause {
-            before: "Spawn - ",
-            after: "",
-        },
+        form: Form::RestOfLine { before: "Spawn - " },
         value: |clause, _| Some(clause.to_owned()),
     };
 
@@ -172,11 +173,14 @@ impl PrintedLines {
         let text = text.replace("<b>", "").replace("</b>", "");
         let mut sentences = Vec::new();
         for line in text.lines() {
-            for sentence in line.split('.').map(str::trim) {
+            let mut rest = line.trim();
+            loop {
+                let (sentence, after) = first_sentence(rest);
                 sentences.push(sentence.to_owned());
                 if !keywords_may_follow(sentence) {
                     break;
                 }
+                rest = after;
             }
         }
         Self { text, sentences }
@@ -198,6 +202,20 @@ impl PrintedLines {
             _ => Reading::Unrepresented(clause.to_owned()),
         }
     }
+}
+
+/// The first sentence of `rest`, what is left of a line, and what follows it.
+/// It ends at the first period, unless it prints a [`Form::RestOfLine`].
+fn first_sentence(rest: &str) -> (&str, &str) {
+    let takes_the_line = FORMS
+        .iter()
+        .any(|form| matches!(form, Form::RestOfLine { .. }) && form.find(rest).is_some());
+    let (sentence, after) = if takes_the_line {
+        (rest.strip_suffix('.').unwrap_or(rest), "")
+    } else {
+        rest.split_once('.').unwrap_or((rest, ""))
+    };
+    (sentence.trim(), after.trim())
 }
 
 /// Whether the sentence after this one on its line can still be a keyword.

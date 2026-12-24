@@ -261,7 +261,7 @@ fn build_kind(
         // How many the scenario uses. On a player card it is how many copies the
         // pack holds, which no card prints.
         let quantity = required(quantity, "quantity", code)?;
-        // TODO(#578): carry it on locations and assets.
+        // TODO(#1658): carry it on locations and assets.
         if quantity != 1 && !encounter_type {
             notes.lost(format!("quantity {quantity} not modelled"), None);
         }

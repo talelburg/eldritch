@@ -1,5 +1,4 @@
 01135 Hunting Shadow: keyword "Peril" not modelled, emitted peril: false
-01141 Ruth Turner: spawn "St" not modelled, emitted SpawnLocation::Unrepresented
 01157 Umôrdhoth: keyword "Massive" not modelled, emitted nothing
 01175 Screeching Byakhee: prey "Lowest remaining sanity" not modelled, emitted Prey::Default
 01177 Yithian Observer: prey "Fewest cards in hand" not modelled, emitted Prey::Default
