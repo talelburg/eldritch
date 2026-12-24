@@ -104,9 +104,8 @@ entries! {
     pub(crate) const HUNTER: Entry<()> = keyword("Hunter");
     // TODO(#652): model the massive keyword.
     pub(crate) const MASSIVE: Entry<()> = lost_keyword("Massive");
-    // TODO(#138): ingest the peril and surge keywords.
-    pub(crate) const PERIL: Entry<()> = lost_keyword("Peril");
-    pub(crate) const SURGE: Entry<()> = lost_keyword("Surge");
+    pub(crate) const PERIL: Entry<()> = keyword("Peril");
+    pub(crate) const SURGE: Entry<()> = keyword("Surge");
     pub(crate) const RETALIATE: Entry<()> = keyword("Retaliate");
 
     /// `Uses (N <kind>)`.

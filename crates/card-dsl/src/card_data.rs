@@ -519,9 +519,9 @@ pub enum CardKind {
         /// Spawn rule (`None` = default: engaged with the drawing
         /// investigator, Rules Reference p.24).
         spawn: Option<Spawn>,
-        /// Surge keyword (Rules Reference p.19).
+        /// Surge keyword (`glossary/Surge.md`).
         surge: bool,
-        /// Peril keyword (Rules Reference p.18).
+        /// Peril keyword (`glossary/Peril.md`).
         peril: bool,
         /// Hunter keyword (Rules Reference p.12).
         hunter: bool,
@@ -535,9 +535,9 @@ pub enum CardKind {
     },
     /// Treachery — a one-shot encounter card resolved on reveal.
     Treachery {
-        /// Surge keyword (Rules Reference p.19).
+        /// Surge keyword (`glossary/Surge.md`).
         surge: bool,
-        /// Peril keyword (Rules Reference p.18).
+        /// Peril keyword (`glossary/Peril.md`).
         peril: bool,
         /// Copies of this card in the encounter deck (build multiplicity).
         quantity: u8,
@@ -712,8 +712,11 @@ impl CardMetadata {
         }
     }
 
-    /// Surge keyword (Rules Reference p.19). Only Enemy/Treachery
-    /// encounter cards carry it; everything else is `false`.
+    /// Whether the card has the surge keyword (`glossary/Surge.md`), as far as its
+    /// [`kind`](Self::kind) records. Only enemies and treacheries have a field for
+    /// it; everything else is `false`.
+    // TODO(#579): two other cards print Surge and read `false` here: the asset
+    // Helpless Passenger 02179 and the location Tear Through Space 02324.
     #[must_use]
     pub fn surge(&self) -> bool {
         matches!(
@@ -722,8 +725,8 @@ impl CardMetadata {
         )
     }
 
-    /// Peril keyword (Rules Reference p.18). Only Enemy/Treachery
-    /// encounter cards carry it; everything else is `false`.
+    /// Whether the card has the peril keyword (`glossary/Peril.md`). Only enemies
+    /// and treacheries have a field for it; everything else is `false`.
     #[must_use]
     pub fn peril(&self) -> bool {
         matches!(

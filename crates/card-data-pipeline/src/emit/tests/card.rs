@@ -74,8 +74,7 @@ fn quotes_and_newlines_in_text_are_escaped() {
     );
 }
 
-/// `surge` and `peril` are written from the value. Ingestion gives `false` for
-/// both today, so the corpus itself can't show it.
+/// `surge` and `peril` are each written from the value.
 #[test]
 fn a_treachery_is_written_from_its_value() {
     let source = card_literals(&[card("01167", TREACHERY)]);

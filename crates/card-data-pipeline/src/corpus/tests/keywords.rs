@@ -3,16 +3,22 @@
 use super::*;
 
 #[test]
-fn peril_and_surge_are_noted_on_the_encounter_kinds() {
+fn peril_and_surge_are_carried_on_the_encounter_kinds() {
     for type_code in ["enemy", "treachery"] {
-        // Psychopomp's Song 02221's first line.
-        assert_eq!(
-            notes_of(type_code, "Surge. Peril."),
-            [
-                "TEST01 Card TEST01: keyword \"Peril\" not modelled, emitted peril: false",
-                "TEST01 Card TEST01: keyword \"Surge\" not modelled, emitted surge: false",
-            ]
-        );
+        // The first lines of Beyond the Veil 02084, Hunting Shadow 01135 and
+        // Psychopomp's Song 02221.
+        for (text, surge, peril) in [
+            ("Surge.", true, false),
+            ("Peril.", false, true),
+            ("Surge. Peril.", true, true),
+        ] {
+            let card = build(raw_with_text("TEST01", type_code, text));
+            assert_eq!(
+                (card.surge(), card.peril()),
+                (surge, peril),
+                "{type_code}: {text}"
+            );
+        }
     }
 }
 
@@ -98,6 +104,7 @@ fn a_keyword_a_card_gains_is_not_printed() {
     // next one.
     let spelled_out = "Until the end of the round, this card gains Surge. Surge. Peril.";
     for text in [false_lead, spelled_out] {
-        assert_eq!(notes_of("treachery", text), Vec::<String>::new(), "{text}");
+        let card = build(raw_with_text("TEST01", "treachery", text));
+        assert_eq!((card.surge(), card.peril()), (false, false), "{text}");
     }
 }
