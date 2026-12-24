@@ -88,12 +88,6 @@ pub const GHOUL_MINION: CardCode = CardCode::from_static("01160");
 /// Ravenous Ghoul (01161), an enemy in the Ghouls encounter set.
 pub const RAVENOUS_GHOUL: CardCode = CardCode::from_static("01161");
 
-/// Acolyte (01169), an enemy.
-pub const ACOLYTE: CardCode = CardCode::from_static("01169");
-
-/// Wizard of the Order (01170), an enemy.
-pub const WIZARD_OF_THE_ORDER: CardCode = CardCode::from_static("01170");
-
 /// Jenny's Twin .45s (02010), a neutral asset from The Dunwich Legacy
 /// with no impl module.
 pub const JENNYS_TWIN_45S: CardCode = CardCode::from_static("02010");

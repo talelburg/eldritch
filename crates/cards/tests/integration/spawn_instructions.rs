@@ -26,7 +26,7 @@
 use std::slice;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{attic, cellar, downtown_first_bank_of_arkham};
+use cards::impls::{acolyte, attic, cellar, downtown_first_bank_of_arkham, wizard_of_the_order};
 use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::{OptionId, OptionTarget, Responder};
@@ -102,8 +102,8 @@ fn assert_discarded(session: &TestSession, enemy: &CardCode) {
 #[test]
 fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
     for (enemy, name) in [
-        (codes::ACOLYTE, "Acolyte"),
-        (codes::WIZARD_OF_THE_ORDER, "Wizard of the Order"),
+        (acolyte::CODE, "Acolyte"),
+        (wizard_of_the_order::CODE, "Wizard of the Order"),
         (codes::SERVANT_OF_MANY_MOUTHS, "Servant of Many Mouths"),
     ] {
         let session = drawing(enemy.clone())
@@ -149,7 +149,7 @@ fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
 
 #[test]
 fn only_the_drawer_answers_where_an_enemy_spawns() {
-    let session = drawing(codes::ACOLYTE)
+    let session = drawing(acolyte::CODE)
         .with_location(location(ATTIC).as_card(attic::CODE))
         .with_location(location(CELLAR).as_card(cellar::CODE))
         .session()
@@ -158,18 +158,21 @@ fn only_the_drawer_answers_where_an_enemy_spawns() {
     session.assert_rejects(|s| s.answer_as(LEAD, InputResponse::PickSingle(OptionId(0))));
 }
 
-/// One empty location is no choice, in interactive play too: the only prompt
-/// is the pause on the drawn card.
+/// One empty location is no choice, in interactive play too: the only prompts
+/// are the pause on the drawn card and, once it has spawned, Acolyte's own
+/// Forced ability.
 #[test]
 fn a_lone_empty_location_is_taken_without_a_prompt() {
     for interactive in [false, true] {
-        let mut session = drawing(codes::ACOLYTE)
+        let mut session = drawing(acolyte::CODE)
             .with_location(location(ATTIC).as_card(attic::CODE))
             .with_interactive_acknowledge(interactive)
             .session()
             .confirm();
         if interactive {
             session = session.pick(OptionTarget::DrawnEncounterCard);
+            let spawned = sole_enemy(session.state()).id;
+            session = session.pick(OptionTarget::Enemy(spawned));
         }
 
         session.assert_at_encounter_draw();
@@ -183,8 +186,8 @@ fn a_lone_empty_location_is_taken_without_a_prompt() {
 
 #[test]
 fn an_enemy_with_no_empty_location_to_spawn_at_is_discarded() {
-    let session = drawing(codes::ACOLYTE).session().confirm();
-    assert_discarded(&session, &codes::ACOLYTE);
+    let session = drawing(acolyte::CODE).session().confirm();
+    assert_discarded(&session, &acolyte::CODE);
 }
 
 /// Drew spawns at the Downtown in play, whichever of the two it is.

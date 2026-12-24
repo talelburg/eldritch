@@ -36,7 +36,7 @@ Full Core + Dunwich coverage; ongoing polish.
 - **Dunwich card implementations.** Substantial volume — hundreds of cards across the cycle. Per the project's "no manual-resolution fallback" rule, every card a player wants to use needs an implementation; the deck-import gate enforces this. Iterative.
 - **Encounter sets specific to Dunwich.** New encounter sets per scenario.
 - **New DSL primitives surfaced by Dunwich cards.** Some Dunwich cards will need primitives that Core didn't (conditional `Effect::If` consumers with richer predicates; etc.). `#716` is the first of these to land: the doom-placement clause nests inside a `Seq` / `ChooseOne` / `If` on Saracenic Script 02240 and Blood on the Altar 02195, which a card-local native tag cannot do.
-- **Doom on enemies.** `#792` (phase 9). *"Place 1 doom on each [[Cultist]] enemy in play"* (01120) and *"on each [[Criminal]] enemy at your location"* (02082) target an enemy. Doom on any card in play (`InPlayState::doom`) is modeled and counted by `check_doom_threshold`; no DSL effect places it on an enemy. Deliberately out of `#716`'s scope.
+- **Doom on enemies.** `#792` (phase 9). *"Place 1 doom on each [[Cultist]] enemy in play"* (01120) and *"on each [[Criminal]] enemy at your location"* (02082) target an enemy. `Effect::PlaceDoom` places doom on an enemy, `ForEach` over an `EnemyScope` covers *"each"*, and `check_doom_threshold` counts it, so what is left is the two cards.
 - **Polish backlog.** Whatever rough edges Phases 5–9 left. UX improvements, error-message tweaks, performance.
 - **CI strictness expansion.** Add test coverage gates?
 

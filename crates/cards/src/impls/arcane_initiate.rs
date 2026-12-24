@@ -9,9 +9,8 @@
 //!
 //! **Cell: the `after` cell of the `EnteredPlay` condition**, for the forced:
 //! the printed word is *"After"*, and the self-referential pattern hears only
-//! this instance entering play. It places the doom through a card-local native
-//! on the firing instance — one consumer, so no DSL primitive. The doom lives on the instance, so it counts toward the agenda's
-//! threshold while the Initiate is in play and leaves play with it
+//! this instance entering play. *"it"* is this card, so the doom counts toward the
+//! agenda's threshold while the Initiate is in play and leaves play with it
 //! (`glossary/Doom.md`: *"Doom on cards other than the agenda (such as enemies,
 //! allies, locations, etc.) counts towards the amount of doom in play."*).
 //!
@@ -34,9 +33,6 @@ use card_dsl::dsl::{
     self, Ability, CardFilter, Cost, EventPattern, EventTiming, InvestigatorTarget, SearchScope,
 };
 use game_core::card_registry::CardRecord;
-use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx};
-use game_core::state::AbilitySource;
 
 use crate::generated::traits::SPELL;
 
@@ -44,9 +40,7 @@ use crate::generated::traits::SPELL;
 pub const CODE: CardCode = CardCode::from_static("01063");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
-pub const CARD: CardRecord = CardRecord::new(CODE, abilities).effects(&[(PLACE_DOOM, place_doom)]);
-
-const PLACE_DOOM: &str = "01063:place-doom";
+pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 /// The forced doom placement, then the `[fast]` Spell search, in printed order.
 #[must_use]
@@ -55,7 +49,7 @@ pub fn abilities() -> Vec<Ability> {
         dsl::forced_on_event(
             EventPattern::EnteredPlay,
             EventTiming::After,
-            dsl::native(PLACE_DOOM),
+            dsl::place_doom_on_this_card(1u8),
         ),
         dsl::activated(
             0,
@@ -67,15 +61,4 @@ pub fn abilities() -> Vec<Ability> {
             ),
         ),
     ]
-}
-
-/// *"Place 1 doom on it."* — on the instance that just entered play.
-fn place_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let Some(source) = ctx.source_instance() else {
-        return EngineOutcome::Rejected {
-            reason: "arcane_initiate place doom: no source instance".into(),
-        };
-    };
-    cx.place_doom(AbilitySource::InPlay(source), 1);
-    EngineOutcome::Done
 }
