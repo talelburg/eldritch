@@ -122,10 +122,16 @@ pub enum OptionTarget {
         index: DeckIndex,
     },
     /// A card in the encounter deck, by its position from the top (Scrying
-    /// 01061 on the encounter deck).
+    /// 01061 on the encounter deck, Mysterious Chanting 01171's search).
     EncounterDeckCard {
         /// Its position, 0 being the top card.
         index: DeckIndex,
+    },
+    /// A card in the encounter discard pile, by its position in the pile
+    /// (Mysterious Chanting 01171's search).
+    EncounterDiscardCard {
+        /// Its position, 0 being the bottom of the pile.
+        index: DiscardIndex,
     },
     /// The encounter card just drawn, while its draw waits to be acknowledged
     /// ([`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)). It
@@ -173,6 +179,11 @@ pub enum OptionTarget {
         /// number the deck holds.
         count: u8,
     },
+    /// The whole encounter deck and the encounter discard pile **being
+    /// searched** together: a prompt's area, never an option's (Mysterious
+    /// Chanting 01171). Its cards are [`EncounterDeckCard`](Self::EncounterDeckCard)s
+    /// and [`EncounterDiscardCard`](Self::EncounterDiscardCard)s.
+    SearchedEncounterDeckAndDiscard,
     /// A card committed to the in-flight skill test, by its zero-based position
     /// in the test's committed list
     /// ([`committed`](crate::state::InFlightSkillTest::committed)).

@@ -119,6 +119,7 @@ pub mod manual_dexterity;
 pub mod medical_texts;
 pub mod mind_over_matter;
 pub mod mob_enforcer;
+pub mod mysterious_chanting;
 pub mod obscuring_fog;
 pub mod old_book_of_lore;
 pub mod on_the_lam;
@@ -250,6 +251,7 @@ cards! {
     medical_texts,
     mind_over_matter,
     mob_enforcer,
+    mysterious_chanting,
     obscuring_fog,
     old_book_of_lore,
     on_the_lam,

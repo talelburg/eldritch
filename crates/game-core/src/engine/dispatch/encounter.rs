@@ -122,6 +122,23 @@ pub(crate) fn resolve_encounter_card(
     outcome
 }
 
+/// [`resolve_encounter_card`] for a card drawn from the encounter deck or its
+/// discard pile, by code: the draw effect's and a native's
+/// ([`NativeCx::resolve_encounter_card`](crate::engine::NativeCx::resolve_encounter_card)).
+/// `Rejected` for a code the card registry doesn't know.
+pub(crate) fn resolve_encounter_deck_card(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: CardCode,
+) -> EngineOutcome {
+    let Some(metadata) = cx.cards.metadata_for(&code) else {
+        return EngineOutcome::Rejected {
+            reason: format!("resolve_encounter_card: unknown card {code:?}").into(),
+        };
+    };
+    resolve_encounter_card(cx, investigator, code, metadata, Owner::EncounterDeck)
+}
+
 /// What an [`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)
 /// frame asks: a one-option `PickSingle` naming the drawn card and anchored to
 /// it. The text doesn't name the drawer, who answers it under their own name.
@@ -702,8 +719,7 @@ pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
 /// Rules Reference covers only the empty deck ("shuffle the encounter
 /// discard pile back into the encounter deck"). Callers therefore
 /// reject it, treat it as malformed scenario data, or draw nothing; each
-/// documents which. A card-local native reaches it as
-/// [`NativeCx::draw_encounter_top`](crate::engine::NativeCx::draw_encounter_top).
+/// documents which.
 pub(crate) fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
     if cx.state.encounter_deck.is_empty() {
         if cx.state.encounter_discard.is_empty() {

@@ -205,6 +205,28 @@ fn search_deck_is_inert_only_against_an_empty_deck() {
     ));
 }
 
+/// A draw needs a card in the encounter deck or its discard pile. One in either
+/// is enough for a search that finds nothing too, since the search shuffles.
+#[test]
+fn drawing_an_encounter_card_needs_a_card_in_the_deck_or_its_discard_pile() {
+    let can_change = |deck: &[&str], discard: &[&str], draw: &Effect| {
+        let state = bare_board()
+            .with_seat(seat(1))
+            .with_encounter_deck(deck.iter().copied())
+            .with_encounter_discard(discard.iter().copied())
+            .build();
+        effect_can_change_state(&state, TEST_REGISTRIES.cards, &ctx(), draw)
+    };
+    for draw in [
+        dsl::draw_top_encounter_card(),
+        dsl::search_for_encounter_card(CardFilter::with_trait("Probe")),
+    ] {
+        assert!(can_change(&["_ccs_card"], &[], &draw), "{draw:?}");
+        assert!(can_change(&[], &["_ccs_card"], &draw), "{draw:?}");
+        assert!(!can_change(&[], &[], &draw), "{draw:?}");
+    }
+}
+
 /// Investigator 1 on [`HERE`] with an enemy there, engaged with them or not.
 fn state_with_enemy(engaged: bool) -> GameState {
     let enemy = enemy(100).at(HERE);
