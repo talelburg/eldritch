@@ -560,10 +560,11 @@ impl<'a, K> ExitCx<'a, K> {
     // --- Tokens ---
 
     /// Place `count` doom on the card `on` names: a card instance, a location,
-    /// an enemy, or the current act or agenda. A no-op for a card no longer in
-    /// play, and for the agenda with no agenda deck. The doom counts toward the
-    /// agenda's threshold at the next check, not at once. No event announces
-    /// doom yet. TODO(#593): announce it.
+    /// an enemy, or the current act or agenda, emitting
+    /// [`Event::DoomPlaced`](crate::event::Event::DoomPlaced). A `count` of 0,
+    /// a card no longer in play, and the agenda with no agenda deck each place
+    /// and emit nothing. The doom counts toward the agenda's threshold at the
+    /// next check, not at once.
     pub fn place_doom(&mut self, on: AbilitySource, count: u8) {
         self.run_op(NativeOp::PlaceDoom { on, count });
     }

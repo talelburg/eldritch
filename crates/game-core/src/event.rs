@@ -852,6 +852,20 @@ pub enum Event {
         victory: u8,
     },
 
+    /// Doom was placed on a card: by step 1.2 of the Mythos phase or by a
+    /// card's effect, which may be placing it on another card.
+    ///
+    /// **No timing point.** No Core or Dunwich card answers doom being placed.
+    /// Zero doom, and doom for a card that isn't in play, emit nothing. Doom
+    /// *leaving* has no event of its own: [`AgendaAdvanced`](Self::AgendaAdvanced),
+    /// or the event for the card leaving play, says it.
+    DoomPlaced {
+        /// The card the doom is on.
+        on: AbilitySource,
+        /// How much was placed, never 0.
+        amount: u8,
+    },
+
     /// The agenda deck advanced: the agenda at `from` met its doom
     /// threshold and the next agenda became current. Doom was reset to
     /// 0. Not emitted when a *terminal* agenda is reached — that fires

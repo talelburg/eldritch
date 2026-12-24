@@ -422,19 +422,23 @@ pub(crate) fn remove_clues(cx: &mut Cx, instance_id: CardInstanceId, count: u8) 
     }
 }
 
-/// Place `count` doom on the card `on` names, whichever kind of card it is. A
-/// no-op for a card not on the board, and for the agenda with no agenda deck.
-/// No threshold check: `glossary/Doom.md` — *"Unless a card otherwise
+/// Place `count` doom on the card `on` names, whichever kind of card it is, and
+/// emit [`Event::DoomPlaced`]. A no-op that emits nothing for a `count` of 0,
+/// for a card not on the board, and for the agenda with no agenda deck. No
+/// threshold check: `glossary/Doom.md` — *"Unless a card otherwise
 /// specifies that it can advance the agenda, this is the only time at which
-/// the agenda can advance"* — puts the check at Mythos step 1.3. No event
-/// announces doom yet. TODO(#593): announce it.
+/// the agenda can advance"* — puts the check at Mythos step 1.3.
 ///
 /// Every placement goes through here: Mythos step 1.2, a card's effect, and a
 /// card-local native through
 /// [`NativeCx::place_doom`](crate::engine::NativeCx::place_doom).
 pub(crate) fn place_doom(cx: &mut Cx, on: AbilitySource, count: u8) {
+    if count == 0 {
+        return;
+    }
     if let Some(in_play) = ability_source::in_play_mut(cx.state, on) {
         in_play.doom = in_play.doom.saturating_add(count);
+        cx.events.push(Event::DoomPlaced { on, amount: count });
     }
 }
 
