@@ -9,7 +9,7 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 - **`Keep(frame)`** — the frame continues. It goes back at the mark's slot, *beneath* everything the driver pushed during its call, the move `drive_native_tail` already made ([ADR 0020](0020-a-native-resolves-in-program-order.md)). The slot is lifted by one if an ending was latched at the bottom meanwhile ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)). The elimination's driver returns `Keep` with its cursor at the second step, and the order of the cursor write and the emit no longer matters.
 - **`Suspend(frame)`** — the frame is the prompt. It goes back on top, and the step function suspends on it, so the prompt table still reads the prompt off the top of the stack. Nothing may have been pushed during the call, which a debug assertion checks.
 - **`Done(outcome)`** — the frame is spent, and the outcome is the step's.
-- **`Reject(frame, reason)`** — the driver turns the step or the answer down. The frame goes back on top as it was found, and the step function returns `Rejected`. Validate-first holds without the apply's snapshot rollback, which stays only as the backstop, so a driver rejects before it changes anything: a change made before `Reject` survives the put-back, and only the rollback would undo it. A reject that can only come after a change returns `Done(Rejected)` instead, spending the frame, and leaves the rollback to restore it. A player's encounter draw is the case: it checks for an empty deck and discard before the draw and returns `Reject`, but an unknown card code and a card type no encounter deck holds are only found once the card has left the deck, so those two return `Done(Rejected)`.
+- **`Reject(frame, reason)`** — the driver turns the step or the answer down. The frame goes back on top as it was found, and the step function returns `Rejected`. Validate-first holds without the apply's snapshot rollback, which stays only as the backstop, so a driver rejects before it changes anything: a change made before `Reject` survives the put-back, and only the rollback would undo it. A reject that can only come after a change returns `Done(Rejected)` instead, spending the frame, and leaves the rollback to restore it. A player's Mythos encounter draw is the case: an answer other than `Confirm` is a `Reject`, but an unknown card code and a card type no encounter deck holds are only found once the card has left the deck, so those two return `Done(Rejected)`.
 
 `Step` is crate-internal and never reaches the wire. The `EngineOutcome` a client sees is unchanged.
 
@@ -21,10 +21,11 @@ An investigator holding Cover Up 01007 is defeated. Cover Up prints *"Forced - W
 
 Seventeen drivers take their frame owned:
 
-- the eight that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail`, `resume_action_resolution` and `dispose_encounter_card`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
+- the seven that pop their frame on entry, which mostly return `Done`: `step_effect_frame`, `close_effect_base`, `dispose_play_from_hand`, `resume_move_enter`, `drive_parked_attack_loop` (with its order pick's resume), `drive_native_tail` and `resume_action_resolution`. `step_effect_frame` keeps a `Seq` or `ForEach` beneath the child it pushes, and suspends a designated **Fight** or **Evade** on its target pick; an effect node's pick goes through it too;
 - elimination, the deal of damage and the hand-discard cost (`drive_elimination`, `drive_deal_damage`, `hand_discard_cost::drive`), with their resumes;
 - the weaknesses drawn together and waiting to resolve (`cards::waiting_weaknesses::drive`), with its resume, which keeps its frame beneath the weakness it starts;
-- clue allocation, the act/agenda advance and a player's encounter draw (`clue_allocation::drive`, `advance_reverse::drive`, `drive_player_draw`), with their resumes;
+- clue allocation, the act/agenda advance and the Mythos encounter-draw loop (`clue_allocation::drive`, `advance_reverse::drive`, `drive_encounter_draw`), with their resumes;
+- a drawn encounter card (`drive_encounter_card`), which keeps its frame beneath what disposing of the card pushed, and then spends it on the card's surge, the next card's frame taking its place;
 - the scenario's setup (`scenario_setup::drive`), which keeps its frame beneath whatever setup pushed and begins round 1 from it;
 - the scenario's ending (`scenario_end::drive`), which keeps its frame beneath the game-end abilities and then beneath whatever the resolution pushed. It is the one frame `insert_beneath` takes back only at the bottom of the stack ([ADR 0004](0004-a-latched-resolution-cancels-opportunities-not-resolutions.md)).
 
@@ -50,4 +51,4 @@ A new frame kind is written owned unless it shares one of those blockers.
 
 A driver that pushes a child prompt and keeps its frame beneath it would need a `Keep` that also returns the child's `AwaitingInput`. Every driver that needs that is in the blocked set above, chiefly the coordinators, so the variant would have no caller. It is the known next variant, added with the first owned driver that needs it.
 
-*Folded: #1699, #1704, #1130, #670.*
+*Folded: #1699, #1704, #1130, #670, #1804.*

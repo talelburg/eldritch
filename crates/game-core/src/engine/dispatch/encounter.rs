@@ -1,6 +1,5 @@
-//! Encounter-deck draw, spawn, and Mythos draw chain handlers.
-
-use std::mem;
+//! Drawing and resolving encounter cards, surge included, and the Mythos
+//! encounter-draw loop.
 
 use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType, Prey, Spawn, SpawnLocation};
 use card_dsl::dsl::{Ability, Effect, Trigger};
@@ -11,23 +10,23 @@ use crate::engine::board;
 use crate::engine::dispatch::emit::{self, TimingEvent};
 use crate::engine::dispatch::hunters::PreyResolution;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{choice, cursor, engagement, hunters, prompt, reaction_windows};
+use crate::engine::dispatch::{choice, cursor, engagement, hunters, reaction_windows};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    AcknowledgeDrawFrame, EncounterCardFrame, EncounterDisposition, EncounterDrawFrame, Enemy,
-    FastWindowKind, GameState, InvestigatorId, Location, LocationId, Owner, PhaseStep,
-    PlayerDrawFrame, SpawnCandidates, SpawnChoiceFrame, SpawnSite, Status, TiedEngagement, Zone,
+    AcknowledgeDrawFrame, EncounterCardFrame, EncounterCardStep, EncounterDisposition,
+    EncounterDrawFrame, EncounterDrawStep, Enemy, FastWindowKind, GameState, InvestigatorId,
+    Location, LocationId, Owner, PhaseStep, SpawnCandidates, SpawnChoiceFrame, SpawnSite, Status,
+    TiedEngagement, Zone,
 };
 
-/// Hard cap on a single Mythos draw chain. Real scenarios surge ≤2
-/// in a chain; the cap exists purely to guarantee termination on
-/// malformed encounter decks (e.g. a deck small enough for surge to
-/// loop via the Rules Reference p.10 reshuffle). `unreachable!`-class
-/// — never reached in legitimate play.
-///
+/// Hard cap on a chain of surges, however it started. It exists purely to
+/// guarantee termination on malformed encounter decks: a deck of nothing but
+/// surging treacheries never runs out, since each is discarded before the
+/// next draw reshuffles the discard. `unreachable!`-class — never reached in
+/// legitimate play.
 const MAX_SURGE_CHAIN: usize = 64;
 
 /// A treachery is **persistent** (stays in play after its Revelation,
@@ -51,25 +50,21 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
     })
 }
 
-/// Shared post-draw resolution helper. Frames the per-card 5-step
-/// sub-sequence's steps 3 (Revelation) and 4 (disposition: treachery discard /
-/// enemy spawn) for an already-drawn encounter card. Called by the Mythos draw
-/// chain (`draw_encounter_card_into_frame`, driven by the
-/// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame), and by card
-/// effects that draw from the encounter deck (agenda 01106's reverse, Drawn to
-/// the Flame 01064).
+/// Resolve an encounter card already drawn: `code`, drawn by `investigator`, is
+/// revealed and goes on an
+/// [`EncounterCard`](crate::state::Continuation::EncounterCard) frame. The one
+/// way any encounter card resolves: the Mythos draw's, a card effect's (Drawn
+/// to the Flame 01064, agenda 01106's reverse, both through [`NativeCx`]), a
+/// drawn weakness's (`cards::waiting_weaknesses`) and a surge's.
 ///
-/// Body: emits [`Event::CardRevealed`], pushes a
-/// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
-/// disposition frame (treachery → `Discard`, enemy → `Spawn`), then announces
-/// the draw,
+/// Emits [`Event::CardRevealed`], pushes the frame (a treachery's disposition
+/// is `Discard`, an enemy's `Spawn`), then announces the draw,
 /// [`TimingEvent::EncounterCardDrawn`], in tail position (ADR 0003). The
-/// revelation is that condition's resolve step ([`resolve_revelation`]),
-/// so a `when` ability can cancel it (Ward of Protection 01065); the disposal
-/// frame beneath the condition still runs once the sequence has drained,
-/// through `dispose_encounter_card` — discarding a one-shot treachery
-/// or spawning the enemy (which may itself suspend on a spawn choice or an
-/// engagement tie). Any other card type rejects.
+/// revelation is that condition's resolve step ([`resolve_revelation`]), so a
+/// `when` ability can cancel it (Ward of Protection 01065). The frame beneath
+/// the condition is reached again once the sequence has drained, and disposes
+/// of the card and then reads its surge ([`drive_encounter_card`]). Any other
+/// card type rejects.
 ///
 /// # The pause
 ///
@@ -80,19 +75,12 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 /// `Appendix_II_Timing_and_Gameplay.md` step 1.4 lists *"1. Draw the card from
 /// the encounter deck."*, then the peril check, then *"3. Resolve the
 /// revelation ability on the drawn card."*: the pause falls between the last
-/// two. It is here, rather than in [`begin_encounter_card`], because every
-/// encounter-deck draw passes through here and no weakness drawn from a player
-/// deck does.
+/// two.
 ///
 /// **Mid-resolution caveat:** [`Event::CardRevealed`] emits before Revelation
 /// resolves (Before-timing reactions need that ordering). The apply loop's
 /// `events.clear()` on Rejected still wipes the
 /// event stream on rejection.
-///
-/// Card effects that "draw"/"discard until" cards from the encounter deck
-/// resolve the drawn card through here, as
-/// [`NativeCx::resolve_encounter_card`](crate::engine::NativeCx::resolve_encounter_card)
-/// — agenda 01106's reverse draws the dug-up `Ghoul` enemy this way.
 ///
 /// # The owner
 ///
@@ -106,6 +94,8 @@ pub(crate) fn treachery_is_persistent(abilities: &[Ability]) -> bool {
 /// discard pile. The `EncounterCardDrawn` timing point doesn't carry it: no
 /// trigger reads it, and Ward of Protection 01065's *"non-weakness"* filter
 /// reads the card itself.
+///
+/// [`NativeCx`]: crate::engine::NativeCx
 pub(crate) fn resolve_encounter_card(
     cx: &mut Cx,
     investigator: InvestigatorId,
@@ -113,19 +103,128 @@ pub(crate) fn resolve_encounter_card(
     metadata: &CardMetadata,
     owner: Owner,
 ) -> EngineOutcome {
-    let outcome = begin_encounter_card(cx, investigator, code, metadata.card_type(), owner);
-    if outcome == EngineOutcome::Done && cx.state.interactive_acknowledge {
+    resolve_card_in_chain(cx, investigator, code, metadata, owner, SurgeChain::START)
+}
+
+/// Where a drawn card stands in its chain of surges.
+struct SurgeChain {
+    /// How many cards the chain has drawn, this one included.
+    length: usize,
+    /// The card whose surge drew this one.
+    previous: Option<CardCode>,
+}
+
+impl SurgeChain {
+    /// A card no surge drew.
+    const START: Self = Self {
+        length: 1,
+        previous: None,
+    };
+}
+
+/// [`resolve_encounter_card`] for a card at `chain`'s place in its chain.
+fn resolve_card_in_chain(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: CardCode,
+    metadata: &CardMetadata,
+    owner: Owner,
+    chain: SurgeChain,
+) -> EngineOutcome {
+    let card_type = metadata.card_type();
+    let disposition = match card_type {
+        CardType::Treachery => EncounterDisposition::Discard,
+        CardType::Enemy => EncounterDisposition::Spawn,
+        other => {
+            return EngineOutcome::Rejected {
+                reason: format!(
+                    "resolve_encounter_card: invalid encounter card type {other:?}; \
+                     encounter decks contain only treachery and enemy cards",
+                )
+                .into(),
+            };
+        }
+    };
+
+    // `Appendix_II_Timing_and_Gameplay.md` step 1.4: *"2. Check for the peril
+    // keyword on the drawn card."*
+    // TODO(#139): while a peril card resolves, the other investigators cannot
+    // play cards, trigger abilities, or commit to the drawer's skill tests.
+    // Read from this frame, which names the card and its drawer for as long as
+    // the card resolves.
+
+    // Emitted BEFORE the Revelation resolves — see the mid-resolution caveat on
+    // `resolve_encounter_card`.
+    cx.events.push(Event::CardRevealed {
+        investigator,
+        code: code.clone(),
+        card_type,
+    });
+    // Pushed BEFORE the draw condition whose resolve step is the Revelation, so
+    // the card is disposed of once the condition's whole sequence completes —
+    // even if the Revelation suspends into a skill test or a choice, and even
+    // if a `when` ability cancelled it. A mid-Revelation `Rejected` is rolled
+    // back by the apply loop's transactional snapshot, this frame included.
+    cx.state.continuations.push(EncounterCardFrame {
+        investigator,
+        card: code.clone(),
+        owner,
+        disposition,
+        step: EncounterCardStep::InLimbo,
+        revelation_resolved: false,
+        surges: metadata.surge(),
+        chain_length: chain.length,
+        previous: chain.previous,
+    });
+    emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code });
+    if cx.state.interactive_acknowledge {
         cx.state
             .continuations
             .push(AcknowledgeDrawFrame { investigator });
     }
-    outcome
+    EngineOutcome::Done
+}
+
+/// Have `investigator` draw the top card of the encounter deck at `chain`'s
+/// place in its chain, and push its resolution, as [`resolve_encounter_card`]
+/// does.
+/// The draw of the Mythos phase and of a surge.
+///
+/// With the encounter deck and its discard both empty, a state no rule defines,
+/// nothing is drawn and nothing is pushed.
+///
+/// An unknown card code, or a card type no encounter deck holds, rejects only
+/// after the card has left the deck. `apply_via` restores the pre-apply
+/// snapshot (deck, discard, RNG, the stack) on `Rejected`, so the drawn card
+/// returns to `encounter_deck`.
+fn draw_encounter_card(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    chain: SurgeChain,
+) -> EngineOutcome {
+    let Some(code) = draw_encounter_top(cx) else {
+        return EngineOutcome::Done;
+    };
+    let Some(metadata) = cx.cards.metadata_for(&code) else {
+        return EngineOutcome::Rejected {
+            reason: format!("draw_encounter_card: unknown card code: {code:?}").into(),
+        };
+    };
+    resolve_card_in_chain(
+        cx,
+        investigator,
+        code,
+        metadata,
+        Owner::EncounterDeck,
+        chain,
+    )
 }
 
 /// What an [`AcknowledgeDraw`](crate::state::Continuation::AcknowledgeDraw)
 /// frame asks: a one-option `PickSingle` naming the drawn card and anchored to
 /// it. The text doesn't name the drawer, who answers it under their own name.
-/// One of the [prompt table](prompt::request)'s helpers.
+/// One of the [prompt table](crate::engine::dispatch::prompt::request)'s
+/// helpers.
 pub(super) fn acknowledge_draw_request(state: &GameState, cards: &CardRegistry) -> InputRequest {
     let code = state
         .resolving_encounter_card()
@@ -146,55 +245,6 @@ pub(super) fn resume_acknowledge_draw(cx: &mut Cx, response: &InputResponse) -> 
         };
     }
     cx.state.continuations.pop_expect::<AcknowledgeDrawFrame>();
-    EngineOutcome::Done
-}
-
-/// [`resolve_encounter_card`] without its pause: emit
-/// [`Event::CardRevealed`], push the card's disposition frame and announce the
-/// draw. What a weakness from a player deck resolves through
-/// (`cards::waiting_weaknesses`).
-pub(super) fn begin_encounter_card(
-    cx: &mut Cx,
-    investigator: InvestigatorId,
-    code: CardCode,
-    card_type: CardType,
-    owner: Owner,
-) -> EngineOutcome {
-    // Treachery and enemy both: push the disposition frame BEFORE the draw
-    // condition whose resolve step is the Revelation. The
-    // framework disposes of the card via `dispose_encounter_card` once
-    // the condition's whole sequence completes — even if the Revelation
-    // suspends into a skill test or a choice, and even if a `when`
-    // ability cancelled it. A mid-Revelation `Rejected` is rolled back by the
-    // apply loop's transactional snapshot, this frame included.
-    let disposition = match card_type {
-        CardType::Treachery => EncounterDisposition::Discard,
-        CardType::Enemy => EncounterDisposition::Spawn { investigator },
-        other => {
-            return EngineOutcome::Rejected {
-                reason: format!(
-                    "begin_encounter_card: invalid encounter card type {other:?}; \
-                     encounter decks contain only treachery and enemy cards",
-                )
-                .into(),
-            };
-        }
-    };
-
-    // Emitted BEFORE the Revelation resolves — see the mid-resolution caveat on
-    // `resolve_encounter_card`.
-    cx.events.push(Event::CardRevealed {
-        investigator,
-        code: code.clone(),
-        card_type,
-    });
-    cx.state.continuations.push(EncounterCardFrame {
-        card: Some(code.clone()),
-        owner,
-        disposition,
-        revelation_resolved: false,
-    });
-    emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code });
     EngineOutcome::Done
 }
 
@@ -226,11 +276,11 @@ pub(super) fn resolve_revelation(cx: &mut Cx, investigator: InvestigatorId, code
         .continuations
         .topmost_of_mut::<EncounterCardFrame>()
         .expect("resolve_revelation: the draw condition sits above its EncounterCard frame");
-    let Some(card) = &frame.card else {
+    if frame.in_limbo().is_none() {
         return;
-    };
+    }
     debug_assert_eq!(
-        card, code,
+        &frame.card, code,
         "resolve_revelation: the topmost EncounterCard frame is not the drawn card's"
     );
     frame.revelation_resolved = true;
@@ -454,8 +504,8 @@ fn is_empty_location(state: &GameState, location: LocationId) -> bool {
 
 /// What a [`SpawnChoiceFrame`] asks: where the enemy it holds spawns, on the
 /// map, or with which investigator, on their cards. It names the enemy, which
-/// isn't on the board yet. One of the [prompt table](prompt::request)'s
-/// helpers.
+/// isn't on the board yet. One of the
+/// [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 pub(super) fn spawn_choice_request(
     state: &GameState,
     cards: &CardRegistry,
@@ -654,12 +704,10 @@ fn spawn_enemy_engaging(
     // engages before its own "after … enters play" abilities resolve.
     emit::queue_event(cx, &TimingEvent::EnemyEnteredPlay { enemy: enemy_id });
     if let PreyResolution::Tie(tied) = resolution {
-        // The surge/chain state lives on the drawer's `PlayerDraw` frame
-        // beneath; this frame holds only the engagement pick. Its resume
-        // engages + pops, and the loop continues the chain through the
-        // exposed `PlayerDraw`. Pushed and returned from: the `drive` loop
-        // surfaces it, so a native whose exit spawned the enemy just
-        // returns and the prompt follows it.
+        // Pushed and returned from: the `drive` loop surfaces it, so a native
+        // whose exit spawned the enemy just returns and the prompt follows it.
+        // A drawn enemy's `EncounterCard` frame waits beneath to read its
+        // surge.
         engagement::push_engagement_ties(cx, vec![TiedEngagement::new(enemy_id, tied)]);
     }
     EngineOutcome::Done
@@ -700,9 +748,8 @@ pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
 /// deck directly or after the reshuffle). Returns `None` when both
 /// the deck and the discard are empty, a state no rule defines: the
 /// Rules Reference covers only the empty deck ("shuffle the encounter
-/// discard pile back into the encounter deck"). Callers therefore
-/// reject it, treat it as malformed scenario data, or draw nothing; each
-/// documents which. A card-local native reaches it as
+/// discard pile back into the encounter deck"). Every caller then draws
+/// nothing. A card-local native reaches it as
 /// [`NativeCx::draw_encounter_top`](crate::engine::NativeCx::draw_encounter_top).
 pub(crate) fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
     if cx.state.encounter_deck.is_empty() {
@@ -733,7 +780,7 @@ pub(crate) fn take_encounter_top(cx: &mut Cx) -> Option<CardCode> {
 /// frame asks of its current drawer (`remaining[0]`): a binary
 /// [`Confirm`](InputResponse::Confirm) (the draw carries no choice). The text
 /// doesn't name the drawer, who answers it under their own name. One of the
-/// [prompt table](prompt::request)'s helpers.
+/// [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 pub(super) fn encounter_draw_request() -> InputRequest {
     // Anchored to the encounter deck, which is what distinguishes this prompt
     // from the cosmetic skill-test acknowledge on the wire — both are
@@ -741,294 +788,162 @@ pub(super) fn encounter_draw_request() -> InputRequest {
     InputRequest::confirm("Draw an encounter card.").at(OptionTarget::EncounterDeck)
 }
 
-/// Resume the Mythos step-1.4 encounter-draw loop, driving the topmost
-/// [`Continuation::EncounterDraw`](crate::state::Continuation::EncounterDraw) frame.
-///
-/// The acting drawer is the frame's `remaining[0]` (Rules Reference p.24
-/// player order) — the response is a binary [`Confirm`](InputResponse::Confirm)
-/// (the draw carries no choice). On `Confirm`, pushes a fresh
-/// [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame *above* the loop frame for that
-/// drawer's surge chain and returns [`EngineOutcome::Done`]; the `drive` loop's
-/// `PlayerDraw` arm then draws the first card. The chain may suspend on a
-/// mid-chain spawn choice or engagement tie (a frame above the `PlayerDraw`),
-/// resumed by [`resume_spawn_choice`] or
-/// [`resume_engagement_tie`](super::engagement::resume_engagement_tie). When
-/// the chain ends, the `PlayerDraw` frame pops and [`advance_encounter_draw`]
-/// re-prompts the next drawer, or — when drained — pops the loop frame and opens
-/// the post-1.4 `MythosAfterDraws` window. Rejections leave state untouched.
+/// Resume the Mythos step-1.4 encounter-draw loop with its head drawer's
+/// answer, a binary [`Confirm`](InputResponse::Confirm) (the draw carries no
+/// choice): draw for them, and keep the loop's
+/// [`EncounterDraw`](crate::state::Continuation::EncounterDraw) frame beneath
+/// the drawn card at [`Drawing`](EncounterDrawStep::Drawing).
+/// [`drive_encounter_draw`] moves on once the card, and every card its surge
+/// draws, has resolved. Any other response rejects and leaves the state
+/// untouched.
 pub(super) fn resume_encounter_draw(cx: &mut Cx, response: &InputResponse) -> EngineOutcome {
-    let drawer = cx
-        .state
-        .continuations
-        .top_expect::<EncounterDrawFrame>()
-        .remaining[0];
-    if !matches!(response, InputResponse::Confirm) {
-        return EngineOutcome::Rejected {
-            reason: format!(
-                "ResolveInput: Mythos encounter draw expects InputResponse::Confirm, got {response:?}",
-            )
-            .into(),
-        };
-    }
-    // Push a fresh per-drawer surge-chain frame above the loop frame and let the
-    // `drive` loop's `PlayerDraw` arm draw the first card (chain_count == 0).
-    // Surge recursion and the loop advance happen on that frame, not here.
-    cx.state.continuations.push(PlayerDrawFrame {
-        investigator: drawer,
-        chain_count: 0,
-        surge_pending: false,
-    });
-    EngineOutcome::Done
+    step_owned(cx, |cx, frame| {
+        resume_encounter_draw_owned(cx, frame, response)
+    })
 }
 
-/// Drive one step of the topmost
-/// [`Continuation::PlayerDraw`](crate::state::Continuation::PlayerDraw) frame
-/// (the `drive` loop's `PlayerDraw` arm). The frame owns one drawer's Mythos
-/// surge chain:
-///
-/// - On the first step (`chain_count == 0`) or when the last-drawn card surged
-///   (`surge_pending`), draw the next card via [`draw_encounter_card_into_frame`]
-///   — which bumps `chain_count`, enforces [`MAX_SURGE_CHAIN`], records
-///   `surge_pending` for the next step, and pushes the card's disposition + Revelation frames for the loop to resolve. The
-///   [`EncounterCard`](crate::state::Continuation::EncounterCard) disposal re-exposes this
-///   `PlayerDraw` frame, so the chain continues here.
-/// - Otherwise (resumed, no pending surge) the chain is over: spend this frame
-///   and [`advance_encounter_draw`] moves the loop to the next drawer / opens the
-///   post-1.4 window.
-///
-/// Never awaits input itself (mirrors
-/// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard));
-/// a draw may suspend on a spawn choice or an engagement tie, or reject —
-/// propagated to the caller.
-pub(super) fn drive_player_draw(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, drive_player_draw_owned)
-}
-
-/// [`drive_player_draw`] on the frame it was handed (ADR 0025).
-fn drive_player_draw_owned(cx: &mut Cx, frame: PlayerDrawFrame) -> Step<PlayerDrawFrame> {
-    if frame.chain_count == 0 || frame.surge_pending {
-        draw_encounter_card_into_frame(cx, frame)
-    } else {
-        // Chain over: the drawer's PlayerDraw frame is spent; advance the loop.
-        Step::Done(advance_encounter_draw(cx))
-    }
-}
-
-/// Draw one card into an
-/// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
-/// frame for the global `drive` loop to resolve. The shared per-card prelude of
-/// the Mythos surge chain: enforce [`MAX_SURGE_CHAIN`] on the drawer's
-/// [`Continuation::PlayerDraw`](crate::state::Continuation::PlayerDraw)
-/// frame, [`draw_encounter_top`], bump the frame's `chain_count`, record the
-/// drawn card's `surge` bit on it (so the next [`drive_player_draw`] step
-/// knows whether to draw again), then push the card's disposition +
-/// Revelation frames via [`resolve_encounter_card`] and keep the frame beneath
-/// them. An empty deck and discard on the chain's first card is a
-/// [`Step::Reject`], with the frame put back as it was found; past the first
-/// card, it panics as malformed scenario data.
-///
-/// Called only by [`drive_player_draw`] — the first draw and every surge
-/// re-draw of a drawer's chain (including after a mid-chain spawn choice or
-/// engagement tie resolves and the `PlayerDraw` frame is re-exposed).
-///
-/// # Rejects after the draw
-///
-/// An unknown card code, or a card type no encounter deck holds, rejects only
-/// after the card has left the deck, so it is a
-/// [`Step::Done`]`(Rejected)` that spends the frame rather than a
-/// [`Step::Reject`] (ADR 0025). `apply_via` restores the pre-apply snapshot
-/// (deck, discard, RNG, the stack) on `Rejected`, so the drawn card returns to
-/// `encounter_deck` and the frame to the stack.
-fn draw_encounter_card_into_frame(
+/// [`resume_encounter_draw`] on the frame it was handed (ADR 0025).
+fn resume_encounter_draw_owned(
     cx: &mut Cx,
-    mut frame: PlayerDrawFrame,
-) -> Step<PlayerDrawFrame> {
-    let reg = cx.cards;
-    let investigator = frame.investigator;
-
-    // Cap-check the chain position this draw takes. The bump itself waits
-    // until the draw succeeds, so an empty deck rejects with the frame as found.
-    let chain_count = frame.chain_count + 1;
-    if chain_count > MAX_SURGE_CHAIN {
-        unreachable!(
-            "Mythos draw chain exceeded MAX_SURGE_CHAIN ({}) for \
-             investigator {:?}. Indicates either an infinite reshuffle \
-             loop (Rules Reference p.18: treachery discard precedes surge \
-             re-draw, so a surging treachery in a too-small deck cycles \
-             via the p.10 reshuffle path) or a malformed scenario encounter \
-             deck. Real scenarios don't surge >{} cards in one chain.",
-            MAX_SURGE_CHAIN, investigator, MAX_SURGE_CHAIN,
+    mut frame: EncounterDrawFrame,
+    response: &InputResponse,
+) -> Step<EncounterDrawFrame> {
+    if !matches!(response, InputResponse::Confirm) {
+        let reason = format!(
+            "ResolveInput: Mythos encounter draw expects InputResponse::Confirm, got {response:?}",
         );
+        return Step::Reject(frame, reason.into());
     }
-
-    // Step 1: Draw the card from the encounter deck.
-    let Some(code) = draw_encounter_top(cx) else {
-        if frame.chain_count == 0 {
-            return Step::Reject(
-                frame,
-                "DrawEncounterCard: encounter deck and discard both empty".into(),
-            );
-        }
-        unreachable!(
-            "Mythos draw chain hit empty encounter deck AND empty discard for \
-             investigator {:?} at chain position {}. Two independent mechanisms \
-             can reach this: (a) a small encounter deck of only surging \
-             treacheries can loop infinitely via the Rules Reference p.18/p.10 \
-             cycle (treachery discard precedes surge re-draw, so the \
-             just-discarded card gets reshuffled and re-drawn) — caught earlier \
-             by MAX_SURGE_CHAIN; (b) a small encounter deck of only surging \
-             enemies exhausts the encounter universe within one chain (enemies \
-             spawn to play, not discard, so the p.10 reshuffle has nothing to \
-             pull). Both are scenario-data malformation, not legitimate play.",
-            investigator, chain_count,
-        );
-    };
-
-    frame.chain_count = chain_count;
-
-    let Some(metadata) = reg.metadata_for(&code) else {
-        return Step::Done(EngineOutcome::Rejected {
-            reason: format!("DrawEncounterCard: unknown card code: {code:?}").into(),
-        });
-    };
-
-    // Record this card's `surge` bit on the PlayerDraw frame: the next
-    // `drive_player_draw` step reads it to decide whether to draw again (surge)
-    // or end the chain.
-    frame.surge_pending = metadata.surge();
-
-    // Step 2 is "Check for the peril keyword on the drawn card."
-    // TODO(#139): while a peril card resolves, the other investigators cannot
-    // play cards, trigger abilities, or commit to the drawer's skill tests.
-
-    // Step 3 + 4: Push the disposition + Revelation frames; the `drive` loop
-    // resolves them, then disposes of the card and re-exposes the frame kept
-    // beneath them.
-    match resolve_encounter_card(cx, investigator, code, metadata, Owner::EncounterDeck) {
+    frame.step = EncounterDrawStep::Drawing;
+    match draw_encounter_card(cx, frame.remaining[0], SurgeChain::START) {
         EngineOutcome::Done => Step::Keep(frame),
         outcome => Step::Done(outcome),
     }
 }
 
-/// Advance the encounter-draw loop after a completed chain: drop the just-finished
-/// drawer from the topmost
-/// [`Continuation::EncounterDraw`](crate::state::Continuation::EncounterDraw)
-/// frame, then skip any
-/// now-eliminated investigators (an encounter card may have eliminated a later
-/// drawer — Rules Reference p.10: eliminated investigators do not draw,
-/// mirroring `next_in_player_order`'s skip). When a drawer remains,
-/// re-prompt them ([`EngineOutcome::AwaitingInput`]); when the queue drains, pop
-/// the frame and open the post-1.4 `MythosAfterDraws` window. Called only after
-/// a chain completes, with the just-popped drawer's `PlayerDraw` frame already
-/// gone and the `EncounterDraw` frame topmost.
-pub(super) fn advance_encounter_draw(cx: &mut Cx) -> EngineOutcome {
-    // The finished drawer's `PlayerDraw` frame has just been popped, so the
-    // `EncounterDraw` loop frame is on top. Pull the queue out to advance it
-    // without aliasing `state.investigators`.
-    let mut queue = mem::take(
-        &mut cx
-            .state
-            .continuations
-            .top_mut::<EncounterDrawFrame>()
-            .remaining,
-    );
-    queue.remove(0); // drop the finished drawer
-    while let Some(&next) = queue.first() {
-        if cx
-            .state
-            .investigators
-            .get(&next)
-            .is_some_and(|inv| inv.status == Status::Active)
-        {
-            break;
-        }
-        queue.remove(0); // skip a now-eliminated investigator (RR p.10)
-    }
-    if queue.is_empty() {
-        cx.state.continuations.pop_expect::<EncounterDrawFrame>(); // the drained frame, on top
-        let outcome = reaction_windows::open_fast_window(
-            cx,
-            FastWindowKind::Phase(PhaseStep::MythosAfterDraws),
-        );
-        debug_assert_eq!(
-            outcome,
-            EngineOutcome::Done,
-            "open_fast_window(MythosAfterDraws) unexpectedly suspended; this window has no suspending continuation",
-        );
-        EngineOutcome::Done
-    } else {
-        // Write the advanced queue back and prompt the next drawer. The surge
-        // budget is per-`PlayerDraw` frame (a fresh frame is pushed on the next
-        // drawer's Confirm), so there is nothing to reset here.
-        cx.state
-            .continuations
-            .top_mut::<EncounterDrawFrame>()
-            .remaining = queue;
-        prompt::suspend(cx.state, cx.cards)
-    }
+/// Move the encounter-draw loop on from its head drawer, whose draw has
+/// resolved in full or drew nothing: skip any investigator eliminated
+/// meanwhile, then ask the next one. With nobody left the frame is spent and
+/// the post-1.4 `MythosAfterDraws` window opens.
+///
+/// `glossary/Elimination.md`: *"The only manner in which eliminated
+/// investigators interact with the game is when establishing "per investigator"
+/// values"*, so they do not draw.
+pub(super) fn drive_encounter_draw(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, drive_encounter_draw_owned)
 }
 
-/// Take the [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
-/// frame on top, owned (ADR 0025), and dispose of its card per its
-/// [`EncounterDisposition`]; the frame is spent. Returns
-/// [`EngineOutcome::Done`] unless an enemy spawn suspends / rejects (propagated
-/// immediately).
-///
-/// Disposal:
-///
-/// - `Discard` (treachery, Rules Reference p.18 default): a one-shot treachery
-///   is discarded to its owner's discard pile — the encounter discard, or a
-///   drawn weakness's bearer's — emitting [`Event::CardDiscarded`]
-///   `from` the deck it was drawn from; a **persistent** treachery (one
-///   carrying a non-`Revelation` ability) placed itself during its Revelation
-///   and owns its own disposition, so it is skipped. Persistence is re-derived
-///   from the registry by card code — the frame stays payload-minimal.
-/// - `Spawn` (enemy, `glossary/Spawn.md`): re-derive the enemy metadata from the
-///   registry and [`spawn_enemy`] as its instruction says, owned by the
-///   frame's owner. The spawn may push a spawn choice, which takes the card
-///   over, or an engagement tie; the `drive` loop surfaces either from the
-///   top. It may reject, which is returned immediately. It may also return
-///   `Done` *without* minting an enemy, when no location in play is legal and
-///   the card is discarded. The frame is spent in every case.
-///
-/// A frame whose card elimination has taken (a drawn weakness whose bearer was
-/// defeated mid-resolution,
-/// [`Continuation::take_limbo_cards`](crate::state::Continuation::take_limbo_cards))
-/// is dropped with nothing disposed of: the card is already removed from the
-/// game.
-///
-/// After disposal the frame is gone and the loop re-dispatches whatever is
-/// beneath: a [`PlayerDraw`](crate::state::Continuation::PlayerDraw) frame (Mythos chain →
-/// `drive_player_draw` continues / ends it), or nothing / another frame
-/// (a card effect's draw → done). One frame is disposed of per pass of the
-/// `drive` loop; a further stacked `EncounterCard` frame is the next pass's.
-///
-/// Called from the `drive` loop's
-/// [`Continuation::EncounterCard`](crate::state::Continuation::EncounterCard)
-/// arm once a Revelation's whole sub-resolution completes and the frame is top
-/// again.
-pub(super) fn dispose_encounter_card(cx: &mut Cx) -> EngineOutcome {
-    step_owned(cx, dispose_encounter_card_owned)
-}
-
-/// [`dispose_encounter_card`] on the frame it was handed (ADR 0025).
-fn dispose_encounter_card_owned(
+/// [`drive_encounter_draw`] on the frame it was handed (ADR 0025).
+fn drive_encounter_draw_owned(
     cx: &mut Cx,
-    frame: EncounterCardFrame,
-) -> Step<EncounterCardFrame> {
-    let EncounterCardFrame {
-        card,
-        owner,
-        disposition,
-        revelation_resolved,
-    } = frame;
-    // Elimination took a bearer's weakness off the frame and removed it
-    // from the game (ADR 0002): there is nothing left to dispose of.
-    let Some(card) = card else {
-        return Step::Done(EngineOutcome::Done);
-    };
+    mut frame: EncounterDrawFrame,
+) -> Step<EncounterDrawFrame> {
+    frame.remaining.remove(0);
+    frame.remaining.retain(|&id| is_active(cx.state, id));
+    if !frame.remaining.is_empty() {
+        frame.step = EncounterDrawStep::AwaitConfirm;
+        return Step::Suspend(frame);
+    }
+    let outcome =
+        reaction_windows::open_fast_window(cx, FastWindowKind::Phase(PhaseStep::MythosAfterDraws));
+    debug_assert_eq!(
+        outcome,
+        EngineOutcome::Done,
+        "open_fast_window(MythosAfterDraws) unexpectedly suspended; this window has no suspending continuation",
+    );
+    Step::Done(EngineOutcome::Done)
+}
 
-    match disposition {
+/// Whether `investigator` is still in the game.
+fn is_active(state: &GameState, investigator: InvestigatorId) -> bool {
+    state
+        .investigators
+        .get(&investigator)
+        .is_some_and(|inv| inv.status == Status::Active)
+}
+
+/// Step the [`EncounterCard`](crate::state::Continuation::EncounterCard) frame
+/// on top, owned (ADR 0025): dispose of its card, or, once that has settled,
+/// read its surge.
+///
+/// Each step waits on what the one before pushed: the disposal on the draw
+/// condition's whole sequence, and the surge on the spawn choice, engagement
+/// tie and enters-play abilities of a spawned enemy. Inside a card's effect,
+/// the consequences that wait for the whole effect (ADR 0021) wait past the
+/// surge draw too, which is part of it.
+pub(super) fn drive_encounter_card(cx: &mut Cx) -> EngineOutcome {
+    step_owned(cx, drive_encounter_card_owned)
+}
+
+/// [`drive_encounter_card`] on the frame it was handed (ADR 0025).
+fn drive_encounter_card_owned(cx: &mut Cx, frame: EncounterCardFrame) -> Step<EncounterCardFrame> {
+    match frame.step {
+        EncounterCardStep::InLimbo => dispose_encounter_card(cx, frame),
+        EncounterCardStep::ReadSurge => Step::Done(read_surge(cx, &frame)),
+    }
+}
+
+/// Draw another card if `frame`'s card surges, in the spent frame's place on
+/// the stack.
+///
+/// `glossary/Surge.md`: *"After drawing and resolving an encounter with the
+/// surge keyword, an investigator must draw another card from the encounter
+/// deck."* So the encounter deck, whichever deck the surging card came from.
+/// Reading it is part of resolving the card, and whatever waits beneath for the
+/// draw waits for the next card too.
+///
+/// An eliminated drawer draws nothing. `glossary/Elimination.md`: *"The only
+/// manner in which eliminated investigators interact with the game is when
+/// establishing "per investigator" values"*.
+///
+/// # Panics
+///
+/// When the chain would pass [`MAX_SURGE_CHAIN`].
+fn read_surge(cx: &mut Cx, frame: &EncounterCardFrame) -> EngineOutcome {
+    if !frame.surges || !is_active(cx.state, frame.investigator) {
+        return EngineOutcome::Done;
+    }
+    assert!(
+        frame.chain_length < MAX_SURGE_CHAIN,
+        "read_surge: a chain of surges never exceeds MAX_SURGE_CHAIN ({MAX_SURGE_CHAIN}) for \
+         investigator {:?}. A deck of nothing but surging treacheries never runs out, because each \
+         is discarded before the next draw reshuffles the discard: a malformed encounter deck, not \
+         legitimate play.",
+        frame.investigator,
+    );
+    draw_encounter_card(
+        cx,
+        frame.investigator,
+        SurgeChain {
+            length: frame.chain_length + 1,
+            previous: Some(frame.card.clone()),
+        },
+    )
+}
+
+/// Dispose of `frame`'s card per its [`EncounterDisposition`], and keep the
+/// frame, now only naming the card, beneath whatever that pushed.
+///
+/// - `Discard` (a treachery): a one-shot treachery is discarded to its owner's
+///   discard pile — the encounter discard, or a drawn weakness's bearer's —
+///   emitting [`Event::CardDiscarded`] `from` the deck it was drawn from; a
+///   **persistent** treachery (one carrying a non-`Revelation` ability) placed
+///   itself during its Revelation and owns its own disposition, so it is
+///   skipped. Persistence is re-derived from the registry by card code.
+/// - `Spawn` (an enemy, `glossary/Spawn.md`): [`spawn_enemy`] as its
+///   instruction says, owned by the frame's owner. The spawn may push a spawn
+///   choice, which takes the card over, or an engagement tie; the `drive` loop
+///   surfaces either from the top. It may reject, which is returned
+///   immediately. It may also discard the card *without* minting an enemy, when
+///   no location in play is legal.
+///
+/// Never reached for a drawn weakness whose bearer was eliminated
+/// mid-resolution: elimination took the card out of limbo
+/// ([`Continuation::take_limbo_cards`](crate::state::Continuation::take_limbo_cards)),
+/// which moved the frame's step on.
+fn dispose_encounter_card(cx: &mut Cx, mut frame: EncounterCardFrame) -> Step<EncounterCardFrame> {
+    let owner = frame.owner;
+    match frame.disposition {
         EncounterDisposition::Discard => {
             // A persistent treachery placed itself during its Revelation.
             // One whose Revelation was cancelled (Ward of Protection 01065)
@@ -1037,35 +952,31 @@ fn dispose_encounter_card_owned(
             // are canceled, the card is still regarded as having been
             // drawn, and it is still placed in the encounter discard
             // pile."*
-            let placed_itself = revelation_resolved
+            let placed_itself = frame.revelation_resolved
                 && cx
                     .cards
-                    .abilities_for(&card)
+                    .abilities_for(&frame.card)
                     .is_some_and(treachery_is_persistent);
             if !placed_itself {
-                board::discard_drawn_card(cx, card, owner, drawn_from(owner));
+                board::discard_drawn_card(cx, frame.card.clone(), owner, drawn_from(owner));
             }
-            Step::Done(EngineOutcome::Done)
         }
-        EncounterDisposition::Spawn { investigator } => {
-            let Some(metadata) = cx.cards.metadata_for(&card) else {
-                let reason = format!("encounter enemy disposal: no metadata for card {card:?}");
-                let frame = EncounterCardFrame {
-                    card: Some(card),
-                    owner,
-                    disposition,
-                    revelation_resolved,
-                };
+        EncounterDisposition::Spawn => {
+            let Some(metadata) = cx.cards.metadata_for(&frame.card) else {
+                let reason = format!(
+                    "encounter enemy disposal: no metadata for card {:?}",
+                    frame.card
+                );
                 return Step::Reject(frame, reason.into());
             };
-            // A spawn choice or an engagement tie pushes its frame and returns
-            // `Done`, and the `drive` loop surfaces it from the top. Mid-Mythos
-            // it sits above the drawer's `PlayerDraw`, which continues the
-            // chain once the frame pops after the pick.
-            // A reject propagates.
-            Step::Done(spawn_enemy(cx, investigator, card, metadata, owner))
+            let spawned = spawn_enemy(cx, frame.investigator, frame.card.clone(), metadata, owner);
+            if spawned != EngineOutcome::Done {
+                return Step::Done(spawned);
+            }
         }
     }
+    frame.step = EncounterCardStep::ReadSurge;
+    Step::Keep(frame)
 }
 
 #[cfg(test)]

@@ -35,8 +35,8 @@ use card_dsl::card_data::CardCode;
 use crate::engine::board::{walk, Placement};
 use crate::engine::NativeOp;
 use crate::state::{
-    ActionResolutionFrame, ActionResume, Continuation, EncounterCardFrame, GameState,
-    InvestigatorId, NativeTailFrame, PlayFromHandFrame, SlotDiscardFrame, SpawnChoiceFrame,
+    ActionResolutionFrame, ActionResume, Continuation, GameState, InvestigatorId, NativeTailFrame,
+    PlayFromHandFrame, SlotDiscardFrame, SpawnChoiceFrame,
 };
 
 /// Where a card the state holds is: a zone, a place on the board, or limbo on
@@ -94,7 +94,8 @@ pub(crate) enum LimboFrame {
     /// An asset mid-entry while its controller makes room
     /// ([`SlotDiscardFrame`]).
     SlotDiscard,
-    /// A resolving encounter card, whoever owns it ([`EncounterCardFrame`]).
+    /// A resolving encounter card, whoever owns it
+    /// ([`EncounterCardFrame`](crate::state::EncounterCardFrame)).
     EncounterCard,
     /// A drawn enemy waiting for its spawn choice ([`SpawnChoiceFrame`]).
     SpawnChoice,
@@ -192,9 +193,10 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
             LimboFrame::SlotDiscard,
             card.iter().map(|asset| &asset.code).collect(),
         ),
-        Continuation::EncounterCard(EncounterCardFrame { card, .. }) => {
-            (LimboFrame::EncounterCard, card.iter().collect())
-        }
+        Continuation::EncounterCard(frame) => (
+            LimboFrame::EncounterCard,
+            frame.in_limbo().into_iter().collect(),
+        ),
         Continuation::SpawnChoice(SpawnChoiceFrame { card, .. }) => {
             (LimboFrame::SpawnChoice, card.iter().collect())
         }
@@ -220,7 +222,6 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
         | Continuation::SubstitutionPrompt(_)
         | Continuation::Mulligan(_)
         | Continuation::EncounterDraw(_)
-        | Continuation::PlayerDraw(_)
         | Continuation::MoveEnter(_)
         | Continuation::AdditionalActionChoice(_)
         | Continuation::HandDiscardCost(_)
@@ -292,13 +293,13 @@ mod tests {
 
     use super::*;
     use crate::state::{
-        AssetEntry, CardInPlay, CardInstanceId, CommittedCard, EncounterDisposition, EnemyId,
-        GameStateBuilder, Investigator, LocationId, Owner, SkillKind, SkillTestId, SpawnCandidates,
-        TailSource, Zone,
+        AssetEntry, CardInPlay, CardInstanceId, CommittedCard, EncounterCardFrame,
+        EncounterCardStep, EnemyId, GameStateBuilder, Investigator, LocationId, Owner, SkillKind,
+        SkillTestId, SpawnCandidates, TailSource, Zone,
     };
     use crate::test_support::{
-        act, agenda, enemy, from_frames_unchecked, location, seat, test_skill_test, TEST_INV,
-        TEST_REGISTRIES,
+        act, agenda, enemy, from_frames_unchecked, location, seat, test_encounter_card,
+        test_skill_test, TEST_INV, TEST_REGISTRIES,
     };
 
     const ROLAND: InvestigatorId = InvestigatorId(1);
@@ -629,10 +630,8 @@ mod tests {
     fn a_resolving_encounter_card_is_walked_in_limbo_whoever_owns_it() {
         for owner in [Owner::EncounterDeck, Owner::Investigator(ROLAND)] {
             let state = in_limbo(Continuation::EncounterCard(EncounterCardFrame {
-                card: Some(CardCode::new("_drawn")),
                 owner,
-                disposition: EncounterDisposition::Discard,
-                revelation_resolved: false,
+                ..test_encounter_card(ROLAND, "_drawn")
             }));
             assert_walked_once(
                 &state,
@@ -640,6 +639,23 @@ mod tests {
                 Whereabouts::Limbo(LimboFrame::EncounterCard),
             );
         }
+    }
+
+    /// Once it has been discarded or has spawned the card is walked where it
+    /// went, and its frame only names it.
+    #[test]
+    fn an_encounter_card_past_its_disposal_is_walked_nowhere_on_its_frame() {
+        let state = in_limbo(Continuation::EncounterCard(EncounterCardFrame {
+            step: EncounterCardStep::ReadSurge,
+            ..test_encounter_card(ROLAND, "_drawn")
+        }));
+        assert!(every_card(&state)
+            .iter()
+            .all(|(code, _)| code.as_str() != "_drawn"));
+        assert_eq!(
+            state.resolving_encounter_card(),
+            Some(&CardCode::new("_drawn"))
+        );
     }
 
     #[test]

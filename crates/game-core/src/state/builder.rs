@@ -728,7 +728,7 @@ impl GameStateBuilder {
         // A staged Mythos encounter draw becomes an `EncounterDraw` frame.
         // Disjoint from setup/upkeep, so push order is immaterial.
         if let Some(remaining) = self.mythos_draw_remaining {
-            continuations.push(EncounterDrawFrame { remaining });
+            continuations.push(EncounterDrawFrame::new(remaining));
         }
         // Frames staged with `with_frame` go on top of everything else, in the
         // order they were staged.

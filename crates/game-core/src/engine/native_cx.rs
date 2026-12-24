@@ -803,12 +803,13 @@ impl<'a, K> ExitCx<'a, K> {
 
     /// Resolve the already-drawn encounter card `code` for `investigator`: it
     /// is revealed, and the draw — whose resolve step is the Revelation, which
-    /// a `when` ability may cancel — and the card's disposal (discard or spawn)
-    /// are pushed as frames for the drive loop to step. `Rejected` for a
+    /// a `when` ability may cancel — and the card's own frame, which discards or
+    /// spawns it and then draws again if it surges, are pushed for the drive
+    /// loop to step. `Rejected` for a
     /// cardtype that cannot be drawn this way, or a code the card registry
     /// doesn't know.
     ///
-    /// The card is the encounter deck's: both callers draw from it. A weakness
+    /// The card is the encounter deck's. A weakness
     /// drawn from a player deck takes the engine's own draw path instead.
     pub fn resolve_encounter_card(
         &mut self,

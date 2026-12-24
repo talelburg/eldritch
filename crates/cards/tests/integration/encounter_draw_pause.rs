@@ -1,6 +1,7 @@
-//! An encounter card drawn with `interactive_acknowledge` on pauses on a
-//! one-option "Resolve" pick before anything on it happens, so the drawer sees
-//! what they drew.
+//! An encounter card drawn with `interactive_acknowledge` on, a treachery or
+//! enemy weakness from a player's deck included, pauses on a one-option
+//! "Resolve" pick before anything on it happens, so the drawer sees what they
+//! drew.
 //!
 //! With the flag off, the draw resolves straight through.
 //!
@@ -25,20 +26,28 @@
 //!   enemy."*
 //! - Cover Up 01007, a weakness: *"**Revelation** - Put Cover Up into play in
 //!   your threat area, with 3 clues on it. …"*
+//! - Mob Enforcer 01101, an enemy weakness with no Revelation.
+//! - The Necronomicon 01009, an asset weakness: *"**Revelation** - Put The
+//!   Necronomicon into play in your threat area, with 3 horror on it. …"*
+//! - Old Book of Lore 01031: *"… That investigator searches the top 3 cards of
+//!   his or her deck for a card, draws it, and shuffles the remaining cards into
+//!   his or her deck."*
 //!
 //! Runs against `cards::TEST_REGISTRIES`.
 
 use card_dsl::card_data::CardCode;
+use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::codes;
 use cards::impls::{
-    ancient_evils, cover_up, drawn_to_the_flame, rise_of_the_ghouls, rotting_remains,
-    theyre_getting_out, ward_of_protection, whats_going_on,
+    ancient_evils, cover_up, drawn_to_the_flame, mob_enforcer, old_book_of_lore,
+    rise_of_the_ghouls, rotting_remains, the_necronomicon, theyre_getting_out, ward_of_protection,
+    whats_going_on,
 };
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{OptionTarget, Responder};
 use game_core::state::{
-    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+    DeckIndex, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 
@@ -207,17 +216,92 @@ fn the_ghoul_rise_of_the_ghouls_draws_is_shown_to_the_lead_before_it_spawns() {
     assert_eq!(session.state().enemies.len(), 1);
 }
 
-#[test]
-fn a_weakness_drawn_from_a_player_deck_does_not_pause() {
+/// `INV`'s open turn with `code` on top of their deck, and
+/// `interactive_acknowledge` on.
+fn about_to_draw(code: CardCode) -> TestSession {
     let state = GameStateBuilder::new()
         .with_registries(TEST_REGISTRIES)
         .with_location(location(HERE))
-        .with_seat(seat(1).at(HERE).deck([cover_up::CODE]))
+        .with_seat(seat(1).at(HERE).deck([code]))
         .open_turn(INV)
         .with_interactive_acknowledge(true)
         .build();
-    let session =
-        TestSession::new(state, TEST_REGISTRIES).take(&TurnAction::Draw { investigator: INV });
+    TestSession::new(state, TEST_REGISTRIES)
+}
+
+/// `glossary/Weakness.md`: *"When an investigator draws a weakness with an
+/// encounter cardtype (for example, an enemy or a treachery weakness), resolve
+/// that card as if it were just drawn from the encounter deck."*
+#[test]
+fn a_treachery_weakness_drawn_from_a_player_deck_pauses() {
+    let paused = about_to_draw(cover_up::CODE).take(&TurnAction::Draw { investigator: INV });
+    assert_paused_on(&paused, "Cover Up", INV);
+    assert!(paused.state().investigators[&INV].threat_area.is_empty());
+
+    let session = paused.pick(OptionTarget::DrawnEncounterCard);
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().card_in_play(INV, cover_up::CODE).clues, 3);
+}
+
+#[test]
+fn an_enemy_weakness_drawn_from_a_player_deck_pauses() {
+    let paused = about_to_draw(mob_enforcer::CODE).take(&TurnAction::Draw { investigator: INV });
+    assert_paused_on(&paused, "Mob Enforcer", INV);
+    assert!(paused.state().enemies.is_empty());
+
+    let session = paused.pick(OptionTarget::DrawnEncounterCard);
+    assert_eq!(session.state().sole_enemy().code, mob_enforcer::CODE);
+}
+
+/// `INV2` draws on `INV`'s turn, and answers for their own weakness.
+#[test]
+fn a_weakness_drawn_on_anothers_turn_is_resolved_by_its_drawer() {
+    let paused = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE).deck([cover_up::CODE]))
+        .open_turn(INV)
+        .with_interactive_acknowledge(true)
+        .session()
+        .resolve(INV2, &dsl::draw_cards(InvestigatorTarget::You, 1_u8));
+    assert_paused_on(&paused, "Cover Up", INV2);
+}
+
+/// Old Book of Lore's searcher *"draws"* the card it finds, so a weakness found
+/// is shown like any other drawn one.
+#[test]
+fn a_treachery_weakness_found_by_a_search_pauses() {
+    let asked = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(
+            seat(1)
+                .at(HERE)
+                .in_play([old_book_of_lore::CODE])
+                .deck([cover_up::CODE]),
+        )
+        .open_turn(INV)
+        .with_interactive_acknowledge(true)
+        .session()
+        .activate(INV, old_book_of_lore::CODE, 0);
+    let searcher = asked.state().investigators[&INV].card_anchor();
+    let paused = asked.pick(searcher).pick(OptionTarget::DeckCard {
+        investigator: INV,
+        index: DeckIndex(0),
+    });
+    assert_paused_on(&paused, "Cover Up", INV);
+}
+
+/// `glossary/Weakness.md`: *"When an investigator draws a weakness with a
+/// player cardtype (for example, an asset, an event, or a skill weakness),
+/// resolve any Revelation effects on the card, and add it to that investigator's
+/// hand."* It is not drawn as an encounter card, so it doesn't pause.
+#[test]
+fn the_necronomicon_drawn_from_a_player_deck_does_not_pause() {
+    let session =
+        about_to_draw(the_necronomicon::CODE).take(&TurnAction::Draw { investigator: INV });
+    session.assert_at_turn_menu(INV);
+    let book = session.state().card_in_play(INV, the_necronomicon::CODE);
+    assert_eq!(book.accumulated_horror, 3);
 }

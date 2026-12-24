@@ -29,7 +29,7 @@
 //! seeded deck in `cards/tests/integration/agenda_reverses.rs`.
 //!
 //! The native never suspends: `resolve_encounter_card` pushes the card's
-//! Revelation and disposal frames and returns `Done`, and the drawn Ghoul
+//! Revelation and its own frame and returns `Done`, and the drawn Ghoul
 //! spawns later, when the `drive` loop disposes of it — so any engagement
 //! choice its spawn needs is asked there, not here.
 //!

@@ -972,15 +972,26 @@ impl GameState {
         self.continuations.topmost_of()
     }
 
-    /// The drawn encounter card now resolving, in limbo on the topmost
+    /// The drawn encounter card now resolving, on the topmost
     /// [`EncounterCardFrame`]: the card a live
     /// [`OptionTarget::DrawnEncounterCard`](crate::engine::OptionTarget::DrawnEncounterCard)
-    /// anchors. `None` when no drawn encounter card is resolving.
+    /// anchors. It resolves until its surge has been read, so past its discard
+    /// or its spawn. `None` when no drawn encounter card is resolving.
     #[must_use]
     pub fn resolving_encounter_card(&self) -> Option<&CardCode> {
         self.continuations
+            .topmost_of::<EncounterCardFrame>()
+            .map(|frame| &frame.card)
+    }
+
+    /// The card whose surge drew the
+    /// [resolving encounter card](Self::resolving_encounter_card). `None` when
+    /// no surge drew it, or no drawn encounter card is resolving.
+    #[must_use]
+    pub fn previous_encounter_card(&self) -> Option<&CardCode> {
+        self.continuations
             .topmost_of::<EncounterCardFrame>()?
-            .card
+            .previous
             .as_ref()
     }
 
@@ -1046,15 +1057,13 @@ impl GameState {
             .and_then(|h| h.remaining.first().copied())
     }
 
-    /// The investigator currently prompted to draw their Mythos step-1.4
-    /// encounter card, if an encounter-draw loop is in progress; `None`
-    /// otherwise. Reads the topmost [`Continuation::EncounterDraw`] frame's
+    /// The investigator prompted to draw their Mythos step-1.4 encounter card,
+    /// or whose draw is resolving, if an encounter-draw loop is in progress;
+    /// `None` otherwise. Reads the topmost [`Continuation::EncounterDraw`] frame's
     /// `remaining[0]` — the continuation stack is the single source of truth
     /// for "an encounter draw is pending". Topmost (not the top) because the
-    /// drawer's [`PlayerDraw`](Continuation::PlayerDraw) chain frame — and a
-    /// mid-chain [`SpawnChoice`](Continuation::SpawnChoice) or
-    /// [`EngagementTie`](Continuation::EngagementTie) above it while a drawn
-    /// enemy's is answered — sit above the loop frame.
+    /// drawn card's [`EncounterCard`](Continuation::EncounterCard) frame, and
+    /// whatever its resolution raises, sit above the loop frame.
     #[must_use]
     pub fn current_encounter_drawer(&self) -> Option<InvestigatorId> {
         self.continuations

@@ -1215,7 +1215,7 @@ fn run_mythos_draws(cx: &mut Cx) -> EngineOutcome {
     }
     cx.state
         .continuations
-        .push(EncounterDrawFrame { remaining });
+        .push(EncounterDrawFrame::new(remaining));
     prompt::suspend(cx.state, cx.cards)
 }
 

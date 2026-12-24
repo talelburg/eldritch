@@ -8,7 +8,7 @@
 //!
 //! - Happy path: revealing the treachery emits `Event::CardRevealed`, resolves
 //!   its Revelation effect, and discards the card.
-//! - Empty-deck reject when both deck and discard are empty.
+//! - A draw with both deck and discard empty draws nothing.
 //!
 //! Lives in `crates/cards/tests/` (ADR 0016) because it runs against
 //! `cards::TEST_REGISTRIES`: `game-core` cannot reach the corpus by crate
@@ -35,12 +35,12 @@ use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
 use cards::impls::{ancient_evils, rise_of_the_ghouls};
 use cards::TEST_REGISTRIES;
-use game_core::assert_event;
 use game_core::event::Event;
 use game_core::state::{
     GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
 };
 use game_core::test_support::{location, seat, TestSession};
+use game_core::{assert_event, assert_no_event};
 
 // Ancient Evils — *"**Revelation** - Place 1 doom on the current agenda."*
 // Rise of the Ghouls — the board's sole agenda.
@@ -116,24 +116,16 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
     );
 }
 
+/// No rule defines a draw with the encounter deck and its discard both empty.
 #[test]
-fn rejects_when_encounter_deck_and_discard_both_empty() {
+fn a_draw_with_encounter_deck_and_discard_both_empty_reveals_nothing_and_play_moves_on() {
     let draw = drawing(&[]);
     assert!(draw.state().encounter_deck.is_empty());
     assert!(draw.state().encounter_discard.is_empty());
-    let seen = draw.events().len();
 
     let session = draw.confirm();
 
-    let reason = session.expect_rejected();
-    assert!(
-        reason.contains("encounter deck and discard both empty"),
-        "unexpected reject reason: {reason:?}",
-    );
-    assert_eq!(
-        session.events().len(),
-        seen,
-        "no events should fire on empty-deck reject; got {:?}",
-        &session.events()[seen..],
-    );
+    session.assert_at_turn_menu(INV);
+    assert_no_event!(session.events(), Event::CardRevealed { .. });
+    assert_no_event!(session.events(), Event::EncounterDeckShuffled);
 }

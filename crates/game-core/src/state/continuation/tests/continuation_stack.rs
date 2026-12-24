@@ -29,7 +29,7 @@ fn awaits_input_gates_suspensions_but_not_anchors() {
     })
     .awaits_input());
     assert!(Continuation::Mulligan(MulliganFrame { remaining: vec![] }).awaits_input());
-    assert!(Continuation::EncounterDraw(EncounterDrawFrame { remaining: vec![] }).awaits_input());
+    assert!(Continuation::EncounterDraw(EncounterDrawFrame::new(vec![])).awaits_input());
 }
 
 #[test]

@@ -15,8 +15,8 @@ use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::state::{
-    ChaosToken, CommittedCard, CommittedIndex, Continuation, EncounterCardFrame, GameState,
-    InFlightSkillTest, InvestigatorId, PendingResults, SkillTestStep, St7Result,
+    ChaosToken, CommittedCard, CommittedIndex, Continuation, GameState, InFlightSkillTest,
+    InvestigatorId, PendingResults, SkillTestStep, St7Result,
 };
 
 /// RR ST.7 — the [`CollectResults`](SkillTestStep::CollectResults) step. Settle
@@ -226,7 +226,9 @@ fn result_option(
 /// test, past the frames its Revelation resolves in (the draw's timing event,
 /// and the effect walk that pushed the test). `None` when another kind of frame
 /// comes first, such as a card being played, so a test some other card started
-/// is never named after a Revelation still resolving further down.
+/// is never named after a Revelation still resolving further down. `None` too
+/// once the card has left limbo: what runs above the frame then is the spawned
+/// enemy's own ability, not a Revelation.
 fn resolving_encounter_card(state: &GameState) -> Option<&CardCode> {
     state
         .continuations
@@ -241,7 +243,7 @@ fn resolving_encounter_card(state: &GameState) -> Option<&CardCode> {
             )
         })
         .and_then(|frame| match frame {
-            Continuation::EncounterCard(EncounterCardFrame { card, .. }) => card.as_ref(),
+            Continuation::EncounterCard(frame) => frame.in_limbo(),
             _ => None,
         })
 }

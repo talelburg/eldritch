@@ -1,7 +1,7 @@
 //! The drawn encounter card, shown while its draw waits to be resolved.
 //!
-//! The engine pauses on every card drawn from the encounter deck with a
-//! one-option "Resolve" pick, anchored to the card
+//! The engine pauses on every encounter card drawn, a treachery or enemy
+//! weakness from a player's deck included, with a one-option "Resolve" pick, anchored to the card
 //! ([`OptionTarget::DrawnEncounterCard`], ADR 0011). The account answering it
 //! gets a modal: who drew, the card, and the Resolve button. Every other
 //! account, viewers included, gets who drew and the card, with no scrim and no
