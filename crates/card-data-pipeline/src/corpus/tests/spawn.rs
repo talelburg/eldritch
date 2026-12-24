@@ -126,3 +126,28 @@ fn a_spawn_name_with_a_period_in_it_is_read_whole() {
     );
     assert!(notes.is_empty(), "{notes:?}");
 }
+
+/// Synthetic: no corpus card prints a keyword on its Spawn line. One before the
+/// clause is looked past. Anything after it is taken into the clause, so it is
+/// noted rather than dropped.
+#[test]
+fn a_spawn_clause_takes_the_rest_of_its_line() {
+    let named_attic = Some(Spawn {
+        location: SpawnLocation::Named("Attic".to_owned()),
+    });
+    assert_eq!(
+        spawn_of("Hunter. <b>Spawn</b> - Attic."),
+        (named_attic, vec![])
+    );
+    assert_eq!(
+        spawn_of("<b>Spawn</b> - Attic. Hunter."),
+        (
+            Some(Spawn {
+                location: SpawnLocation::Unrepresented("Attic. Hunter".to_owned()),
+            }),
+            vec!["01100 Card 01100: spawn \"Attic. Hunter\" not modelled, \
+                 emitted SpawnLocation::Unrepresented"
+                .to_owned()]
+        )
+    );
+}

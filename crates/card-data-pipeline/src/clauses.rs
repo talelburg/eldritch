@@ -36,8 +36,8 @@ enum Form {
         before: &'static str,
         after: &'static str,
     },
-    /// The clause is the rest of the line after `before`, less its final period.
-    /// A period inside it doesn't end it.
+    /// The clause is the rest of the line after `before`: a period inside it
+    /// doesn't end the sentence.
     RestOfLine { before: &'static str },
 }
 
@@ -49,6 +49,12 @@ impl Form {
             Form::Clause { before, after } => sentence.strip_prefix(before)?.strip_suffix(after),
             Form::RestOfLine { before } => sentence.strip_prefix(before),
         }
+    }
+
+    /// Whether `rest`, what is left of a line, is one sentence of this form
+    /// whatever periods it has.
+    fn takes_the_line(&self, rest: &str) -> bool {
+        matches!(self, Form::RestOfLine { .. }) && self.find(rest).is_some()
     }
 }
 
@@ -205,12 +211,10 @@ impl PrintedLines {
 }
 
 /// The first sentence of `rest`, what is left of a line, and what follows it.
-/// It ends at the first period, unless it prints a [`Form::RestOfLine`].
+/// It ends at the first period, or at the line's final one when it prints a
+/// [`Form::RestOfLine`].
 fn first_sentence(rest: &str) -> (&str, &str) {
-    let takes_the_line = FORMS
-        .iter()
-        .any(|form| matches!(form, Form::RestOfLine { .. }) && form.find(rest).is_some());
-    let (sentence, after) = if takes_the_line {
+    let (sentence, after) = if FORMS.iter().any(|form| form.takes_the_line(rest)) {
         (rest.strip_suffix('.').unwrap_or(rest), "")
     } else {
         rest.split_once('.').unwrap_or((rest, ""))
