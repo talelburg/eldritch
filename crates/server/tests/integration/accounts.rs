@@ -1,9 +1,10 @@
 //! The `server accounts` subcommand keeps the allowlist: run as the built
 //! binary against a temporary `SQLite` file, the way the host runs it over ssh.
 
-use std::io::{Read as _, Write as _};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::process::{Command, Output, Stdio};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -220,27 +221,21 @@ fn with_dev_auth_the_binary_serves_the_dev_picker() {
 }
 
 /// Start the built binary with `args` against `db`, `GET` each of `paths`
-/// once it answers, stop it, and return the raw responses in order.
+/// once it is listening, stop it, and return the raw responses in order.
+///
+/// The server binds port 0 and the test reads the port it got from its log, so
+/// no other test's server can be on it.
 fn serve_binary(db: &TempDb, args: &[&str], paths: &[&str]) -> Vec<String> {
-    let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .expect("pick a free port")
-        .port();
     let mut child = binary(db, args)
-        .env("ELDRITCH_BIND", format!("127.0.0.1:{port}"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .env("ELDRITCH_BIND", "127.0.0.1:0")
+        .env("RUST_LOG", "info")
+        .env("NO_COLOR", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("start the server binary");
 
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while get(port, "/health").is_none() {
-        if Instant::now() > deadline {
-            let _ = child.kill();
-            panic!("the server never answered on port {port}");
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
+    let port = listening_port(&mut child);
     let responses = paths
         .iter()
         .map(|path| get(port, path).expect("the server answers"))
@@ -250,8 +245,48 @@ fn serve_binary(db: &TempDb, args: &[&str], paths: &[&str]) -> Vec<String> {
     responses
 }
 
-/// `GET path` on `port` with a loopback `Host`, or `None` while nothing is
-/// listening.
+/// The port `child` logs that it is listening on. Panics with the server's own
+/// output if it exits first, or if it logs no port within 30 seconds.
+fn listening_port(child: &mut Child) -> u16 {
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let (sender, lines) = mpsc::channel();
+    // Reads until the server exits, so its log never fills the pipe.
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = sender.send(line);
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut log = String::new();
+    let failure = loop {
+        match lines.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(line) => {
+                if let Some((_, address)) = line.split_once("listening on http://") {
+                    let address: SocketAddr = address.parse().expect("the logged address");
+                    return address.port();
+                }
+                log.push_str(&line);
+                log.push('\n');
+            }
+            Err(RecvTimeoutError::Disconnected) => break "exited before listening",
+            Err(RecvTimeoutError::Timeout) => break "wasn't listening after 30 seconds",
+        }
+    };
+    let _ = child.kill();
+    let status = child.wait().expect("reap the server");
+    let mut stderr = String::new();
+    child
+        .stderr
+        .take()
+        .expect("stderr is piped")
+        .read_to_string(&mut stderr)
+        .expect("utf-8 stderr");
+    panic!("the server {failure} ({status}):\n{log}{stderr}");
+}
+
+/// `GET path` on `port` with a loopback `Host`, or `None` if the connection
+/// fails.
 fn get(port: u16, path: &str) -> Option<String> {
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).ok()?;
     let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
