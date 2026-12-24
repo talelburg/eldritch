@@ -69,7 +69,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#670](https://github.com/talelburg/eldritch/issues/670) — spawn lines | ✅ PR #1793 |
 | [#792](https://github.com/talelburg/eldritch/issues/792) — doom on any card (Acolyte 01169, Wizard of the Order 01170) | ✅ PR #1798 |
 | [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period | ✅ PR #1799 |
-| [#1648](https://github.com/talelburg/eldritch/issues/1648) — the nearest enemy | ⏳ |
+| [#1648](https://github.com/talelburg/eldritch/issues/1648) — the nearest enemy | ✅ PR #1800 |
 | [#138](https://github.com/talelburg/eldritch/issues/138) — surge and peril ingested | ⏳ |
 | [#1060](https://github.com/talelburg/eldritch/issues/1060) — one way to draw an encounter card | ⏳ |
 | [#139](https://github.com/talelburg/eldritch/issues/139) — peril enforced | ⏳ |

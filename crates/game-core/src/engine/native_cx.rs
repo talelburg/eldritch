@@ -62,6 +62,7 @@ use crate::state::{
 ///
 /// Read-only helpers, such as
 /// [`resolve_grounded_choice`](crate::engine::resolve_grounded_choice),
+/// [`resolve_lead_tie`](crate::engine::resolve_lead_tie),
 /// [`resolve_card_choice`](crate::engine::resolve_card_choice) and
 /// [`enemy_can_enter_location`](crate::engine::enemy_can_enter_location), are
 /// free functions called on [`state`](ExitCx::state), so asking never counts as
@@ -162,9 +163,9 @@ impl<'a> NativeCx<'a> {
         self.kind.suspended
     }
 
-    /// Suspend the native on what a grounding helper could not settle: the
-    /// controller's pick, or the rejection of a pick out of range. **Return its
-    /// outcome.**
+    /// Suspend the native on what a grounding helper could not settle: a
+    /// pick someone must make, or the rejection of a pick out of range.
+    /// **Return its outcome.**
     ///
     /// A pick re-pushes the native's effect frame carrying the prompt, and
     /// suspends on it the one way the engine suspends (`prompt::suspend`), so

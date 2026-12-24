@@ -289,16 +289,18 @@ fn table(
             EliminationStep::FireWeaknessGameEnd | EliminationStep::RunSteps => None,
         },
         // An effect's choice is its controller's; a search's choice, the
-        // investigator whose deck it searches, which its prompt records.
+        // investigator whose deck it searches; a tie the card leaves open, the
+        // lead's. Its prompt records which.
         Continuation::Effect(
             EffectFrame::Leaf { prompt, ctx, .. } | EffectFrame::Designated { prompt, ctx, .. },
         ) => prompt.as_ref().map(|prompt| {
             (
                 choice::effect_request(prompt),
-                Responder::Investigator(match prompt.answered_by {
-                    Answerer::Controller => ctx.controller,
-                    Answerer::Investigator(who) => who,
-                }),
+                match prompt.answered_by {
+                    Answerer::Controller => Responder::Investigator(ctx.controller),
+                    Answerer::Lead => lead(state),
+                    Answerer::Investigator(who) => Responder::Investigator(who),
+                },
             )
         }),
         Continuation::Effect(EffectFrame::Seq { .. } | EffectFrame::ForEach { .. })

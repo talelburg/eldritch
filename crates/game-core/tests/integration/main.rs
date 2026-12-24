@@ -44,6 +44,7 @@ mod native_condition;
 mod native_cx;
 mod native_effect;
 mod native_exits;
+mod nearest_enemy;
 mod on_skill_test_resolution;
 mod open_turn_builder;
 mod phase_boundaries;

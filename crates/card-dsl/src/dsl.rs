@@ -3333,10 +3333,10 @@ pub enum SkillTestKind {
 
 /// A controller-facing choice of a board entity.
 ///
-/// Generic over its `scope` (the candidate filter). `chooser` is deferred —
-/// every choice is the controller's today; agenda 01105's "lead" choice already
-/// works via the forced-dispatch `controller = lead` binding. The wrapper
-/// reserves its home.
+/// Generic over its `scope` (the candidate filter). The controller chooses:
+/// agenda 01105's "lead" choice works via the forced-dispatch `controller =
+/// lead` binding. A tie the lead settles whoever the controller is, such as
+/// [`EnemyTarget::Nearest`]'s, is not a `Choose`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Choose<S> {
     /// The candidate filter (an [`EnemyScope`] or a [`LocationSet`]).
@@ -3360,7 +3360,8 @@ pub enum LocationSet {
 /// meet.
 ///
 /// One description for every reader: the enemy a player chooses
-/// ([`EnemyTarget::Chosen`]), the enemies a fan-out walks
+/// ([`EnemyTarget::Chosen`]), the enemies the nearest is found among
+/// ([`EnemyTarget::Nearest`]), the enemies a fan-out walks
 /// ([`ForEachTargets::Enemies`]) and the enemies a number counts
 /// ([`Quantity::Enemies`]).
 ///
@@ -3582,6 +3583,17 @@ pub enum EnemyTarget {
     /// The chooser picks one enemy from the [`Choose`]'s scope. Bound by
     /// `ground_chosen_targets` before the handler runs.
     Chosen(Choose<EnemyScope>),
+    /// *"the nearest \[\[Cultist\]\] enemy"* (Mysterious Chanting 01171): the
+    /// enemy in the scope the fewest connections from the controller.
+    /// `glossary/Nearest.md` counts them *"even if one or more of those
+    /// connections are blocked by another card ability"*. An enemy no path
+    /// reaches is nearest only when no other in the scope can be reached.
+    ///
+    /// It is no choice of the controller's: a lone nearest enemy is taken
+    /// without a prompt, the lead picks among tied ones, and with none in the
+    /// scope the effect does nothing. It is measured each time the effect
+    /// resolves, whatever enemy is already bound.
+    Nearest(EnemyScope),
     /// The enemy the enclosing [`Effect::ForEach`] over an [`EnemyScope`] is
     /// currently running its body for. Valid only inside such a body.
     Each,

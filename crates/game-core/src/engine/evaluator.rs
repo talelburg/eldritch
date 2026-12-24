@@ -20,6 +20,8 @@
 //! suspends: its [`EffectFrame::Leaf`] stays on top of the stack as the
 //! prompt, and the answer re-steps that frame with the choice bound.
 //! `ground_chosen_targets` says which candidates each target's scope offers.
+//! The enemies tied for [`EnemyTarget::Nearest`] suspend it the same way, but
+//! the lead answers, and a lone nearest enemy is never prompted.
 //!
 //! # State-mutation contract
 //!
@@ -132,7 +134,7 @@ pub struct EnemyAttackBinding {
     pub attacking_enemy: EnemyId,
 }
 
-/// Controller picks bound while grounding `*::Chosen` targets.
+/// Picks bound while grounding `*::Chosen` targets and `EnemyTarget::Nearest`.
 ///
 /// Cohesive: the `*::Chosen` kinds compose on one binding (a single effect
 /// may pick an investigator *and* an enemy). `Default` is all-`None`.
@@ -140,7 +142,7 @@ pub struct EnemyAttackBinding {
 pub struct ChoiceBinding {
     /// `InvestigatorTarget::Chosen` pick.
     pub investigator: Option<InvestigatorId>,
-    /// `EnemyTarget::Chosen` pick.
+    /// `EnemyTarget::Chosen` pick, or the enemy `EnemyTarget::Nearest` found.
     pub enemy: Option<EnemyId>,
     /// Native-leaf option pick.
     pub option: Option<OptionId>,
@@ -433,7 +435,8 @@ impl EvalContext {
     pub fn chosen_investigator(&self) -> Option<InvestigatorId> {
         self.choice.and_then(|c| c.investigator)
     }
-    /// Enemy picked for an `EnemyTarget::Chosen`.
+    /// Enemy picked for an `EnemyTarget::Chosen`, or found for an
+    /// `EnemyTarget::Nearest`.
     #[must_use]
     pub fn chosen_enemy(&self) -> Option<EnemyId> {
         self.choice.and_then(|c| c.enemy)
@@ -995,10 +998,11 @@ pub(crate) fn suspend_leaf_in_place(
 }
 
 /// Evaluate one non-control effect node (the [`EffectFrame::Leaf`]
-/// step). Grounds any `*::Chosen` target, then dispatches: a terminal effect
-/// runs; `If` pushes its chosen branch; `ChooseOne`/`SearchDeck`/`Native` push a
-/// branch or **suspend in place** (re-pushing this `Leaf` so resume re-steps it
-/// with `ctx.chosen_option` set). Control nodes (`Seq`) are normally routed to
+/// step). Grounds any `*::Chosen` or `EnemyTarget::Nearest` target, then
+/// dispatches: a terminal effect runs; `If` pushes its chosen branch;
+/// `ChooseOne`/`SearchDeck`/`Native` push a branch or **suspend in
+/// place** (re-pushing this `Leaf` so resume re-steps it with
+/// `ctx.chosen_option` set). Control nodes (`Seq`) are normally routed to
 /// their own frames by [`frame_of`]; if one reaches here it is pushed as its
 /// frame. The `Leaf` itself was already popped by the caller.
 #[expect(
@@ -1006,7 +1010,7 @@ pub(crate) fn suspend_leaf_in_place(
     reason = "one exhaustive match arm per `Effect` variant"
 )]
 fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutcome {
-    // Ground any `Chosen` target this node carries before running it. On a 2+
+    // Ground any `Chosen` or `Nearest` target this node carries before running it. On a 2+
     // candidate suspension, re-push this Leaf (the prompt) and surface the
     // AwaitingInput; resume re-steps with `chosen_option` set.
     let eval_ctx = match ground_chosen_targets(cx, effect, &eval_ctx) {
@@ -2244,8 +2248,8 @@ fn deal_effect(
     combat::deal_harm(cx, target_id, damage, horror, source, direct)
 }
 
-/// Run `act` on the enemy `target` names (a chosen one is already bound by
-/// `ground_chosen_targets`). One that has left play is a no-op, and a target
+/// Run `act` on the enemy `target` names (a chosen or nearest one is already
+/// bound by `ground_chosen_targets`). One that has left play is a no-op, and a target
 /// with no enemy to name is rejected.
 fn with_target_enemy(
     cx: &mut Cx,
@@ -2414,19 +2418,21 @@ fn apply_place_doom(
     EngineOutcome::Done
 }
 
-/// Ground any `Chosen` target carried by `effect` before its
+/// Ground any `Chosen` or `Nearest` target carried by `effect` before its
 /// handler runs: enumerate candidates, apply the resolve convention
 /// (auto 0/1, suspend on 2+, replay from `cursor`), and bind the choice into
 /// the returned [`EvalContext`] (`chosen_investigator` / `chosen_enemy`)
 /// that the handler's target resolver reads. A no-op (returns `eval_ctx`
-/// unchanged) for effects with no `Chosen` target, or when the
-/// choice is already bound (re-entry within the same evaluation).
+/// unchanged) for effects with no such target, or when a `Chosen` target's
+/// choice is already bound (re-entry within the same evaluation). A `Nearest`
+/// target replaces a bound enemy with the one it finds.
 ///
 /// **Candidate scope:** the [`Choose`](card_dsl::dsl::Choose) scope is forwarded
 /// to a per-variety enumerator. On an investigator choice `Anywhere` offers
 /// every investigator, and `Here` those co-located with the controller (none,
 /// hence a reject, when the controller is between locations). An enemy choice
-/// is grounded against its [`EnemyScope`] by `ground_enemy_choice`.
+/// is grounded against its [`EnemyScope`] by `ground_enemy_choice`, and the
+/// nearest enemy found in one by `ground_nearest_enemy`.
 fn ground_chosen_targets(
     cx: &mut Cx,
     effect: &Effect,
@@ -2446,31 +2452,29 @@ fn ground_chosen_targets(
         }
     }
 
-    let enemy_choice = match effect {
-        Effect::DealDamageToEnemy {
-            target: EnemyTarget::Chosen(choose),
-            ..
-        }
-        | Effect::Disengage {
-            target: EnemyTarget::Chosen(choose),
-        }
-        | Effect::AutoEvade {
-            target: EnemyTarget::Chosen(choose),
-        } => Some(choose),
-        // Placing no doom does nothing at all, so there is no enemy to choose.
+    let enemy_target = match effect {
+        Effect::DealDamageToEnemy { target, .. }
+        | Effect::Disengage { target }
+        | Effect::AutoEvade { target } => Some(target),
+        // Placing no doom does nothing at all, so there is no enemy to ground.
         Effect::PlaceDoom {
-            target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
+            target: DoomTarget::Enemy(target),
             count,
-        } if eval_count(cx.state, cx.cards, eval_ctx, count) > 0 => Some(choose),
+        } if eval_count(cx.state, cx.cards, eval_ctx, count) > 0 => Some(target),
         _ => None,
     };
-    if let Some(choose) = enemy_choice {
-        if eval_ctx.chosen_enemy().is_none() {
-            return ground_enemy_choice(cx, eval_ctx, &choose.scope);
+    match enemy_target {
+        Some(EnemyTarget::Chosen(choose)) if eval_ctx.chosen_enemy().is_none() => {
+            ground_enemy_choice(cx, eval_ctx, &choose.scope)
         }
+        // Dealing no damage does nothing either, so it asks nobody.
+        Some(EnemyTarget::Nearest(scope))
+            if !matches!(effect, Effect::DealDamageToEnemy { amount: 0, .. }) =>
+        {
+            ground_nearest_enemy(cx, eval_ctx, scope)
+        }
+        _ => Ok(eval_ctx.clone()),
     }
-
-    Ok(eval_ctx.clone())
 }
 
 /// Why grounding a node's target did not bind it.
@@ -2580,6 +2584,15 @@ fn pick_investigator(
     Ok(ctx)
 }
 
+/// `eval_ctx` with `id` bound as `chosen_enemy` and the leaf's pick index
+/// cleared, so the next native does not read it as its own pick.
+fn with_chosen_enemy(eval_ctx: &EvalContext, id: EnemyId) -> EvalContext {
+    let mut ctx = eval_ctx.clone();
+    ctx.set_chosen_enemy(id);
+    ctx.set_chosen_option(None);
+    ctx
+}
+
 /// Ground an `EnemyTarget::Chosen` against its [`EnemyScope`]: candidates from
 /// `combat::enemies_in_scope`. Binds `chosen_enemy`, or suspends in place.
 fn ground_enemy_choice(
@@ -2599,10 +2612,35 @@ fn ground_enemy_choice(
         ),
         "Chosen enemy: no candidate in scope",
     )?;
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_enemy(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
+    Ok(with_chosen_enemy(eval_ctx, id))
+}
+
+/// Ground an `EnemyTarget::Nearest` against its [`EnemyScope`]: the lone
+/// nearest enemy, or the lead's pick among those tied
+/// (`combat::nearest_enemies_in_scope`). Binds `chosen_enemy`, or suspends in
+/// place. With no enemy in the scope the effect is skipped rather than
+/// rejected, because the card asked nobody to choose one.
+fn ground_nearest_enemy(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    scope: &EnemyScope,
+) -> Result<EvalContext, Unbound> {
+    let controller = eval_ctx.controller;
+    let candidates = combat::nearest_enemies_in_scope(cx.state, cx.cards, controller, scope);
+    let prompt = format!(
+        "Choose one of the enemies nearest to {}.",
+        choice::investigator_name(cx.state, controller)
+    );
+    let grounded =
+        choice::resolve_lead_tie(cx.state, cx.cards, eval_ctx, &candidates, &prompt, |id| {
+            OptionTarget::Enemy(*id)
+        });
+    let id = match grounded {
+        Grounded::Picked(id) => id,
+        Grounded::Empty => return Err(Unbound::Stop(EngineOutcome::Done)),
+        Grounded::Suspend(suspension) => return Err(suspension.into()),
+    };
+    Ok(with_chosen_enemy(eval_ctx, id))
 }
 
 /// The designated actions that target an enemy, which [`step_designated`]
@@ -2654,10 +2692,7 @@ fn ground_designated_enemy(
         }),
         none,
     )?;
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_enemy(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
+    Ok(with_chosen_enemy(eval_ctx, id))
 }
 
 /// The `Active` investigators at a location in a
@@ -2805,30 +2840,29 @@ pub(crate) fn effect_can_change_state(
         // keep their own pre-cost check
         // (`legality::check_activation_target_available`), which runs first
         // and words the rejection.
-        Effect::DealDamageToEnemy {
-            target: EnemyTarget::Chosen(choose),
-            amount,
-        } => *amount > 0 && any_enemy_in_scope(state, cards, ctx, &choose.scope),
-        Effect::AutoEvade {
-            target: EnemyTarget::Chosen(choose),
-        } => any_enemy_in_scope(state, cards, ctx, &choose.scope),
-        // Placing no doom changes nothing, whatever the target. A chosen enemy
-        // must also be there to choose, as for damage.
+        //
+        // The nearest enemy is there to affect on the same terms, except that
+        // an enemy already bound is not it.
+        Effect::DealDamageToEnemy { target, amount } => {
+            *amount > 0 && enemy_target_available(state, cards, ctx, target)
+        }
+        Effect::AutoEvade { target }
+        | Effect::Disengage {
+            target: target @ EnemyTarget::Nearest(_),
+        } => enemy_target_available(state, cards, ctx, target),
+        // Placing no doom changes nothing, whatever the target. A chosen or
+        // nearest enemy must also be there, as for damage.
         Effect::PlaceDoom { count, target } => {
             eval_count(state, cards, ctx, count) > 0
                 && match target {
-                    DoomTarget::Enemy(EnemyTarget::Chosen(choose)) => {
-                        any_enemy_in_scope(state, cards, ctx, &choose.scope)
-                    }
-                    DoomTarget::ThisCard
-                    | DoomTarget::Enemy(_)
-                    | DoomTarget::CurrentAgenda { .. } => true,
+                    DoomTarget::Enemy(target) => enemy_target_available(state, cards, ctx, target),
+                    DoomTarget::ThisCard | DoomTarget::CurrentAgenda { .. } => true,
                 }
         }
         // Disengaging changes state iff the enemy is engaged with the
-        // controller. Only the fan-out's bound enemy is provable; a `Chosen`
-        // one is not grounded yet. A bound enemy missing from state answers
-        // true here, unlike `is_engaged_with`'s false.
+        // controller. Of the targets bound before the effect resolves, only the
+        // fan-out's is provable; a `Chosen` one is not grounded yet. A bound enemy
+        // missing from state answers true here, unlike `is_engaged_with`'s false.
         Effect::Disengage {
             target: EnemyTarget::Each,
         } => ctx
@@ -2871,17 +2905,23 @@ pub(crate) fn effect_can_change_state(
     }
 }
 
-/// Whether a chosen-enemy effect over `scope` has an enemy to choose: the bound
-/// one, or some enemy in the scope (see the `DealDamageToEnemy` arm of
-/// [`effect_can_change_state`]).
-fn any_enemy_in_scope(
+/// Whether `target` can name an enemy (see the `DealDamageToEnemy` arm of
+/// [`effect_can_change_state`]): for a chosen one, the bound enemy or some
+/// enemy in the scope; for the nearest, some enemy in the scope. The other
+/// targets are bound by what the effect resolves inside, so they are assumed
+/// to.
+fn enemy_target_available(
     state: &GameState,
     cards: &CardRegistry,
     ctx: &EvalContext,
-    scope: &EnemyScope,
+    target: &EnemyTarget,
 ) -> bool {
-    ctx.chosen_enemy().is_some()
-        || !combat::enemies_in_scope(state, cards, ctx.controller, scope).is_empty()
+    let any_in = |scope| !combat::enemies_in_scope(state, cards, ctx.controller, scope).is_empty();
+    match target {
+        EnemyTarget::Chosen(choose) => ctx.chosen_enemy().is_some() || any_in(&choose.scope),
+        EnemyTarget::Nearest(scope) => any_in(scope),
+        EnemyTarget::Each | EnemyTarget::JustEvaded => true,
+    }
 }
 
 /// Whether *some* investigator `target` could resolve to is an eligible target
@@ -2974,8 +3014,8 @@ fn resolve_enemy_target(
     target: &EnemyTarget,
 ) -> Result<Option<EnemyId>, &'static str> {
     match target {
-        EnemyTarget::Chosen(_) => ctx.chosen_enemy().map(Some).ok_or(
-            "EnemyTarget::Chosen resolved before target-grounding bound it \
+        EnemyTarget::Chosen(_) | EnemyTarget::Nearest(_) => ctx.chosen_enemy().map(Some).ok_or(
+            "EnemyTarget::Chosen or Nearest resolved before target-grounding bound it \
              (ground_chosen_targets should run first)",
         ),
         EnemyTarget::Each => ctx
