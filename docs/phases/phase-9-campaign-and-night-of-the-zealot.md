@@ -71,7 +71,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#575](https://github.com/talelburg/eldritch/issues/575) — spawn clauses cut at a period | ✅ PR #1799 |
 | [#1648](https://github.com/talelburg/eldritch/issues/1648) — the nearest enemy | ✅ PR #1800 |
 | [#138](https://github.com/talelburg/eldritch/issues/138) — surge and peril ingested | ✅ PR #1803 |
-| [#1060](https://github.com/talelburg/eldritch/issues/1060) — one way to draw an encounter card | ⏳ |
+| [#1060](https://github.com/talelburg/eldritch/issues/1060) — one way to draw an encounter card | ✅ PR #1807 |
 | [#139](https://github.com/talelburg/eldritch/issues/139) — peril enforced | ⏳ |
 | [#1652](https://github.com/talelburg/eldritch/issues/1652) — an effect that waits until after the test | ⏳ |
 | [#1654](https://github.com/talelburg/eldritch/issues/1654) — a skill test inside another waits | ⏳ |
