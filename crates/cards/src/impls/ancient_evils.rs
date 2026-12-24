@@ -6,7 +6,7 @@
 //! ```
 //!
 //! The clause is a DSL primitive,
-//! [`Effect::PlaceDoomOnCurrentAgenda`](card_dsl::dsl::Effect::PlaceDoomOnCurrentAgenda).
+//! [`Effect::PlaceDoom`](card_dsl::dsl::Effect::PlaceDoom).
 //! It reached the repo's two-consumer bar (`docs/agents/standards-engine.md`) against
 //! Silver Twilight Acolyte 01102's byte-identical native tag, and the corpus
 //! prints a doom placement in four more places — three of them nested inside a

@@ -32,7 +32,7 @@
 use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
-    Determination, Effect, EnemyScope, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
+    Determination, DoomTarget, Effect, EnemyScope, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
     InvestigatorConstant, InvestigatorTarget, InvestigatorTargetSet, LocationSet, LocationTarget,
     ModifierScope, Quantity, RevealClause, SearchScope, Stat,
 };
@@ -1076,9 +1076,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         }
         Effect::AdvanceCurrentAct => apply_advance_current_act(cx),
         Effect::ReachResolution(n) => apply_reach_resolution(cx, *n),
-        Effect::PlaceDoomOnCurrentAgenda { count, may_advance } => {
-            apply_place_doom_on_current_agenda(cx, &eval_ctx, count, *may_advance)
-        }
+        Effect::PlaceDoom { count, target } => apply_place_doom(cx, &eval_ctx, count, target),
         Effect::Native { tag } => step_native(cx, tag, &eval_ctx, effect),
         Effect::SkillTest {
             skill,
@@ -2356,9 +2354,9 @@ fn apply_reach_resolution(cx: &mut Cx, n: u8) -> EngineOutcome {
     EngineOutcome::Done
 }
 
-/// Resolve [`Effect::PlaceDoomOnCurrentAgenda`]: evaluate `count`, place that
-/// much doom on the current agenda, and run the doom-threshold check **only if
-/// the card printed the advance clause**.
+/// Resolve [`Effect::PlaceDoom`]: evaluate `count`, place that much doom on
+/// `target`, and run the doom-threshold check **only for an agenda placement
+/// whose card printed the advance clause**.
 ///
 /// `data/rules-reference/rules/glossary/Doom.md`:
 ///
@@ -2378,22 +2376,40 @@ fn apply_reach_resolution(cx: &mut Cx, n: u8) -> EngineOutcome {
 /// negative clamp is the same one [`Effect::Deal`] applies to its own
 /// [`IntExpr`].
 ///
-/// Unlike [`Effect::AdvanceCurrentAct`], an unmodeled agenda deck is **not** a
-/// rejection: the placement is a no-op there (both helpers guard), which is
-/// what fixtures without an agenda need.
-fn apply_place_doom_on_current_agenda(
+/// A target that has left play is a no-op, not a rejection, and so is an
+/// unmodeled agenda deck, unlike in [`Effect::AdvanceCurrentAct`]: fixtures
+/// without an agenda need that. An effect with no source card has no "this
+/// card" to name, which is a content fault.
+fn apply_place_doom(
     cx: &mut Cx,
     eval_ctx: &EvalContext,
     count: &IntExpr,
-    may_advance: bool,
+    target: &DoomTarget,
 ) -> EngineOutcome {
     let n = eval_count(cx.state, cx.cards, eval_ctx, count);
     if n == 0 {
         return EngineOutcome::Done;
     }
-    board::place_doom(cx, AbilitySource::Agenda, n);
-    if may_advance {
-        act_agenda::check_doom_threshold(cx);
+    match target {
+        DoomTarget::ThisCard => {
+            let Some(source) = eval_ctx.ability_source else {
+                return EngineOutcome::Rejected {
+                    reason: "PlaceDoom: the effect has no source card to place doom on".into(),
+                };
+            };
+            board::place_doom(cx, source, n);
+        }
+        DoomTarget::Enemy(target) => {
+            return with_target_enemy(cx, eval_ctx, target, |cx, enemy| {
+                board::place_doom(cx, AbilitySource::Enemy(enemy), n);
+            });
+        }
+        DoomTarget::CurrentAgenda { may_advance } => {
+            board::place_doom(cx, AbilitySource::Agenda, n);
+            if *may_advance {
+                act_agenda::check_doom_threshold(cx);
+            }
+        }
     }
     EngineOutcome::Done
 }
@@ -2439,9 +2455,19 @@ fn ground_chosen_targets(
     }
     | Effect::AutoEvade {
         target: EnemyTarget::Chosen(choose),
+    }
+    | Effect::PlaceDoom {
+        target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
+        ..
     } = effect
     {
-        if eval_ctx.chosen_enemy().is_none() {
+        // Placing no doom does nothing at all, so there is no enemy to choose.
+        let places_nothing = matches!(
+            effect,
+            Effect::PlaceDoom { count, .. }
+                if eval_count(cx.state, cx.cards, eval_ctx, count) == 0
+        );
+        if eval_ctx.chosen_enemy().is_none() && !places_nothing {
             return ground_enemy_choice(cx, eval_ctx, &choose.scope);
         }
     }
@@ -2771,11 +2797,11 @@ pub(crate) fn effect_can_change_state(
         }
         | Effect::AutoResolve { .. }
         | Effect::RevealChaosToken => state.current_skill_test().is_some(),
-        // Dealing damage to, or automatically evading, a chosen enemy needs an
-        // enemy to choose: with none in the scope grounding would find no
-        // candidate and reject, so the ability is provably inert. Agnes Baker
-        // 01004's *"Deal 1 damage to an enemy at your location"* is not offered
-        // with no enemy there. Scans the candidates `ground_enemy_choice`
+        // Dealing damage to, automatically evading, or placing doom on a chosen
+        // enemy needs an enemy to choose: with none in the scope grounding would
+        // find no candidate and reject, so the ability is provably inert. Agnes
+        // Baker 01004's *"Deal 1 damage to an enemy at your location"* is not
+        // offered with no enemy there. Scans the candidates `ground_enemy_choice`
         // enumerates. Once an enemy is bound (re-entry within an evaluation)
         // it is the target. Beat Cop 01018's and Stray Cat 01076's activations
         // keep their own pre-cost check
@@ -2787,6 +2813,10 @@ pub(crate) fn effect_can_change_state(
         } => *amount > 0 && any_enemy_in_scope(state, cards, ctx, &choose.scope),
         Effect::AutoEvade {
             target: EnemyTarget::Chosen(choose),
+        }
+        | Effect::PlaceDoom {
+            target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
+            ..
         } => any_enemy_in_scope(state, cards, ctx, &choose.scope),
         // Disengaging changes state iff the enemy is engaged with the
         // controller. Only the fan-out's bound enemy is provable; a `Chosen`

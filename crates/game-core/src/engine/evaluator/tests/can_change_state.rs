@@ -300,3 +300,20 @@ fn a_chosen_enemy_must_pass_the_scopes_card_filters() {
     assert!(can_change(here().except(probe()), "_ccs_plain"));
     assert!(!can_change(here().except(probe()), TRAITED));
 }
+
+#[test]
+fn placing_doom_on_a_chosen_enemy_needs_an_enemy_to_choose() {
+    let place = dsl::place_doom_on_enemy(EnemyTarget::chosen_at_your_location(), 1u8);
+    assert!(effect_can_change_state(
+        &state_with_enemy(false),
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &place
+    ));
+    assert!(!effect_can_change_state(
+        &state_with_clues_at_location(0),
+        TEST_REGISTRIES.cards,
+        &ctx(),
+        &place
+    ));
+}

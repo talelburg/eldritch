@@ -2171,7 +2171,7 @@ impl Effect {
                 tag,
             }),
             Effect::Deal { amount, .. } => amount.collect_native_refs(refs),
-            Effect::PlaceDoomOnCurrentAgenda { count, .. } | Effect::DrawCards { count, .. } => {
+            Effect::PlaceDoom { count, .. } | Effect::DrawCards { count, .. } => {
                 count.collect_native_refs(refs);
             }
             Effect::Seq(effects) => {
@@ -2524,57 +2524,31 @@ pub enum Effect {
     /// The decision to make this an effect rather than a card datum is
     /// `docs/adr/0013-a-resolution-point-is-a-printed-effect.md`.
     ReachResolution(u8),
-    /// Place `count` doom on the current agenda, and — only if `may_advance` —
-    /// run the doom-threshold check.
+    /// Place `count` doom on `target`.
     ///
-    /// Six places in the corpus print *"place N doom on the current agenda"*:
-    /// Ancient Evils 01166, Silver Twilight Acolyte 01102, Dark Memory 01013,
-    /// Offer of Power 01178, the back of act Saracenic Script 02240, and Blood
-    /// on the Altar 02195's `[elder_thing]` token. **Only three of them also
-    /// print the advance clause** — 01166 and 01013 as *"This effect can cause
-    /// the current agenda to advance."*, 01178 parenthetically as *"(this
-    /// effect can cause the current agenda to advance)"*. 01102, 02240, and
-    /// 02195 print the placement alone, and that difference is `may_advance`.
+    /// *"Place 1 doom on it."* (Acolyte 01169), *"Place 1 doom on the current
+    /// agenda."* (Silver Twilight Acolyte 01102). *"Place 1 doom on each …
+    /// enemy"* is a [`ForEach`](Self::ForEach) over an [`EnemyScope`] with
+    /// [`EnemyTarget::Each`].
     ///
-    /// `data/rules-reference/rules/glossary/Doom.md`:
+    /// `count` is an [`IntExpr`] rather than a `u8` because printed counts are
+    /// computed too (Jeremiah Pierce 50044's *"for each point you fail by"*). It
+    /// is evaluated once, and one that comes to zero or less is a **full
+    /// no-op**: no enemy is chosen, no doom is placed, and no threshold is
+    /// checked. So is a target no longer in play, or the agenda with no agenda
+    /// deck.
     ///
-    /// > If there are no "**Objective** – " requirements for advancing the
-    /// > current agenda and the requisite amount of doom is in play (among the
-    /// > agenda and all cards in play), the agenda advances during the "Check
-    /// > doom threshold" step of the Mythos phase. Unless a card otherwise
-    /// > specifies that it can advance the agenda, this is the only time at
-    /// > which the agenda can advance.
-    ///
-    /// The printed clause **is** that "otherwise specifies" — which is why the
-    /// three cards that carry it bother to print a sentence the other three
-    /// omit. So doom placed by 01102's attack sits on the agenda and waits for
-    /// Mythos step 1.3 even if it tips the threshold, while doom placed by
-    /// 01166's Revelation can advance the agenda then and there.
-    ///
-    /// When the check does run, it runs **once, after all `count` doom is
-    /// placed** — Offer of Power 01178's *"place 2 doom"* is one placement of
-    /// two, not two placements of one, so a threshold reached by the first
-    /// cannot advance the agenda out from under the second.
-    ///
-    /// `count` is an [`IntExpr`] rather than a `u8` because the clause is
-    /// already printed with two different numbers in the corpus (01166's 1,
-    /// 01178's 2) and out of corpus with a computed one (Jeremiah Pierce
-    /// 50044's *"for each point you fail by"*). A `count` that evaluates to
-    /// zero or negative is a **full no-op** — no placement and no threshold
-    /// check, so it cannot advance an already-at-threshold agenda.
-    ///
-    /// Typed rather than [`Native`](Self::Native) so it can sit inside a [`Seq`](Self::Seq),
-    /// [`ChooseOne`](Self::ChooseOne), or [`If`](Self::If) as a sub-effect —
-    /// which the three remaining corpus printings each need: 01178 inside a
-    /// `ChooseOne` branch, 02240 as the last step of a `Seq`, and 02195 under
-    /// an `If`-on-failure in a chaos-token effect.
-    PlaceDoomOnCurrentAgenda {
+    /// Typed rather than [`Native`](Self::Native) so it can sit inside a
+    /// [`Seq`](Self::Seq), [`ChooseOne`](Self::ChooseOne), or [`If`](Self::If)
+    /// as a sub-effect — which three corpus printings each need: Offer of Power
+    /// 01178 inside a `ChooseOne` branch, the back of act Saracenic Script 02240
+    /// as the last step of a `Seq`, and Blood on the Altar 02195 under an
+    /// `If`-on-failure in a chaos-token effect.
+    PlaceDoom {
         /// How much doom to place. Evaluated once, at resolution.
         count: IntExpr,
-        /// Whether the card prints *"this effect can cause the current agenda
-        /// to advance"*. Only then is the doom threshold checked here; without
-        /// it the placement waits for Mythos step 1.3, per `glossary/Doom.md`.
-        may_advance: bool,
+        /// The card it goes on.
+        target: DoomTarget,
     },
     /// A card-local Rust effect, resolved by tag through the host's
     /// `CardRegistry.native_effect_for`. The generic escape hatch for
@@ -2586,9 +2560,8 @@ pub enum Effect {
     /// and a single engine exit is a variant from its first card**
     /// (`docs/agents/standards-engine.md`). *"Place N doom on the current
     /// agenda"* is one: Ancient Evils 01166 and Silver Twilight Acolyte 01102
-    /// both place doom through
-    /// [`PlaceDoomOnCurrentAgenda`](Self::PlaceDoomOnCurrentAgenda). Reach for
-    /// that variant, not a fresh tag.
+    /// both place doom through [`PlaceDoom`](Self::PlaceDoom). Reach for that
+    /// variant, not a fresh tag.
     Native { tag: String },
     /// Initiate a skill test as part of a card effect (treachery
     /// Revelation, agenda forced effect, …). The evaluator maps `skill`
@@ -3629,6 +3602,54 @@ impl EnemyTarget {
     }
 }
 
+/// The card an [`Effect::PlaceDoom`] puts its doom on.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DoomTarget {
+    /// The card the ability is on: *"Place 1 doom on it."* (Acolyte 01169,
+    /// Arcane Initiate 01063).
+    ThisCard,
+    /// An enemy.
+    Enemy(EnemyTarget),
+    /// The current agenda.
+    ///
+    /// Six places in the corpus print *"place N doom on the current agenda"*:
+    /// Ancient Evils 01166, Silver Twilight Acolyte 01102, Dark Memory 01013,
+    /// Offer of Power 01178, the back of act Saracenic Script 02240, and Blood
+    /// on the Altar 02195's `[elder_thing]` token. **Only three of them also
+    /// print the advance clause** — 01166 and 01013 as *"This effect can cause
+    /// the current agenda to advance."*, 01178 parenthetically as *"(this
+    /// effect can cause the current agenda to advance)"*. 01102, 02240, and
+    /// 02195 print the placement alone, and that difference is `may_advance`.
+    /// No other target carries it: the corpus prints the clause only beside a
+    /// placement on the agenda.
+    ///
+    /// `data/rules-reference/rules/glossary/Doom.md`:
+    ///
+    /// > If there are no "**Objective** – " requirements for advancing the
+    /// > current agenda and the requisite amount of doom is in play (among the
+    /// > agenda and all cards in play), the agenda advances during the "Check
+    /// > doom threshold" step of the Mythos phase. Unless a card otherwise
+    /// > specifies that it can advance the agenda, this is the only time at
+    /// > which the agenda can advance.
+    ///
+    /// The printed clause **is** that "otherwise specifies" — which is why the
+    /// three cards that carry it bother to print a sentence the other three
+    /// omit. So doom placed by 01102's attack sits on the agenda and waits for
+    /// Mythos step 1.3 even if it tips the threshold, while doom placed by
+    /// 01166's Revelation can advance the agenda then and there.
+    ///
+    /// When the check does run, it runs **once, after all the doom is
+    /// placed** — Offer of Power 01178's *"place 2 doom"* is one placement of
+    /// two, not two placements of one, so a threshold reached by the first
+    /// cannot advance the agenda out from under the second.
+    CurrentAgenda {
+        /// Whether the card prints *"this effect can cause the current agenda
+        /// to advance"*. Only then is the doom threshold checked here; without
+        /// it the placement waits for Mythos step 1.3, per `glossary/Doom.md`.
+        may_advance: bool,
+    },
+}
+
 // ---- conditions -----------------------------------------------
 
 /// A boolean predicate guarding an [`Effect::If`], an [`IntExpr::Cond`], a
@@ -4480,29 +4501,47 @@ pub fn reach_resolution(n: u8) -> Effect {
     Effect::ReachResolution(n)
 }
 
-/// Build an [`Effect::PlaceDoomOnCurrentAgenda`] for a card that prints the
-/// placement **alone** — Silver Twilight Acolyte 01102, Saracenic Script 02240,
+/// Build an [`Effect::PlaceDoom`] on the card the ability is on.
+#[must_use]
+pub fn place_doom_on_this_card(count: impl Into<IntExpr>) -> Effect {
+    Effect::PlaceDoom {
+        count: count.into(),
+        target: DoomTarget::ThisCard,
+    }
+}
+
+/// Build an [`Effect::PlaceDoom`] on an enemy.
+#[must_use]
+pub fn place_doom_on_enemy(target: EnemyTarget, count: impl Into<IntExpr>) -> Effect {
+    Effect::PlaceDoom {
+        count: count.into(),
+        target: DoomTarget::Enemy(target),
+    }
+}
+
+/// Build an [`Effect::PlaceDoom`] on the current agenda for a card that prints
+/// the placement **alone** — Silver Twilight Acolyte 01102, Saracenic Script 02240,
 /// Blood on the Altar 02195.
 ///
 /// The doom waits for the Mythos phase's threshold check.
 #[must_use]
 pub fn place_doom_on_current_agenda(count: impl Into<IntExpr>) -> Effect {
-    Effect::PlaceDoomOnCurrentAgenda {
+    Effect::PlaceDoom {
         count: count.into(),
-        may_advance: false,
+        target: DoomTarget::CurrentAgenda { may_advance: false },
     }
 }
 
-/// Build an [`Effect::PlaceDoomOnCurrentAgenda`] for a card that also prints
+/// Build an [`Effect::PlaceDoom`] on the current agenda for a card that also prints
 /// *"this effect can cause the current agenda to advance"* — Ancient Evils
 /// 01166, Dark Memory 01013, Offer of Power 01178.
 ///
 /// The threshold is checked as soon as the doom lands.
 #[must_use]
 pub fn place_doom_that_can_advance_the_agenda(count: impl Into<IntExpr>) -> Effect {
-    Effect::PlaceDoomOnCurrentAgenda {
+    Effect::PlaceDoom {
         count: count.into(),
-        may_advance: true,
+        target: DoomTarget::CurrentAgenda { may_advance: true },
     }
 }
 

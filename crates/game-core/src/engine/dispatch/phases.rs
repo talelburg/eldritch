@@ -1107,8 +1107,7 @@ fn enemy_phase_end_transition(cx: &mut Cx) -> EngineOutcome {
 ///
 /// **Emits in tail position** (ADR 0003). Wizard of the Order 01170 prints
 /// *"**Forced** - At the end of the mythos phase: Place 1 doom on Wizard of the
-/// Order."*, so this emit has a live corpus consumer once a card in play can
-/// carry doom; popping the anchor and pushing the Investigation one here would
+/// Order."*; popping the anchor and pushing the Investigation one here would
 /// bury whatever it queues at the bottom of the stack.
 pub(super) fn mythos_phase_end(cx: &mut Cx) -> EngineOutcome {
     // 1.5 Mythos phase ends.
