@@ -68,12 +68,10 @@ fn investigator_turn(ending: bool) -> Continuation {
 
 #[test]
 fn an_encounter_card_disposal_does_not_await_input() {
-    let f = Continuation::EncounterCard(EncounterCardFrame {
-        card: Some(CardCode::new("01163")),
-        owner: Owner::EncounterDeck,
-        disposition: EncounterDisposition::Discard,
-        revelation_resolved: false,
-    });
+    let f = Continuation::EncounterCard(test_support::test_encounter_card(
+        InvestigatorId(1),
+        "01163",
+    ));
     assert!(!f.awaits_input());
 }
 
@@ -91,16 +89,6 @@ fn the_entered_location_half_of_a_move_does_not_await_input() {
     let f = Continuation::MoveEnter(MoveEnterFrame {
         investigator: InvestigatorId(1),
         destination: LocationId(2),
-    });
-    assert!(!f.awaits_input());
-}
-
-#[test]
-fn a_mythos_surge_chain_does_not_await_input() {
-    let f = Continuation::PlayerDraw(PlayerDrawFrame {
-        investigator: InvestigatorId(1),
-        chain_count: 0,
-        surge_pending: false,
     });
     assert!(!f.awaits_input());
 }
@@ -443,9 +431,7 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             profile(PROMPT, CANCEL),
         ),
         (
-            Continuation::EncounterDraw(EncounterDrawFrame {
-                remaining: vec![InvestigatorId(1)],
-            }),
+            Continuation::EncounterDraw(EncounterDrawFrame::new(vec![InvestigatorId(1)])),
             profile(PROMPT, CANCEL),
         ),
         (investigator_turn(false), profile(PROMPT, CANCEL)),
@@ -468,10 +454,17 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             profile(DRIVEN, CANCEL),
         ),
         (
-            Continuation::PlayerDraw(PlayerDrawFrame {
-                investigator: InvestigatorId(1),
-                chain_count: 1,
-                surge_pending: true,
+            Continuation::EncounterDraw(EncounterDrawFrame {
+                step: EncounterDrawStep::Drawing,
+                ..EncounterDrawFrame::new(vec![InvestigatorId(1)])
+            }),
+            profile(DRIVEN, CANCEL),
+        ),
+        // A drawn card already disposed of, its surge still to be read.
+        (
+            Continuation::EncounterCard(EncounterCardFrame {
+                step: EncounterCardStep::ReadSurge,
+                ..test_support::test_encounter_card(InvestigatorId(1), "01116")
             }),
             profile(DRIVEN, CANCEL),
         ),
@@ -509,14 +502,10 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             profile(DRIVEN, COMPLETE),
         ),
         (
-            Continuation::EncounterCard(EncounterCardFrame {
-                card: Some(CardCode::new("01116")),
-                owner: Owner::EncounterDeck,
-                disposition: EncounterDisposition::Spawn {
-                    investigator: InvestigatorId(1),
-                },
-                revelation_resolved: false,
-            }),
+            Continuation::EncounterCard(test_support::test_encounter_card(
+                InvestigatorId(1),
+                "01116",
+            )),
             profile(DRIVEN, COMPLETE),
         ),
         (

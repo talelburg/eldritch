@@ -41,13 +41,12 @@ fn scenario_asset() -> CardInPlay {
     CardInPlay::enter_play(limbo_card(), CardInstanceId(1), Owner::Scenario)
 }
 
-/// A resolving encounter card.
-fn encounter_card(card: Option<CardCode>, owner: Owner) -> Continuation {
+/// `MINE`'s resolving encounter card, at `step`.
+fn encounter_card(step: EncounterCardStep, owner: Owner) -> Continuation {
     Continuation::EncounterCard(EncounterCardFrame {
-        card,
         owner,
-        disposition: EncounterDisposition::Discard,
-        revelation_resolved: false,
+        step,
+        ..test_support::test_encounter_card(MINE, limbo_card())
     })
 }
 
@@ -105,17 +104,28 @@ fn taking_limbo_cards_leaves_another_investigators_play_on_its_frame() {
     }
 }
 
+/// The frame still names the card it gave up.
 #[test]
 fn taking_limbo_cards_takes_a_resolving_weakness_its_bearer_owns() {
     let owner = Owner::Investigator(MINE);
-    let mut frame = encounter_card(Some(limbo_card()), owner);
+    let mut frame = encounter_card(EncounterCardStep::InLimbo, owner);
     assert_eq!(frame.take_limbo_cards(MINE), vec![(limbo_card(), owner)]);
-    assert_eq!(frame, encounter_card(None, owner));
+    assert_eq!(frame, encounter_card(EncounterCardStep::ReadSurge, owner));
+}
+
+/// A weakness already discarded or spawned is taken from where it is, not a
+/// second time off the frame that drew it.
+#[test]
+fn taking_limbo_cards_leaves_a_disposed_weakness_on_its_frame() {
+    let before = encounter_card(EncounterCardStep::ReadSurge, Owner::Investigator(MINE));
+    let mut frame = before.clone();
+    assert_eq!(frame.take_limbo_cards(MINE), vec![]);
+    assert_eq!(frame, before);
 }
 
 #[test]
 fn taking_limbo_cards_leaves_another_bearers_weakness_on_its_frame() {
-    let before = encounter_card(Some(limbo_card()), Owner::Investigator(MINE));
+    let before = encounter_card(EncounterCardStep::InLimbo, Owner::Investigator(MINE));
     let mut frame = before.clone();
     assert_eq!(frame.take_limbo_cards(OTHER), vec![]);
     assert_eq!(frame, before);
@@ -124,7 +134,7 @@ fn taking_limbo_cards_leaves_another_bearers_weakness_on_its_frame() {
 /// The frame's own disposal files it, to the encounter discard.
 #[test]
 fn taking_limbo_cards_leaves_an_encounter_decks_card_on_its_frame() {
-    let before = encounter_card(Some(limbo_card()), Owner::EncounterDeck);
+    let before = encounter_card(EncounterCardStep::InLimbo, Owner::EncounterDeck);
     let mut frame = before.clone();
     assert_eq!(frame.take_limbo_cards(MINE), vec![]);
     assert_eq!(frame, before);

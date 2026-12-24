@@ -42,9 +42,9 @@ pub struct ChoiceRow {
 pub enum RowCards {
     /// This many cards, each face down, showing that card back.
     FaceDown(usize, CardBack),
-    /// One face-down deck, standing for the whole of one. The caption carries
-    /// its count.
-    Deck,
+    /// One face-down deck, standing for the whole of one and showing that card
+    /// back. The caption carries its count.
+    Deck(CardBack),
     /// These cards, face up: the cards on offer from an area that is open
     /// information.
     FaceUp(Vec<CardCode>),
@@ -62,6 +62,9 @@ impl ChoiceRow {
             CardArea::SearchedTopOfDeck { .. } => "being searched".to_owned(),
             CardArea::SearchedDeck(investigator) => {
                 format!("being searched: {}", cards(deck_size(game, investigator)))
+            }
+            CardArea::SearchedEncounterDeckAndDiscard => {
+                format!("being searched: {}", cards(game.encounter_deck.len()))
             }
             CardArea::LookedAtTopOfDeck { .. } | CardArea::LookedAtTopOfEncounterDeck { .. } => {
                 "being looked at".to_owned()
@@ -83,7 +86,9 @@ impl ChoiceRow {
 /// `area`'s cards laid face down: the top few each on its own back, or a
 /// whole deck or pile as one. The back is the area's deck's: a player back
 /// from an investigator's deck, an encounter back from the encounter deck. It
-/// is read from the area, never from the hidden cards themselves.
+/// is read from the area, never from the hidden cards themselves. A search of
+/// the encounter deck and discard pile lays out the deck alone, since the
+/// discard pile is open on the board.
 fn face_down(area: CardArea) -> RowCards {
     let back = match area.investigator() {
         Some(_) => CardBack::Player,
@@ -93,7 +98,9 @@ fn face_down(area: CardArea) -> RowCards {
         CardArea::SearchedTopOfDeck { count, .. }
         | CardArea::LookedAtTopOfDeck { count, .. }
         | CardArea::LookedAtTopOfEncounterDeck { count } => RowCards::FaceDown(count, back),
-        CardArea::SearchedDeck(_) | CardArea::DiscardPile(_) => RowCards::Deck,
+        CardArea::SearchedDeck(_)
+        | CardArea::SearchedEncounterDeckAndDiscard
+        | CardArea::DiscardPile(_) => RowCards::Deck(back),
     }
 }
 
@@ -124,7 +131,7 @@ pub fn ChoiceRowView(row: ChoiceRow) -> impl IntoView {
             .map(|_| back.view())
             .collect::<Vec<_>>()
             .into_any(),
-        RowCards::Deck => CardBack::Player.view().into_any(),
+        RowCards::Deck(back) => back.view().into_any(),
         RowCards::FaceUp(codes) => codes
             .into_iter()
             .map(card::whole_card_image)

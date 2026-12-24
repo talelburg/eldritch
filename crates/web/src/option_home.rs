@@ -170,16 +170,18 @@ pub fn home(option: &ChoiceOption, state: &ClientState) -> Option<Home> {
         OptionTarget::Act | OptionTarget::Agenda => Some(Home::ScenarioRow),
         OptionTarget::DeckCard { .. }
         | OptionTarget::EncounterDeckCard { .. }
-        | OptionTarget::DiscardCard { .. } => Some(Home::CardModal),
+        | OptionTarget::DiscardCard { .. }
+        | OptionTarget::EncounterDiscardCard { .. } => Some(Home::CardModal),
         OptionTarget::DrawnEncounterCard => Some(Home::DrawnCardModal),
         OptionTarget::CommittedCard { .. } => Some(Home::SkillTestPanel),
         // No home. The encounter deck draws the Mythos draw's Confirm, which
         // is no option, and opens no menu. The engine anchors a prompt's area
-        // to the other three, never an option.
+        // to the others, never an option.
         OptionTarget::EncounterDeck
         | OptionTarget::SearchedTopOfDeck { .. }
         | OptionTarget::LookedAtTopOfDeck { .. }
-        | OptionTarget::LookedAtTopOfEncounterDeck { .. } => None,
+        | OptionTarget::LookedAtTopOfEncounterDeck { .. }
+        | OptionTarget::SearchedEncounterDeckAndDiscard => None,
     }
 }
 

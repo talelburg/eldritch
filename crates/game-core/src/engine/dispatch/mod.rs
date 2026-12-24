@@ -316,8 +316,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             //   slot make-room pick, an additional-action choice).
             //
             // Each is a prompt only at its Prompt profile value, which the
-            // guard checks: an attack loop past its pick, an ending turn, or an
-            // elimination at its steps falls through to its driver below.
+            // guard checks: an attack loop past its pick, an ending turn, an
+            // encounter draw being resolved, or an elimination at its steps falls
+            // through to its driver below.
             Continuation::Effect(
                 EffectFrame::Leaf {
                     prompt: Some(_), ..
@@ -372,11 +373,12 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // A skill test re-exposed on top (a mid-test window/effect closed):
             // step its driver. By the invariant it is top.
             Continuation::SkillTest(_) => skill_test::advance(cx),
-            // An encounter card re-exposed after its Revelation's
+            // A drawn encounter card, re-exposed after its Revelation's
             // sub-resolution completed: dispose of the card (treachery discard
-            // / enemy spawn) and pop. An enemy spawn can suspend on a spawn
-            // choice or an engagement tie.
-            Continuation::EncounterCard(_) => encounter::dispose_encounter_card(cx),
+            // / enemy spawn). Re-exposed again once that has settled, a spawn
+            // choice or an engagement tie included: draw another card if it
+            // surges, and pop.
+            Continuation::EncounterCard(_) => encounter::drive_encounter_card(cx),
             // A hand-play disposal re-exposed after its OnPlay effect resolved:
             // place the card it holds (event → discard; asset → enter play,
             // emit EnteredPlay) and pop.
@@ -385,10 +387,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // location's queued `LeftLocation` abilities resolved:
             // auto-engage at the destination and emit `EnteredLocation`.
             Continuation::MoveEnter(_) => actions::r#move::resume_move_enter(cx),
-            // A per-drawer Mythos surge chain: draw the next card (first step or
-            // a pending surge), or — chain over — pop itself and advance the
-            // loop to the next drawer / post-1.4 window.
-            Continuation::PlayerDraw(_) => encounter::drive_player_draw(cx),
+            // The Mythos encounter-draw loop past its head's draw: move on to
+            // the next drawer / post-1.4 window.
+            Continuation::EncounterDraw(_) => encounter::drive_encounter_draw(cx),
             // The `when → at → after` coordinator frames. `EmitEvent`
             // walks the buckets (pushing a `TimingPoint` per populated cell);
             // `TimingPoint` runs one bucket's forced-then-reaction, resting first
@@ -450,7 +451,6 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             Continuation::AcknowledgeForced(_)
             | Continuation::AcknowledgeDraw(_)
             | Continuation::Mulligan(_)
-            | Continuation::EncounterDraw(_)
             | Continuation::HandSizeDiscard(_)
             | Continuation::SubstitutionPrompt(_)
             | Continuation::HunterMove(_)
@@ -800,7 +800,6 @@ pub(crate) fn resolve_input(
         Continuation::EncounterCard(_)
         | Continuation::PlayFromHand(_)
         | Continuation::MoveEnter(_)
-        | Continuation::PlayerDraw(_)
         | Continuation::EmitEvent(_)
         | Continuation::ActionResolution(_)
         | Continuation::NativeTail(_)

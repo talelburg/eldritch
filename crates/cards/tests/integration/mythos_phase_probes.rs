@@ -1,17 +1,35 @@
-//! The Mythos-phase draws tested with probes: the surge chain, and a Revelation
-//! that suspends **directly** into a choice.
+//! Encounter draws tested with probes: surge, whatever drew the surging card,
+//! and a Revelation that suspends **directly** into a choice.
 //!
-//! The rest of the group runs against real Core Set cards in
-//! `mythos_phase.rs`. The probes of these three tests are declared inline here
-//! (ADR 0016: a probe card is test-local, and belongs in the file that reads it),
-//! so the module builds a [`MockRegistry`] rather than naming
-//! `cards::TEST_REGISTRIES`.
+//! The rest of the Mythos-phase group runs against real Core Set cards in
+//! `mythos_phase.rs`. The probes are declared inline here (ADR 0016: a probe
+//! card is test-local, and belongs in the file that reads it), on a
+//! [`MockRegistry`] over the corpus, so real cards draw them.
+//!
+//! `glossary/Surge.md`: *"After drawing and resolving an encounter with the
+//! surge keyword, an investigator must draw another card from the encounter
+//! deck."*
+//!
+//! The real cards, with their text (`data/arkhamdb-snapshot/pack/core/`):
+//! - Drawn to the Flame 01064: *"Draw the top card of the encounter deck. Then,
+//!   discover 2 clues at your location."*
+//! - Ward of Protection 01065: *"Fast. Play when you draw a non-weakness
+//!   treachery card. Cancel that card's revelation effect. Then, take 1
+//!   horror."*
+//! - Mysterious Chanting 01171: *"… If there are no \[\[Cultist\]\] enemies in
+//!   play, search the encounter deck and discard pile for a \[\[Cultist\]\]
+//!   enemy and draw it. Shuffle the encounter deck."*
+//! - Paranoia 01097, a weakness: *"**Revelation** - Discard all your
+//!   resources."*
 //!
 //! # Why each probe is not a real card
 //!
-//! **The surge pair.** The surge probe differs from the plain one only in its
-//! `surge` flag, which is what the two tests ask about, so whatever else a real
-//! Surge card does would only get in the way (ADR 0016).
+//! **The surge probes.** No card that prints Surge has a module. The surge
+//! treachery differs from the plain one only in its `surge` flag, which is what
+//! the tests ask about, so whatever else a real Surge card does would only get
+//! in the way (ADR 0016). The others each add the one thing their test is
+//! about: a weakness, a spawn choice, an engagement tie, lethal damage, a
+//! resolution point.
 //!
 //! **The choice Revelation.** No implemented card has a
 //! top-level choice Revelation. The nearest is Crypt Chill 01167 —
@@ -25,17 +43,27 @@
 //!
 //! [MockRegistry]: game_core::test_support::MockRegistry
 
-use card_dsl::card_data::{CardCode, CardKind, CardMetadata, CardType};
+use card_dsl::card_data::{
+    CardCode, CardKind, CardMetadata, CardType, HealthValue, Prey, Spawn, SpawnLocation,
+    WeaknessKind,
+};
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
+use cards::generated::traits::CULTIST;
+use cards::impls::{drawn_to_the_flame, mysterious_chanting, paranoia, ward_of_protection};
+use cards::TEST_REGISTRY;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
-use game_core::engine::{PromptNature, Registries};
+use game_core::engine::evaluator::EvalContext;
+use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, PromptNature, Registries};
 use game_core::event::Event;
-use game_core::scenario::ScenarioRegistry;
+use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId, Phase,
+    AbilitySource, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, LocationId,
+    Phase, Status,
 };
-use game_core::test_support::{self, MockRegistry, TestSession, TEST_INV};
+use game_core::test_support::{
+    self, seat, BoardLookup as _, MockRegistry, Seat, TestSession, TEST_INV, TEST_SCENARIOS,
+};
 use game_core::{assert_event, assert_event_sequence};
 use std::sync::LazyLock;
 
@@ -43,6 +71,9 @@ const INV1: InvestigatorId = InvestigatorId(1);
 const INV2: InvestigatorId = InvestigatorId(2);
 /// The probe location's id, and the roster's starting location.
 const HERE: LocationId = LocationId(10);
+/// Two more locations, for a board with somewhere else for an enemy to spawn.
+const ATTIC: LocationId = LocationId(11);
+const CELLAR: LocationId = LocationId(12);
 
 /// Probe: a treachery whose Revelation is a bare *"You gain 1 resource"* — the
 /// engine primitive "a Revelation that resolves inline and discards", with
@@ -59,26 +90,63 @@ const PROBE_SURGE_TREACHERY: &str = "_mpp_surge_treachery";
 /// choice rather than under a skill test.
 const PROBE_CHOICE_TREACHERY: &str = "_mpp_choice_treachery";
 
+/// Probe: the surge treachery as a weakness, for a player's deck.
+const PROBE_SURGE_WEAKNESS: &str = "_mpp_surge_weakness";
+
+/// Probe: a Cultist enemy with surge that spawns at any empty location.
+const PROBE_SURGE_ENEMY: &str = "_mpp_surge_enemy";
+
+/// Probe: an enemy with surge that spawns at [`HERE`], by its name.
+const PROBE_SURGE_ENEMY_HERE: &str = "_mpp_surge_enemy_here";
+
+/// Probe: a treachery with surge whose Revelation deals its drawer 8 damage, a
+/// stock investigator's whole health.
+const PROBE_LETHAL_SURGE: &str = "_mpp_lethal_surge";
+
+/// Probe: a treachery with surge whose Revelation reaches Resolution 1.
+const PROBE_ENDING_SURGE: &str = "_mpp_ending_surge";
+
+/// The tag of [`draw_then_place_doom`].
+const DRAW_THEN_PLACE_DOOM: &str = "_mpp:draw-then-place-doom";
+
 /// The probe location the roster is seated at.
 const PROBE_LOCATION: &str = "_mpp_location";
 
-fn treachery_metadata(code: &str, name: &str, text: &str, surge: bool) -> CardMetadata {
-    CardMetadata {
-        code: code.into(),
-        name: name.to_owned(),
-        text: Some(text.to_owned()),
-        traits: Vec::new(),
-        back_name: None,
-        back_text: None,
-        pack_code: "_mpp".to_owned(),
-        weakness: None,
-        is_unique: false,
-        kind: CardKind::Treachery {
-            surge,
+/// The name of [`HERE`] on the boards [`drawing`] stages.
+const HERE_NAME: &str = "Probe Location";
+
+/// The metadata of an enemy with surge and no prey that spawns at `spawn`.
+fn surge_enemy_metadata(code: &str, name: &str, spawn: SpawnLocation) -> CardMetadata {
+    test_support::test_card_metadata(
+        code,
+        name,
+        CardKind::Enemy {
+            fight: 1,
+            evade: 1,
+            damage: 1,
+            horror: 0,
+            health: Some(HealthValue::Fixed(1)),
+            victory: None,
+            spawn: Some(Spawn { location: spawn }),
+            surge: true,
             peril: false,
+            hunter: false,
+            retaliate: false,
+            prey: Prey::Default,
             quantity: 1,
         },
-    }
+    )
+}
+
+/// Has the controller draw the top card of the encounter deck, then places 1
+/// doom on the agenda: a native with work after its draw.
+fn draw_then_place_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
+    let code = cx
+        .take_encounter_top()
+        .expect("the test stages a card to draw");
+    let drawn = cx.resolve_encounter_card(ctx.controller, code);
+    cx.place_doom(AbilitySource::Agenda, 1);
+    drawn
 }
 
 fn gain_one_revelation() -> Vec<Ability> {
@@ -166,21 +234,21 @@ fn at_mythos_draw_of(seats: usize, codes: &[&str]) -> TestSession {
 fn registries() -> Registries {
     static REGISTRIES: LazyLock<Registries> = LazyLock::new(|| Registries {
         cards: MockRegistry::new()
-            .with_card(treachery_metadata(
+            .with_card(test_support::test_treachery_card(
                 PROBE_TREACHERY,
                 "Probe Treachery",
                 "Revelation - You gain 1 resource. (Probe; not a printed card.)",
                 false,
             ))
             .with_abilities(PROBE_TREACHERY, gain_one_revelation)
-            .with_card(treachery_metadata(
+            .with_card(test_support::test_treachery_card(
                 PROBE_SURGE_TREACHERY,
                 "Probe Surge Treachery",
                 "Revelation - You gain 1 resource. Surge. (Probe; not a printed card.)",
                 true,
             ))
             .with_abilities(PROBE_SURGE_TREACHERY, gain_one_revelation)
-            .with_card(treachery_metadata(
+            .with_card(test_support::test_treachery_card(
                 PROBE_CHOICE_TREACHERY,
                 "Probe Choice Treachery",
                 "Revelation - Choose one: gain 2 resources; or gain 5 resources. \
@@ -188,8 +256,53 @@ fn registries() -> Registries {
                 false,
             ))
             .with_abilities(PROBE_CHOICE_TREACHERY, choice_revelation)
-            .build(),
-        scenarios: &ScenarioRegistry::EMPTY,
+            .with_card(CardMetadata {
+                weakness: Some(WeaknessKind::Other),
+                ..test_support::test_treachery_card(
+                    PROBE_SURGE_WEAKNESS,
+                    "Probe Surge Weakness",
+                    "Revelation - You gain 1 resource. Surge. (Probe; not a printed card.)",
+                    true,
+                )
+            })
+            .with_abilities(PROBE_SURGE_WEAKNESS, gain_one_revelation)
+            .with_card(CardMetadata {
+                traits: vec![CULTIST.to_owned()],
+                ..surge_enemy_metadata(
+                    PROBE_SURGE_ENEMY,
+                    "Probe Surge Enemy",
+                    SpawnLocation::AnyEmptyLocation,
+                )
+            })
+            .with_card(surge_enemy_metadata(
+                PROBE_SURGE_ENEMY_HERE,
+                "Probe Surge Enemy Here",
+                SpawnLocation::Named(HERE_NAME.to_owned()),
+            ))
+            .with_card(test_support::test_treachery_card(
+                PROBE_LETHAL_SURGE,
+                "Probe Lethal Surge",
+                "Revelation - Take 8 damage. Surge. (Probe; not a printed card.)",
+                true,
+            ))
+            .with_abilities(PROBE_LETHAL_SURGE, || {
+                dsl::abilities![dsl::revelation(dsl::deal_damage(
+                    InvestigatorTarget::You,
+                    8u8
+                ))]
+            })
+            .with_card(test_support::test_treachery_card(
+                PROBE_ENDING_SURGE,
+                "Probe Ending Surge",
+                "Revelation - (→R1). Surge. (Probe; not a printed card.)",
+                true,
+            ))
+            .with_abilities(PROBE_ENDING_SURGE, || {
+                dsl::abilities![dsl::revelation(dsl::reach_resolution(1))]
+            })
+            .with_native_effect(DRAW_THEN_PLACE_DOOM, draw_then_place_doom)
+            .over(&TEST_REGISTRY),
+        scenarios: &TEST_SCENARIOS,
     });
     *REGISTRIES
 }
@@ -356,5 +469,348 @@ fn revelation_suspending_into_a_choice_discards_after_the_pick() {
             .encounter_discard
             .contains(&CardCode::new(PROBE_CHOICE_TREACHERY)),
         "the treachery discards once its directly-suspended choice resolves",
+    );
+}
+
+// ------------------------------------------------------------------
+// Surge outside the Mythos draw
+// ------------------------------------------------------------------
+
+/// `drawer`'s open turn at the probe location, which has 3 clues, with
+/// `encounter` as the encounter deck, top first.
+fn turn_of(drawer: Seat, encounter: &[&str]) -> GameStateBuilder {
+    GameStateBuilder::new()
+        .with_registries(registries())
+        .with_location(test_support::location(HERE).code(PROBE_LOCATION).clues(3))
+        .with_seat(drawer.at(HERE))
+        .open_turn(INV1)
+        .with_encounter_deck(encounter.iter().copied())
+}
+
+/// Mythos step 1.4 at the probe location, `seats` each to draw in turn from
+/// `encounter`, top first.
+fn drawing<const N: usize>(seats: [Seat; N], encounter: &[&str]) -> GameStateBuilder {
+    seats
+        .into_iter()
+        .map(|seat| seat.at(HERE))
+        .fold(
+            GameStateBuilder::new().with_registries(registries()),
+            GameStateBuilder::with_seat,
+        )
+        .with_location(
+            test_support::location(HERE)
+                .code(PROBE_LOCATION)
+                .name(HERE_NAME),
+        )
+        .at_encounter_draw((1..).map(InvestigatorId).take(N))
+        .with_encounter_deck(encounter.iter().copied())
+}
+
+/// The encounter cards and weaknesses revealed so far, in order, each with its
+/// drawer.
+fn revealed(session: &TestSession) -> Vec<(InvestigatorId, &str)> {
+    session
+        .events()
+        .iter()
+        .filter_map(|event| match event {
+            Event::CardRevealed {
+                investigator, code, ..
+            } => Some((*investigator, code.as_str())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// <https://arkhamdb.com/card/01064>: *"Resolve any keywords and
+/// **Revelation** abilities on the encounter card before discovering clues."*
+#[test]
+fn drawn_to_the_flame_resolves_the_surge_draw_before_discovering_clues() {
+    let session = turn_of(
+        seat(1).hand([drawn_to_the_flame::CODE]),
+        &[PROBE_SURGE_TREACHERY, PROBE_TREACHERY],
+    )
+    .session()
+    .play(INV1, drawn_to_the_flame::CODE);
+
+    session.assert_at_turn_menu(INV1);
+    assert_event_sequence!(
+        session.events(),
+        Event::CardRevealed { code, .. } if code.as_str() == PROBE_SURGE_TREACHERY,
+        Event::CardDiscarded { code, .. } if code.as_str() == PROBE_SURGE_TREACHERY,
+        Event::CardRevealed { code, .. } if code.as_str() == PROBE_TREACHERY,
+        Event::CardDiscarded { code, .. } if code.as_str() == PROBE_TREACHERY,
+        Event::CluePlaced { investigator, count: 2 } if *investigator == INV1,
+    );
+}
+
+/// An enemy found by a search is drawn like any other card, so its surge draws
+/// from the deck the search has shuffled. Mysterious Chanting, still resolving
+/// beneath, is disposed of last.
+#[test]
+fn a_surging_enemy_a_search_finds_makes_its_drawer_draw_again() {
+    let session = drawing(
+        [seat(1)],
+        &[
+            mysterious_chanting::CODE.as_str(),
+            PROBE_TREACHERY,
+            PROBE_SURGE_ENEMY,
+        ],
+    )
+    .with_location(test_support::location(ATTIC))
+    .session()
+    .confirm();
+
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(
+        revealed(&session),
+        [
+            (INV1, mysterious_chanting::CODE.as_str()),
+            (INV1, PROBE_SURGE_ENEMY),
+            (INV1, PROBE_TREACHERY),
+        ]
+    );
+    let state = session.state();
+    assert_eq!(state.sole_enemy().current_location, Some(ATTIC));
+    assert_eq!(
+        state.encounter_discard,
+        [PROBE_TREACHERY.into(), mysterious_chanting::CODE]
+    );
+}
+
+/// The surge draw is part of a native's draw too: what the native does next
+/// waits for both cards.
+#[test]
+fn what_a_native_does_after_its_draw_waits_for_the_surge_draw() {
+    let session = turn_of(seat(1), &[PROBE_SURGE_TREACHERY, PROBE_TREACHERY])
+        .with_agenda_deck([test_support::agenda("_mpp_agenda", 9)])
+        .session()
+        .resolve(INV1, &dsl::native(DRAW_THEN_PLACE_DOOM));
+
+    session.assert_at_turn_menu(INV1);
+    assert_event_sequence!(
+        session.events(),
+        Event::CardDiscarded { code, .. } if code.as_str() == PROBE_SURGE_TREACHERY,
+        Event::CardDiscarded { code, .. } if code.as_str() == PROBE_TREACHERY,
+        Event::DoomPlaced { .. },
+    );
+}
+
+/// The draw is from the encounter deck though the weakness came from the
+/// player's, and it comes before the other weakness drawn beside it.
+/// `glossary/Weakness.md`: *"resolve that card as if it were just drawn from the
+/// encounter deck."*
+#[test]
+fn a_surging_weakness_draws_an_encounter_card_before_the_next_weakness() {
+    let paranoia = paranoia::CODE;
+    let session = turn_of(
+        seat(1).deck([PROBE_SURGE_WEAKNESS.into(), paranoia.clone()]),
+        &[PROBE_TREACHERY],
+    )
+    .session()
+    .resolve(INV1, &dsl::draw_cards(InvestigatorTarget::You, 2_u8))
+    .pick(OptionTarget::HandCard {
+        investigator: INV1,
+        hand_index: 0,
+    });
+
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(
+        revealed(&session),
+        [
+            (INV1, PROBE_SURGE_WEAKNESS),
+            (INV1, PROBE_TREACHERY),
+            (INV1, paranoia.as_str()),
+        ]
+    );
+    let state = session.state();
+    assert_eq!(state.encounter_discard, [PROBE_TREACHERY.into()]);
+    assert_eq!(
+        state.investigators[&INV1].discard,
+        [PROBE_SURGE_WEAKNESS.into(), paranoia]
+    );
+}
+
+/// `Appendix_II_Timing_and_Gameplay.md` step 1.4 has the spawn at *"4."* and
+/// surge at *"5."*.
+#[test]
+fn a_surging_enemys_spawn_choice_is_made_before_the_next_card_is_drawn() {
+    let asked = drawing([seat(1)], &[PROBE_SURGE_ENEMY, PROBE_TREACHERY])
+        .with_location(test_support::location(ATTIC))
+        .with_location(test_support::location(CELLAR))
+        .session()
+        .confirm();
+
+    assert_eq!(asked.offered_at(&OptionTarget::Location(CELLAR)), 1);
+    assert_eq!(asked.state().encounter_deck.len(), 1);
+    assert_eq!(
+        asked.state().resolving_encounter_card(),
+        Some(&PROBE_SURGE_ENEMY.into()),
+        "it is still the card resolving"
+    );
+
+    let session = asked.pick(OptionTarget::Location(CELLAR));
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(session.state().sole_enemy().current_location, Some(CELLAR));
+    assert_event_sequence!(
+        session.events(),
+        Event::EnemySpawned { location: CELLAR, .. },
+        Event::CardRevealed { code, .. } if code.as_str() == PROBE_TREACHERY,
+    );
+}
+
+/// Both investigators stand where the enemy spawns, and it has no prey to tell
+/// them apart, so the lead picks whom it engages as part of its spawn, *"4."* of
+/// step 1.4, before the *"5."* of its surge.
+#[test]
+fn a_surging_enemys_engagement_tie_is_settled_before_the_next_card_is_drawn() {
+    let asked = drawing(
+        [seat(1), seat(2)],
+        &[PROBE_SURGE_ENEMY_HERE, PROBE_TREACHERY],
+    )
+    .session()
+    .confirm();
+
+    asked.assert_lead_asked_between(INV1, &[INV1, INV2]);
+    assert_eq!(revealed(&asked), [(INV1, PROBE_SURGE_ENEMY_HERE)]);
+    assert_eq!(asked.state().encounter_deck, [PROBE_TREACHERY.into()]);
+
+    let engaged = asked.state().investigators[&INV2].card_anchor();
+    let session = asked.pick(engaged);
+    session.assert_at_encounter_draw();
+    assert_eq!(session.state().current_encounter_drawer(), Some(INV2));
+    assert_event_sequence!(
+        session.events(),
+        Event::EnemyEngaged { investigator: INV2, .. },
+        Event::CardRevealed { investigator: INV1, code, .. } if code.as_str() == PROBE_TREACHERY,
+    );
+}
+
+/// Ward cancels *"that card's revelation effect"*, and surge is a keyword, not
+/// part of it.
+#[test]
+fn a_surging_treachery_ward_of_protection_cancels_still_draws_again() {
+    let session = drawing(
+        [seat(1).hand([ward_of_protection::CODE]).resources(5)],
+        &[PROBE_SURGE_TREACHERY, PROBE_TREACHERY],
+    )
+    .session()
+    .confirm()
+    .pick(OptionTarget::HandCardByCode {
+        investigator: INV1,
+        code: ward_of_protection::CODE,
+    });
+
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(
+        revealed(&session),
+        [(INV1, PROBE_SURGE_TREACHERY), (INV1, PROBE_TREACHERY)]
+    );
+    let drawer = &session.state().investigators[&INV1];
+    assert_eq!(drawer.horror(), 1);
+    assert_eq!(
+        drawer.resources,
+        5 - 1 + 1,
+        "Ward's cost, and only the second card's Revelation"
+    );
+}
+
+/// `glossary/Elimination.md`: *"The only manner in which eliminated
+/// investigators interact with the game is when establishing "per investigator"
+/// values"*.
+#[test]
+fn a_drawer_a_surging_card_defeats_draws_nothing_more_and_the_next_one_draws() {
+    let defeated = drawing([seat(1), seat(2)], &[PROBE_LETHAL_SURGE, PROBE_TREACHERY])
+        .session()
+        .confirm();
+
+    defeated.assert_at_encounter_draw();
+    let state = defeated.state();
+    assert_eq!(state.investigators[&INV1].status, Status::Defeated);
+    assert_eq!(state.current_encounter_drawer(), Some(INV2));
+    assert_eq!(state.encounter_deck, [PROBE_TREACHERY.into()]);
+
+    let session = defeated.confirm();
+    session.assert_at_turn_menu(INV2);
+    assert_eq!(
+        revealed(&session),
+        [(INV1, PROBE_LETHAL_SURGE), (INV2, PROBE_TREACHERY)]
+    );
+}
+
+/// ADR 0004: the card is a resolution under way and completes, and the draw its
+/// surge owes is cancelled.
+#[test]
+fn a_surging_card_that_ends_the_scenario_is_discarded_and_draws_nothing() {
+    let session = drawing([seat(1)], &[PROBE_ENDING_SURGE, PROBE_TREACHERY])
+        .session()
+        .confirm();
+
+    let state = session.state();
+    assert_eq!(
+        state.ending,
+        Some(ScenarioEnding::Resolution(ResolutionId::new(1)))
+    );
+    assert_eq!(state.encounter_discard, [PROBE_ENDING_SURGE.into()]);
+    assert_eq!(state.encounter_deck, [PROBE_TREACHERY.into()]);
+}
+
+/// The enemy leaves nothing in the deck or its discard for its surge to draw.
+#[test]
+fn a_surge_with_no_encounter_card_left_draws_nothing() {
+    let session = drawing([seat(1)], &[PROBE_SURGE_ENEMY])
+        .with_location(test_support::location(ATTIC))
+        .session()
+        .confirm();
+
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(session.state().sole_enemy().current_location, Some(ATTIC));
+    assert_eq!(revealed(&session), [(INV1, PROBE_SURGE_ENEMY)]);
+}
+
+/// Each treachery is discarded before the next draw reshuffles the discard, so
+/// an encounter deck of nothing but surging treacheries never runs out. That is
+/// broken card data, and it is refused rather than drawn from forever.
+#[test]
+fn a_deck_of_nothing_but_surging_treacheries_is_rejected() {
+    let reason = drawing([seat(1)], &[PROBE_SURGE_TREACHERY])
+        .session()
+        .assert_rejects(TestSession::confirm);
+
+    assert!(reason.contains("surged 64 times"), "{reason}");
+}
+
+/// Each card of a chain pauses to be shown, and the state names the card whose
+/// surge drew it, one back.
+#[test]
+fn a_card_a_surge_drew_is_shown_with_the_card_that_surged() {
+    let first = drawing(
+        [seat(1)],
+        &[PROBE_SURGE_TREACHERY, PROBE_SURGE_ENEMY, PROBE_TREACHERY],
+    )
+    .with_location(test_support::location(ATTIC))
+    .with_interactive_acknowledge(true)
+    .session()
+    .confirm();
+    assert_shown(&first, PROBE_SURGE_TREACHERY, None);
+
+    let second = first.pick(OptionTarget::DrawnEncounterCard);
+    assert_shown(&second, PROBE_SURGE_ENEMY, Some(PROBE_SURGE_TREACHERY));
+
+    let third = second.pick(OptionTarget::DrawnEncounterCard);
+    assert_shown(&third, PROBE_TREACHERY, Some(PROBE_SURGE_ENEMY));
+
+    let done = third.pick(OptionTarget::DrawnEncounterCard);
+    done.assert_at_turn_menu(INV1);
+    assert_eq!(done.state().resolving_encounter_card(), None);
+    assert_eq!(done.state().surged_from(), None);
+}
+
+/// `session` rests at the pause on `card`, which `surged_from`'s surge drew.
+#[track_caller]
+fn assert_shown(session: &TestSession, card: &str, surged_from: Option<&str>) {
+    session.assert_at_drawn_card(INV1, card);
+    assert_eq!(
+        session.state().surged_from().map(CardCode::as_str),
+        surged_from
     );
 }

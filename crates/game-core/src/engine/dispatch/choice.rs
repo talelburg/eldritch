@@ -193,13 +193,13 @@ pub fn resolve_lead_tie<T: Clone>(
 /// deck, or Scavenging 01073's Item in the discard pile.
 ///
 /// Each of `anchors` names one offered card by its position
-/// ([`OptionTarget::DeckCard`], [`OptionTarget::EncounterDeckCard`] or
-/// [`OptionTarget::DiscardCard`]), and its label is the card's name, derived
-/// from that anchor. `area` names the cards the choice is made among, such as
-/// the top 3 of a deck being searched, and it rides on the request as its
-/// target. A host renders the offered cards in its card modal, and reads the
-/// area's other cards from its own state (ADR 0011). The prompt stays a
-/// [`Selection`](PromptNature::Selection) (ADR 0015).
+/// ([`OptionTarget::DeckCard`], [`OptionTarget::EncounterDeckCard`],
+/// [`OptionTarget::DiscardCard`] or [`OptionTarget::EncounterDiscardCard`]), and
+/// its label is the card's name, derived from that anchor. `area` names the
+/// cards the choice is made among, such as the top 3 of a deck being searched,
+/// and it rides on the request as its target. A host renders the offered cards
+/// in its card modal, and reads the area's other cards from its own state (ADR
+/// 0011). The prompt stays a [`Selection`](PromptNature::Selection) (ADR 0015).
 ///
 /// `answerer` is who picks: [`Answerer::Controller`] for the controller's own
 /// look or pile, and the searched investigator for a search, who may not be
@@ -379,6 +379,10 @@ pub(crate) fn anchor_label(
             .encounter_deck
             .get(index.to_usize())
             .map(|code| card_name(cards, code)),
+        OptionTarget::EncounterDiscardCard { index } => state
+            .encounter_discard
+            .get(index.to_usize())
+            .map(|code| card_name(cards, code)),
         OptionTarget::DrawnEncounterCard => state
             .resolving_encounter_card()
             .map(|code| card_name(cards, code)),
@@ -397,6 +401,9 @@ pub(crate) fn anchor_label(
             .map(|code| card_name(cards, code)),
         OptionTarget::EncounterDeck | OptionTarget::LookedAtTopOfEncounterDeck { .. } => {
             Some("Encounter deck".to_owned())
+        }
+        OptionTarget::SearchedEncounterDeckAndDiscard => {
+            Some("Encounter deck and discard pile".to_owned())
         }
         OptionTarget::CommittedCard { index } => state
             .current_skill_test()

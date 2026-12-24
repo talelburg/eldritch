@@ -53,7 +53,7 @@
 //! "The lead" below is the lead investigator: every board here leaves the lead
 //! on the first seat, so player order is the seating as built.
 //!
-//! The two surge tests and the choice-Revelation test use probes, and are in
+//! The surge tests and the choice-Revelation test use probes, and are in
 //! `mythos_phase_probes.rs`, which says why.
 
 use card_dsl::card_data::{CardCode, CardType};
@@ -69,7 +69,7 @@ use game_core::state::{
     Owner, Phase,
 };
 use game_core::test_support::{BoardLookup as _, TestSession};
-use game_core::{assert_event, test_support};
+use game_core::{assert_event, assert_no_event, test_support};
 
 const ATTIC_ID: LocationId = LocationId(10);
 
@@ -381,42 +381,23 @@ fn mythos_phase_full_round_chain() {
 }
 
 // ------------------------------------------------------------------
-// Empty-deck rejection
+// No encounter card left to draw
 // ------------------------------------------------------------------
 
+/// No rule defines a draw with the encounter deck and its discard both empty,
+/// so it draws nothing, and the Mythos phase goes on.
 #[test]
-fn mythos_draw_rejects_when_initial_deck_and_discard_both_empty() {
+fn a_mythos_draw_with_deck_and_discard_both_empty_draws_nothing_and_play_moves_on() {
     // Deck and discard both empty from `board()`; nothing seeds either.
     let drawing = setup_at_mythos_draw(board(&[]));
     assert_eq!(drawing.state().phase, Phase::Mythos);
     assert_eq!(drawing.state().current_encounter_drawer(), Some(INV1));
 
-    let refused = drawing.confirm();
+    let session = drawing.confirm();
 
-    let reason = refused.expect_rejected();
-    assert!(
-        reason.contains("encounter deck and discard both empty"),
-        "unexpected reject reason: {reason:?}",
-    );
-
-    // Validate-first: state must be unchanged — still Mythos, cursor preserved.
-    refused.assert_at_encounter_draw();
-    assert_eq!(
-        refused.state().phase,
-        Phase::Mythos,
-        "phase must not change on Rejected",
-    );
-    assert_eq!(
-        refused.state().current_encounter_drawer(),
-        Some(INV1),
-        "cursor must be preserved on initial Rejected (validate-first)",
-    );
-    let result = refused.finish();
-    assert!(
-        result.events.is_empty(),
-        "no events should fire on empty-deck reject; got {:?}",
-        result.events,
-    );
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(session.state().phase, Phase::Investigation);
+    assert_no_event!(session.events(), Event::CardRevealed { .. });
 }
 
 // ------------------------------------------------------------------

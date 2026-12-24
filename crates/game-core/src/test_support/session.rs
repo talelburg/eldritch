@@ -56,6 +56,7 @@ use crate::test_support::options::{
 ///   [`timing_cell`](Self::timing_cell),
 ///   [`assert_at_turn_menu`](Self::assert_at_turn_menu),
 ///   [`assert_at_encounter_draw`](Self::assert_at_encounter_draw),
+///   [`assert_at_drawn_card`](Self::assert_at_drawn_card),
 ///   [`assert_offers_the_ending_choice`](Self::assert_offers_the_ending_choice)
 ///   and [`assert_lead_asked_between`](Self::assert_lead_asked_between) — look
 ///   at the
@@ -1163,6 +1164,44 @@ impl TestSession {
                  session rests at {other:?}"
             ),
         }
+    }
+
+    /// Assert the session rests at the pause on the encounter card `code`,
+    /// which `drawer` has just drawn: the one-option "Resolve" pick, anchored to
+    /// the drawn card and answered by them.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the session rests anywhere else, or the registry doesn't know
+    /// `code`.
+    #[track_caller]
+    pub fn assert_at_drawn_card(&self, drawer: InvestigatorId, code: impl Into<CardCode>) {
+        let code = code.into();
+        let request = self.prompt();
+        assert_eq!(
+            self.state().resolving_encounter_card(),
+            Some(&code),
+            "{request:?}"
+        );
+        let card = self
+            .registries
+            .cards
+            .metadata_for(&code)
+            .unwrap_or_else(|| {
+                panic!("TestSession::assert_at_drawn_card: no metadata for {code:?}")
+            });
+        assert_eq!(request.prompt, format!("Resolve {}.", card.name));
+        assert_eq!(self.offered_labels(), ["Resolve"], "{request:?}");
+        assert_eq!(
+            self.offered_at(&OptionTarget::DrawnEncounterCard),
+            1,
+            "{request:?}"
+        );
+        assert_eq!(
+            request.responder,
+            Responder::Investigator(drawer),
+            "{request:?}"
+        );
     }
 
     /// Run `step` and assert the engine rejects it with nothing moved: the

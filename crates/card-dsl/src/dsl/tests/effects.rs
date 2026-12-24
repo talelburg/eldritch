@@ -417,3 +417,29 @@ fn deeply_nested_effect_clones() {
     let cloned = original.clone();
     assert_eq!(original, cloned);
 }
+
+#[test]
+fn draw_encounter_card_builders_and_serde_round_trip() {
+    let filter = CardFilter::with_trait("Cultist").and_kind(CardType::Enemy);
+    let top = draw_top_encounter_card();
+    assert_eq!(
+        top,
+        Effect::DrawEncounterCard {
+            source: EncounterDrawSource::TopOfDeck
+        }
+    );
+    let search = search_for_encounter_card(filter.clone());
+    assert_eq!(
+        search,
+        Effect::DrawEncounterCard {
+            source: EncounterDrawSource::SearchDeckAndDiscard(filter)
+        }
+    );
+    for effect in [top, search] {
+        let json = serde_json::to_string(&effect).expect("serialize");
+        assert_eq!(
+            serde_json::from_str::<Effect>(&json).expect("deserialize"),
+            effect
+        );
+    }
+}

@@ -54,9 +54,9 @@ use crate::state::{GameState, Investigator, InvestigatorId, Owner, WaitingWeakne
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WeaknessResolution {
     /// A treachery or enemy weakness: it leaves the hand and resolves through
-    /// the encounter-card path ([`encounter::begin_encounter_card`]), owned by
-    /// its bearer — the same frame, `EncounterCardDrawn` timing point and
-    /// disposal as an encounter-deck draw. A one-shot treachery ends in
+    /// the encounter-card path ([`encounter::resolve_encounter_card`]), owned by
+    /// its bearer — the same frame, pause, `EncounterCardDrawn` timing point,
+    /// disposal and surge as an encounter-deck draw. A one-shot treachery ends in
     /// the bearer's discard pile, a persistent one in their threat area, and an
     /// enemy spawns.
     EncounterCard,
@@ -322,8 +322,12 @@ fn start(
     let bearer = Owner::Investigator(investigator);
     match resolution {
         WeaknessResolution::EncounterCard => {
+            let metadata = cx
+                .cards
+                .metadata_for(&code)
+                .expect("start: a queued weakness has metadata");
             let outcome =
-                encounter::begin_encounter_card(cx, investigator, code, card_type, bearer);
+                encounter::resolve_encounter_card(cx, investigator, code, metadata, bearer);
             if outcome != EngineOutcome::Done {
                 return Step::Done(outcome);
             }

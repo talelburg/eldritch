@@ -51,8 +51,8 @@ fn seating_from_lead(state: &GameState) -> impl Iterator<Item = InvestigatorId> 
 }
 
 /// Whether `id` is seated and [`Status::Active`]. Eliminated investigators
-/// (Defeated / Resigned) are not, per Rules Reference p.10 (Elimination).
-fn is_active(state: &GameState, id: InvestigatorId) -> bool {
+/// (Defeated / Resigned) are not (`glossary/Elimination.md`).
+pub(super) fn is_active(state: &GameState, id: InvestigatorId) -> bool {
     state
         .investigators
         .get(&id)

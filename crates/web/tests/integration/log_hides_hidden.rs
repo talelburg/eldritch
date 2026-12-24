@@ -28,7 +28,8 @@ use game_core::state::{
     UseKind,
 };
 use game_core::test_support::{
-    self, location, seat, uses, BoardLookup as _, SeatCard, TestSession,
+    self, encounter_deck_card, encounter_discard_card, location, seat, uses, BoardLookup as _,
+    SeatCard, TestSession,
 };
 use leptos::prelude::*;
 use leptos::task;
@@ -226,21 +227,14 @@ fn daisys_hand_card(hand_index: u8) -> OptionTarget {
     }
 }
 
-/// The anchor of the card `index` from the top of the encounter deck.
-fn encounter_deck_card(index: usize) -> OptionTarget {
-    OptionTarget::EncounterDeckCard {
-        index: DeckIndex::new(index),
-    }
-}
-
-/// Assert `client`'s log says Daisy placed `picks` cards without naming any
+/// Assert `client`'s log says Daisy picked `picks` cards without naming any
 /// of `names`.
-fn assert_hides_placements(client: &Client, who: &str, picks: usize, names: &[&str]) {
+fn assert_hides_daisys_picks(client: &Client, who: &str, picks: usize, names: &[&str]) {
     let log = client.log_text();
     assert_eq!(
         log.matches("Daisy Walker: a card").count(),
         picks,
-        "{who}: each placement pick reads as a card: {log}"
+        "{who}: each pick reads as a card: {log}"
     );
     for name in names {
         assert!(!log.contains(name), "{who}: the log names no {name}: {log}");
@@ -605,8 +599,8 @@ async fn a_scry_of_another_investigators_deck_names_the_cards_only_to_the_scrier
         "Sam's log names each placement: {sam}"
     );
     let looked_at = ["Beat Cop", "Magnifying Glass", "Emergency Cache"];
-    assert_hides_placements(&table.tal, "Tal", 2, &looked_at);
-    assert_hides_placements(&table.alex, "Alex", 2, &looked_at);
+    assert_hides_daisys_picks(&table.tal, "Tal", 2, &looked_at);
+    assert_hides_daisys_picks(&table.alex, "Alex", 2, &looked_at);
 }
 
 /// Daisy scries the encounter deck, putting Obscuring Fog on top and Crypt
@@ -624,8 +618,34 @@ async fn a_scry_of_the_encounter_deck_names_the_cards_only_to_the_scriers_holder
         "Sam's log names each placement: {sam}"
     );
     let looked_at = ["Ancient Evils", "Crypt Chill", "Obscuring Fog"];
-    assert_hides_placements(&table.tal, "Tal", 2, &looked_at);
-    assert_hides_placements(&table.alex, "Alex", 2, &looked_at);
+    assert_hides_daisys_picks(&table.tal, "Tal", 2, &looked_at);
+    assert_hides_daisys_picks(&table.alex, "Alex", 2, &looked_at);
+}
+
+/// Daisy searches the encounter deck and discard pile and picks the discarded
+/// Acolyte. Sam, who holds her, reads which. Everyone else's log doesn't name
+/// it: they see it in the drawn card's modal, which the same update opens.
+#[wasm_bindgen_test]
+async fn a_search_of_the_encounter_piles_names_the_card_only_to_the_drawers_holder() {
+    let mut table = Table::at(&tabs::daisy_searches_for_a_cultist()).await;
+
+    table.pick(SAM, DAISY, encounter_discard_card(0)).await;
+
+    let sam = table.sam.log_text();
+    assert!(
+        sam.contains("Daisy Walker: Acolyte"),
+        "Sam's log names the card: {sam}"
+    );
+    assert_hides_daisys_picks(&table.tal, "Tal", 1, &["Acolyte"]);
+    assert_hides_daisys_picks(&table.alex, "Alex", 1, &["Acolyte"]);
+    for (who, client) in [("Tal", &table.tal), ("Alex", &table.alex)] {
+        let img = common::one(&client.board.root, ".drawn-card .card-image > img");
+        assert_eq!(
+            img.get_attribute("alt").as_deref(),
+            Some("Acolyte"),
+            "{who} is shown the card drawn"
+        );
+    }
 }
 
 /// Daisy drew The Necronomicon, her weakness, into her opening hand, so Start

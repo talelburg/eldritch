@@ -1,6 +1,6 @@
 use game_core::engine::{ChoiceOption, OptionTarget, Responder};
 use game_core::state::{DeckIndex, DiscardIndex, GameStateBuilder};
-use game_core::test_support::{self, seat};
+use game_core::test_support::{self, encounter_deck_card, encounter_discard_card, seat};
 
 use super::*;
 use crate::decision;
@@ -69,6 +69,17 @@ fn offered(code: &str, id: u32) -> ModalCard {
     }
 }
 
+/// The cards of `modal`'s only row, which has no label: a choice within one
+/// pile.
+#[track_caller]
+fn unlabelled(modal: &CardModal) -> &[ModalCard] {
+    let [row] = &modal.shown[..] else {
+        panic!("not exactly one row: {:?}", modal.shown);
+    };
+    assert_eq!(row.label, None);
+    &row.cards
+}
+
 fn passed_over(code: &str) -> ModalCard {
     ModalCard {
         code: CardCode::new(code),
@@ -88,7 +99,7 @@ fn a_search_of_the_top_three_shows_each_card_with_draw() {
     assert_eq!(modal.verb(), Verb::Draw);
     assert_eq!(modal.verb().label(), "Draw");
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [
             offered(GUTS, 0),
             offered(OLD_BOOK_OF_LORE, 1),
@@ -108,7 +119,7 @@ fn a_top_three_search_offering_one_card_still_shows_all_three() {
     let state = holding_roland(search(top(3), vec![deck_card(0, 1)]));
     let modal = live_card_modal(&state).expect("the card modal is up");
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [
             passed_over(GUTS),
             offered(OLD_BOOK_OF_LORE, 0),
@@ -131,7 +142,7 @@ fn a_whole_deck_search_shows_the_offered_cards_and_collapses_the_rest() {
     ));
     let modal = live_card_modal(&state).expect("the card modal is up");
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [offered(OLD_BOOK_OF_LORE, 0), offered(MEDICAL_TEXTS, 1)],
     );
     assert_eq!(modal.collapsed, [code(GUTS), code("01088"), code("01090")]);
@@ -203,7 +214,7 @@ fn a_discard_pile_shows_its_items_with_take_and_collapses_the_rest() {
     assert_eq!(modal.verb(), Verb::Take);
     assert_eq!(modal.verb().label(), "Take");
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [offered(MAGNIFYING_GLASS, 1), offered(MEDICAL_TEXTS, 0)],
         "the Items, top of the pile first",
     );
@@ -253,7 +264,7 @@ fn scrying_a_deck_shows_the_three_cards_with_place_next() {
     assert_eq!(modal.verb(), Verb::PlaceNext);
     assert_eq!(modal.verb().label(), "Place next");
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [
             offered(GUTS, 0),
             offered(OLD_BOOK_OF_LORE, 1),
@@ -273,7 +284,7 @@ fn scryings_second_pick_shows_the_placed_card_apart_from_the_two_left() {
     let modal = live_card_modal(&state).expect("the card modal is up");
     assert_eq!(modal.placed, [code(GUTS)]);
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [offered(OLD_BOOK_OF_LORE, 0), offered("01088", 1)],
         "only the unplaced cards are shown, each with Place next",
     );
@@ -309,9 +320,104 @@ fn scrying_the_encounter_deck_reads_its_top_cards() {
     assert_eq!(modal.verb(), Verb::PlaceNext);
     assert_eq!(modal.placed, [code(ancient_evils)]);
     assert_eq!(
-        modal.shown,
+        unlabelled(&modal),
         [offered(crypt_chill, 0), offered(obscuring_fog, 1)],
     );
+}
+
+const ACOLYTE: &str = "01169";
+const WIZARD_OF_THE_ORDER: &str = "01170";
+const ANCIENT_EVILS: &str = "01166";
+const GHOUL_MINION: &str = "01160";
+
+/// A search of the encounter deck `deck`, top first, and the encounter discard
+/// pile `discard`, bottom first, offering the cards at `offered` in order.
+/// Roland answers.
+fn searching_the_encounter_piles(
+    deck: &[&str],
+    discard: &[&str],
+    offered: &[OptionTarget],
+) -> ClientState {
+    let options = (0..)
+        .zip(offered)
+        .map(|(id, target)| ChoiceOption::new(OptionId(id), "a card").at(target.clone()))
+        .collect();
+    let game = GameStateBuilder::new()
+        .with_seat(seat(1).deck(DECK))
+        .with_encounter_deck(deck.iter().copied())
+        .with_encounter_discard(discard.iter().copied())
+        .build();
+    ClientState {
+        game: Some(game),
+        outcome: Some(test_support::awaiting_request(search(
+            OptionTarget::SearchedEncounterDeckAndDiscard,
+            options,
+        ))),
+        ..Default::default()
+    }
+    .you_hold_every_investigator()
+}
+
+/// Mysterious Chanting 01171: *"search the encounter deck and discard pile for
+/// a \[\[Cultist\]\] enemy and draw it."* Each pile's Cultists are in a row of
+/// their own, and everything else in both folds under one count, a second copy
+/// of an offered card included. The two piles' positions both start at 0, so
+/// each Acolyte here sits at index 1 of its own pile.
+#[test]
+fn a_search_of_the_encounter_deck_and_discard_shows_a_labelled_row_for_each() {
+    let state = searching_the_encounter_piles(
+        &[ANCIENT_EVILS, ACOLYTE, WIZARD_OF_THE_ORDER, ACOLYTE],
+        &[GHOUL_MINION, ACOLYTE, ANCIENT_EVILS],
+        &[
+            encounter_deck_card(1),
+            encounter_deck_card(2),
+            encounter_discard_card(1),
+        ],
+    );
+    let modal = live_card_modal(&state).expect("the card modal is up");
+    assert_eq!(modal.verb(), Verb::Draw);
+    assert_eq!(
+        modal.shown,
+        [
+            ModalRow {
+                label: Some("Encounter deck"),
+                cards: vec![offered(ACOLYTE, 0), offered(WIZARD_OF_THE_ORDER, 1)],
+            },
+            ModalRow {
+                label: Some("Discard pile"),
+                cards: vec![offered(ACOLYTE, 2)],
+            },
+        ],
+    );
+    assert_eq!(
+        modal.collapsed,
+        [ANCIENT_EVILS, ACOLYTE, ANCIENT_EVILS, GHOUL_MINION].map(code),
+        "the deck's, then the discard pile's, each from the top",
+    );
+    assert_eq!(
+        modal.collapsed_label().as_deref(),
+        Some("4 other cards searched")
+    );
+    assert!(modal.placed.is_empty());
+}
+
+/// The one row left still says which pile it is.
+#[test]
+fn a_searched_pile_with_nothing_to_draw_gets_no_row() {
+    let state = searching_the_encounter_piles(
+        &[ANCIENT_EVILS],
+        &[GHOUL_MINION, ACOLYTE],
+        &[encounter_discard_card(1)],
+    );
+    let modal = live_card_modal(&state).expect("the card modal is up");
+    assert_eq!(
+        modal.shown,
+        [ModalRow {
+            label: Some("Discard pile"),
+            cards: vec![offered(ACOLYTE, 0)],
+        }],
+    );
+    assert_eq!(modal.collapsed, [ANCIENT_EVILS, GHOUL_MINION].map(code));
 }
 
 /// An account that doesn't answer the search gets no modal: the searched cards

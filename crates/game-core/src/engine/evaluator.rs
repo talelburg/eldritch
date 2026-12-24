@@ -31,12 +31,15 @@
 //! and the RNG position on `Rejected`. So validate-first here buys a cheap,
 //! precise reason, not state safety.
 
+use std::collections::BTreeSet;
+
 use card_dsl::card_data::{CardCode, CardType, SkillKind};
 use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
-    Determination, DoomTarget, Effect, EnemyScope, EnemyTarget, ForEachTargets, HarmKind, IntExpr,
-    InvestigatorConstant, InvestigatorTarget, InvestigatorTargetSet, LocationSet, LocationTarget,
-    ModifierScope, Quantity, RevealClause, SearchScope, Stat,
+    Determination, DoomTarget, Effect, EncounterDrawSource, EnemyScope, EnemyTarget,
+    ForEachTargets, HarmKind, IntExpr, InvestigatorConstant, InvestigatorTarget,
+    InvestigatorTargetSet, LocationSet, LocationTarget, ModifierScope, Quantity, RevealClause,
+    SearchScope, Stat,
 };
 use serde::{Deserialize, Serialize};
 
@@ -52,8 +55,8 @@ use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::skill_test::SkillTestSpec;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{
-    self, act_agenda, actions, cards, choice, combat, elimination, emit, engagement, prompt,
-    skill_test, threat_area,
+    self, act_agenda, actions, cards, choice, combat, elimination, emit, encounter, engagement,
+    prompt, skill_test, threat_area,
 };
 use crate::engine::modified_value;
 use crate::engine::outcome::{EngineOutcome, OptionId, OptionTarget};
@@ -62,9 +65,10 @@ use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
-    DamageSource, DeckIndex, EffectBaseFrame, EffectFrame, EffectOrigin, EffectPrompt, EmitStep,
-    EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame,
-    RecordedModifier, ResolvedTest, SkillTestFollowUp, Status,
+    DamageSource, DeckIndex, DiscardIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
+    EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
+    Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, SkillTestFollowUp, Status,
+    SurgeChain,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -622,7 +626,8 @@ fn close_effect_base_owned(cx: &mut Cx, frame: EffectBaseFrame) -> Step<EffectBa
 
 /// Build the [`EffectFrame`](crate::state::EffectFrame) for an effect node:
 /// control nodes get their own stateful frame; everything else (leaves, `If`,
-/// `ChooseOne`, `SearchDeck`, `Native`) is a `Leaf` evaluated by [`step_leaf`].
+/// `ChooseOne`, `SearchDeck`, `DrawEncounterCard`, `Native`) is a `Leaf`
+/// evaluated by [`step_leaf`].
 /// A `ForEach` starts as a `Leaf` too: its target list is read off the board
 /// when it is stepped, not when it is pushed, and this builder has no board.
 fn frame_of(effect: &Effect, ctx: EvalContext) -> EffectFrame {
@@ -1000,8 +1005,8 @@ pub(crate) fn suspend_leaf_in_place(
 /// Evaluate one non-control effect node (the [`EffectFrame::Leaf`]
 /// step). Grounds any `*::Chosen` or `EnemyTarget::Nearest` target, then
 /// dispatches: a terminal effect runs; `If` pushes its chosen branch;
-/// `ChooseOne`/`SearchDeck`/`Native` push a branch or **suspend in
-/// place** (re-pushing this `Leaf` so resume re-steps it with
+/// `ChooseOne`/`SearchDeck`/`DrawEncounterCard`/`Native` push a branch or
+/// **suspend in place** (re-pushing this `Leaf` so resume re-steps it with
 /// `ctx.chosen_option` set). Control nodes (`Seq`) are normally routed to
 /// their own frames by [`frame_of`]; if one reaches here it is pushed as its
 /// frame. The `Leaf` itself was already popped by the caller.
@@ -1151,6 +1156,9 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             scope,
             filter,
         } => apply_search_deck(cx, eval_ctx, *target, *scope, filter.as_ref(), effect),
+        Effect::DrawEncounterCard { source } => {
+            apply_draw_encounter_card(cx, eval_ctx, source, effect)
+        }
         Effect::AttachSelfToLocation => apply_attach_self_to_location(cx),
     }
 }
@@ -1529,6 +1537,111 @@ fn apply_search_deck(
         cards::queue_entering_weaknesses(cx, who, hand_index);
     }
     EngineOutcome::Done
+}
+
+/// Resolve [`Effect::DrawEncounterCard`]: take a card from `source`, then have
+/// the controller draw it. Its resolution is left on the stack, so an enclosing
+/// `Seq` steps on only once the card has resolved in full.
+fn apply_draw_encounter_card(
+    cx: &mut Cx,
+    eval_ctx: EvalContext,
+    source: &EncounterDrawSource,
+    node: &Effect,
+) -> EngineOutcome {
+    let drawer = eval_ctx.controller;
+    match source {
+        EncounterDrawSource::TopOfDeck => {
+            encounter::draw_encounter_card(cx, drawer, SurgeChain::START)
+        }
+        EncounterDrawSource::SearchDeckAndDiscard(filter) => {
+            let found = match pick_searched_encounter_card(cx, &eval_ctx, filter) {
+                Grounded::Picked(found) => Some(found),
+                Grounded::Empty => None,
+                Grounded::Suspend(suspension) => {
+                    return match suspension.into_prompt() {
+                        Ok(prompt) => suspend_leaf_in_place(cx, node, eval_ctx, prompt),
+                        Err(rejected) => rejected,
+                    };
+                }
+            };
+            let taken = found.map(|card| match card {
+                OptionTarget::EncounterDeckCard { index } => cx
+                    .state
+                    .encounter_deck
+                    .remove(index.to_usize())
+                    .expect("apply_draw_encounter_card: the card found is in the deck"),
+                OptionTarget::EncounterDiscardCard { index } => {
+                    cx.state.encounter_discard.remove(index.to_usize())
+                }
+                other => unreachable!(
+                    "apply_draw_encounter_card: a search of the encounter piles offers only their \
+                     cards, got {other:?}"
+                ),
+            });
+            // `glossary/Search.md`: "If an effect searches an entire deck, the
+            // deck must be shuffled upon completion of the search."
+            encounter::shuffle_encounter_deck(cx);
+            match taken {
+                Some(code) => {
+                    encounter::resolve_encounter_deck_card(cx, drawer, code, SurgeChain::START)
+                }
+                None => EngineOutcome::Done,
+            }
+        }
+    }
+}
+
+/// Have the controller pick a card passing `filter` from the encounter deck and
+/// the encounter discard pile, each different card offered once per pile: the
+/// copy nearest its top. The deck's come first, and each pile's from its top.
+/// Gives the picked card's anchor, which says where in which pile it is.
+fn pick_searched_encounter_card(
+    cx: &Cx,
+    eval_ctx: &EvalContext,
+    filter: &CardFilter,
+) -> Grounded<OptionTarget> {
+    let eligible = |code: &CardCode| card_registry::card_matches(cx.cards, code, filter);
+    let in_deck = first_of_each_code(cx.state.encounter_deck.iter().enumerate(), eligible);
+    let in_discard = first_of_each_code(
+        cx.state.encounter_discard.iter().enumerate().rev(),
+        eligible,
+    );
+    let deck_anchors = in_deck
+        .into_iter()
+        .map(|index| OptionTarget::EncounterDeckCard {
+            index: DeckIndex::new(index),
+        });
+    let discard_anchors = in_discard
+        .into_iter()
+        .map(|index| OptionTarget::EncounterDiscardCard {
+            index: DiscardIndex::new(index),
+        });
+    let anchors: Vec<OptionTarget> = deck_anchors.chain(discard_anchors).collect();
+    match choice::resolve_card_choice(
+        cx.state,
+        cx.cards,
+        eval_ctx,
+        &anchors,
+        OptionTarget::SearchedEncounterDeckAndDiscard,
+        Answerer::Controller,
+        "Search: choose a card to draw",
+    ) {
+        Grounded::Picked(i) => Grounded::Picked(anchors[i].clone()),
+        Grounded::Empty => Grounded::Empty,
+        Grounded::Suspend(suspension) => Grounded::Suspend(suspension),
+    }
+}
+
+/// The index of the first copy of each different `eligible` card in `pile`, in
+/// its order.
+fn first_of_each_code<'a>(
+    pile: impl Iterator<Item = (usize, &'a CardCode)>,
+    eligible: impl Fn(&CardCode) -> bool,
+) -> Vec<usize> {
+    let mut seen = BTreeSet::new();
+    pile.filter(|(_, code)| eligible(code) && seen.insert(*code))
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// Resolve [`Effect::AttachSelfToLocation`]: the currently-playing event
@@ -2890,6 +3003,12 @@ pub(crate) fn effect_can_change_state(
                     then_ctx.set_kept_investigator(id);
                     effect_can_change_state(state, cards, &then_ctx, then)
                 })
+        }
+        // A draw needs a card in the encounter deck or its discard pile, which
+        // also refills an empty deck. A search that would find nothing is not
+        // proven inert, since it shuffles the deck.
+        Effect::DrawEncounterCard { .. } => {
+            !state.encounter_deck.is_empty() || !state.encounter_discard.is_empty()
         }
         // A sequence changes state iff any step can (an empty `Seq` is inert).
         Effect::Seq(steps) => steps

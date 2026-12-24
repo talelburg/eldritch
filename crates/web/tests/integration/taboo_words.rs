@@ -266,7 +266,7 @@ async fn a_drawn_taboo_version_stands_over_the_lists_words() {
     game.continuations =
         test_support::from_frames_unchecked(game.continuations.iter().cloned().map(|mut frame| {
             if let Continuation::EncounterCard(drawn) = &mut frame {
-                drawn.card = Some(CardCode::new(TABOO_ELUSIVE));
+                drawn.card = CardCode::new(TABOO_ELUSIVE);
             }
             frame
         }));

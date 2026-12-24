@@ -392,7 +392,8 @@
     "EncounterDraw": {
       "remaining": [
         1
-      ]
+      ],
+      "step": "AwaitConfirm"
     }
   },
   {
@@ -437,10 +438,26 @@
     }
   },
   {
-    "PlayerDraw": {
+    "EncounterDraw": {
+      "remaining": [
+        1
+      ],
+      "step": "Drawing"
+    }
+  },
+  {
+    "EncounterCard": {
       "investigator": 1,
-      "chain_count": 1,
-      "surge_pending": true
+      "card": "01116",
+      "owner": "EncounterDeck",
+      "disposition": "Discard",
+      "step": "ReadSurge",
+      "revelation_resolved": false,
+      "surges": false,
+      "surge_chain": {
+        "length": 1,
+        "surged_from": null
+      }
     }
   },
   {
@@ -477,14 +494,17 @@
   },
   {
     "EncounterCard": {
+      "investigator": 1,
       "card": "01116",
       "owner": "EncounterDeck",
-      "disposition": {
-        "Spawn": {
-          "investigator": 1
-        }
-      },
-      "revelation_resolved": false
+      "disposition": "Discard",
+      "step": "InLimbo",
+      "revelation_resolved": false,
+      "surges": false,
+      "surge_chain": {
+        "length": 1,
+        "surged_from": null
+      }
     }
   },
   {

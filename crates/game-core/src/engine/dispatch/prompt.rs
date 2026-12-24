@@ -305,7 +305,6 @@ fn table(
         }),
         Continuation::Effect(EffectFrame::Seq { .. } | EffectFrame::ForEach { .. })
         | Continuation::EmitEvent(_)
-        | Continuation::PlayerDraw(_)
         | Continuation::EncounterCard(_)
         | Continuation::PlayFromHand(_)
         | Continuation::MoveEnter(_)

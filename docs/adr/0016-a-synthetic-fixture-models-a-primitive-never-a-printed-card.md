@@ -148,11 +148,11 @@ relocation existed to buy.
 
 The surge probe, `_mpp_surge_treachery` in
 `crates/cards/tests/integration/mythos_phase_probes.rs`, stays although the corpus
-has printed Surge cards. Its two tests ask whether a surging card makes its drawer
-draw again, and the probe differs from its plain twin only in the `surge` flag, so
-a failure can mean nothing else. A real card brings its own Revelation: Beyond the
-Veil 02084's *"Put Beyond the Veil into play in your threat area"* would test the
-threat area along with the chain.
+has printed Surge cards. Its tests ask whether a surging card makes its drawer
+draw again, whatever drew it, and the probe differs from its plain twin only in the
+`surge` flag, so a failure can mean nothing else. A real card brings its own
+Revelation: Beyond the Veil 02084's *"Put Beyond the Veil into play in your threat
+area"* would test the threat area along with the chain.
 
 The choice-Revelation probe, `_mpp_choice_treachery` in the same file, stays too.
 No implemented card has a top-level choice Revelation: Crypt Chill
@@ -232,4 +232,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #138, #868, #878, #1038, #1234, #1244, #1536, #1647, #1699.*
+*Folded: #138, #868, #878, #1038, #1234, #1244, #1536, #1647, #1699, #1804, #1805.*

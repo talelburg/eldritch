@@ -1010,9 +1010,9 @@ fn a_staged_substitution_asks_its_investigator_and_names_the_skills() {
 /// A Mythos encounter draw.
 fn encounter_draw() -> TestSession {
     table(&[])
-        .with_frame(Continuation::EncounterDraw(EncounterDrawFrame {
-            remaining: vec![INV],
-        }))
+        .with_frame(Continuation::EncounterDraw(EncounterDrawFrame::new(vec![
+            INV,
+        ])))
         .session()
 }
 

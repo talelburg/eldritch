@@ -3,7 +3,7 @@
 //! `resolve_encounter_card`'s enemy arm does not spawn inline — it pushes a
 //! [`Continuation::EncounterCard`] frame carrying
 //! [`EncounterDisposition::Spawn`], and the global `drive` loop spawns the enemy
-//! when it disposes of that frame after the (here empty) Revelation. This test
+//! when it disposes of the card after the (here empty) Revelation. This test
 //! draws the enemy at the Mythos step-1.4 encounter draw through the real
 //! `apply` loop and proves it lands in play with no `EncounterCard` frame left
 //! behind.

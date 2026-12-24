@@ -436,8 +436,6 @@ pub enum Continuation {
     Mulligan(MulliganFrame),
     /// See [`EncounterDrawFrame`].
     EncounterDraw(EncounterDrawFrame),
-    /// See [`PlayerDrawFrame`].
-    PlayerDraw(PlayerDrawFrame),
     /// See [`EncounterCardFrame`].
     EncounterCard(EncounterCardFrame),
     /// See [`PlayFromHandFrame`].
@@ -509,7 +507,6 @@ impl_frame!(TimingPoint, TimingPointFrame);
 impl_frame!(SubstitutionPrompt, SubstitutionPromptFrame);
 impl_frame!(Mulligan, MulliganFrame);
 impl_frame!(EncounterDraw, EncounterDrawFrame);
-impl_frame!(PlayerDraw, PlayerDrawFrame);
 impl_frame!(EncounterCard, EncounterCardFrame);
 impl_frame!(PlayFromHand, PlayFromHandFrame);
 impl_frame!(MoveEnter, MoveEnterFrame);
@@ -590,22 +587,39 @@ pub enum ScenarioEndStep {
 ///
 /// Carried by [`Continuation::EncounterCard`] so the unified disposal step
 /// (`dispose_encounter_card`) handles both encounter card types from one
-/// frame, regardless of which path revealed the card: the Mythos chain, or a
-/// card effect's draw, which has no `EncounterDraw` frame to read the drawer
-/// from, so the enemy disposition carries it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// frame, whatever drew the card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EncounterDisposition {
     /// A treachery: discard to its owner's discard pile (or skip, if
     /// persistent — it placed itself during its Revelation).
     Discard,
     /// An enemy: spawn it into play at disposal, as its spawn instruction says,
-    /// or engaged with the drawer (`investigator`) if it has none.
-    Spawn {
-        /// The drawing/controlling investigator — carried because a
-        /// card effect's draw has no `EncounterDraw` frame beneath to read it
-        /// from.
-        investigator: InvestigatorId,
-    },
+    /// or engaged with its drawer if it has none.
+    Spawn,
+}
+
+/// Step cursor for the [`EncounterCard`](Continuation::EncounterCard) frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncounterCardStep {
+    /// The card is in **limbo** on the frame while its draw is announced and
+    /// its Revelation resolves. Re-exposed, the frame disposes of it.
+    InLimbo,
+    /// The card has left limbo: discarded, spawned, handed to the
+    /// [`SpawnChoiceFrame`] that asks where it spawns, or removed from the
+    /// game with its eliminated bearer. The frame only names it now.
+    /// Re-exposed, the frame reads its surge.
+    ReadSurge,
+}
+
+/// Step cursor for the [`EncounterDraw`](Continuation::EncounterDraw) frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EncounterDrawStep {
+    /// The head drawer is asked to draw. The frame is the prompt.
+    AwaitConfirm,
+    /// The head drawer has drawn, and the card, with every card its surge
+    /// draws, resolves above this frame. Re-exposed, the frame moves on to the
+    /// next drawer.
+    Drawing,
 }
 
 /// One node of a frame-driven card-effect walk. See
@@ -1010,9 +1024,17 @@ impl Continuation {
             | Continuation::EngagementTie(_)
             | Continuation::TurnChoice(_)
             | Continuation::HandSizeDiscard(_)
-            | Continuation::Mulligan(_)
-            | Continuation::EncounterDraw(_) => (
+            | Continuation::Mulligan(_) => (
                 FrameActivity::Prompt,
+                ScenarioEndDisposition::Cancel,
+            ),
+            // The encounter-draw loop asks its head drawer to draw, then waits
+            // beneath what they drew. Framework sequence either way.
+            Continuation::EncounterDraw(EncounterDrawFrame { step, .. }) => (
+                match step {
+                    EncounterDrawStep::AwaitConfirm => FrameActivity::Prompt,
+                    EncounterDrawStep::Drawing => FrameActivity::Driven,
+                },
                 ScenarioEndDisposition::Cancel,
             ),
             // The open turn surfaces its legal-action menu. Once an action
@@ -1037,9 +1059,16 @@ impl Continuation {
                 },
                 ScenarioEndDisposition::Cancel,
             ),
-            // A surge chain is framework sequence; any prompt it opens (a
-            // spawn choice, an engagement tie) sits above it.
-            Continuation::PlayerDraw(_) => (FrameActivity::Driven, ScenarioEndDisposition::Cancel),
+            // A drawn encounter card holds a card in no zone (ADR 0002) until it
+            // is disposed of, so it completes. All that is left after that is
+            // its surge, a new draw, which is cancelled.
+            Continuation::EncounterCard(EncounterCardFrame { step, .. }) => (
+                FrameActivity::Driven,
+                match step {
+                    EncounterCardStep::InLimbo => ScenarioEndDisposition::Complete,
+                    EncounterCardStep::ReadSurge => ScenarioEndDisposition::Cancel,
+                },
+            ),
             // Setup's frame asks the lead to start it, then only says what
             // follows: setup itself, then round 1, neither of which happens
             // once the scenario has ended. What a running setup still owes sits
@@ -1060,7 +1089,6 @@ impl Continuation {
             // resolving it is harder to reason about than completing it).
             Continuation::EmitEvent(_)
             | Continuation::TimingPoint(_)
-            | Continuation::EncounterCard(_)
             | Continuation::PlayFromHand(_)
             | Continuation::MoveEnter(_)
             | Continuation::ActionResolution(_)
@@ -1232,8 +1260,14 @@ impl Continuation {
             }) => card
                 .take_if(|_| *player == investigator)
                 .map(|asset| (asset.code, asset.owner)),
-            Continuation::EncounterCard(EncounterCardFrame { card, owner, .. })
-            | Continuation::SpawnChoice(SpawnChoiceFrame { card, owner, .. }) => {
+            Continuation::EncounterCard(frame) => {
+                let taken = frame.in_limbo().filter(|_| frame.owner == own).cloned();
+                if taken.is_some() {
+                    frame.step = EncounterCardStep::ReadSurge;
+                }
+                taken.map(|code| (code, own))
+            }
+            Continuation::SpawnChoice(SpawnChoiceFrame { card, owner, .. }) => {
                 card.take_if(|_| *owner == own).map(|code| (code, own))
             }
             Continuation::SkillTest(test) => {
@@ -1257,7 +1291,6 @@ impl Continuation {
             | Continuation::SubstitutionPrompt(_)
             | Continuation::Mulligan(_)
             | Continuation::EncounterDraw(_)
-            | Continuation::PlayerDraw(_)
             | Continuation::MoveEnter(_)
             | Continuation::AdditionalActionChoice(_)
             | Continuation::HandDiscardCost(_)
@@ -2825,9 +2858,10 @@ pub enum HunterChoice {
 ///
 /// Each answer engages the head's chosen investigator and drops the head. The
 /// frame pops once the queue is empty, and the frame beneath continues, for
-/// example the drawer's [`PlayerDraw`](Continuation::PlayerDraw) chain, the
-/// Enemy-phase anchor's hunter cursor, the Upkeep anchor at 4.4, the move's
-/// `LeftLocation` cells, or a native's [`NativeTail`](Continuation::NativeTail).
+/// example the spawned enemy's [`EncounterCard`](Continuation::EncounterCard)
+/// frame, which reads its surge, the Enemy-phase anchor's hunter cursor, the
+/// Upkeep anchor at 4.4, the move's `LeftLocation` cells, or a native's
+/// [`NativeTail`](Continuation::NativeTail).
 /// The frame holds only the picks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2874,8 +2908,8 @@ impl TiedEngagement {
 /// locations."* So the card stays in **limbo**, on this frame, until the pick
 /// (ADR 0002). Pushed only for two or more [`candidates`](Self::candidates):
 /// none discards the card and one is taken unasked. Answering it pops the frame
-/// and spawns the enemy, and the frame beneath continues, for example the
-/// drawer's [`PlayerDraw`](Continuation::PlayerDraw) chain.
+/// and spawns the enemy, and the enemy's
+/// [`EncounterCard`](Continuation::EncounterCard) frame beneath reads its surge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SpawnChoiceFrame {
@@ -3799,78 +3833,69 @@ pub struct MulliganFrame {
     pub remaining: Vec<InvestigatorId>,
 }
 
-/// The Mythos step-1.4 encounter-draw loop (Rules Reference p.24).
+/// The Mythos step-1.4 encounter-draw loop
+/// (`Appendix_II_Timing_and_Gameplay.md`).
 ///
 /// `remaining[0]` is the investigator currently prompted to draw; the queue
 /// is the Active investigators in [player order](crate::engine::player_order).
-/// Pushed by `mythos_phase`, advanced by `resume_encounter_draw` as each
-/// investigator confirms (pushing a [`PlayerDraw`](Continuation::PlayerDraw)
-/// frame that owns that drawer's surge chain), popped when drained — at which
-/// point the post-1.4 `MythosAfterDraws` window opens. While present, the
-/// engine rejects every non-`ResolveInput` action. Read the prompted drawer
-/// via [`GameState::current_encounter_drawer`](crate::state::game_state::GameState::current_encounter_drawer).
+/// Pushed by `mythos_phase`. A confirm draws for the head drawer, and the
+/// drawn card's [`EncounterCard`](Continuation::EncounterCard) frame resolves
+/// above this one, with each card its surge draws. The loop then moves on to
+/// the next drawer, and pops when drained, at which point the post-1.4
+/// `MythosAfterDraws` window opens. While present, the engine rejects every
+/// non-`ResolveInput` action. Read the head drawer via
+/// [`GameState::current_encounter_drawer`](crate::state::game_state::GameState::current_encounter_drawer).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncounterDrawFrame {
-    /// Active investigators yet to draw, in player order; front =
-    /// currently prompted.
+    /// Active investigators whose draw isn't finished, in player order; front
+    /// = currently prompted, or drawing.
     pub remaining: Vec<InvestigatorId>,
+    /// Whether the head is being asked, or is drawing.
+    pub step: EncounterDrawStep,
 }
 
-/// One drawer's Mythos surge chain.
+impl EncounterDrawFrame {
+    /// The loop over `remaining`, about to ask its head to draw.
+    #[must_use]
+    pub fn new(remaining: Vec<InvestigatorId>) -> Self {
+        Self {
+            remaining,
+            step: EncounterDrawStep::AwaitConfirm,
+        }
+    }
+}
+
+/// A drawn encounter card, from its draw until its surge has been read.
 ///
-/// Pushed by [`EncounterDraw`](Continuation::EncounterDraw)'s `Confirm` for the
-/// current drawer (above the loop frame); owns the surge cap budget across
-/// input round-trips. The `drive` loop's `PlayerDraw` arm drives it: on the
-/// first step (`chain_count == 0`) or when `surge_pending`, it draws the next
-/// card — bumping `chain_count`, enforcing [`MAX_SURGE_CHAIN`](crate::engine),
-/// and pushing an [`EncounterCard`](Continuation::EncounterCard) frame whose
-/// disposal exposes this one again; otherwise it pops itself and advances the
-/// loop to the next drawer. A mid-chain spawn choice or engagement tie
-/// pushes a [`SpawnChoice`](Continuation::SpawnChoice) or an
-/// [`EngagementTie`](Continuation::EngagementTie) frame *above* this one. Never
-/// awaits input itself (mirrors `EncounterCard`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlayerDrawFrame {
-    /// Whose surge chain this is (the current `EncounterDraw` drawer).
-    pub investigator: InvestigatorId,
-    /// Cards drawn so far in this chain. `0` means "haven't drawn the first
-    /// card yet"; bumped per draw and capped at
-    /// [`MAX_SURGE_CHAIN`](crate::engine).
-    pub chain_count: usize,
-    /// Whether the last-drawn card carried `surge` — i.e. whether the next
-    /// drive step draws another card. `false` on the first step (no card
-    /// drawn yet; `chain_count == 0` triggers the first draw instead).
-    pub surge_pending: bool,
-}
-
-/// A drawn encounter card whose Revelation is mid-resolution, tagged with how
-/// the framework disposes of it once the Revelation's whole sub-resolution
-/// completes.
+/// The one frame of an encounter draw, whatever drew the card: the Mythos draw,
+/// a card effect's, or the draw of an encounter-cardtype weakness from its
+/// bearer's deck (`glossary/Weakness.md`: *"resolve that card as if it were just
+/// drawn from the encounter deck"*).
 ///
 /// Pushed by `resolve_encounter_card` *before* it announces the draw, whose
 /// resolve step runs the Revelation; sits beneath the draw condition's sequence
 /// and any suspension the Revelation opens (a skill test, a choice, a nested
 /// effect). When that sequence completes and this frame is top again, the
-/// **framework** disposes of the card per its [`EncounterDisposition`] and
-/// pops: a treachery (`Discard`) goes to its owner's discard pile (or — if
-/// persistent and its Revelation ran — is skipped, having placed itself); an
-/// enemy (`Spawn`) is minted into play, owned by `owner`, or moves on to a
-/// [`SpawnChoiceFrame`] while where it spawns is asked.
-/// Suspension-reason-agnostic. Never emits `AwaitingInput`.
+/// **framework** disposes of the card per its [`EncounterDisposition`]: a
+/// treachery (`Discard`) goes to its owner's discard pile (or — if persistent
+/// and its Revelation ran — is skipped, having placed itself); an enemy
+/// (`Spawn`) is minted into play, owned by `owner`, or moves on to a
+/// [`SpawnChoiceFrame`] while where it spawns is asked. The frame stays beneath
+/// that, and once it is top a third time it reads [`surges`](Self::surges): the
+/// next card takes this frame's place on the stack, so whatever waits beneath
+/// waits for it too. Never emits `AwaitingInput`.
 ///
-/// The card is drawn from the encounter deck, or is an encounter-cardtype
-/// weakness drawn from its bearer's deck (`glossary/Weakness.md`: *"resolve
-/// that card as if it were just drawn from the encounter deck"*).
-/// While it rides this frame it is in **limbo**, in no zone, so elimination
-/// takes a bearer's weakness off it
-/// ([`take_limbo_cards`](Continuation::take_limbo_cards)).
+/// While [`step`](Self::step) says so the card is in **limbo** on this frame,
+/// in no zone, so elimination takes a bearer's weakness off it
+/// ([`take_limbo_cards`](Continuation::take_limbo_cards)). The frame names the
+/// card for as long as it lasts, whether it still holds it or not: read the
+/// card held through [`in_limbo`](Self::in_limbo).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncounterCardFrame {
-    /// The drawn card's code, disposed of at teardown. `None` once
-    /// elimination has taken it off the frame and removed it from the game:
-    /// its Revelation, if still to come, does not resolve, and its disposal
-    /// does nothing.
-    pub card: Option<CardCode>,
+    /// The drawer.
+    pub investigator: InvestigatorId,
+    /// The drawn card's code, whether or not it is still in limbo.
+    pub card: CardCode,
     /// The card's owner: [`Owner::EncounterDeck`] for a card drawn from the
     /// encounter deck, and its bearer for a weakness drawn from a player deck.
     /// It binds the Revelation's owner, owns a spawned enemy, and picks the
@@ -3878,11 +3903,47 @@ pub struct EncounterCardFrame {
     pub owner: Owner,
     /// How the framework disposes of the card once its Revelation resolves.
     pub disposition: EncounterDisposition,
+    /// Where the card's resolution stands.
+    pub step: EncounterCardStep,
     /// Whether the card's Revelation ran — set by the draw condition's resolve
     /// step, and left `false` when a `when` ability cancelled it (Ward of
     /// Protection 01065). A persistent treachery whose Revelation was
     /// cancelled never placed itself, so disposal discards it.
     pub revelation_resolved: bool,
+    /// Whether the card surges: its printed keyword, set at the draw and read
+    /// once the card has resolved.
+    pub surges: bool,
+    /// Where the card stands in its chain of surges.
+    pub surge_chain: SurgeChain,
+}
+
+/// Where a drawn encounter card stands in its chain of surges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurgeChain {
+    /// How many cards the chain has drawn, this one included: 1 for a card no
+    /// surge drew. Capped at [`MAX_SURGE_CHAIN`](crate::engine).
+    pub length: usize,
+    /// The card whose surge drew this one, or `None` for a card no surge drew.
+    pub surged_from: Option<CardCode>,
+}
+
+impl SurgeChain {
+    /// A card no surge drew.
+    pub const START: Self = Self {
+        length: 1,
+        surged_from: None,
+    };
+}
+
+impl EncounterCardFrame {
+    /// The card, while this frame holds it in limbo.
+    #[must_use]
+    pub fn in_limbo(&self) -> Option<&CardCode> {
+        match self.step {
+            EncounterCardStep::InLimbo => Some(&self.card),
+            EncounterCardStep::ReadSurge => None,
+        }
+    }
 }
 
 /// A card being played from hand, mid-resolution.

@@ -1,16 +1,24 @@
 //! The drawn encounter card, shown while its draw waits to be resolved.
 //!
-//! The engine pauses on every card drawn from the encounter deck with a
-//! one-option "Resolve" pick, anchored to the card
+//! The engine pauses on every encounter card drawn, a treachery or enemy
+//! weakness from a player's deck included, with a one-option "Resolve" pick
+//! anchored to the card
 //! ([`OptionTarget::DrawnEncounterCard`], ADR 0011). The account answering it
 //! gets a modal: who drew, the card, and the Resolve button. Every other
 //! account, viewers included, gets who drew and the card, with no scrim and no
 //! button, so its board stays usable.
 //!
+//! A card drawn by a surge comes with the card that surged: that one on the
+//! left, dimmed, then an arrow labelled "Surge", then the card drawn. Every
+//! account sees the pair. It is one surged card at most, however long the
+//! chain.
+//!
 //! What shows follows from the live prompt alone, with no latch and no timer: a
 //! reconnect mid-pause shows the card again, and the answer takes it off every
-//! screen. The code is read from the client's own state
-//! ([`GameState::resolving_encounter_card`](game_core::state::GameState::resolving_encounter_card)),
+//! screen. Both codes are read from the client's own state
+//! ([`GameState::resolving_encounter_card`](game_core::state::GameState::resolving_encounter_card)
+//! and
+//! [`GameState::surged_from`](game_core::state::GameState::surged_from)),
 //! since the anchor carries none.
 //!
 //! The modal is the **sole** surface for its prompt, as the card modal is for a
@@ -38,8 +46,10 @@ pub struct DrawnCard {
     pub drawer: String,
     /// The card.
     pub code: CardCode,
+    /// The card whose surge drew it, or `None` when no surge did.
+    pub surged_from: Option<CardCode>,
     /// The option the Resolve button submits, for the account that answers.
-    /// `None` for every other account, which gets the card alone.
+    /// `None` for every other account, which gets no button.
     pub resolve: Option<OptionId>,
 }
 
@@ -57,10 +67,12 @@ pub fn live_drawn_card(state: &ClientState) -> Option<DrawnCard> {
     let Responder::Investigator(drawer) = request.responder else {
         return None;
     };
-    let code = state.game.as_ref()?.resolving_encounter_card()?.clone();
+    let game = state.game.as_ref()?;
+    let code = game.resolving_encounter_card()?.clone();
     Some(DrawnCard {
         drawer: state.investigator_name(drawer),
         code,
+        surged_from: game.surged_from().cloned(),
         resolve: state.holds(drawer).then_some(option.id),
     })
 }
@@ -73,7 +85,8 @@ pub fn modal_is_live(state: &ClientState) -> bool {
     live_drawn_card(state).is_some_and(|drawn| drawn.resolve.is_some())
 }
 
-/// The drawn card, centred. Renders nothing unless the live prompt waits on one.
+/// The drawn card, centred, beside the card whose surge drew it if one did.
+/// Renders nothing unless the live prompt waits on one.
 ///
 /// The account that answers gets a scrim and the Resolve button, the modal's
 /// **only** exit: neither a backdrop click nor Escape is wired, the rule the
@@ -99,6 +112,7 @@ pub fn DrawnCardView() -> impl IntoView {
         let DrawnCard {
             drawer,
             code,
+            surged_from,
             resolve,
         } = drawn.get()?;
         let backdrop = resolve.map(|_| {
@@ -117,20 +131,40 @@ pub fn DrawnCardView() -> impl IntoView {
                 </button>
             }
         });
+        let surged = surged_from.is_some();
+        let cards = match surged_from {
+            Some(surged_from) => surged_pair(surged_from, code).into_any(),
+            None => card::whole_card_image(code).into_any(),
+        };
         Some(view! {
             {backdrop}
             <section
                 class="drawn-card"
                 class:drawn-card--modal=resolve.is_some()
+                class:drawn-card--surged=surged
                 style=move || drag.transform_style()
                 on:pointerdown=move |ev| drag.down(&ev)
                 on:pointermove=move |ev| drag.movement(&ev)
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <p class="drawn-card-header">{format!("{drawer} drew")}</p>
-                {card::whole_card_image(code)}
+                {cards}
                 {button}
             </section>
         })
+    }
+}
+
+/// The card that surged, dimmed, then the "Surge" arrow, then the card it drew.
+fn surged_pair(surged_from: CardCode, drawn: CardCode) -> impl IntoView {
+    view! {
+        <div class="drawn-card-pair">
+            <div class="drawn-card-surged-from">{card::whole_card_image(surged_from)}</div>
+            <div class="drawn-card-surge">
+                <span>"Surge"</span>
+                <span class="drawn-card-arrow">"→"</span>
+            </div>
+            <div class="drawn-card-current">{card::whole_card_image(drawn)}</div>
+        </div>
     }
 }

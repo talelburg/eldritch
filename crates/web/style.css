@@ -1277,6 +1277,11 @@ a { color: var(--accent); }
 }
 .card-modal .card-modal-prompt { margin: 0 0 0.6rem; font-weight: bold; text-align: center; }
 .card-modal-row { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+/* A search of two piles: each pile's name over its row. */
+.card-modal-row-label {
+    margin: 0 0 0.35rem; font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; text-align: center;
+}
+.card-modal-row + .card-modal-row-label { margin-top: 0.75rem; }
 .card-modal-card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
 .card-modal-verb {
     background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
@@ -1295,7 +1300,8 @@ a { color: var(--accent); }
     font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; flex: none;
 }
 
-/* Drawn encounter card (#1451): who drew, and the card, centred for every
+/* Drawn encounter card (#1451): who drew, and the card, with the card whose
+   surge drew it, centred for every
    account while the draw waits to be resolved. Alone, it floats over a board
    that stays usable, in the skill-test panel's band, so a menu or popover
    opened there shows above it. For the account that resolves it, it is a modal
@@ -1313,6 +1319,18 @@ a { color: var(--accent); }
 .drawn-card--modal { z-index: 29; border-color: var(--accent); box-shadow: 0 6px 24px var(--shadow-modal); }
 .drawn-card-header { margin: 0; font-weight: bold; }
 .drawn-card .card-image > img { pointer-events: none; }
+/* A card a surge drew, beside the card that surged: wide enough for two cards at
+   the size of one, a 3rem arrow, two 0.5rem gaps, and the box's own padding and
+   border. On a screen narrower than that, the two cards share what is left. */
+.drawn-card--surged { box-sizing: border-box; width: calc(600px + 6.4rem + 4px); }
+.drawn-card-pair { align-self: stretch; display: flex; align-items: center; gap: 0.5rem; }
+.drawn-card-pair > :is(.drawn-card-surged-from, .drawn-card-current) { flex: 1 1 0; min-width: 0; }
+.drawn-card-surged-from { opacity: 0.6; }
+.drawn-card-surge {
+    flex: none; width: 3rem; display: flex; flex-direction: column; align-items: center;
+    font-size: 0.85rem; font-weight: bold; color: var(--accent);
+}
+.drawn-card-arrow { font-size: 1.8rem; line-height: 1; }
 .drawn-card-resolve {
     background: var(--accent); color: var(--on-accent); border: none; border-radius: 4px;
     padding: 0.4rem 1.4rem; font-weight: bold; cursor: pointer;
@@ -1438,6 +1456,10 @@ a { color: var(--accent); }
 .card-modal .card-image--whole > img { width: 15rem; }
 /* A drawn encounter card is the one thing to read: ArkhamDB's native size. */
 .drawn-card .card-image--whole > img { width: 300px; }
+/* In a surged pair, a card takes its half, and so does the whole card a failed
+   image falls back to. */
+.drawn-card-pair .card-image--whole > img { width: 100%; }
+.drawn-card-pair .card { box-sizing: border-box; max-width: 100%; margin: 0 auto; overflow-wrap: anywhere; }
 
 /* A taboo version laid out whole is one item of its row, its list's words under
    the card. */

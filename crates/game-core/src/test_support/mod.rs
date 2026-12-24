@@ -263,9 +263,10 @@ pub use fixtures::{
     awaiting_commit_input, awaiting_commit_input_for, awaiting_confirm_input,
     awaiting_confirm_input_for, awaiting_pick_single_input, awaiting_pick_single_with,
     awaiting_request, awaiting_skippable_commit_input, awaiting_skippable_pick_single_input,
-    awaiting_skippable_pick_single_with, edit_skill_test, effect_contribution,
-    from_frames_unchecked, resolved_test, test_card_metadata, test_investigator,
-    test_investigator_card, test_skill_test,
+    awaiting_skippable_pick_single_with, edit_skill_test, effect_contribution, encounter_deck_card,
+    encounter_discard_card, from_frames_unchecked, resolved_test, test_card_metadata,
+    test_encounter_card, test_investigator, test_investigator_card, test_skill_test,
+    test_treachery_card,
 };
 pub use lookup::{play_in_progress, BoardLookup};
 pub use mock_registry::MockRegistry;
