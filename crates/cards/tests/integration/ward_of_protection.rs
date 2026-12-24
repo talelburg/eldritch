@@ -110,12 +110,12 @@ fn ward(investigator: InvestigatorId) -> OptionTarget {
 fn drawing_a_treachery_offers_ward_which_cancels_its_revelation_then_deals_1_horror() {
     let drawn = mythos_draw(vec![warded(1)], &[ancient_evils::CODE]).confirm();
     assert_eq!(drawn.offered_at(&ward(INV)), 1, "Ward is offered");
-    assert_eq!(drawn.state().agenda_doom, 0, "the revelation waits on it");
+    assert_eq!(drawn.state().agenda_doom(), 0, "the revelation waits on it");
 
     let s = drawn.pick(ward(INV));
     s.assert_at_turn_menu(INV);
     let state = s.state();
-    assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
+    assert_eq!(state.agenda_doom(), 0, "the revelation was cancelled");
     assert_eq!(
         state.encounter_discard,
         vec![ancient_evils::CODE],
@@ -135,7 +135,7 @@ fn declining_ward_lets_the_revelation_resolve() {
 
     s.assert_at_turn_menu(INV);
     let state = s.state();
-    assert_eq!(state.agenda_doom, 1, "Ancient Evils placed its doom");
+    assert_eq!(state.agenda_doom(), 1, "Ancient Evils placed its doom");
     assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
     let inv = &state.investigators[&INV];
     assert_eq!(
@@ -218,7 +218,7 @@ fn another_investigators_draw_does_not_offer_ward() {
     // Investigator 1's Ancient Evils resolved with no window, and investigator
     // 2 is now prompted for their own draw.
     s.assert_at_encounter_draw();
-    assert_eq!(s.state().agenda_doom, 1);
+    assert_eq!(s.state().agenda_doom(), 1);
     assert_eq!(
         s.state().investigators[&INV2].hand,
         vec![ward_of_protection::CODE]
@@ -250,7 +250,7 @@ fn agnes_reaction_is_offered_for_wards_horror() {
     let state = s.state();
     assert_eq!(state.enemies[&ENEMY].damage, 1, "Agnes dealt 1 damage");
     assert_eq!(state.investigators[&INV].horror(), 1);
-    assert_eq!(state.agenda_doom, 0, "the revelation stays cancelled");
+    assert_eq!(state.agenda_doom(), 0, "the revelation stays cancelled");
     assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
 }
 
@@ -279,7 +279,7 @@ fn heirloom_is_offered_after_ward_resolves() {
         vec![guts::CODE],
         "Heirloom drew 1 card",
     );
-    assert_eq!(s.state().agenda_doom, 0, "the revelation stays cancelled");
+    assert_eq!(s.state().agenda_doom(), 0, "the revelation stays cancelled");
 }
 
 /// A card effect's draw is a draw too: Drawn to the Flame's encounter card
@@ -305,7 +305,7 @@ fn ward_cancels_the_treachery_drawn_by_drawn_to_the_flame() {
 
     s.assert_at_turn_menu(INV);
     let state = s.state();
-    assert_eq!(state.agenda_doom, 0, "the revelation was cancelled");
+    assert_eq!(state.agenda_doom(), 0, "the revelation was cancelled");
     assert_eq!(state.encounter_discard, vec![ancient_evils::CODE]);
     let inv = &state.investigators[&INV];
     assert_eq!(inv.horror(), 1);

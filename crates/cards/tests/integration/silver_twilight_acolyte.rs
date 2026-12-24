@@ -126,7 +126,7 @@ fn the_acolyte_keeps_its_bearer_as_owner_through_its_attack() {
     // round's Mythos, whose step 1.2 places a doom of its own before parking on
     // the encounter-draw prompt.
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         2,
         "its Forced placed 1 doom on the current agenda (plus Mythos step 1.2's)"
     );
@@ -165,7 +165,7 @@ fn its_doom_reaching_the_threshold_does_not_advance_the_agenda() {
         });
 
     session.assert_at_turn_menu(bearer);
-    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_doom(), 3);
     assert_eq!(session.state().agenda_index, 0);
     assert_no_event!(session.events(), Event::AgendaAdvanced { .. });
 }
@@ -195,7 +195,7 @@ fn another_enemys_attack_places_no_doom() {
         1,
         "the Ghoul Minion attacked"
     );
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
 }
 
 /// *"After Silver Twilight Acolyte attacks"* names no one it has to attack, so
@@ -223,7 +223,7 @@ fn an_attack_that_defeats_its_bearer_still_places_doom() {
         session.events(),
         Event::InvestigatorEliminated { investigator, .. } if *investigator == bearer
     );
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
 }
 
 /// **Defeated in a two-investigator game, it goes to its bearer's discard** —

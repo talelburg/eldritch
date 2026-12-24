@@ -620,7 +620,7 @@ fn about_to_resolve_with_the_attic_cleared() -> GameState {
     attic.revealed = true;
     attic.clues = 0;
     state.agenda_index = 2;
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
     state
 }
 

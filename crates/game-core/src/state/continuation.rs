@@ -331,7 +331,8 @@ pub enum AdvanceStep {
     /// prompt is built from the frame (`engine::dispatch::prompt`), so a frame
     /// staged at this step shows it without announcing the event again.
     AwaitAck,
-    /// Queue the leaving card's Forced on-advance reverse via `queue_event` —
+    /// Remove all doom in play if the agenda is advancing, then queue the
+    /// leaving card's Forced on-advance reverse via `queue_event` —
     /// the frame lands above this one and the `drive` loop resolves it, which is
     /// what re-exposes this frame at [`Finalize`](Self::Finalize) (ADR 0003).
     FireReverse,

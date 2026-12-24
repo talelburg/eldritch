@@ -67,7 +67,7 @@ fn enemy_01102_forced_ack_anchors_to_the_attacking_enemy() {
          it used to anchor to nothing (#735)",
     );
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         0,
         "the doom is not placed before the acknowledge"
     );

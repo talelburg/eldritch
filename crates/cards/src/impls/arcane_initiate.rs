@@ -36,6 +36,7 @@ use card_dsl::dsl::{
 use game_core::card_registry::CardRecord;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx};
+use game_core::state::AbilitySource;
 
 use crate::generated::traits::SPELL;
 
@@ -75,6 +76,6 @@ fn place_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
             reason: "arcane_initiate place doom: no source instance".into(),
         };
     };
-    cx.place_doom_on_card(source, 1);
+    cx.place_doom(AbilitySource::InPlay(source), 1);
     EngineOutcome::Done
 }

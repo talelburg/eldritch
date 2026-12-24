@@ -20,7 +20,7 @@ use game_core::engine::{
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
+    self, AbilitySource, CardInPlay, CardInstanceId, ChaosBag, ChaosToken, DiscardPile, GameState,
     GameStateBuilder, InvestigatorId, LocationId, Owner, SkillKind, SkillSubstitution, Zone,
 };
 use game_core::test_support::{act, agenda, location, seat, MockRegistry, Seat, TestSession};
@@ -56,7 +56,7 @@ fn trauma(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 }
 
 fn doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(3);
+    cx.place_doom(AbilitySource::Agenda, 3);
     EngineOutcome::Done
 }
 
@@ -165,25 +165,29 @@ fn suffer_trauma_announces_trauma_suffered() {
 }
 
 #[test]
-fn place_doom_on_agenda_places_doom_on_the_current_agenda() {
+fn place_doom_places_doom_on_the_current_agenda() {
     let state = with_act(
         lead(seat(1)).with_agenda_deck([agenda("TEST-AGENDA", 10)]),
         DOOM_ACT,
     );
     let session = run(state);
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         3 + 1,
         "the native's 3, then the next round's Mythos 1.2 doom"
     );
 }
 
 #[test]
-fn place_doom_on_agenda_is_a_no_op_on_an_empty_agenda_deck() {
+fn place_doom_on_the_agenda_is_a_no_op_with_an_empty_agenda_deck() {
     let state = state_with_act(DOOM_ACT);
     assert!(state.agenda_deck.is_empty());
     let session = run(state);
-    assert_eq!(session.state().agenda_doom, 0, "no agenda to place doom on");
+    assert_eq!(
+        session.state().agenda_doom(),
+        0,
+        "no agenda to place doom on"
+    );
 }
 
 /// `PLACE_ACT` current, with `HERE` and `DEST` on the board and investigator

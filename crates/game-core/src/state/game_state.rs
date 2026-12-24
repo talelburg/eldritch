@@ -226,10 +226,6 @@ pub struct GameState {
     pub agenda_deck: Vec<Agenda>,
     /// Cursor into [`agenda_deck`](Self::agenda_deck): the current agenda.
     pub agenda_index: usize,
-    /// Doom currently on the current agenda. Incremented +1 each Mythos
-    /// step 1.2; reset to 0 when the agenda advances. (Doom on other
-    /// cards in play is not summed yet — no corpus card carries doom.)
-    pub agenda_doom: u8,
     /// The act deck (the investigator-driven win track). `act_deck[act_index]`
     /// is the current act. Empty for tests/fixtures that don't model acts.
     pub act_deck: Vec<Act>,
@@ -326,8 +322,8 @@ pub struct Agenda {
     /// and `Objective –` overrides are deferred until a real
     /// scenario needs them.
     pub doom_threshold: u8,
-    /// What the agenda has only while it is in play: its used limits. Required
-    /// on the wire.
+    /// What the agenda has only while it is in play: its used limits and its
+    /// doom. Required on the wire.
     pub in_play: InPlayState,
 }
 
@@ -347,8 +343,8 @@ pub struct Act {
     /// `None` for an act that advances on a non-clue objective. Stored as
     /// printed; [`Act::clues_to_advance`] scales it on read.
     pub printed_clues: Option<ClueValue>,
-    /// What the act has only while it is in play: its used limits. Required
-    /// on the wire.
+    /// What the act has only while it is in play: its used limits and its
+    /// doom. Required on the wire.
     pub in_play: InPlayState,
 }
 
@@ -890,6 +886,17 @@ impl RecordedModifier {
 }
 
 impl GameState {
+    /// The doom on the current agenda; 0 with no agenda deck. The agenda's
+    /// threshold is compared with all the doom in play,
+    /// [`board::doom_in_play`](crate::engine::board::doom_in_play), not with
+    /// this alone.
+    #[must_use]
+    pub fn agenda_doom(&self) -> u8 {
+        self.agenda_deck
+            .get(self.agenda_index)
+            .map_or(0, |agenda| agenda.in_play.doom)
+    }
+
     /// Whether the scenario's setup, and everything it raised, has resolved and
     /// round 1 has begun, which gives the game its first
     /// [`round_position`](Self::round_position).

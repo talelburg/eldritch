@@ -8,17 +8,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::{GameState, InvestigatorId, Phase, SkillTestId};
 
-/// What a card has only while it is in play: the limits used on it.
+/// What a card has only while it is in play: the limits used on it and the doom
+/// on it.
 ///
 /// Every kind of card in play holds one:
 /// [`CardInPlay`](crate::state::CardInPlay), [`Enemy`](crate::state::Enemy),
 /// [`Location`](crate::state::Location), [`Act`](crate::state::Act) and
 /// [`Agenda`](crate::state::Agenda). It is part of the card's own record, so it
-/// leaves play with the card, which is what the rules ask of a limit:
+/// leaves play with the card. The rules ask that of a card's tokens
+/// (`glossary/Leaves_Play.md`: *"All tokens on the card are returned to the token
+/// pool."*) and of a limit:
 /// `glossary/Limits_and_Maximums.md`, *"If a card leaves play and re-enters play
 /// during the same period, the card is considered to be bringing a new instance
 /// of the ability to the game."* A new act or agenda is a different card, so it
-/// starts with nothing used.
+/// starts with nothing used and no doom.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct InPlayState {
@@ -42,6 +45,15 @@ pub struct InPlayState {
     /// Empty for a card none of whose limits has been used. Required on the
     /// wire.
     pub ability_usage: BTreeMap<u8, BTreeMap<InvestigatorId, AbilityUsageRecord>>,
+    /// The doom on the card. It counts toward the agenda's threshold, whichever
+    /// kind of card it is on, through
+    /// [`board::doom_in_play`](crate::engine::board::doom_in_play).
+    /// `glossary/Doom.md`: *"Doom on cards other than the agenda (such as
+    /// enemies, allies, locations, etc.) counts towards the amount of doom in
+    /// play."*
+    ///
+    /// Required on the wire.
+    pub doom: u8,
 }
 
 impl InPlayState {
@@ -233,6 +245,25 @@ mod tests {
     /// The clock at `round` and `phase`, outside any investigator's turn.
     fn at(round: u32, phase: Phase) -> UsageClock {
         UsageClock::new(round, phase, None)
+    }
+
+    /// Both fields are required on the wire: a payload missing one fails loudly
+    /// rather than silently defaulting.
+    #[test]
+    fn omitting_any_required_field_is_rejected() {
+        let full = serde_json::to_value(InPlayState::default()).expect("serialize");
+        serde_json::from_value::<InPlayState>(full.clone()).expect("full object deserializes");
+        for field in ["ability_usage", "doom"] {
+            let mut v = full.clone();
+            v.as_object_mut()
+                .expect("the record serializes to a JSON object")
+                .remove(field)
+                .unwrap_or_else(|| panic!("`{field}` should be present in the serialized form"));
+            assert!(
+                serde_json::from_value::<InPlayState>(v).is_err(),
+                "omitting `{field}` must be rejected, not defaulted"
+            );
+        }
     }
 
     #[test]

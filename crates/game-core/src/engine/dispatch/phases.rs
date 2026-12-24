@@ -15,11 +15,11 @@ use crate::engine::dispatch::{
     prompt, reaction_windows,
 };
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
-use crate::engine::{Cx, StartingBoard};
+use crate::engine::{board, Cx, StartingBoard};
 use crate::event::Event;
 use crate::state::{
-    CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId,
-    EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
+    AbilitySource, CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame,
+    EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
     InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
     InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
     RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status, TurnChoiceFrame,
@@ -853,7 +853,7 @@ fn mythos_after_phase_start(cx: &mut Cx) -> EngineOutcome {
 
     // 1.2 Place 1 doom on the current agenda.
     enter_round_position(cx, RoundPosition::PlaceDoom);
-    act_agenda::place_doom_on_agenda(cx, 1);
+    board::place_doom(cx, AbilitySource::Agenda, 1);
 
     // 1.3 Check doom threshold (may push an AdvanceReverse frame above the anchor).
     //     An advance's reverse resolves at 1.3, even though the anchor already

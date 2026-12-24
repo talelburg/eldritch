@@ -243,6 +243,11 @@ impl<K> StagedEnemy<K> {
         self.board(|enemy| enemy.damage = damage)
     }
 
+    /// Put `doom` doom on the enemy.
+    pub fn doom(self, doom: u8) -> Self {
+        self.board(|enemy| enemy.in_play.doom = doom)
+    }
+
     /// Exhaust the enemy.
     pub fn exhausted(self) -> Self {
         self.board(|enemy| enemy.exhausted = true)

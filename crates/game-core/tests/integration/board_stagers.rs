@@ -162,6 +162,7 @@ fn a_printed_enemy_carries_the_printed_card_and_its_staged_board_state() {
                 .as_card(PROBE_ENEMY)
                 .engaged_with(INV)
                 .damage(1)
+                .doom(2)
                 .exhausted()
                 .owner(Owner::Investigator(INV)),
         )
@@ -173,6 +174,7 @@ fn a_printed_enemy_carries_the_printed_card_and_its_staged_board_state() {
     assert_eq!((staged.attack_damage, staged.attack_horror), (2, 1));
     assert!(staged.hunter);
     assert_eq!(staged.damage, 1);
+    assert_eq!(staged.in_play.doom, 2);
     assert!(staged.exhausted);
     assert_eq!(state.engaged_investigator(staged.id), Some(INV));
     assert_eq!(staged.current_location, Some(HERE));
@@ -487,7 +489,13 @@ fn the_current_act_and_agenda_and_the_doom_land() {
         state.agenda_deck[state.agenda_index].code.as_str(),
         PROBE_LATE_AGENDA
     );
-    assert_eq!(state.agenda_doom, 5);
+    assert_eq!(state.agenda_doom(), 5);
+}
+
+#[test]
+#[should_panic(expected = "with_agenda_doom(1): no current agenda to put it on")]
+fn agenda_doom_with_no_agenda_deck_panics() {
+    let _ = GameStateBuilder::new().with_agenda_doom(1).build();
 }
 
 #[test]

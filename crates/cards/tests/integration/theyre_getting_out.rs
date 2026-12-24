@@ -261,7 +261,7 @@ fn round_end_places_doom_per_ghoul_in_hallway_or_parlor() {
     // 3, not 2: the round end runs on into the next round's Mythos, whose step
     // 1.2 places a doom of its own.
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         3,
         "1 doom per Ghoul in Hallway/Parlor (plus Mythos step 1.2's)"
     );
@@ -299,7 +299,7 @@ fn round_end_act_when_window_opens_before_agenda_at_doom() {
     assert_eq!(offered, vec![Some(OptionTarget::Act)]);
     // ...and the agenda's `at the end of the round` doom is NOT placed yet.
     assert_eq!(
-        window.state().agenda_doom,
+        window.state().agenda_doom(),
         0,
         "`when` resolves before `at`: doom must wait for the act window"
     );
@@ -311,7 +311,7 @@ fn round_end_act_when_window_opens_before_agenda_at_doom() {
     // assertion that isolates this test's concern from the downstream cascade.
     let declined = window.skip();
     assert!(
-        declined.state().agenda_doom >= 2,
+        declined.state().agenda_doom() >= 2,
         "the `at` doom lands after the act window resolves"
     );
 }

@@ -13,8 +13,8 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
-    ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, SkillKind, TokenModifiers,
-    TokenResolution,
+    AbilitySource, ChaosBag, ChaosToken, GameState, GameStateBuilder, InvestigatorId, SkillKind,
+    TokenModifiers, TokenResolution,
 };
 use game_core::test_support::{agenda, seat, MockRegistry, TestSession, NO_OP_MODULE};
 
@@ -65,12 +65,12 @@ fn symbols() -> Vec<Ability> {
 }
 
 fn place_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(2);
+    cx.place_doom(AbilitySource::Agenda, 2);
     EngineOutcome::Done
 }
 
 fn minus_doom(state: &GameState, _cards: &CardRegistry, _ctx: &EvalContext) -> i8 {
-    -i8::try_from(state.agenda_doom).expect("a small doom count")
+    -i8::try_from(state.agenda_doom()).expect("a small doom count")
 }
 
 fn registries() -> Registries {
@@ -113,7 +113,7 @@ fn reveal(scenario: &str, token: ChaosToken) -> TestSession {
 fn a_symbols_native_number_is_read_after_its_native_effect() {
     let session = reveal(SCENARIO, ChaosToken::Skull);
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().agenda_doom, 3, "the native effect ran");
+    assert_eq!(session.state().agenda_doom(), 3, "the native effect ran");
     assert_event!(
         session.events(),
         Event::ChaosTokenRevealed {

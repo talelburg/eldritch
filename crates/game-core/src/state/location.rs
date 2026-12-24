@@ -89,8 +89,8 @@ pub struct Location {
     /// player's deck), remove her from the game (do not place her into any
     /// discard pile)"* (<https://arkhamdb.com/card/01117>).
     pub cards_at_location: Vec<CardInPlay>,
-    /// What the location has only while it is in play: its used limits. Required
-    /// on the wire.
+    /// What the location has only while it is in play: its used limits and its
+    /// doom. Required on the wire.
     pub in_play: InPlayState,
 }
 

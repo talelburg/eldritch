@@ -274,7 +274,8 @@ impl GameStateBuilder {
     }
 
     /// Put `doom` doom on the current agenda, [`GameState::agenda_doom`].
-    /// Defaults to 0.
+    /// Defaults to 0. Any other number needs a current agenda to put it on, or
+    /// [`build`](Self::build) panics.
     pub fn with_agenda_doom(mut self, doom: u8) -> Self {
         self.agenda_doom = doom;
         self
@@ -663,7 +664,8 @@ impl GameStateBuilder {
     /// cards aside), if an enemy was engaged with an investigator that was
     /// never added, or, naming the code, if a staged printed card can't be
     /// read: no registries were named, the registry doesn't know it, or it is
-    /// the wrong card type.
+    /// the wrong card type. Panics too if doom was staged on the current agenda
+    /// and there is none.
     pub fn build(self) -> GameState {
         self.assert_instance_ids_are_distinct();
         let card_instance_ids = Counter::at(self.next_card_instance_id());
@@ -680,7 +682,20 @@ impl GameStateBuilder {
             .map(|(id, staged)| (id, staged.resolve(cards, investigator_count)))
             .collect();
         let act_deck = resolve_deck(self.act_deck, cards, investigator_count);
-        let agenda_deck = resolve_deck(self.agenda_deck, cards, investigator_count);
+        let mut agenda_deck = resolve_deck(self.agenda_deck, cards, investigator_count);
+        if self.agenda_doom > 0 {
+            agenda_deck
+                .get_mut(self.agenda_index)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "with_agenda_doom({}): no current agenda to put it on; stage one with \
+                         `.with_agenda_deck([..])`",
+                        self.agenda_doom
+                    )
+                })
+                .in_play
+                .doom = self.agenda_doom;
+        }
         let location_ids = Counter::at(next_id(locations.keys().map(|id| id.0)));
         let enemy_ids = Counter::at(next_id(enemies.keys().map(|id| id.0)));
         for (enemy, investigator) in self.engagements {
@@ -766,7 +781,6 @@ impl GameStateBuilder {
             encounter_discard: self.encounter_discard,
             agenda_deck,
             agenda_index: self.agenda_index,
-            agenda_doom: self.agenda_doom,
             act_deck,
             act_index: self.act_index,
             ending: None,

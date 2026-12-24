@@ -20,7 +20,7 @@
 //!     .with_agenda_doom(1)
 //!     .build();
 //! assert_eq!(state.act_deck[1].clues_to_advance(&state), Some(3));
-//! assert_eq!(state.agenda_doom, 1);
+//! assert_eq!(state.agenda_doom(), 1);
 //! ```
 //!
 //! [`with_act_deck`]: GameStateBuilder::with_act_deck

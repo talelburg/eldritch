@@ -471,7 +471,7 @@ async fn a_card_changed_in_any_zone_after_setup_is_unresumable_naming_the_zone()
 async fn a_changed_place_bag_or_token_after_setup_is_unresumable_naming_it() {
     // In play, in order: the investigator, the street, the cellar, the herald,
     // the agenda.
-    let changes: [Change; 12] = [
+    let changes: [Change; 14] = [
         (
             |table| one(table).current_location = Some(CELLAR_ID),
             Zone::InvestigatorPlaces,
@@ -500,11 +500,17 @@ async fn a_changed_place_bag_or_token_after_setup_is_unresumable_naming_it() {
             0,
         ),
         (
-            |table| one(table).investigator_card.doom += 1,
+            |table| one(table).investigator_card.in_play.doom += 1,
             Zone::Doom,
             0,
         ),
-        (|table| table.agenda_doom += 1, Zone::Doom, 4),
+        (|table| cellar(table).in_play.doom += 1, Zone::Doom, 2),
+        (|table| the_herald(table).in_play.doom += 1, Zone::Doom, 3),
+        (
+            |table| table.agenda_deck[0].in_play.doom += 1,
+            Zone::Doom,
+            4,
+        ),
         (
             |table| one(table).investigator_card.accumulated_damage += 1,
             Zone::Damage,
@@ -536,6 +542,33 @@ async fn assert_each_named(changes: &[Change]) {
         let reason = expect_unresumable(&pool, heralded()).await;
         assert_eq!(reason, differs(zone, position));
     }
+}
+
+/// The doom counts exactly as a stored game holds them: one entry for each card
+/// in play but the act. One entry more or less would strand every stored game
+/// past its setup.
+#[tokio::test]
+async fn the_stored_doom_counts_have_no_entry_for_the_act() {
+    let pool = common::memory_pool().await;
+    past_setup(&pool, heralded()).await;
+    let stored = setup_part(&pool).await.expect("setup has finished");
+    let zones: serde_json::Value = serde_json::from_str(&stored).expect("JSON");
+    let doom = zones
+        .as_array()
+        .expect("a list of zones")
+        .iter()
+        .find(|record| record["zone"] == "Doom")
+        .expect("the doom zone");
+    assert_eq!(
+        doom["entries"],
+        serde_json::json!([
+            "TEST_INV: 0",
+            "_sf_street: 0",
+            "_sf_cellar: 0",
+            "_sf_herald: 0",
+            "_sf_agenda: 0",
+        ])
+    );
 }
 
 /// A printed stat, a connection or a revealed flag is the card data's, so a

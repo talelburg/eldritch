@@ -538,7 +538,7 @@ fn dooming_out_the_terminal_agenda_advances_it_and_its_reverse_reaches_r3() {
         theyre_getting_out::CODE,
         "agenda 3 is the terminal agenda"
     );
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
     // No encounter draws to interfere; the ending cancels 1.4 anyway.
     state.encounter_deck.clear();
 
@@ -582,7 +582,7 @@ fn dooming_out_the_terminal_agenda_at_act_2_also_reaches_r3() {
     let mut state = seated_roland();
     state.act_index = 1; // the card's Act 2 (zero-based cursor)
     state.agenda_index = 2;
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
     state.encounter_deck.clear();
 
     let result = TestSession::new(state, scenarios::TEST_REGISTRIES)
@@ -621,7 +621,7 @@ fn dooming_out_the_terminal_agenda_at_act_3_defeats_the_table_and_reaches_no_res
         "act 3 is the terminal act"
     );
     state.agenda_index = 2;
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
     state.encounter_deck.clear();
 
     let result = TestSession::new(state, scenarios::TEST_REGISTRIES)
@@ -1015,7 +1015,7 @@ fn lita_is_offered_to_whoever_led_when_the_terminal_agenda_defeated_both() {
         .state;
     state.act_index = 2; // the card's Act 3 (zero-based cursor)
     state.agenda_index = 2;
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
 
     let session = TestSession::new(state, scenarios::TEST_REGISTRIES).take(&TurnAction::EndTurn);
 
@@ -1220,7 +1220,7 @@ fn a_resolution_the_guide_does_not_print_is_rejected() {
 fn the_terminal_agendas_advance_flip_acknowledge_precedes_the_ending() {
     let mut state = seated_roland();
     state.agenda_index = 2;
-    state.agenda_doom = state.agenda_deck[2].doom_threshold - 1;
+    state.agenda_deck[2].in_play.doom = state.agenda_deck[2].doom_threshold - 1;
     state.encounter_deck.clear();
     state.interactive_acknowledge = true;
 

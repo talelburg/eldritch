@@ -2391,7 +2391,7 @@ fn apply_place_doom_on_current_agenda(
     if n == 0 {
         return EngineOutcome::Done;
     }
-    act_agenda::place_doom_on_agenda(cx, n);
+    board::place_doom(cx, AbilitySource::Agenda, n);
     if may_advance {
         act_agenda::check_doom_threshold(cx);
     }

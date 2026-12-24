@@ -288,8 +288,8 @@ pub fn live_state_chips(inst: &CardInPlay, kind: &CardKind) -> Vec<String> {
     if inst.clues > 0 {
         chips.push(format!("clues {}", inst.clues));
     }
-    if inst.doom > 0 {
-        chips.push(format!("doom {}", inst.doom));
+    if inst.in_play.doom > 0 {
+        chips.push(format!("doom {}", inst.in_play.doom));
     }
     if inst.resources > 0 {
         chips.push(format!("resources {}", inst.resources));
@@ -1075,7 +1075,7 @@ mod tests {
             CardInstanceId(0),
             CardOwner::Investigator(InvestigatorId(1)),
         );
-        inst.doom = 1;
+        inst.in_play.doom = 1;
         assert_eq!(
             live_state_chips(&inst, &meta.kind),
             vec![

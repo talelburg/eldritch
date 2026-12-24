@@ -277,7 +277,7 @@ pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
             harm(HarmKind::Damage),
             harm(HarmKind::Horror),
             Badge::new(BadgeKind::Clues, inst.clues),
-            Badge::new(BadgeKind::Doom, inst.doom),
+            Badge::new(BadgeKind::Doom, inst.in_play.doom),
             Badge::new(BadgeKind::Resources, inst.resources),
         ])
         .flatten()
@@ -465,7 +465,7 @@ mod tests {
         inst.accumulated_damage = 1;
         inst.accumulated_horror = 2;
         inst.clues = 0;
-        inst.doom = 1;
+        inst.in_play.doom = 1;
         inst.resources = 4;
         assert_eq!(
             shown(&in_play_badges(&inst, HarmAmount::default())),

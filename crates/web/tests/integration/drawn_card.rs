@@ -34,11 +34,11 @@ async fn the_drawer_sees_ancient_evils_and_resolves_it() {
         h.absent(".prompt-strip"),
         "the modal is the prompt's sole surface"
     );
-    assert_eq!(h.state().agenda_doom, 0);
+    assert_eq!(h.state().agenda_doom(), 0);
 
     h.find(".drawn-card-resolve").click();
     h.pump().await;
 
     assert!(h.absent(".drawn-card"), "resolving takes the card away");
-    assert_eq!(h.state().agenda_doom, 1);
+    assert_eq!(h.state().agenda_doom(), 1);
 }

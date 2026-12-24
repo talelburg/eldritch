@@ -98,8 +98,8 @@ pub struct Enemy {
     /// investigator who started the game with the weakness in his or her deck
     /// or play area."*). Required on the wire.
     pub owner: Owner,
-    /// What the enemy has only while it is in play: its used limits. Required
-    /// on the wire.
+    /// What the enemy has only while it is in play: its used limits and its
+    /// doom. Required on the wire.
     pub in_play: InPlayState,
 }
 

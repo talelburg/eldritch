@@ -40,8 +40,9 @@ fn ack_prompt(deck: AdvanceDeck, from: usize) -> String {
 /// mode, moves to `AwaitAck` and rests there on the flip pick ([`ack_request`]
 /// — the cursor stays until `resume`); a **deliberate** advance skips the ack
 /// and moves to `FireReverse`. A frame met at `AwaitAck` rests on its pick
-/// without announcing again. `FireReverse` fires the leaving card's Forced
-/// reverse via `queue_event` (queued; may suspend). `Finalize` bumps the deck
+/// without announcing again. `FireReverse` removes all doom in play if it is the
+/// agenda that advances, then fires the leaving card's Forced reverse via
+/// `queue_event` (queued; may suspend). `Finalize` bumps the deck
 /// cursor and spends the frame.
 pub(super) fn drive(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_owned)
@@ -68,6 +69,13 @@ fn drive_owned(cx: &mut Cx, mut frame: AdvanceReverseFrame) -> Step<AdvanceRever
             // The frame is kept beneath the reverse's frames, so a suspending
             // reverse resumes at Finalize once they pop.
             frame.step = AdvanceStep::Finalize;
+            // `glossary/Act_Deck_and_Agenda_Deck.md` step 1: "Remove all tokens
+            // from the card to be advanced. If the agenda deck is advancing,
+            // remove all doom from each card in play." Step 2 flips the card
+            // and follows its reverse, so doom the reverse places stays.
+            if matches!(frame.deck, AdvanceDeck::Agenda) {
+                board::clear_doom(cx.state);
+            }
             emit::queue_event(cx, &reverse_timing(frame.deck, frame.leaving_code.clone()));
             Step::Keep(frame)
         }
@@ -96,7 +104,8 @@ pub(super) fn ack_request(frame: &AdvanceReverseFrame) -> Option<InputRequest> {
 }
 
 /// Bump the deck cursor (RR order: after the reverse resolved). The frame is
-/// spent by the caller.
+/// spent by the caller. Doom the reverse placed on the advancing agenda goes
+/// out of play with that agenda's own record.
 ///
 /// **A terminal card does not bump the cursor.** Terminality is structural — the
 /// advancing card is the last in its deck — rather than a flag the card carries
@@ -119,17 +128,6 @@ pub(super) fn ack_request(frame: &AdvanceReverseFrame) -> Option<InputRequest> {
 /// to reach an ending rather than at a cursor that has run off the end of the
 /// deck.
 fn finalize(cx: &mut Cx, deck: AdvanceDeck, from: usize) {
-    // Doom leaves the agenda whether or not a next one becomes current: RR step
-    // 1 removes the tokens, and only step 3 has a next card to move to. The
-    // same step clears the doom on every other card:
-    // `glossary/Act_Deck_and_Agenda_Deck.md` step 1 — "If the agenda deck is
-    // advancing, remove all doom from each card in play." Both clears run
-    // here, after the reverse, though step 1 places them before it; no
-    // in-scope reverse reads doom.
-    if matches!(deck, AdvanceDeck::Agenda) {
-        cx.state.agenda_doom = 0;
-        board::clear_doom_on_cards(cx.state);
-    }
     let (index, deck_len, label) = match deck {
         AdvanceDeck::Agenda => (
             &mut cx.state.agenda_index,

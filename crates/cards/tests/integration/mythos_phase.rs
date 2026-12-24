@@ -14,7 +14,7 @@
 //! - **Ancient Evils 01166** — *"**Revelation** - Place 1 doom on the current
 //!   agenda. This effect can cause the current agenda to advance."* The plain
 //!   treachery of every draw-ordering test: its Revelation resolves inline (no
-//!   skill test, no choice) and observably moves `agenda_doom`, so a draw that
+//!   skill test, no choice) and observably moves the agenda's doom, so a draw that
 //!   silently skipped the Revelation would not pass. No rulings
 //!   (`data/arkhamdb-faq/no-rulings.txt`).
 //! - **Flesh-Eater 01118** — *"**Spawn** - Attic."* The spawn tests' enemy;
@@ -202,7 +202,8 @@ fn mythos_phase_resolves_single_treachery() {
     // from the card. (The synthetic predecessor gained a resource here; the
     // printed clause is doom.)
     assert_eq!(
-        result.state.agenda_doom, 2,
+        result.state.agenda_doom(),
+        2,
         "step 1.2's doom plus Ancient Evils' Revelation",
     );
 }

@@ -16,9 +16,9 @@ use game_core::engine::{EngineOutcome, NativeCx, Registries, Responder};
 use game_core::event::{Event, TraumaKind};
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
-    CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty, EliminationCause, GameState,
-    GameStateBuilder, InvestigatorFate, InvestigatorId, InvestigatorRecord, LocationId, SkillKind,
-    Status, TokenResolution,
+    AbilitySource, CampaignNote, CampaignRecord, ChaosBag, ChaosToken, Difficulty,
+    EliminationCause, GameState, GameStateBuilder, InvestigatorFate, InvestigatorId,
+    InvestigatorRecord, LocationId, SkillKind, Status, TokenResolution,
 };
 use game_core::test_support::{
     agenda, location, seat, test_investigator_card, MockRegistry, TestSession, NO_OP_MODULE,
@@ -82,7 +82,7 @@ fn record(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
 /// Place 1 doom on the agenda if the note is recorded.
 fn read(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     if cx.state().campaign_record().log().is_recorded(&NOTE) {
-        cx.place_doom_on_agenda(1);
+        cx.place_doom(AbilitySource::Agenda, 1);
     }
     EngineOutcome::Done
 }
@@ -380,7 +380,7 @@ fn a_killed_investigator_stays_killed_and_stays_in_the_scenario() {
 #[test]
 fn a_recorded_note_reads_as_recorded_until_it_is_crossed_out() {
     let unrecorded = session().activate(A, ALPHA, READ);
-    assert_eq!(unrecorded.state().agenda_doom, 0);
+    assert_eq!(unrecorded.state().agenda_doom(), 0);
 
     let recorded = unrecorded.activate(A, ALPHA, RECORD);
     assert_event!(recorded.events(), Event::CampaignNoteRecorded { note } if *note == NOTE);
@@ -388,13 +388,13 @@ fn a_recorded_note_reads_as_recorded_until_it_is_crossed_out() {
     assert!(log.is_recorded(&NOTE));
     assert!(!log.is_recorded(&OTHER_NOTE));
     let read = recorded.activate(A, ALPHA, READ);
-    assert_eq!(read.state().agenda_doom, 1);
+    assert_eq!(read.state().agenda_doom(), 1);
 
     let crossed_out = read.activate(A, ALPHA, CROSS_OUT);
     assert_event!(crossed_out.events(), Event::CampaignNoteCrossedOut { note } if *note == NOTE);
     let reread = crossed_out.activate(A, ALPHA, READ);
     assert_eq!(
-        reread.state().agenda_doom,
+        reread.state().agenda_doom(),
         1,
         "the crossed-out note is ignored"
     );

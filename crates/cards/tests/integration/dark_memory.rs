@@ -70,7 +70,7 @@ fn playing_dark_memory_places_one_doom_on_the_current_agenda() {
 
     session.assert_at_turn_menu(INV);
     let state = session.state();
-    assert_eq!(state.agenda_doom, 1);
+    assert_eq!(state.agenda_doom(), 1);
     assert_eq!(state.agenda_index, 0, "1 of 3 doom does not advance");
     let inv = &state.investigators[&INV];
     assert_eq!(inv.resources, 0, "it costs 2");
@@ -89,7 +89,7 @@ fn playing_dark_memory_can_advance_the_agenda() {
     assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
     let state = session.state();
     assert_eq!(state.agenda_index, 1);
-    assert_eq!(state.agenda_doom, 0);
+    assert_eq!(state.agenda_doom(), 0);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn dark_memory_beside_another_end_of_turn_forced_ability_fires_in_place() {
     assert_eq!(inv.horror(), 2);
     assert_eq!(inv.resources, 2, "Dark Memory was not played");
     assert_eq!(inv.hand, vec![dark_memory::CODE]);
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
     assert_no_event!(session.events(), Event::PlayCommenced { .. });
 
     // Frozen in Fear, the run's last option, resolves next; the turn then

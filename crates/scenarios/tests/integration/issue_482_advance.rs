@@ -32,8 +32,8 @@ fn drive_to_mythos_advance(interactive: bool) -> TestSession {
     )
     .finish()
     .state;
-    let threshold = state.agenda_deck[state.agenda_index].doom_threshold;
-    state.agenda_doom = threshold - 1;
+    let agenda = &mut state.agenda_deck[state.agenda_index];
+    agenda.in_play.doom = agenda.doom_threshold - 1;
     state.encounter_discard.clear();
     state.interactive_acknowledge = interactive;
     state

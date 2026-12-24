@@ -22,8 +22,8 @@ use crate::engine::setup_cx::SetupOp;
 use crate::engine::{board, Cx};
 use crate::event::TraumaKind;
 use crate::state::{
-    AdjustmentSource, CampaignNote, CardInstanceId, DamageSource, EffectOrigin, EnemyId,
-    InvestigatorId, LocationId, Owner, SkillSubstitution, Zone,
+    AbilitySource, AdjustmentSource, CampaignNote, CardInstanceId, DamageSource, EffectOrigin,
+    EnemyId, InvestigatorId, LocationId, Owner, SkillSubstitution, Zone,
 };
 
 /// One call of an `ExitCx` exit that returns `()` or an [`EngineOutcome`],
@@ -99,10 +99,8 @@ pub enum NativeOp {
     },
     /// [`NativeCx::engage_ready_enemies`](crate::engine::NativeCx::engage_ready_enemies).
     EngageReadyEnemies,
-    /// [`NativeCx::place_doom_on_agenda`](crate::engine::NativeCx::place_doom_on_agenda).
-    PlaceDoomOnAgenda { count: u8 },
-    /// [`NativeCx::place_doom_on_card`](crate::engine::NativeCx::place_doom_on_card).
-    PlaceDoomOnCard { instance: CardInstanceId, count: u8 },
+    /// [`NativeCx::place_doom`](crate::engine::NativeCx::place_doom).
+    PlaceDoom { on: AbilitySource, count: u8 },
     /// [`NativeCx::remove_clues`](crate::engine::NativeCx::remove_clues).
     RemoveClues { instance: CardInstanceId, count: u8 },
     /// [`NativeCx::discard_all_resources`](crate::engine::NativeCx::discard_all_resources).
@@ -218,8 +216,7 @@ impl NativeOp {
                 destination,
             } => return r#move::move_by_effect(cx, investigator, destination),
             Self::EngageReadyEnemies => engagement::engage_ready_enemies(cx),
-            Self::PlaceDoomOnAgenda { count } => act_agenda::place_doom_on_agenda(cx, count),
-            Self::PlaceDoomOnCard { instance, count } => board::place_doom(cx, instance, count),
+            Self::PlaceDoom { on, count } => board::place_doom(cx, on, count),
             Self::RemoveClues { instance, count } => board::remove_clues(cx, instance, count),
             Self::DiscardAllResources { investigator } => {
                 cards::discard_all_resources(cx, investigator);

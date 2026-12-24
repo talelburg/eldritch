@@ -17,8 +17,8 @@ use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries, Respo
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    CampaignNote, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
-    Owner, Phase,
+    AbilitySource, CampaignNote, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
+    MythosResume, Owner, Phase,
 };
 use game_core::test_support::{
     agenda, enemy, location, seat, test_investigator_card, MockRegistry, TestSession,
@@ -83,7 +83,7 @@ fn after_entering(tag: &str) -> Vec<Ability> {
 
 fn heard(cx: &mut NativeCx, note: CampaignNote) -> EngineOutcome {
     cx.record_note(note);
-    cx.place_doom_on_agenda(1);
+    cx.place_doom(AbilitySource::Agenda, 1);
     EngineOutcome::Done
 }
 
@@ -200,7 +200,7 @@ fn two_enemies_entering_play_together_each_hear_only_their_own_entry() {
     let recorded = notes(&session);
     assert_eq!(recorded.len(), 2, "{recorded:?}");
     assert!(recorded.contains(&&FIRST_ENTERED) && recorded.contains(&&SECOND_ENTERED));
-    assert_eq!(session.state().agenda_doom, 2);
+    assert_eq!(session.state().agenda_doom(), 2);
 }
 
 /// `INV` draws the enemy and is engaged with it, but nobody controls it and the

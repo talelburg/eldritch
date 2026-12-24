@@ -116,7 +116,7 @@ impl Reprint for Enemy {
 
     /// The printed enemy, through [`Enemy::from_metadata`] — the constructor a
     /// spawn uses — keeping the staged id, location, owner, damage,
-    /// exhaustion, engagement and attachments.
+    /// doom, exhaustion, engagement and attachments.
     fn reprint(self, metadata: &CardMetadata, investigator_count: u8) -> Option<Self> {
         let mut printed = Self::from_metadata(
             self.id,
@@ -126,6 +126,7 @@ impl Reprint for Enemy {
             investigator_count,
         )?;
         printed.damage = self.damage;
+        printed.in_play.doom = self.in_play.doom;
         printed.exhausted = self.exhausted;
         printed.engaged_with = self.engaged_with;
         printed.attachments = self.attachments;
@@ -171,8 +172,9 @@ impl Reprint for Agenda {
 
     /// The printed agenda, through [`Agenda::from_metadata`] — the
     /// constructor a scenario's setup goes through. An agenda in a deck carries
-    /// no board state: the doom on it is the board's
-    /// ([`agenda_doom`](crate::state::GameState::agenda_doom)).
+    /// no board state: the builder puts the staged doom on the current agenda
+    /// once the deck is resolved
+    /// ([`with_agenda_doom`](crate::state::GameStateBuilder::with_agenda_doom)).
     fn reprint(self, metadata: &CardMetadata, _investigator_count: u8) -> Option<Self> {
         Self::from_metadata(metadata)
     }

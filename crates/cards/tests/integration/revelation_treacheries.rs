@@ -297,12 +297,12 @@ fn ancient_evils_places_doom_on_the_current_agenda_then_discards() {
         ChaosToken::Numeric(0),
         &[whats_going_on::CODE],
     );
-    let doom_before = drawing.state().agenda_doom;
+    let doom_before = drawing.state().agenda_doom();
 
     let session = drawing.confirm();
     session.assert_at_turn_menu(INV);
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         doom_before + 1,
         "Ancient Evils places 1 doom on the current agenda",
     );
@@ -332,6 +332,6 @@ fn ancient_evils_can_advance_the_agenda() {
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::AgendaAdvanced { from: 0 });
     assert_eq!(session.state().agenda_index, 1);
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
     assert_eq!(session.state().investigators[&INV].horror(), 2);
 }

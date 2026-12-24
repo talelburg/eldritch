@@ -1,5 +1,5 @@
-//! Act and agenda handlers: doom placement, threshold checking, agenda
-//! advancement, clue spending, and act advancement.
+//! Act and agenda handlers: doom threshold checking, agenda advancement, clue
+//! spending, and act advancement.
 
 use std::borrow::Cow;
 
@@ -39,34 +39,16 @@ fn act_advances_at_round_end(state: &GameState, reg: &CardRegistry) -> bool {
     })
 }
 
-/// Place `count` doom on the current agenda, no threshold check. Mythos step
-/// 1.2 (Rules Reference p.24) — "Take 1 doom from the token pool, and place it
-/// on the current agenda card." — passes `1`; a card effect passes whatever it
-/// prints. No-op on an empty agenda deck, so a card can't place doom on an
-/// agenda that isn't there. Places doom silently. TODO(#593): no event
-/// announces doom yet.
-///
-/// A card-local native (They're Getting Out 01107) reaches it as
-/// [`NativeCx::place_doom_on_agenda`](crate::engine::NativeCx::place_doom_on_agenda),
-/// so it gets the empty-agenda-deck guard rather than writing `agenda_doom`
-/// itself.
-pub(crate) fn place_doom_on_agenda(cx: &mut Cx, count: u8) {
-    if cx.state.agenda_deck.is_empty() {
-        return;
-    }
-    cx.state.agenda_doom = cx.state.agenda_doom.saturating_add(count);
-}
-
-/// Mythos step 1.3 (Rules Reference p.24): compare doom in play with the
-/// current agenda's threshold; if met, the agenda advances. The doom compared
-/// is [`board::doom_in_play`] — the agenda's plus every card's
+/// Mythos step 1.3 (`Appendix_II_Timing_and_Gameplay.md`): compare doom in
+/// play with the current agenda's threshold; if met, the agenda advances. The
+/// doom compared is [`board::doom_in_play`] — the agenda's plus every card's
 /// (`glossary/Act_Deck_and_Agenda_Deck.md`: *"doom on the agenda card as well as
 /// doom on any other cards in play"*), such as Arcane Initiate 01063's.
 ///
 /// **Every** agenda advances the same way, terminal or not (ADR 0013): emit
-/// [`Event::AgendaAdvanced`], pause on the advance-flip acknowledge, fire the
-/// leaving agenda's reverse, then reset doom and move the cursor. A terminal
-/// agenda's reverse is what ends the scenario — it runs
+/// [`Event::AgendaAdvanced`], pause on the advance-flip acknowledge, remove all
+/// doom in play, fire the leaving agenda's reverse, then move the cursor. A
+/// terminal agenda's reverse is what ends the scenario — it runs
 /// [`Effect::ReachResolution`](card_dsl::dsl::Effect::ReachResolution), or
 /// eliminates the last active investigator — and `advance_reverse::finalize` holds the
 /// cursor there and asserts that the ending landed or waits only on defeats
@@ -86,9 +68,9 @@ pub(crate) fn check_doom_threshold(cx: &mut Cx) {
 /// Advance the agenda deck one step: push an
 /// [`AdvanceReverse`](crate::state::Continuation::AdvanceReverse) frame and let
 /// the `drive` loop run it — emit [`Event::AgendaAdvanced`], optionally pause for
-/// the gated acknowledge, fire the leaving agenda's Forced reverse (which may
-/// suspend), then reset doom + move the cursor at `Finalize` (RR order; a
-/// terminal agenda holds its cursor there instead — `advance_reverse::finalize`).
+/// the gated acknowledge, remove all doom in play, fire the leaving agenda's
+/// Forced reverse (which may suspend), then move the cursor at `Finalize`
+/// (RR order; a terminal agenda holds its cursor there instead — `advance_reverse::finalize`).
 ///
 /// Called for every agenda, terminal or not (ADR 0013).
 pub(super) fn advance_agenda(cx: &mut Cx) {
@@ -353,7 +335,7 @@ mod doom_agenda_tests {
     use crate::engine::dispatch;
     use crate::event::Event;
     use crate::scenario::ResolutionId;
-    use crate::state::GameStateBuilder;
+    use crate::state::{AbilitySource, GameStateBuilder};
     use crate::test_support::{agenda, TEST_REGISTRIES};
     use crate::{assert_event, test_support};
 
@@ -363,10 +345,18 @@ mod doom_agenda_tests {
             .with_agenda_deck([agenda("_test_agenda", 2)])
             .build();
         let mut events = Vec::new();
-        place_doom_on_agenda(&mut Cx::for_test(&mut state, &mut events), 1);
-        assert_eq!(state.agenda_doom, 1);
-        place_doom_on_agenda(&mut Cx::for_test(&mut state, &mut events), 1);
-        assert_eq!(state.agenda_doom, 2);
+        board::place_doom(
+            &mut Cx::for_test(&mut state, &mut events),
+            AbilitySource::Agenda,
+            1,
+        );
+        assert_eq!(state.agenda_doom(), 1);
+        board::place_doom(
+            &mut Cx::for_test(&mut state, &mut events),
+            AbilitySource::Agenda,
+            1,
+        );
+        assert_eq!(state.agenda_doom(), 2);
     }
 
     #[test]
@@ -375,7 +365,11 @@ mod doom_agenda_tests {
             .with_agenda_deck([agenda("_agenda_1", 1), agenda("_agenda_2", 3)])
             .build();
         let mut events = Vec::new();
-        place_doom_on_agenda(&mut Cx::for_test(&mut state, &mut events), 1);
+        board::place_doom(
+            &mut Cx::for_test(&mut state, &mut events),
+            AbilitySource::Agenda,
+            1,
+        );
         check_doom_threshold(&mut Cx::for_test(&mut state, &mut events));
         // The advance is deferred to an AdvanceReverse frame; drive it
         // (the test registry serves no reverse for it ⇒ it drives straight through).
@@ -385,7 +379,7 @@ mod doom_agenda_tests {
         );
         // Doom reached threshold (1) → agenda advanced + doom reset.
         assert_eq!(state.agenda_index, 1, "agenda advanced at threshold");
-        assert_eq!(state.agenda_doom, 0, "doom reset on advance");
+        assert_eq!(state.agenda_doom(), 0, "doom reset on advance");
     }
 
     #[test]
@@ -402,7 +396,7 @@ mod doom_agenda_tests {
             EngineOutcome::Done,
         );
         assert_eq!(state.agenda_index, 1);
-        assert_eq!(state.agenda_doom, 0, "doom resets on advance");
+        assert_eq!(state.agenda_doom(), 0, "doom resets on advance");
         assert!(
             state.ending.is_none(),
             "non-terminal advance does not resolve"
@@ -453,7 +447,7 @@ mod doom_agenda_tests {
         let mut events = Vec::new();
         check_doom_threshold(&mut Cx::for_test(&mut state, &mut events));
         assert_eq!(state.agenda_index, 0);
-        assert_eq!(state.agenda_doom, 2);
+        assert_eq!(state.agenda_doom(), 2);
         assert!(events.is_empty());
     }
 

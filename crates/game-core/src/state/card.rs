@@ -204,16 +204,9 @@ pub struct CardInPlay {
     /// and location clue pools. Most cards never carry clues (0). Required
     /// on the wire.
     pub clues: u8,
-    /// Doom sitting on this card instance (Arcane Initiate 01063: *"Place 1
-    /// doom on it."*). It counts toward the agenda's threshold —
-    /// `glossary/Doom.md`: *"Doom on cards other than the agenda (such as
-    /// enemies, allies, locations, etc.) counts towards the amount of doom in
-    /// play."* — through [`board::doom_in_play`](crate::engine::board::doom_in_play),
-    /// and it leaves play with the card. Required on the wire.
-    pub doom: u8,
     /// Resources sitting on this card instance (Hospital Debts 01011: *"Move 1
     /// resource from your resource pool to Hospital Debts."*). A plain count,
-    /// like [`clues`](Self::clues) and [`doom`](Self::doom), and **not** a
+    /// like [`clues`](Self::clues), and **not** a
     /// [`UseKind`]: these resources are placed and moved, never spent as uses.
     /// The official FAQ keeps moving apart from gaining: Stylish Coat's
     /// reaction answers an effect that instructs you to "gain" resources, and
@@ -222,8 +215,8 @@ pub struct CardInPlay {
     /// (`data/official-faq/Frequently_Asked_Questions.md`). They leave play
     /// with the card. Required on the wire.
     pub resources: u8,
-    /// What the card has only while it is in play: its used limits. Required
-    /// on the wire.
+    /// What the card has only while it is in play: its used limits and its
+    /// doom. Required on the wire.
     pub in_play: InPlayState,
     /// **Who owns this card**, as distinct from who controls it — one of the
     /// three owners `GLOSSARY.md`'s **Owner / Controller** entry names.
@@ -296,7 +289,6 @@ impl CardInPlay {
             accumulated_damage: 0,
             accumulated_horror: 0,
             clues: 0,
-            doom: 0,
             resources: 0,
             in_play: InPlayState::default(),
             owner,
@@ -333,13 +325,13 @@ mod tests {
 
     #[test]
     fn omitting_any_required_field_is_rejected() {
-        // `clues`, `doom`, `resources`, `in_play` and `owner` are required on the
+        // `clues`, `resources`, `in_play` and `owner` are required on the
         // wire: a payload missing one fails loudly rather than
         // silently defaulting.
         let c = CardInPlay::enter_play(CardCode::new("_x"), CardInstanceId(1), Owner::Scenario);
         let full = serde_json::to_value(&c).expect("serialize");
         serde_json::from_value::<CardInPlay>(full.clone()).expect("full object deserializes");
-        for field in ["clues", "doom", "resources", "in_play", "owner"] {
+        for field in ["clues", "resources", "in_play", "owner"] {
             let mut v = full.clone();
             v.as_object_mut()
                 .expect("card serializes to a JSON object")

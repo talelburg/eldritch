@@ -135,8 +135,8 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
 /// Glows and opens a "Resolve" context menu when the
 /// live prompt anchors an option to the agenda (`OptionTarget::Agenda`) — an
 /// agenda-sourced forced effect (What's Going On?! 01105's on-advance reverse). The
-/// mirror of [`ActCard`]; the doom counter lives on `GameState`, not the `Agenda`
-/// struct, so it arrives as a second prop.
+/// mirror of [`ActCard`]; `doom` is the doom on the agenda
+/// ([`GameState::agenda_doom`]).
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos `#[component]` takes `agenda` by value into its owned props struct"
@@ -213,7 +213,7 @@ pub fn scenario_row_view(game: &GameState) -> impl IntoView {
         let clue_text = clue_line(&act, game);
         view! { <ActCard act=act clue_text=clue_text face=act_face/> }
     });
-    let doom = game.agenda_doom;
+    let doom = game.agenda_doom();
     let agenda_face = deck_face(game, AdvanceDeck::Agenda);
     let agenda = game
         .agenda_deck

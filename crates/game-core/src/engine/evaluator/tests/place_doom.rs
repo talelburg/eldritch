@@ -19,7 +19,7 @@ fn place(n: i8, may_advance: bool) -> Effect {
 fn place_doom_on_current_agenda_below_threshold_only_places() {
     let session = agenda_board(3).session().resolve(INV, &place(1, true));
 
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
     assert_eq!(
         session.state().agenda_index,
         0,
@@ -39,7 +39,7 @@ fn place_doom_on_current_agenda_advances_at_threshold() {
         1,
         "Ancient Evils 01166: `This effect can cause the current agenda to advance`"
     );
-    assert_eq!(session.state().agenda_doom, 0, "doom reset on advance");
+    assert_eq!(session.state().agenda_doom(), 0, "doom reset on advance");
     session.assert_at_turn_menu(INV);
 }
 
@@ -61,7 +61,7 @@ fn place_doom_without_the_advance_clause_does_not_advance_at_threshold() {
         "no printed advance clause ⇒ the threshold check waits for Mythos 1.3"
     );
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         1,
         "the doom is placed, and stays"
     );
@@ -80,7 +80,7 @@ fn place_doom_places_the_whole_count_before_checking_the_threshold() {
         1,
         "both doom landed, then it advanced"
     );
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
 }
 
 /// A computed count is read at resolution, not at declaration — the reason
@@ -98,7 +98,7 @@ fn place_doom_evaluates_a_computed_count() {
         },
     );
 
-    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_doom(), 3);
 }
 
 /// The point of the variant over a card-local `Native` tag: it
@@ -111,7 +111,7 @@ fn place_doom_composes_as_a_sub_effect() {
         .session()
         .resolve(INV, &Effect::Seq(vec![place(1, true), place(2, true)]));
 
-    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_doom(), 3);
 }
 
 /// The `ChooseOne` and `If` halves of the nesting claim. `ChooseOne` with a
@@ -139,7 +139,7 @@ fn place_doom_nests_in_choose_one_and_if() {
     session.assert_at_turn_menu(INV);
 
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         2,
         "both nestings placed their doom"
     );
@@ -160,7 +160,7 @@ fn place_doom_of_zero_does_not_run_the_threshold_check() {
         0,
         "no placement ⇒ no check ⇒ no advance"
     );
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
 }
 
 #[test]
@@ -175,6 +175,6 @@ fn place_doom_without_an_agenda_deck_is_a_no_op() {
         None,
         "no agenda modeled ⇒ no rejection"
     );
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
     session.assert_at_turn_menu(INV);
 }
