@@ -683,19 +683,7 @@ impl GameStateBuilder {
             .collect();
         let act_deck = resolve_deck(self.act_deck, cards, investigator_count);
         let mut agenda_deck = resolve_deck(self.agenda_deck, cards, investigator_count);
-        if self.agenda_doom > 0 {
-            agenda_deck
-                .get_mut(self.agenda_index)
-                .unwrap_or_else(|| {
-                    panic!(
-                        "with_agenda_doom({}): no current agenda to put it on; stage one with \
-                         `.with_agenda_deck([..])`",
-                        self.agenda_doom
-                    )
-                })
-                .in_play
-                .doom = self.agenda_doom;
-        }
+        put_agenda_doom(&mut agenda_deck, self.agenda_index, self.agenda_doom);
         let location_ids = Counter::at(next_id(locations.keys().map(|id| id.0)));
         let enemy_ids = Counter::at(next_id(enemies.keys().map(|id| id.0)));
         for (enemy, investigator) in self.engagements {
@@ -789,6 +777,25 @@ impl GameStateBuilder {
             interactive_acknowledge: self.interactive_acknowledge,
         }
     }
+}
+
+/// Put the staged `doom` on the agenda at `current` in `deck`
+/// ([`GameStateBuilder::with_agenda_doom`]).
+///
+/// # Panics
+///
+/// If there is doom to put and no agenda at `current`.
+fn put_agenda_doom(deck: &mut [Agenda], current: usize, doom: u8) {
+    if doom == 0 {
+        return;
+    }
+    let agenda = deck.get_mut(current).unwrap_or_else(|| {
+        panic!(
+            "with_agenda_doom({doom}): no current agenda to put it on; stage one with \
+             `.with_agenda_deck([..])`"
+        )
+    });
+    agenda.in_play.doom = doom;
 }
 
 /// The staged campaign record, or a new Standard one over `chaos_bag`, with an
