@@ -317,3 +317,28 @@ fn placing_doom_on_a_chosen_enemy_needs_an_enemy_to_choose() {
         &place
     ));
 }
+
+#[test]
+fn placing_doom_can_change_state_only_with_doom_to_place_and_an_enemy_to_choose() {
+    let state = state_with_enemy(false);
+    let can = |state: &GameState, effect| {
+        effect_can_change_state(state, TEST_REGISTRIES.cards, &ctx(), &effect)
+    };
+    let on_a_chosen_enemy =
+        |count| dsl::place_doom_on_enemy(EnemyTarget::chosen_at_your_location(), count);
+    for (count, places_some) in [(0u8, false), (1, true)] {
+        assert_eq!(can(&state, on_a_chosen_enemy(count)), places_some);
+        assert_eq!(
+            can(&state, dsl::place_doom_on_this_card(count)),
+            places_some
+        );
+        assert_eq!(
+            can(&state, dsl::place_doom_that_can_advance_the_agenda(count)),
+            places_some
+        );
+    }
+    assert!(
+        !can(&state_with_clues_at_location(0), on_a_chosen_enemy(1)),
+        "no enemy to choose"
+    );
+}

@@ -2446,28 +2446,26 @@ fn ground_chosen_targets(
         }
     }
 
-    if let Effect::DealDamageToEnemy {
-        target: EnemyTarget::Chosen(choose),
-        ..
-    }
-    | Effect::Disengage {
-        target: EnemyTarget::Chosen(choose),
-    }
-    | Effect::AutoEvade {
-        target: EnemyTarget::Chosen(choose),
-    }
-    | Effect::PlaceDoom {
-        target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
-        ..
-    } = effect
-    {
+    let enemy_choice = match effect {
+        Effect::DealDamageToEnemy {
+            target: EnemyTarget::Chosen(choose),
+            ..
+        }
+        | Effect::Disengage {
+            target: EnemyTarget::Chosen(choose),
+        }
+        | Effect::AutoEvade {
+            target: EnemyTarget::Chosen(choose),
+        } => Some(choose),
         // Placing no doom does nothing at all, so there is no enemy to choose.
-        let places_nothing = matches!(
-            effect,
-            Effect::PlaceDoom { count, .. }
-                if eval_count(cx.state, cx.cards, eval_ctx, count) == 0
-        );
-        if eval_ctx.chosen_enemy().is_none() && !places_nothing {
+        Effect::PlaceDoom {
+            target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
+            count,
+        } if eval_count(cx.state, cx.cards, eval_ctx, count) > 0 => Some(choose),
+        _ => None,
+    };
+    if let Some(choose) = enemy_choice {
+        if eval_ctx.chosen_enemy().is_none() {
             return ground_enemy_choice(cx, eval_ctx, &choose.scope);
         }
     }
@@ -2797,11 +2795,11 @@ pub(crate) fn effect_can_change_state(
         }
         | Effect::AutoResolve { .. }
         | Effect::RevealChaosToken => state.current_skill_test().is_some(),
-        // Dealing damage to, automatically evading, or placing doom on a chosen
-        // enemy needs an enemy to choose: with none in the scope grounding would
-        // find no candidate and reject, so the ability is provably inert. Agnes
-        // Baker 01004's *"Deal 1 damage to an enemy at your location"* is not
-        // offered with no enemy there. Scans the candidates `ground_enemy_choice`
+        // Dealing damage to or automatically evading a chosen enemy needs an
+        // enemy to choose: with none in the scope grounding would find no
+        // candidate and reject, so the ability is provably inert. Agnes Baker
+        // 01004's *"Deal 1 damage to an enemy at your location"* is not offered
+        // with no enemy there. Scans the candidates `ground_enemy_choice`
         // enumerates. Once an enemy is bound (re-entry within an evaluation)
         // it is the target. Beat Cop 01018's and Stray Cat 01076's activations
         // keep their own pre-cost check
@@ -2813,11 +2811,20 @@ pub(crate) fn effect_can_change_state(
         } => *amount > 0 && any_enemy_in_scope(state, cards, ctx, &choose.scope),
         Effect::AutoEvade {
             target: EnemyTarget::Chosen(choose),
-        }
-        | Effect::PlaceDoom {
-            target: DoomTarget::Enemy(EnemyTarget::Chosen(choose)),
-            ..
         } => any_enemy_in_scope(state, cards, ctx, &choose.scope),
+        // Placing no doom changes nothing, whatever the target. A chosen enemy
+        // must also be there to choose, as for damage.
+        Effect::PlaceDoom { count, target } => {
+            eval_count(state, cards, ctx, count) > 0
+                && match target {
+                    DoomTarget::Enemy(EnemyTarget::Chosen(choose)) => {
+                        any_enemy_in_scope(state, cards, ctx, &choose.scope)
+                    }
+                    DoomTarget::ThisCard
+                    | DoomTarget::Enemy(_)
+                    | DoomTarget::CurrentAgenda { .. } => true,
+                }
+        }
         // Disengaging changes state iff the enemy is engaged with the
         // controller. Only the fan-out's bound enemy is provable; a `Chosen`
         // one is not grounded yet. A bound enemy missing from state answers

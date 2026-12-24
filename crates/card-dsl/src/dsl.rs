@@ -2533,7 +2533,7 @@ pub enum Effect {
     ///
     /// `count` is an [`IntExpr`] rather than a `u8` because printed counts are
     /// computed too (Jeremiah Pierce 50044's *"for each point you fail by"*). It
-    /// is evaluated once, and one that comes to zero or less is a **full
+    /// is read at resolution, and one that comes to zero or less is a **full
     /// no-op**: no enemy is chosen, no doom is placed, and no threshold is
     /// checked. So is a target no longer in play, or the agenda with no agenda
     /// deck.
@@ -2545,7 +2545,7 @@ pub enum Effect {
     /// as the last step of a `Seq`, and Blood on the Altar 02195 under an
     /// `If`-on-failure in a chaos-token effect.
     PlaceDoom {
-        /// How much doom to place. Evaluated once, at resolution.
+        /// How much doom to place, read at resolution.
         count: IntExpr,
         /// The card it goes on.
         target: DoomTarget,
