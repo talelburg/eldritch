@@ -1661,7 +1661,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 3 },
         },
         CardMetadata {
             code: CardCode::from_static("01136"),
@@ -2165,7 +2165,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "core".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("01179"),
@@ -3173,7 +3173,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "dwl".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: true, peril: false, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02082"),
@@ -3209,7 +3209,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "dwl".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 3 },
+            kind: CardKind::Treachery { surge: true, peril: false, quantity: 3 },
         },
         CardMetadata {
             code: CardCode::from_static("02085"),
@@ -3221,7 +3221,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "dwl".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02086"),
@@ -3413,7 +3413,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "dwl".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02102"),
@@ -4841,7 +4841,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "bota".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: true, peril: true, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02222"),
@@ -5285,7 +5285,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "uau".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 4 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 4 },
         },
         CardMetadata {
             code: CardCode::from_static("02257"),
@@ -5309,7 +5309,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "uau".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: true, peril: false, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02259"),
@@ -5321,7 +5321,7 @@ pub fn all_cards() -> Vec<CardMetadata> {
             pack_code: "uau".to_owned(),
             weakness: None,
             is_unique: false,
-            kind: CardKind::Treachery { surge: false, peril: false, quantity: 2 },
+            kind: CardKind::Treachery { surge: false, peril: true, quantity: 2 },
         },
         CardMetadata {
             code: CardCode::from_static("02260"),

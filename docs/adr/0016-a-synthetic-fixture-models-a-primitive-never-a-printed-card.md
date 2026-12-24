@@ -144,22 +144,20 @@ subdirectory on its own. It would be invisible to `cargo test`, `clippy` and
 `rustfmt` alike: dead code that rots silently, in place of the guarantee the
 relocation existed to buy.
 
-## One probe is transitional, and carries its terminal condition
+## Two probes stand where a real card looks possible
 
 The surge probe, `_mpp_surge_treachery` in
-`crates/cards/tests/integration/mythos_phase_probes.rs`, is scaffolding. No
-corpus card has `surge: true`: the pipeline reads a printed Surge, records it as an
-ingestion note and emits `surge: false`, under the `TODO(#138)` in
-`crates/card-data-pipeline/src/clauses.rs`. The snapshot has 156 cards whose text
-carries Surge, including False Lead 01136 in the Core set. Carrying it is
-[#138](https://github.com/talelburg/eldritch/issues/138), milestoned to phase 9.
-**When #138 lands, the surge probe and its two tests flip to a real card unless
-the probe is better tailored to what the test asks** — the criterion above, not an
-automatic sweep. `peril` is read, noted and emitted as `false` in the same way. It
-inherits the same clause, and has no probe to retire because nothing tests it.
+`crates/cards/tests/integration/mythos_phase_probes.rs`, stays although the corpus
+has printed Surge cards. Its two tests ask whether a surging card makes its drawer
+draw again, and the probe differs from its plain twin only in the `surge` flag, so
+a failure can mean nothing else. A real card brings its own Revelation: Beyond the
+Veil 02084's *"Put Beyond the Veil into play in your threat area"* would test the
+threat area along with the chain. None of the corpus's printed Surge cards has a
+module either, and drawn without one, Beyond the Veil would be discarded, so the
+test would show the card resolving wrongly.
 
-The choice-Revelation probe, `_mpp_choice_treachery` in the same file, is not
-transitional. No implemented card has a top-level choice Revelation: Crypt Chill
+The choice-Revelation probe, `_mpp_choice_treachery` in the same file, stays too.
+No implemented card has a top-level choice Revelation: Crypt Chill
 01167's choice sits under a skill test, and stripping that wrapper is the whole
 point of the probe.
 
@@ -236,4 +234,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #868, #878, #1038, #1234, #1244, #1536, #1647, #1699.*
+*Folded: #138, #868, #878, #1038, #1234, #1244, #1536, #1647, #1699.*

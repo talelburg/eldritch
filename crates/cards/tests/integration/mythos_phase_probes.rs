@@ -1,22 +1,19 @@
-//! The Mythos-phase draws that no printed card can reach: the surge chain, and
-//! a Revelation that suspends **directly** into a choice.
+//! The Mythos-phase draws tested with probes: the surge chain, and a Revelation
+//! that suspends **directly** into a choice.
 //!
 //! The rest of the group runs against real Core Set cards in
-//! `mythos_phase.rs`. These three tests need card *shapes* the corpus does not
-//! supply, so their probes are declared inline here (ADR 0016: a probe card is
+//! `mythos_phase.rs`. No implemented card has the *shapes* these three tests
+//! need, so their probes are declared inline here (ADR 0016: a probe card is
 //! test-local, and belongs in the file that reads it), so the module builds a
 //! [`MockRegistry`] rather than naming `cards::TEST_REGISTRIES`.
 //!
 //! # Why each probe is not a real card
 //!
-//! **The surge pair — provisional.** No corpus card has `surge: true`. The
-//! pipeline reads a printed Surge, as on Beyond the Veil 02084, and records it as
-//! an ingestion note, and the card still says `surge: false`. TODO(#138): once the
-//! corpus carries it, **flip these two to a real card unless the probe is better
-//! tailored to what the test asks** — ADR 0016's substrate criterion, applied per
-//! test, not an automatic sweep.
+//! **The surge pair.** The surge probe differs from the plain one only in its
+//! `surge` flag, which is what the two tests ask about, so whatever else a real
+//! Surge card does would only get in the way (ADR 0016).
 //!
-//! **The choice Revelation — not provisional.** No implemented card has a
+//! **The choice Revelation.** No implemented card has a
 //! top-level choice Revelation. The nearest is Crypt Chill 01167 —
 //! *"**Revelation** - Test \[willpower\] (4). If you fail, choose and discard 1
 //! asset you control (if you cannot, take 2 damage instead)."* — whose choice
@@ -54,7 +51,7 @@ const PROBE_TREACHERY: &str = "_mpp_treachery";
 
 /// Probe: the same Revelation with `surge: true`. The load-bearing difference
 /// is the metadata bit, which drives the re-draw in the per-card sub-sequence
-/// (Rules Reference p.19, p.24 step 1.4.5). The module docs say why it is a probe.
+/// (`glossary/Surge.md`). The module docs say why it is a probe.
 const PROBE_SURGE_TREACHERY: &str = "_mpp_surge_treachery";
 
 /// Probe: a treachery whose Revelation is a top-level `Effect::ChooseOne`
@@ -199,11 +196,6 @@ fn registries() -> Registries {
 
 #[test]
 fn mythos_phase_surge_chains_into_next_card() {
-    // TODO(#138): the pipeline notes a printed Surge and emits `surge: false`, so
-    // no corpus card has the keyword. Once the corpus carries it, flip this test
-    // to a real Surge card, such as Beyond the Veil 02084, unless the probe is
-    // better tailored to what the test asks (ADR 0016).
-    //
     // Surge treachery on top, plain treachery below.
     let drawing = at_mythos_draw_of(1, &[PROBE_SURGE_TREACHERY, PROBE_TREACHERY]);
     assert_eq!(drawing.state().phase, Phase::Mythos);
@@ -239,11 +231,6 @@ fn mythos_phase_surge_chains_into_next_card() {
 
 #[test]
 fn mythos_phase_multi_investigator_surge_does_not_spill() {
-    // TODO(#138): the pipeline notes a printed Surge and emits `surge: false`, so
-    // no corpus card has the keyword. Once the corpus carries it, flip this test
-    // to a real Surge card, such as Beyond the Veil 02084, unless the probe is
-    // better tailored to what the test asks (ADR 0016).
-    //
     // Verifies that a surge in inv1's draw chain resolves entirely within
     // inv1's encounter draw — consuming two cards from the shared encounter
     // deck — without disrupting inv2's subsequent draw.

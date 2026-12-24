@@ -289,7 +289,7 @@ The subset of the snapshot that `PACK_FILES` ingests and the build actually comp
 _Avoid_: Assuming a card in the snapshot has metadata at runtime. `cards::REGISTRY.metadata_for` only answers for the corpus.
 
 **Ingestion note**:
-A printed fact the corpus doesn't carry, recorded by card: what the card prints, and what the corpus says instead. Hunting Shadow 01135 prints Peril and its metadata says it has none, so it has one. The notes are generated with the corpus, as `crates/cards/src/generated/ingestion-notes.txt`, and a note goes away when the corpus carries the fact. What an ability says, including a keyword it grants (False Lead 01136 *"gains surge"*), is the card module's job and never a note.
+A printed fact the corpus doesn't carry, recorded by card: what the card prints, and what the corpus says instead. Jenny's Twin .45s 02010 prints *"Uses (X ammo)"* and its metadata says it has no uses, so it has a note. The notes are generated with the corpus, as `crates/cards/src/generated/ingestion-notes.txt`, and a note goes away when the corpus carries the fact. What an ability says, including a keyword it grants (False Lead 01136 *"gains surge"*), is the card module's job and never a note.
 _Avoid_: "Warning", which is a message somebody has to be running the pipeline to see. Also avoid reading a card with no note as implemented, or as having no gap in its module: a note is only about the printed facts in its metadata.
 
 **Card code**:

@@ -1,22 +1,16 @@
-01135 Hunting Shadow: keyword "Peril" not modelled, emitted peril: false
 01157 Umôrdhoth: keyword "Massive" not modelled, emitted nothing
 01175 Screeching Byakhee: prey "Lowest remaining sanity" not modelled, emitted Prey::Default
 01177 Yithian Observer: prey "Fewest cards in hand" not modelled, emitted Prey::Default
-01178 Offer of Power: keyword "Peril" not modelled, emitted peril: false
 01179 Relentless Dark Young: prey "Lowest [agility]" not modelled, emitted Prey::Default
 01181 Young Deep One: prey "Lowest [combat]" not modelled, emitted Prey::Default
 02010 Jenny's Twin .45s: uses "(X ammo)" not modelled, emitted uses: None
 02058 The Experiment: keyword "Massive" not modelled, emitted nothing
-02081 Something in the Drinks: keyword "Surge" not modelled, emitted surge: false
-02084 Beyond the Veil: keyword "Surge" not modelled, emitted surge: false
-02085 Light of Aforgomon: keyword "Peril" not modelled, emitted peril: false
 02086 Thrall: spawn "Location with the most clues" not modelled, emitted SpawnLocation::Unrepresented
 02087 Wizard of Yog-Sothoth: prey "Least cards in hand" not modelled, emitted Prey::Default
 02090 Whippoorwill: keyword "Aloof" not modelled, emitted nothing
 02094 Avian Thrall: prey "Lowest [intellect]" not modelled, emitted Prey::Default
 02095 Lupine Thrall: prey "Lowest [agility]" not modelled, emitted Prey::Default
 02095 Lupine Thrall: spawn "Farthest location from you" not modelled, emitted SpawnLocation::Unrepresented
-02101 Terror from Beyond: keyword "Peril" not modelled, emitted peril: false
 02103 Conglomeration of Spheres: prey "Lowest [willpower]" not modelled, emitted Prey::Default
 02104 Servant of the Lurker: prey "Lowest [agility]" not modelled, emitted Prey::Default
 02111 Delve Too Deep: victory 1 not modelled, emitted nothing
@@ -25,13 +19,8 @@
 02183 Emergent Monstrosity: spawn "The location to your right (or your location if there is no location to your right)" not modelled, emitted SpawnLocation::Unrepresented
 02192 Rise to the Occasion: commit only "to a skill test you are performing, and only if the difficulty of that test is at least 2 higher than your base skill value" not modelled, emitted commit_only_to_own_test: true
 02216 Silas Bishop: keyword "Massive" not modelled, emitted nothing
-02221 Psychopomp's Song: keyword "Peril" not modelled, emitted peril: false
-02221 Psychopomp's Song: keyword "Surge" not modelled, emitted surge: false
 02254 Esoteric Formula: quantity 4 not modelled, emitted nothing
 02255 Brood of Yog-Sothoth: keyword "Massive" not modelled, emitted nothing
-02256 Towering Beasts: keyword "Peril" not modelled, emitted peril: false
-02258 Attracting Attention: keyword "Surge" not modelled, emitted surge: false
-02259 The Creatures' Tracks: keyword "Peril" not modelled, emitted peril: false
 02295 Crazed Shoggoth: spawn "Nearest [[Altered]] location" not modelled, emitted SpawnLocation::Unrepresented
 02323 Yog-Sothoth: keyword "Massive" not modelled, emitted nothing
 02323 Yog-Sothoth: evade printed as a dash, emitted 0

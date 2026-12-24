@@ -9,8 +9,8 @@
 //! This file is hand-written.
 //!
 //! `ingestion-notes.txt` has a line for each printed fact the card metadata
-//! doesn't carry, such as Hunting Shadow 01135's Peril. Look a card up there
-//! before implementing it.
+//! doesn't carry, such as Jenny's Twin .45s 02010's *"Uses (X ammo)"*. Look a
+//! card up there before implementing it.
 //!
 //! To refresh:
 //!
