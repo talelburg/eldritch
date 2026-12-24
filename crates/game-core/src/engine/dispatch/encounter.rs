@@ -25,8 +25,7 @@ use crate::state::{
 /// Hard cap on a chain of surges, however it started. It exists purely to
 /// guarantee termination on malformed encounter decks: a deck of nothing but
 /// surging treacheries never runs out, since each is discarded before the
-/// next draw reshuffles the discard. `unreachable!`-class — never reached in
-/// legitimate play.
+/// next draw reshuffles the discard. [`read_surge`] rejects a longer one.
 const MAX_SURGE_CHAIN: usize = 64;
 
 /// A treachery is **persistent** (stays in play after its Revelation,
@@ -884,21 +883,21 @@ fn drive_encounter_card_owned(cx: &mut Cx, frame: EncounterCardFrame) -> Step<En
 /// manner in which eliminated investigators interact with the game is when
 /// establishing "per investigator" values"*.
 ///
-/// # Panics
-///
-/// When the chain would pass [`MAX_SURGE_CHAIN`].
+/// Rejects a chain that would pass [`MAX_SURGE_CHAIN`], a content fault.
 fn read_surge(cx: &mut Cx, frame: &EncounterCardFrame) -> EngineOutcome {
     if !frame.surges || !cursor::is_active(cx.state, frame.investigator) {
         return EngineOutcome::Done;
     }
-    assert!(
-        frame.surge_chain.length < MAX_SURGE_CHAIN,
-        "read_surge: a chain of surges never exceeds MAX_SURGE_CHAIN ({MAX_SURGE_CHAIN}) for \
-         investigator {:?}. A deck of nothing but surging treacheries never runs out, because each \
-         is discarded before the next draw reshuffles the discard: a malformed encounter deck, not \
-         legitimate play.",
-        frame.investigator,
-    );
+    if frame.surge_chain.length >= MAX_SURGE_CHAIN {
+        return EngineOutcome::Rejected {
+            reason: format!(
+                "read_surge: {:?}'s draw surged {MAX_SURGE_CHAIN} times in a row, so the encounter \
+                 deck holds nothing but surging cards",
+                frame.investigator,
+            )
+            .into(),
+        };
+    }
     draw_encounter_card(
         cx,
         frame.investigator,

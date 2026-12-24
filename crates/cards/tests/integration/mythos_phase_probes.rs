@@ -767,6 +767,18 @@ fn a_surge_with_no_encounter_card_left_draws_nothing() {
     assert_eq!(revealed(&session), [(INV1, PROBE_SURGE_ENEMY)]);
 }
 
+/// Each treachery is discarded before the next draw reshuffles the discard, so
+/// an encounter deck of nothing but surging treacheries never runs out. That is
+/// broken card data, and it is refused rather than drawn from forever.
+#[test]
+fn a_deck_of_nothing_but_surging_treacheries_is_rejected() {
+    let reason = drawing([seat(1)], &[PROBE_SURGE_TREACHERY])
+        .session()
+        .assert_rejects(TestSession::confirm);
+
+    assert!(reason.contains("surged 64 times"), "{reason}");
+}
+
 /// Each card of a chain pauses to be shown, and the state names the card whose
 /// surge drew it, one back.
 #[test]
