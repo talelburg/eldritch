@@ -2,7 +2,8 @@
 //! clues, doom and resources on it — each kind a small number in its own
 //! corner and colour, laid over the image.
 //!
-//! A count of zero has no badge. Each kind keeps one corner on every card that
+//! A count of zero has no badge, but for the 0s of [`Badge::nothing_yet`] and
+//! [`Badge::agenda_doom`]. Each kind keeps one corner on every card that
 //! shows it, so an act's clues sit where an asset's clues do:
 //!
 //! | corner       | kinds                       |
@@ -110,14 +111,9 @@ impl BadgeKind {
         }
     }
 
-    /// The harm a badge of this kind counts, `None` for a kind that counts
-    /// none.
-    fn harm(self) -> Option<HarmKind> {
-        match self {
-            Self::Damage => Some(HarmKind::Damage),
-            Self::Horror => Some(HarmKind::Horror),
-            Self::Uses | Self::Clues | Self::Doom | Self::Resources => None,
-        }
+    /// Whether a badge of this kind counts harm.
+    fn is_harm(self) -> bool {
+        matches!(self, Self::Damage | Self::Horror)
     }
 }
 
@@ -156,6 +152,21 @@ impl Badge {
     #[must_use]
     pub fn nothing_yet(kind: BadgeKind) -> Self {
         Self::saying(kind, 0, format!("0 {}", kind.noun()))
+    }
+
+    /// The current agenda's doom badge: the doom `on_agenda`, saying how much
+    /// is `in_play` altogether when that is more (*"4 doom, 6 in play"*).
+    ///
+    /// It is a 0 for an agenda with none while another card holds some, and
+    /// `None` with no doom in play.
+    #[must_use]
+    pub fn agenda_doom(on_agenda: u8, in_play: u32) -> Option<Self> {
+        let text = if u32::from(on_agenda) == in_play {
+            format!("{on_agenda} doom")
+        } else {
+            format!("{on_agenda} doom, {in_play} in play")
+        };
+        (in_play > 0).then(|| Self::saying(BadgeKind::Doom, on_agenda, text))
     }
 
     /// A badge of `value` `kind` that says `text`, or `None` for zero.
@@ -317,23 +328,36 @@ pub fn corner_badges(badges: &[Badge], hovers: Option<SlotHovers>) -> impl IntoV
 }
 
 /// The hovers of a card in a slot: the card's own, and one for each badge on it
-/// that opens a popover, damage and horror. A slot shows each kind once, on the
-/// image or beside it.
+/// that opens a popover: damage and horror, and on the agenda doom. A slot
+/// shows each kind once, on the image or beside it.
 #[derive(Debug, Clone, Copy)]
 pub struct SlotHovers {
     card: Hover,
     damage: Hover,
     horror: Hover,
+    doom: Option<Hover>,
 }
 
 impl SlotHovers {
-    /// The hovers of the card whose own is `card`, the pointer on no badge.
+    /// The hovers of the card whose own is `card`, the pointer on no badge. Its
+    /// doom badge, if it has one, opens no popover.
     #[must_use]
     pub fn new(card: Hover) -> Self {
         Self {
             card,
             damage: Hover::new(),
             horror: Hover::new(),
+            doom: None,
+        }
+    }
+
+    /// The hovers of the agenda whose own is `card`: its doom badge opens a
+    /// popover too.
+    #[must_use]
+    pub fn of_agenda(card: Hover) -> Self {
+        Self {
+            doom: Some(Hover::new()),
+            ..Self::new(card)
         }
     }
 
@@ -343,17 +367,21 @@ impl SlotHovers {
         self.card
     }
 
-    /// The hover of the card's badge for the `kind` of harm.
-    fn of(self, kind: HarmKind) -> Hover {
+    /// The hover of the card's badge of `kind`, `None` for a badge that opens
+    /// no popover.
+    fn of(self, kind: BadgeKind) -> Option<Hover> {
         match kind {
-            HarmKind::Damage => self.damage,
-            HarmKind::Horror => self.horror,
+            BadgeKind::Damage => Some(self.damage),
+            BadgeKind::Horror => Some(self.horror),
+            BadgeKind::Doom => self.doom,
+            BadgeKind::Uses | BadgeKind::Clues | BadgeKind::Resources => None,
         }
     }
 }
 
-/// The popovers of the damage and horror badges of a card in a slot, whose
-/// badges now are `badges`: what a badge says, over the rows explaining it.
+/// The popovers of the badges of a card in a slot that open one
+/// ([`SlotHovers`]), whose badges now are `badges`: what a badge says, over the
+/// rows explaining it.
 ///
 /// They go in the slot, beside its image: on an exhausted card the image and
 /// the badges on it are turned, and would turn a popover inside them.
@@ -361,11 +389,10 @@ pub fn badge_popovers(
     badges: impl Fn() -> Vec<Badge> + Clone + Send + Sync + 'static,
     hovers: SlotHovers,
 ) -> impl IntoView {
-    HarmKind::ALL
+    [BadgeKind::Damage, BadgeKind::Horror, BadgeKind::Doom]
         .into_iter()
-        .map(|harm| {
-            let hover = hovers.of(harm);
-            let kind = BadgeKind::from(harm);
+        .filter_map(|kind| Some((kind, hovers.of(kind)?)))
+        .map(|(kind, hover)| {
             let badges = badges.clone();
             let badge = move || {
                 let shown = badges().into_iter().find(|badge| badge.kind == kind);
@@ -387,32 +414,34 @@ pub fn badge_popovers(
 /// One badge, wherever it is placed.
 ///
 /// `hovers`, for a badge on a card in a slot, is that card's: while the pointer
-/// is on a damage or horror badge the badge's popover ([`badge_popovers`]) is
-/// open in place of the card's.
+/// is on a badge that opens a popover, that popover ([`badge_popovers`]) is open
+/// in place of the card's.
 ///
-/// A damage or horror badge is an image to assistive technology, named by
-/// [`Badge::name`]; any other says its text in a native `title`.
+/// A damage or horror badge, and any other that opens a popover, is an image to
+/// assistive technology, named by [`Badge::name`]; the rest say their text in a
+/// native `title`.
 ///
-/// `style.css` decides which badges the pointer reaches: damage and horror, on
-/// a card in a slot. It draws one that counts assigned harm in a dashed rim, and
-/// a 0 faded.
+/// `style.css` decides which badges the pointer reaches: damage and horror on a
+/// card in a slot, and doom on the agenda's. It draws one that counts assigned
+/// harm in a dashed rim, and a 0 faded.
 pub fn badge_view(badge: &Badge, hovers: Option<SlotHovers>) -> impl IntoView {
-    let harm = badge.kind.harm();
+    let hovers = hovers.and_then(|hovers| Some((hovers.of(badge.kind)?, hovers.card)));
+    let named = badge.kind.is_harm() || hovers.is_some();
     let shown = view! {
         <span
             class=badge.kind.class()
             class:corner-badge--assigned=badge.assigned
             class:corner-badge--zero={badge.value == 0}
-            role=harm.map(|_| "img")
-            aria-label=harm.map(|_| badge.name.clone())
-            title=harm.is_none().then(|| badge.text.clone())
+            role=named.then_some("img")
+            aria-label=named.then(|| badge.name.clone())
+            title=(!named).then(|| badge.text.clone())
         >
             {badge.value}
         </span>
     };
-    match harm.zip(hovers) {
-        Some((kind, hovers)) => shown
-            .add_any_attr((hovers.of(kind).handlers(), hovers.card.closed_over()))
+    match hovers {
+        Some((own, card)) => shown
+            .add_any_attr((own.handlers(), card.closed_over()))
             .into_any(),
         None => shown.into_any(),
     }
