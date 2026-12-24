@@ -53,7 +53,7 @@ fn helper_candidates(state: &GameState, cards: &CardRegistry, helper: Investigat
     let Some(test) = state.current_skill_test() else {
         return Vec::new();
     };
-    if state.is_resolving_peril(test.investigator) {
+    if state.drew_resolving_peril_card(test.investigator) {
         return Vec::new();
     }
     commit_candidates(

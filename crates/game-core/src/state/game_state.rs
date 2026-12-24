@@ -1013,7 +1013,7 @@ impl GameState {
     /// the peril encounter is resolving."* Every peril card on the stack
     /// counts, not only the topmost drawn card: a card drawn inside a peril
     /// card's resolution doesn't end it. Commits are narrower, and ask
-    /// [`is_resolving_peril`](Self::is_resolving_peril) of the performer.
+    /// [`drew_resolving_peril_card`](Self::drew_resolving_peril_card) of the performer.
     #[must_use]
     pub fn is_barred_by_peril(&self, investigator: InvestigatorId) -> bool {
         self.peril_drawers().any(|drawer| drawer != investigator)
@@ -1022,7 +1022,7 @@ impl GameState {
     /// Whether `investigator` drew a card with peril that is still resolving,
     /// so nobody else may commit to a skill test they perform.
     #[must_use]
-    pub fn is_resolving_peril(&self, investigator: InvestigatorId) -> bool {
+    pub fn drew_resolving_peril_card(&self, investigator: InvestigatorId) -> bool {
         self.peril_drawers().any(|drawer| drawer == investigator)
     }
 

@@ -8,9 +8,9 @@
 //! investigator's skill test(s) while the peril encounter is resolving."*
 //!
 //! No implemented card has peril, so the encounter cards are probes, over the
-//! real corpus. Each comes as a pair, one with peril and one without, so a test
-//! that an investigator is offered nothing runs beside one on the same board
-//! where they are.
+//! real corpus. Each one drawn has a twin without peril, so a test that an
+//! investigator is offered nothing runs beside one on the same board where they
+//! are.
 //!
 //! The real cards, with their text (`data/arkhamdb-snapshot/pack/core/`):
 //! - Beat Cop 01018: *"\[fast\] Discard Beat Cop: Deal 1 damage to an enemy at
@@ -302,12 +302,6 @@ fn assert_nothing_offered(offers: &[Offer], to: InvestigatorId) {
     assert_eq!(offers_to(offers, to), Vec::<&Offer>::new());
 }
 
-/// `investigator`'s investigator card, Agnes Baker: where her reaction is
-/// offered.
-fn agnes(session: &TestSession, investigator: InvestigatorId) -> OptionTarget {
-    session.state().investigators[&investigator].card_anchor()
-}
-
 /// `investigator`'s Beat Cop, their Working a Hunch as a play, and their
 /// Unexpected Courage as a commit: what [`equipped`] can use in a skill test.
 fn uses_in_a_test(session: &TestSession, investigator: InvestigatorId) -> [OptionTarget; 3] {
@@ -316,7 +310,7 @@ fn uses_in_a_test(session: &TestSession, investigator: InvestigatorId) -> [Optio
         hand_index,
     };
     [
-        OptionTarget::CardInstance(session.state().in_play(investigator, beat_cop::CODE)),
+        session.state().card(investigator, beat_cop::CODE),
         hand_card(0),
         hand_card(1),
     ]
@@ -339,7 +333,7 @@ fn the_others_are_offered_nothing_in_a_peril_cards_test() {
 #[test]
 fn the_others_are_offered_no_reaction_to_what_a_peril_card_does() {
     let plain = roland_draws_in_mythos_beside([equipped(DAISY)], &[PLAIN_HORROR]);
-    let reaction = agnes(&plain, DAISY);
+    let reaction = plain.state().investigator_card(DAISY);
     let (offers, _) = pass_through(plain);
     assert_all_offered(&offers, DAISY, &[reaction]);
 
@@ -353,9 +347,11 @@ fn the_others_are_offered_no_reaction_to_what_a_peril_card_does() {
 /// for that whole effect (ADR 0021), by when the card has resolved.
 #[test]
 fn a_reaction_held_until_the_peril_card_has_resolved_is_offered() {
-    let (offers, session) = pass_through(roland_draws_beside_daisy(&[HORROR]));
-    assert_nothing_offered(&offers, DAISY);
-    assert_eq!(session.offered_at(&agnes(&session, DAISY)), 1);
+    let (_, session) = pass_through(roland_draws_beside_daisy(&[HORROR]));
+    assert_eq!(
+        session.offered_at(&session.state().investigator_card(DAISY)),
+        1
+    );
 }
 
 /// Peril bars the *other* players: the drawer plays, triggers and commits on
@@ -374,7 +370,7 @@ fn the_drawer_is_offered_everything_on_their_own_peril_card() {
         .at_encounter_draw([ROLAND])
         .session()
         .confirm();
-    let reaction = agnes(&session, ROLAND);
+    let reaction = session.state().investigator_card(ROLAND);
     assert_all_offered(&pass_through(session).0, ROLAND, &[reaction]);
 }
 
@@ -424,7 +420,7 @@ fn a_test_a_barred_investigator_performs_takes_commits() {
             .threat_area([FORCED_TEST]);
         let wendy = seat(WENDY.0).at(HERE).hand([unexpected_courage::CODE]);
         let session = roland_draws_in_mythos_beside([daisy.into(), wendy.into()], &[card]);
-        let beat_cop = OptionTarget::CardInstance(session.state().in_play(DAISY, beat_cop::CODE));
+        let beat_cop = session.state().card(DAISY, beat_cop::CODE);
 
         let (offers, _) = pass_through(session);
         assert_all_offered(&offers, DAISY, &[hand_card(DAISY)]);
