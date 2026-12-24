@@ -122,7 +122,7 @@ async fn serve(dev_auth: bool) -> Result<(), Box<dyn Error>> {
     tracing::info!(
         "eldritch server (build {}) listening on http://{}",
         protocol::build_id(),
-        config.bind
+        listener.local_addr()?
     );
 
     let providers = identity_providers(&config);
