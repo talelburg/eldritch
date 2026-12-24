@@ -799,14 +799,14 @@ fn drive_phase(cx: &mut Cx, outcome: EngineOutcome) -> EngineOutcome {
 }
 
 /// Entered by [`advance_phase_entry`] on the Upkeep→Mythos transition. Lays
-/// out the Rules Reference p.24 sub-steps as discrete named call
-/// sites so the rule structure is grep-able.
+/// out the sub-steps of `Appendix_II_Timing_and_Gameplay.md` as discrete named
+/// call sites so the rule structure is grep-able.
 fn mythos_phase(cx: &mut Cx) -> EngineOutcome {
     // 1.1 Round begins. Mythos phase begins.
     enter_round_position(cx, RoundPosition::MythosBegins);
-    //     Rules Reference p.24: "As this is the first framework event
-    //     of the round, it [1.1] also formalizes the beginning of a new
-    //     game round." The round-counter increment lives HERE (not in
+    //     `Appendix_II_Timing_and_Gameplay.md` 1.1: "As this is the first
+    //     framework event of the round, it also formalizes the beginning of a
+    //     new game round." The round-counter increment lives HERE (not in
     //     the transition) so the rule's round-begin point has explicit
     //     driver ownership, mirroring PhaseStarted(Mythos). Round 1 is
     //     bypassed: start_scenario sets round = 1 directly (Mythos
@@ -1115,8 +1115,8 @@ pub(super) fn mythos_phase_end(cx: &mut Cx) -> EngineOutcome {
     //     The PhaseEnded(Mythos) emit lives HERE rather than in
     //     the transition so step 1.5 has explicit ownership in the
     //     driver — mirror of step 1.1's PhaseStarted ownership in
-    //     mythos_phase. Rules Reference p.24: "This step formalizes
-    //     the end of the mythos phase."
+    //     mythos_phase. `Appendix_II_Timing_and_Gameplay.md` 1.5: "This step
+    //     formalizes the end of the mythos phase."
     cx.events.push(Event::PhaseEnded {
         phase: Phase::Mythos,
     });

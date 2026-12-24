@@ -317,10 +317,10 @@ pub struct Agenda {
     /// `Trigger::OnEvent` abilities through the card registry — the
     /// agenda owns its Forced effects like any other card.
     pub code: CardCode,
-    /// Total doom in play required to advance (Rules Reference p.24
-    /// step 1.3). Flat value only for now; per-investigator scaling
-    /// and `Objective –` overrides are deferred until a real
-    /// scenario needs them.
+    /// Total doom in play required to advance
+    /// (`Appendix_II_Timing_and_Gameplay.md` step 1.3). Flat value only for
+    /// now; per-investigator scaling and `Objective –` overrides are deferred
+    /// until a real scenario needs them.
     pub doom_threshold: u8,
     /// What the agenda has only while it is in play: its used limits and its
     /// doom. Required on the wire.

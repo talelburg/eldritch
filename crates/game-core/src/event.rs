@@ -866,15 +866,10 @@ pub enum Event {
         amount: u8,
     },
 
-    /// The agenda deck advanced: the agenda at `from` met its doom
-    /// threshold and the next agenda became current. Doom was reset to
-    /// 0. Not emitted when a *terminal* agenda is reached — that fires
-    /// [`ScenarioResolved`] instead.
-    ///
-    /// [`ScenarioResolved`]: Self::ScenarioResolved
+    /// The agenda at `from` is advancing, terminal or not. All doom in play is
+    /// removed after this, before its reverse resolves.
     AgendaAdvanced {
-        /// The `agenda_index` of the agenda that advanced (before the
-        /// cursor moved).
+        /// The `agenda_index` of the advancing agenda.
         from: usize,
     },
     /// The act deck advanced: the investigators spent the act at `from`'s
