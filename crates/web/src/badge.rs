@@ -19,7 +19,7 @@
 
 use card_dsl::dsl::HarmKind;
 use game_core::engine::HarmAmount;
-use game_core::state::{CardInPlay, UseKind};
+use game_core::state::{CardInPlay, Enemy, UseKind};
 use leptos::prelude::*;
 
 use crate::composition::{self, Row};
@@ -282,6 +282,19 @@ pub fn in_play_badges(inst: &CardInPlay, assigned: HarmAmount) -> Vec<Badge> {
         ])
         .flatten()
         .collect()
+}
+
+/// The badges for the live state on an enemy: the damage and the doom on it,
+/// each non-zero count a badge.
+#[must_use]
+pub fn enemy_badges(enemy: &Enemy) -> Vec<Badge> {
+    [
+        Badge::new(BadgeKind::Damage, enemy.damage),
+        Badge::new(BadgeKind::Doom, enemy.in_play.doom),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// `badges` laid over a card image, nothing for none.

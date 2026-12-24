@@ -4,15 +4,15 @@
 //! *and* live state, while its traits and text stay on the printed card — so
 //! they get a dedicated `EnemyCard` tile rather than reusing `Card` (which
 //! is built around registry lookup + a `CardInPlay`). On the board it is its
-//! card image, with its damage as a corner badge, falling back to a tile that
-//! shares the card CSS / chip vocabulary; its hover popover shows the image at
-//! native size, falling back to the whole card.
+//! card image, with its damage and doom as corner badges, falling back to a
+//! tile that shares the card CSS / chip vocabulary; its hover popover shows the
+//! image at native size, falling back to the whole card.
 
 use game_core::engine::OptionTarget;
 use game_core::state::Enemy;
 use leptos::prelude::*;
 
-use crate::badge::{self, Badge, BadgeKind, SlotHovers};
+use crate::badge::{self, SlotHovers};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover, TextPopover};
@@ -73,6 +73,10 @@ fn enemy_face(enemy: &Enemy) -> impl IntoView {
         .into_iter()
         .map(|s| view! { <span class="chip chip--enemy-stat">{s}</span> })
         .collect();
+    let doom = enemy.in_play.doom;
+    let doom = (doom > 0).then(|| {
+        view! { <span class="chip chip--live">{format!("doom {doom}")}</span> }
+    });
     let keyword_views: Vec<_> = enemy_keyword_chips(enemy)
         .into_iter()
         .map(|s| view! { <span class="chip chip--keyword">{s}</span> })
@@ -88,6 +92,7 @@ fn enemy_face(enemy: &Enemy) -> impl IntoView {
             <div class="card-text">{text_view}</div>
             <div class="card-footer enemy-stats">
                 {stat_views}
+                {doom}
                 {keyword_views}
             </div>
         </div>
@@ -95,11 +100,11 @@ fn enemy_face(enemy: &Enemy) -> impl IntoView {
 }
 
 /// One engaged enemy in its investigator's threat area, as its card image with
-/// the damage on it as a corner badge, and the image at native size in its
-/// hover popover. Exhausted, its slot is `.card-slot--exhausted`, turned as an
-/// exhausted card in play is. Its image falls back to a tile (its name, its
-/// fight, health and evade, and the damage on it) and the hover's to the whole
-/// card. The damage badge and the tile's stats open popovers of their own in
+/// the damage and doom on it as corner badges, and the image at native size in
+/// its hover popover. Exhausted, its slot is `.card-slot--exhausted`, turned as
+/// an exhausted card in play is. Its image falls back to a tile (its name, its
+/// fight, health and evade, and the damage and doom on it) and the hover's to
+/// the whole card. The damage badge and the tile's stats open popovers of their own in
 /// its place, rendered in the slot, outside the turned image and the faded
 /// tile. The slot glows and opens a context menu of its offered actions
 /// (Fight / Evade) when the live prompt anchors any to it.
@@ -119,14 +124,16 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
     let face = enemy.clone();
     let tile_class = card::exhaustible_class("tile card--enemy", enemy.exhausted);
     let image = CardImage::front(&enemy.code);
-    let badge = Badge::new(BadgeKind::Damage, enemy.damage);
+    let badges = badge::enemy_badges(&enemy);
     let stats = format!(
         "{}\u{b7}{}\u{b7}{}",
         enemy.fight, enemy.max_health, enemy.evade
     );
-    let damage = (enemy.damage > 0).then(|| {
-        view! { <span class="chip chip--live">{format!("{} damage", enemy.damage)}</span> }
-    });
+    // What its badges say, in the order they are given.
+    let live: Vec<_> = badges
+        .iter()
+        .map(|badge| view! { <span class="chip chip--live">{badge.text().to_string()}</span> })
+        .collect();
     let tile = view! {
         <div class=tile_class>
             <div class="tile-head">
@@ -142,15 +149,12 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
                     {stats}
                 </span>
                 {enemy.exhausted.then(|| view! { <span class="tile-exhausted">"Exhausted"</span> })}
-                {damage}
+                {live}
             </div>
         </div>
     };
-    let badges = {
-        let badge = badge.clone();
-        move || badge.clone().into_iter().collect()
-    };
-    let in_slot = image.view_with_badges(Frame::Slot, badge.clone(), Some(hovers), tile);
+    let in_slot = image.view_with_badges(Frame::Slot, badges.clone(), Some(hovers), tile);
+    let on_large = badges.clone();
     view! {
         <div
             class="card-slot"
@@ -160,9 +164,9 @@ pub fn EnemyCard(enemy: Enemy) -> impl IntoView {
         >
             {in_slot}
             <Popover hover=hover>
-                {image.view_with_badges(Frame::Hover, badge.clone(), None, enemy_face(&face))}
+                {image.view_with_badges(Frame::Hover, on_large.clone(), None, enemy_face(&face))}
             </Popover>
-            {badge::badge_popovers(badges, hovers)}
+            {badge::badge_popovers(move || badges.clone(), hovers)}
             <TextPopover hover=stats_hover text={STATS_IN_WORDS}/>
             {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </div>

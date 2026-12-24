@@ -3,8 +3,8 @@
 //! square marker whose background is a crop of its card image, named for the
 //! card. A hidden probe `<img>` carries the same URL; when it fails, the marker
 //! falls back to the text token. Hovering a marker shows the whole card
-//! image, and an enemy's marker shows its damage as a badge and its exhaustion
-//! as a class.
+//! image, and an enemy's marker shows its damage and its doom as badges and its
+//! exhaustion as a class.
 //!
 //! The image base is the tests' stub, a blank image that always loads: these
 //! tests assert the probe's `src` and `alt`, and fire `error` themselves. Real corpus
@@ -155,6 +155,39 @@ async fn an_enemy_marker_shows_its_damage_and_exhaustion() {
     );
     let transform = common::computed(&marker(&root, ".enemy-token"), "transform");
     assert_ne!(transform, "none", "an exhausted marker is turned");
+}
+
+/// The doom on an enemy is a badge as well as its damage, and reads in the text
+/// token once the image fails.
+#[wasm_bindgen_test]
+async fn an_enemy_marker_shows_its_doom_as_a_badge_and_in_its_text() {
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(STUDY).as_card("01111"))
+        .with_seat(seat(1).as_card("01001").at(STUDY))
+        .with_enemy(enemy(100).as_card("01116").at(STUDY).damage(2).doom(1))
+        .build();
+    let root = mount_on(state).await;
+    let marker = marker(&root, ".enemy-token");
+    assert_eq!(common::texts_in(&marker, ".corner-badge--damage"), ["2"]);
+    assert_eq!(common::texts_in(&marker, ".corner-badge--doom"), ["1"]);
+
+    common::fail_image(&common::one(&marker, "img")).await;
+    let token = common::one(&marker, ".card-image-fallback");
+    assert!(common::shown(&token), "the text token stands in");
+    assert_eq!(
+        token.text_content().as_deref(),
+        Some("Ghoul Priest health 2/5 doom 1")
+    );
+}
+
+#[wasm_bindgen_test]
+async fn an_enemy_marker_without_doom_shows_none() {
+    let root = mount_on(two_at_the_study()).await;
+    let marker = marker(&root, ".enemy-token");
+    assert!(common::absent(&marker, ".corner-badge--doom"));
+    let token = common::text_of(&marker, ".card-image-fallback");
+    assert_eq!(token, "Ghoul Priest health 0/5");
 }
 
 #[wasm_bindgen_test]
