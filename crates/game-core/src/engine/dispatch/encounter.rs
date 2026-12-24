@@ -186,9 +186,8 @@ fn resolve_card_in_chain(
 }
 
 /// Have `investigator` draw the top card of the encounter deck at `chain`'s
-/// place in its chain, and push its resolution, as [`resolve_encounter_card`]
-/// does.
-/// The draw of the Mythos phase and of a surge.
+/// place in its chain, and push its resolution: the draw of the Mythos phase
+/// and of a surge.
 ///
 /// With the encounter deck and its discard both empty, a state no rule defines,
 /// nothing is drawn and nothing is pushed.
@@ -202,12 +201,34 @@ fn draw_encounter_card(
     investigator: InvestigatorId,
     chain: SurgeChain,
 ) -> EngineOutcome {
-    let Some(code) = draw_encounter_top(cx) else {
-        return EngineOutcome::Done;
-    };
+    match draw_encounter_top(cx) {
+        Some(code) => resolve_deck_card_in_chain(cx, investigator, code, chain),
+        None => EngineOutcome::Done,
+    }
+}
+
+/// [`resolve_encounter_card`] for a card drawn from the encounter deck or its
+/// discard pile, by code: the draw effect's and a native's
+/// ([`NativeCx::resolve_encounter_card`](crate::engine::NativeCx::resolve_encounter_card)).
+/// `Rejected` for a code the card registry doesn't know.
+pub(crate) fn resolve_encounter_deck_card(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: CardCode,
+) -> EngineOutcome {
+    resolve_deck_card_in_chain(cx, investigator, code, SurgeChain::START)
+}
+
+/// [`resolve_encounter_deck_card`] for a card at `chain`'s place in its chain.
+fn resolve_deck_card_in_chain(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    code: CardCode,
+    chain: SurgeChain,
+) -> EngineOutcome {
     let Some(metadata) = cx.cards.metadata_for(&code) else {
         return EngineOutcome::Rejected {
-            reason: format!("draw_encounter_card: unknown card code: {code:?}").into(),
+            reason: format!("resolve_encounter_card: unknown card code: {code:?}").into(),
         };
     };
     resolve_card_in_chain(
@@ -749,8 +770,7 @@ pub(crate) fn reshuffle_encounter_discard(cx: &mut Cx) {
 /// the deck and the discard are empty, a state no rule defines: the
 /// Rules Reference covers only the empty deck ("shuffle the encounter
 /// discard pile back into the encounter deck"). Every caller then draws
-/// nothing. A card-local native reaches it as
-/// [`NativeCx::draw_encounter_top`](crate::engine::NativeCx::draw_encounter_top).
+/// nothing.
 pub(crate) fn draw_encounter_top(cx: &mut Cx) -> Option<CardCode> {
     if cx.state.encounter_deck.is_empty() {
         if cx.state.encounter_discard.is_empty() {

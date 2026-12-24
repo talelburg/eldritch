@@ -4,10 +4,11 @@
 //!
 //! The engine anchors each offered card by its position, and the prompt by
 //! the area the choice is made among (ADR 0011), one of the [`CardArea`]s: the
-//! searched top N of a deck, a whole deck being searched, the top N of a deck
-//! or of the encounter deck being looked at, or a discard pile. This module
-//! reads the cards at the area [`CardArea::of`] names from the client's own
-//! state. It never parses the prompt's text or an option's label.
+//! searched top N of a deck, a whole deck being searched, the encounter deck and
+//! discard pile being searched together, the top N of a deck or of the encounter
+//! deck being looked at, or a discard pile. This module reads the cards at the
+//! area [`CardArea::of`] names from the client's own state. It never parses the
+//! prompt's text or an option's label.
 //!
 //! The modal is the **sole** surface for the choice, as the decision modal is
 //! for a decision: while it is up, the prompt strip renders neither the prompt
@@ -15,7 +16,8 @@
 //!
 //! The verb on each offered card's button comes from the area: Draw for a
 //! search, Take for a discard pile, and Place next for looked-at cards, whose
-//! cards already placed are shown apart in a row labelled "top".
+//! cards already placed are shown apart in a row labelled "top". A search of two
+//! piles shows each pile's offered cards in a row labelled with the pile.
 //!
 //! [`live_card_modal`] and [`CardAreaExt`] are pure and native-tested.
 
@@ -24,7 +26,7 @@ use game_core::action::InputResponse;
 use game_core::engine::{InputRequest, OptionId};
 use game_core::state::{GameState, InvestigatorId};
 use leptos::prelude::*;
-use protocol::card_area::CardArea;
+use protocol::card_area::{CardArea, CardPosition};
 
 use crate::card;
 use crate::controls;
@@ -34,7 +36,8 @@ use crate::store::{self, ClientState};
 /// What clicking an offered card does, as its button names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verb {
-    /// Take the searched card into hand.
+    /// Draw the searched card: into hand, or from the encounter deck or
+    /// discard pile to resolve.
     Draw,
     /// Put the looked-at card next on top of the deck, under those placed
     /// already.
@@ -83,7 +86,9 @@ pub trait CardAreaExt {
 impl CardAreaExt for CardArea {
     fn verb(self) -> Verb {
         match self {
-            CardArea::SearchedTopOfDeck { .. } | CardArea::SearchedDeck(_) => Verb::Draw,
+            CardArea::SearchedTopOfDeck { .. }
+            | CardArea::SearchedDeck(_)
+            | CardArea::SearchedEncounterDeckAndDiscard => Verb::Draw,
             CardArea::LookedAtTopOfDeck { .. } | CardArea::LookedAtTopOfEncounterDeck { .. } => {
                 Verb::PlaceNext
             }
@@ -100,7 +105,12 @@ impl CardAreaExt for CardArea {
     }
 
     fn collapses_others(self) -> bool {
-        matches!(self, CardArea::SearchedDeck(_) | CardArea::DiscardPile(_))
+        matches!(
+            self,
+            CardArea::SearchedDeck(_)
+                | CardArea::SearchedEncounterDeckAndDiscard
+                | CardArea::DiscardPile(_)
+        )
     }
 
     fn places_others(self) -> bool {
@@ -112,9 +122,8 @@ impl CardAreaExt for CardArea {
 }
 
 /// `area`'s cards in `game`, top first, each with its position as an
-/// anchor names it: from the top of a deck, from the bottom of a discard
-/// pile.
-fn slots(area: CardArea, game: &GameState) -> Vec<(usize, CardCode)> {
+/// anchor names it. The encounter deck's come before its discard pile's.
+fn slots(area: CardArea, game: &GameState) -> Vec<(CardPosition, CardCode)> {
     let player = |investigator: InvestigatorId| game.investigators.get(&investigator);
     match area {
         CardArea::SearchedTopOfDeck {
@@ -125,21 +134,50 @@ fn slots(area: CardArea, game: &GameState) -> Vec<(usize, CardCode)> {
             investigator,
             count,
         } => player(investigator).map_or_else(Vec::new, |inv| {
-            inv.deck.iter().take(count).cloned().enumerate().collect()
+            from_the_top(&inv.deck).take(count).collect()
         }),
-        CardArea::SearchedDeck(investigator) => player(investigator).map_or_else(Vec::new, |inv| {
-            inv.deck.iter().cloned().enumerate().collect()
-        }),
-        CardArea::LookedAtTopOfEncounterDeck { count } => game
-            .encounter_deck
-            .iter()
-            .take(count)
-            .cloned()
-            .enumerate()
+        CardArea::SearchedDeck(investigator) => {
+            player(investigator).map_or_else(Vec::new, |inv| from_the_top(&inv.deck).collect())
+        }
+        CardArea::LookedAtTopOfEncounterDeck { count } => {
+            from_the_top(&game.encounter_deck).take(count).collect()
+        }
+        CardArea::SearchedEncounterDeckAndDiscard => from_the_top(&game.encounter_deck)
+            .chain(discarded_last_first(&game.encounter_discard))
             .collect(),
-        CardArea::DiscardPile(investigator) => player(investigator).map_or_else(Vec::new, |inv| {
-            inv.discard.iter().cloned().enumerate().rev().collect()
-        }),
+        CardArea::DiscardPile(investigator) => player(investigator)
+            .map_or_else(Vec::new, |inv| discarded_last_first(&inv.discard).collect()),
+    }
+}
+
+/// A deck's cards, top first, each with its position.
+fn from_the_top<'a>(
+    deck: impl IntoIterator<Item = &'a CardCode> + 'a,
+) -> impl Iterator<Item = (CardPosition, CardCode)> + 'a {
+    deck.into_iter()
+        .enumerate()
+        .map(|(index, code)| (CardPosition::InDeck(index), code.clone()))
+}
+
+/// A discard pile's cards, top first, each with its position.
+fn discarded_last_first(pile: &[CardCode]) -> impl Iterator<Item = (CardPosition, CardCode)> + '_ {
+    pile.iter()
+        .enumerate()
+        .rev()
+        .map(|(index, code)| (CardPosition::InDiscard(index), code.clone()))
+}
+
+/// The label of the row a card at `position` in `area` is shown in: its pile's
+/// name when the area spans two, `None` when it is one pile.
+fn row_label(area: CardArea, position: CardPosition) -> Option<&'static str> {
+    match (area, position) {
+        (CardArea::SearchedEncounterDeckAndDiscard, CardPosition::InDeck(_)) => {
+            Some("Encounter deck")
+        }
+        (CardArea::SearchedEncounterDeckAndDiscard, CardPosition::InDiscard(_)) => {
+            Some("Discard pile")
+        }
+        _ => None,
     }
 }
 
@@ -154,6 +192,15 @@ pub struct ModalCard {
     pub option: Option<OptionId>,
 }
 
+/// One row of the cards laid out in the modal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModalRow {
+    /// The pile its cards are in, when the area spans two; `None` otherwise.
+    pub label: Option<&'static str>,
+    /// Its cards, top first.
+    pub cards: Vec<ModalCard>,
+}
+
 /// The live card choice, as the answering account's modal shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardModal {
@@ -163,8 +210,9 @@ pub struct CardModal {
     pub area: CardArea,
     /// The cards laid out in the modal, in the area's order: every offered
     /// card, and for an area that neither collapses nor places, the cards
-    /// passed over too.
-    pub shown: Vec<ModalCard>,
+    /// passed over too. One row, or one for each pile of an area spanning two;
+    /// a pile with no card to lay out has none.
+    pub shown: Vec<ModalRow>,
     /// The cards placed so far, top first, shown apart in a row labelled
     /// "top". Empty but for an area that places its cards (Scrying).
     pub placed: Vec<CardCode>,
@@ -194,16 +242,16 @@ impl CardModal {
             CardArea::DiscardPile(_)
             | CardArea::LookedAtTopOfDeck { .. }
             | CardArea::LookedAtTopOfEncounterDeck { .. } => others,
-            CardArea::SearchedTopOfDeck { .. } | CardArea::SearchedDeck(_) => {
-                format!("{others} searched")
-            }
+            CardArea::SearchedTopOfDeck { .. }
+            | CardArea::SearchedDeck(_)
+            | CardArea::SearchedEncounterDeckAndDiscard => format!("{others} searched"),
         })
     }
 }
 
 /// The option of `request` that takes the card at `position` in `area`, if
 /// one does.
-fn option_at(request: &InputRequest, area: CardArea, position: usize) -> Option<OptionId> {
+fn option_at(request: &InputRequest, area: CardArea, position: CardPosition) -> Option<OptionId> {
     request
         .options
         .iter()
@@ -225,14 +273,24 @@ fn live_request(state: &ClientState) -> Option<(InputRequest, CardArea)> {
 pub fn live_card_modal(state: &ClientState) -> Option<CardModal> {
     let (request, area) = live_request(state)?;
     let game = state.game.as_ref()?;
-    let mut shown = Vec::new();
+    let mut shown: Vec<ModalRow> = Vec::new();
     let mut placed = Vec::new();
     let mut collapsed = Vec::new();
     for (position, code) in slots(area, game) {
         match option_at(&request, area, position) {
             None if area.collapses_others() => collapsed.push(code),
             None if area.places_others() => placed.push(code),
-            option => shown.push(ModalCard { code, option }),
+            option => {
+                let label = row_label(area, position);
+                let card = ModalCard { code, option };
+                match shown.last_mut() {
+                    Some(row) if row.label == label => row.cards.push(card),
+                    _ => shown.push(ModalRow {
+                        label,
+                        cards: vec![card],
+                    }),
+                }
+            }
         }
     }
     Some(CardModal {
@@ -298,22 +356,16 @@ pub fn CardModalView() -> impl IntoView {
             let shown: Vec<_> = modal
                 .shown
                 .into_iter()
-                .map(|ModalCard { code, option }| {
-                    let button = option.map(|id| {
-                        view! {
-                            <button
-                                class="card-modal-verb"
-                                on:click=move |_| controls::submit(InputResponse::PickSingle(id))
-                            >
-                                {verb}
-                            </button>
-                        }
-                    });
+                .map(|ModalRow { label, cards }| {
+                    let label = label
+                        .map(|label| view! { <p class="card-modal-row-label">{label}</p> });
+                    let cards: Vec<_> = cards
+                        .into_iter()
+                        .map(|card| modal_card_view(card, verb))
+                        .collect();
                     view! {
-                        <div class="card-modal-card">
-                            {card::whole_card_image(code)}
-                            {button}
-                        </div>
+                        {label}
+                        <div class="card-modal-row">{cards}</div>
                     }
                 })
                 .collect();
@@ -342,12 +394,33 @@ pub fn CardModalView() -> impl IntoView {
                 >
                     <p class="card-modal-prompt">{modal.prompt}</p>
                     {placed}
-                    <div class="card-modal-row">{shown}</div>
+                    {shown}
                     {collapsed}
                 </section>
             }
             .into_any()
         }}
+    }
+}
+
+/// A card laid out in the modal, with its `verb` button under it when it is
+/// offered.
+fn modal_card_view(ModalCard { code, option }: ModalCard, verb: &'static str) -> impl IntoView {
+    let button = option.map(|id| {
+        view! {
+            <button
+                class="card-modal-verb"
+                on:click=move |_| controls::submit(InputResponse::PickSingle(id))
+            >
+                {verb}
+            </button>
+        }
+    });
+    view! {
+        <div class="card-modal-card">
+            {card::whole_card_image(code)}
+            {button}
+        </div>
     }
 }
 

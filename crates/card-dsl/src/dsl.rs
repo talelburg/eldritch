@@ -2223,6 +2223,7 @@ impl Effect {
             | Effect::BoostAttackDamage(_)
             | Effect::DiscoverAdditionalClues(_)
             | Effect::SearchDeck { .. }
+            | Effect::DrawEncounterCard { .. }
             | Effect::AttachSelfToLocation
             | Effect::TakeControl { .. }
             | Effect::GainAdditionalAction { .. }
@@ -2724,6 +2725,15 @@ pub enum Effect {
         /// Which cards are eligible. `None` matches every card.
         filter: Option<CardFilter>,
     },
+    /// **Draw an encounter card**, which the controller draws and resolves in
+    /// full: it is revealed, its Revelation resolves, and it is discarded or
+    /// spawned, before the next step of an enclosing [`Seq`](Self::Seq).
+    ///
+    /// With no card to draw, it draws nothing.
+    DrawEncounterCard {
+        /// Where the card is drawn from.
+        source: EncounterDrawSource,
+    },
     /// The currently-playing event attaches itself to its controller's current
     /// location (Barricade 01038): take the card off the frame driving its play
     /// and re-home that same card into the location's attachment zone, instead of
@@ -3101,12 +3111,31 @@ pub enum SearchScope {
     EntireDeck,
 }
 
+/// Where an [`Effect::DrawEncounterCard`] draws its card from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EncounterDrawSource {
+    /// The top of the encounter deck (Drawn to the Flame 01064), the encounter
+    /// discard pile shuffled back in first if the deck is empty.
+    TopOfDeck,
+    /// A search of the encounter deck and the encounter discard pile for a
+    /// card that passes the filter (Mysterious Chanting 01171).
+    ///
+    /// The controller picks among the eligible cards, each different one
+    /// offered once per pile, and must take one if there is any. The encounter
+    /// deck is shuffled when the search is over, found or not, and before the
+    /// card found resolves. `glossary/Search.md`: *"a player is obligated to
+    /// find the object of the search should one or more eligible options be
+    /// found within the searched area"* and *"If an effect searches an entire
+    /// deck, the deck must be shuffled upon completion of the search."*
+    SearchDeckAndDiscard(CardFilter),
+}
+
 /// A predicate on a printed card: an optional trait, an optional card type, and
 /// whether weaknesses are excluded.
 ///
 /// Every narrowing set must hold; an empty filter matches every card. Used by
-/// [`Effect::SearchDeck`] and by the card-reading [`EventPattern`]s. `trait_`
-/// is owned (the [`Effect`] enum is serde-serializable, so no borrowed
+/// [`Effect::SearchDeck`], by an [`EncounterDrawSource`] and by the card-reading
+/// [`EventPattern`]s. `trait_` is owned (the [`Effect`] enum is serde-serializable, so no borrowed
 /// `&'static str`).
 ///
 /// Build one from a generated trait constant with the constructors, e.g.
@@ -4404,6 +4433,23 @@ pub fn search_deck(
         target,
         scope,
         filter,
+    }
+}
+
+/// Build an [`Effect::DrawEncounterCard`] from the top of the encounter deck.
+#[must_use]
+pub fn draw_top_encounter_card() -> Effect {
+    Effect::DrawEncounterCard {
+        source: EncounterDrawSource::TopOfDeck,
+    }
+}
+
+/// Build an [`Effect::DrawEncounterCard`] that searches the encounter deck and
+/// discard pile for a card passing `filter`.
+#[must_use]
+pub fn search_for_encounter_card(filter: CardFilter) -> Effect {
+    Effect::DrawEncounterCard {
+        source: EncounterDrawSource::SearchDeckAndDiscard(filter),
     }
 }
 

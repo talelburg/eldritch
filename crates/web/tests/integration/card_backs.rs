@@ -118,8 +118,18 @@ async fn an_encounter_card_face_down_in_a_choice_shows_the_encounter_card_back()
 /// back standing for it.
 #[wasm_bindgen_test]
 async fn a_searched_deck_shows_the_player_card_back() {
-    let cards = choice_row(RowCards::Deck).await;
+    let cards = choice_row(RowCards::Deck(CardBack::Player)).await;
     let back = common::one(&cards, ".deck-back");
 
     assert_eq!(back_image(&back), "back_player.webp");
+}
+
+/// Mysterious Chanting 01171 searches the encounter deck: the row shows one
+/// encounter back standing for it.
+#[wasm_bindgen_test]
+async fn the_searched_encounter_deck_shows_the_encounter_card_back() {
+    let cards = choice_row(RowCards::Deck(CardBack::Encounter)).await;
+    let back = common::one(&cards, ".deck-back");
+
+    assert_eq!(back_image(&back), "back_encounter.webp");
 }

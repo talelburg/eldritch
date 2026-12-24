@@ -7,7 +7,9 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
-use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, UseKind};
+use game_core::state::{
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, UseKind,
+};
 use game_core::test_support::{
     self, location, seat, uses, BoardLookup as _, Printed, Seat, TestSession,
 };
@@ -38,6 +40,9 @@ const ANCIENT_EVILS: &str = "01166";
 const CRYPT_CHILL: &str = "01167";
 const OBSCURING_FOG: &str = "01168";
 const ROTTING_REMAINS: &str = "01163";
+const MYSTERIOUS_CHANTING: &str = "01171";
+const ACOLYTE: &str = "01169";
+const WIZARD_OF_THE_ORDER: &str = "01170";
 
 /// Roland at `HERE` with `deck`, top first.
 fn roland(deck: &[&str]) -> Seat<Printed> {
@@ -383,4 +388,93 @@ async fn scrying_the_encounter_deck_shows_encounter_cards_by_name_and_text() {
         h.state().encounter_deck.iter().cloned().collect::<Vec<_>>(),
         [CRYPT_CHILL, OBSCURING_FOG, ANCIENT_EVILS, ROTTING_REMAINS].map(CardCode::new),
     );
+}
+
+/// Mysterious Chanting 01171: *"If there are no \[\[Cultist\]\] enemies in
+/// play, search the encounter deck and discard pile for a \[\[Cultist\]\] enemy
+/// and draw it."* Each pile's Cultists are under its name, the rest of both
+/// folds under one count, and Draw on the discarded Acolyte draws that one.
+#[wasm_bindgen_test]
+async fn mysterious_chanting_shows_each_piles_cultists_in_a_row_under_its_name() {
+    let session = table(roland(&[GUTS]))
+        // Empty, so the Acolyte has somewhere to spawn.
+        .with_location(location(LocationId(11)))
+        .with_phase(Phase::Mythos)
+        .with_phase_anchor(MythosPhaseFrame {
+            resume: MythosResume::AfterDraws,
+        })
+        .with_mythos_draw_remaining([INV])
+        .with_encounter_deck([
+            MYSTERIOUS_CHANTING,
+            ACOLYTE,
+            ANCIENT_EVILS,
+            WIZARD_OF_THE_ORDER,
+            ACOLYTE,
+        ])
+        .with_encounter_discard([ACOLYTE, CRYPT_CHILL])
+        .session()
+        .confirm();
+    let mut h = mount(session).await;
+
+    let labels = h
+        .board
+        .root
+        .query_selector_all(".card-modal > .card-modal-row-label")
+        .expect("query");
+    let rows: Vec<(String, Vec<String>)> = (0..labels.length())
+        .filter_map(|i| labels.item(i)?.dyn_into::<Element>().ok())
+        .map(|label| {
+            let row = label.next_element_sibling().expect("a row under its label");
+            (
+                label.text_content().unwrap_or_default(),
+                common::texts_in(&row, ".card-name"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "Encounter deck".to_owned(),
+                common::names(&["Acolyte", "Wizard of the Order"])
+            ),
+            ("Discard pile".to_owned(), common::names(&["Acolyte"])),
+        ],
+    );
+    assert_eq!(
+        common::offered(&h.board.root),
+        ["Acolyte", "Wizard of the Order", "Acolyte"]
+            .map(|name| (name.to_owned(), "Draw".to_owned())),
+    );
+    assert_eq!(
+        common::text_of(&h.board.root, ".card-modal-others > summary"),
+        "3 other cards searched",
+    );
+    assert_eq!(
+        common::texts_in(&h.board.root, ".card-modal-others .card-name"),
+        common::names(&["Ancient Evils", "Acolyte", "Crypt Chill"]),
+    );
+    assert!(h.absent(".prompt-strip .strip-option") && h.absent(".prompt-strip .prompt"));
+
+    let draws = h
+        .board
+        .root
+        .query_selector_all(".card-modal .card-modal-verb")
+        .expect("query");
+    common::click(
+        &draws
+            .item(2)
+            .and_then(|n| n.dyn_into::<Element>().ok())
+            .expect("a third Draw"),
+    );
+    h.pump().await;
+
+    assert!(h.absent(".card-modal"), "answering closes the modal");
+    let state = h.state();
+    assert_eq!(state.sole_enemy().code, CardCode::new(ACOLYTE));
+    assert_eq!(
+        state.encounter_discard,
+        [CRYPT_CHILL, MYSTERIOUS_CHANTING].map(CardCode::new),
+    );
+    assert_eq!(state.encounter_deck.len(), 4, "the deck keeps its cards");
 }

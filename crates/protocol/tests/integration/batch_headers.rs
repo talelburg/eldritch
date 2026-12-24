@@ -21,14 +21,18 @@
 //! - **Amnesia 01096**, *"Choose and discard all but 1 card from your hand."*,
 //!   drawn with **The Necronomicon 01009** and **Paranoia 01097**, two
 //!   weaknesses for it to choose between.
+//! - **Mysterious Chanting 01171**, *"If there are no \[\[Cultist\]\] enemies in
+//!   play, search the encounter deck and discard pile for a \[\[Cultist\]\]
+//!   enemy and draw it."*, and **Acolyte 01169**, a Cultist enemy in each pile
+//!   for it to find.
 //! - **Beat Cop 01018**, 2 health and 2 sanity, to share an attack with.
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, InvestigatorTarget};
 use cards::impls::{
-    amnesia, ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass, medical_texts,
-    old_book_of_lore, overpower, paranoia, perception, research_librarian, rise_of_the_ghouls,
-    roland_banks, the_necronomicon,
+    acolyte, amnesia, ancient_evils, beat_cop, cover_up, deduction, guts, magnifying_glass,
+    medical_texts, mysterious_chanting, old_book_of_lore, overpower, paranoia, perception,
+    research_librarian, rise_of_the_ghouls, roland_banks, the_necronomicon,
 };
 use cards::TEST_REGISTRIES;
 use game_core::action::{InputResponse, PlayerAction};
@@ -36,8 +40,9 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{HarmAmount, OptionId, OptionTarget};
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, DeckIndex, EnemyId, FastWindowKind, GameStateBuilder, InvestigatorId,
-    LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame, UpkeepResume,
+    ChaosBag, ChaosToken, DeckIndex, DiscardIndex, EnemyId, FastWindowKind, GameStateBuilder,
+    InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, PhaseStep, UpkeepPhaseFrame,
+    UpkeepResume,
 };
 use game_core::test_support::{self, enemy, location, seat, BoardLookup as _, TestSession};
 use protocol::event_log::{Answered, AnsweredShare, MultiPick};
@@ -214,6 +219,53 @@ fn a_pick_from_a_searched_deck_is_headed_hidden() {
             hidden: true,
         }
     );
+}
+
+/// [`INV`] has drawn Mysterious Chanting 01171 with no Cultist in play, and
+/// picks an Acolyte 01169 from the encounter deck or from its discard pile.
+#[test]
+fn a_pick_from_the_searched_encounter_piles_is_headed_hidden() {
+    let searching = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE))
+        .with_seat(seat(1).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_phase(Phase::Mythos)
+        .with_phase_anchor(MythosPhaseFrame {
+            resume: MythosResume::AfterDraws,
+        })
+        .with_mythos_draw_remaining([INV, INV2])
+        .with_encounter_deck([
+            mysterious_chanting::CODE,
+            ancient_evils::CODE,
+            acolyte::CODE,
+        ])
+        .with_encounter_discard([acolyte::CODE])
+        .session()
+        .confirm();
+
+    for acolyte in [
+        OptionTarget::EncounterDeckCard {
+            index: DeckIndex(1),
+        },
+        OptionTarget::EncounterDiscardCard {
+            index: DiscardIndex(0),
+        },
+    ] {
+        let mut live = live_at(&searching);
+        let picked = options_at(&live, std::slice::from_ref(&acolyte));
+
+        let applied = answer(&mut live, TAL, InputResponse::PickSingle(picked[0]));
+
+        assert_eq!(
+            applied.what,
+            Answered::Pick {
+                label: "Acolyte".into(),
+                hidden: true,
+            },
+            "{acolyte:?}"
+        );
+    }
 }
 
 /// [`INV`] has drawn Amnesia 01096, The Necronomicon 01009 and Paranoia 01097

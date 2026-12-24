@@ -105,6 +105,7 @@ mod medical_texts;
 mod mind_over_matter;
 mod mob_enforcer;
 mod mock_over_corpus;
+mod mysterious_chanting;
 mod mythos_phase;
 mod mythos_phase_probes;
 mod nested_sequences;

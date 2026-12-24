@@ -16,6 +16,9 @@
 //! - Ward of Protection 01065: *"Fast. Play when you draw a non-weakness
 //!   treachery card. Cancel that card's revelation effect. Then, take 1
 //!   horror."*
+//! - Mysterious Chanting 01171: *"… If there are no \[\[Cultist\]\] enemies in
+//!   play, search the encounter deck and discard pile for a \[\[Cultist\]\]
+//!   enemy and draw it. Shuffle the encounter deck."*
 //! - Paranoia 01097, a weakness: *"**Revelation** - Discard all your
 //!   resources."*
 //!
@@ -44,7 +47,8 @@ use card_dsl::card_data::{
     WeaknessKind,
 };
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
-use cards::impls::{drawn_to_the_flame, paranoia, ward_of_protection};
+use cards::generated::traits::CULTIST;
+use cards::impls::{drawn_to_the_flame, mysterious_chanting, paranoia, ward_of_protection};
 use cards::TEST_REGISTRY;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
@@ -85,7 +89,7 @@ const PROBE_CHOICE_TREACHERY: &str = "_mpp_choice_treachery";
 /// Probe: the surge treachery as a weakness, for a player's deck.
 const PROBE_SURGE_WEAKNESS: &str = "_mpp_surge_weakness";
 
-/// Probe: an enemy with surge that spawns at any empty location.
+/// Probe: a Cultist enemy with surge that spawns at any empty location.
 const PROBE_SURGE_ENEMY: &str = "_mpp_surge_enemy";
 
 /// Probe: a treachery with surge whose Revelation deals its drawer 8 damage, a
@@ -122,7 +126,7 @@ fn treachery_metadata(code: &str, name: &str, text: &str, surge: bool) -> CardMe
 
 /// [`PROBE_SURGE_ENEMY`]'s metadata.
 fn surge_enemy_metadata() -> CardMetadata {
-    test_support::test_card_metadata(
+    let mut metadata = test_support::test_card_metadata(
         PROBE_SURGE_ENEMY,
         "Probe Surge Enemy",
         CardKind::Enemy {
@@ -142,7 +146,9 @@ fn surge_enemy_metadata() -> CardMetadata {
             prey: Prey::Default,
             quantity: 1,
         },
-    )
+    );
+    metadata.traits = vec![CULTIST.to_owned()];
+    metadata
 }
 
 /// Has the controller draw the top card of the encounter deck, then places 1
@@ -535,6 +541,41 @@ fn drawn_to_the_flame_resolves_the_surge_draw_before_discovering_clues() {
         Event::CardRevealed { code, .. } if code.as_str() == PROBE_TREACHERY,
         Event::CardDiscarded { code, .. } if code.as_str() == PROBE_TREACHERY,
         Event::CluePlaced { investigator, count: 2 } if *investigator == INV1,
+    );
+}
+
+/// An enemy found by a search is drawn like any other card, so its surge draws
+/// from the deck the search has shuffled. Mysterious Chanting, still resolving
+/// beneath, is disposed of last.
+#[test]
+fn a_surging_enemy_a_search_finds_makes_its_drawer_draw_again() {
+    const ATTIC: LocationId = LocationId(11);
+    let session = drawing(
+        [seat(1)],
+        &[
+            mysterious_chanting::CODE.as_str(),
+            PROBE_TREACHERY,
+            PROBE_SURGE_ENEMY,
+        ],
+    )
+    .with_location(test_support::location(ATTIC))
+    .session()
+    .confirm();
+
+    session.assert_at_turn_menu(INV1);
+    assert_eq!(
+        revealed(&session),
+        [
+            (INV1, mysterious_chanting::CODE.as_str()),
+            (INV1, PROBE_SURGE_ENEMY),
+            (INV1, PROBE_TREACHERY),
+        ]
+    );
+    let state = session.state();
+    assert_eq!(state.sole_enemy().current_location, Some(ATTIC));
+    assert_eq!(
+        state.encounter_discard,
+        [PROBE_TREACHERY.into(), mysterious_chanting::CODE]
     );
 }
 

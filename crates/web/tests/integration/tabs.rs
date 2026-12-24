@@ -7,8 +7,12 @@
 
 use card_dsl::card_data::CardCode;
 use game_core::action::{InputResponse, PlayerAction};
-use game_core::engine::{ChoiceOption, EngineOutcome, InputRequest, OptionId, Responder};
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId, LocationId};
+use game_core::engine::{
+    ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget, Responder,
+};
+use game_core::state::{
+    GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase,
+};
 use game_core::test_support::{self, location, seat, TestSession};
 use leptos::prelude::*;
 use leptos::task;
@@ -65,6 +69,27 @@ pub(crate) fn table() -> GameStateBuilder {
         .with_seat(seat(ROLAND.0).as_card("01001").at(STUDY).hand(ROLANDS_HAND))
         .with_seat(seat(DAISY.0).as_card("01002").at(STUDY).hand(DAISYS_HAND))
         .with_seat(seat(AGNES.0).as_card("01004").at(STUDY).hand(AGNESS_HAND))
+}
+
+/// Daisy has drawn Mysterious Chanting 01171 in the Mythos phase, at the
+/// [`table`] with no Cultist in play: *"search the encounter deck and discard
+/// pile for a \[\[Cultist\]\] enemy and draw it."* The session rests at her pick
+/// between an Acolyte 01169 second from the top of the 3-card encounter deck
+/// and another at the bottom of the discard pile, as the server plays.
+pub(crate) fn daisy_searches_for_a_cultist() -> TestSession {
+    let state = table()
+        .with_phase(Phase::Mythos)
+        .with_phase_anchor(MythosPhaseFrame {
+            resume: MythosResume::AfterDraws,
+        })
+        .with_mythos_draw_remaining([DAISY, AGNES])
+        .with_encounter_deck(["01171", "01166", "01169", "01160"])
+        .with_encounter_discard(["01169", "01167"])
+        .with_interactive_acknowledge(true)
+        .build();
+    TestSession::new(state, cards::TEST_REGISTRIES)
+        .confirm()
+        .pick(OptionTarget::DrawnEncounterCard)
 }
 
 /// The table's assignment: Tal holds Roland and Agnes, and Sam holds Daisy.
