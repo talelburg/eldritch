@@ -86,7 +86,7 @@ pub use leave_play::{LeavingCard, NotLeft};
 
 use std::collections::BTreeMap;
 
-use crate::engine::Cx;
+use crate::engine::{ability_source, Cx};
 use crate::event::Event;
 use crate::state::{
     AbilitySource, Act, Agenda, CardInPlay, CardInstanceId, Enemy, EnemyId, GameState, InPlayState,
@@ -422,18 +422,23 @@ pub(crate) fn remove_clues(cx: &mut Cx, instance_id: CardInstanceId, count: u8) 
     }
 }
 
-/// Place `count` doom on the card instance `instance_id`, wherever it sits on
-/// the board (the [`find_instance`] walk). A no-op for an instance not on the
-/// board. No threshold check: `glossary/Doom.md` — *"Unless a card otherwise
+/// Place `count` doom on the card `on` names, whichever kind of card it is, and
+/// emit [`Event::DoomPlaced`]. A no-op that emits nothing for a `count` of 0,
+/// for a card not on the board, and for the agenda with no agenda deck. No
+/// threshold check: `glossary/Doom.md` — *"Unless a card otherwise
 /// specifies that it can advance the agenda, this is the only time at which
-/// the agenda can advance"* — puts the check at Mythos step 1.3. No event
-/// announces doom yet. TODO(#593): announce it.
+/// the agenda can advance"* — puts the check at Mythos step 1.3.
 ///
-/// The exit a card-local native takes to place doom on a card (Arcane
-/// Initiate 01063's *"Place 1 doom on it."*).
-pub(crate) fn place_doom(cx: &mut Cx, instance_id: CardInstanceId, count: u8) {
-    if let Some((card, _)) = find_instance_mut(cx.state, instance_id) {
-        card.doom = card.doom.saturating_add(count);
+/// Every placement goes through here: Mythos step 1.2, a card's effect, and a
+/// card-local native through
+/// [`NativeCx::place_doom`](crate::engine::NativeCx::place_doom).
+pub(crate) fn place_doom(cx: &mut Cx, on: AbilitySource, count: u8) {
+    if count == 0 {
+        return;
+    }
+    if let Some(in_play) = ability_source::in_play_mut(cx.state, on) {
+        in_play.doom = in_play.doom.saturating_add(count);
+        cx.events.push(Event::DoomPlaced { on, amount: count });
     }
 }
 
@@ -489,8 +494,8 @@ pub(crate) fn move_resources_to_card(
     Ok(())
 }
 
-/// **The doom in play**: the doom on the current agenda plus the doom on every
-/// card instance on the board.
+/// **The doom in play**: the doom on every card on the board, the current
+/// agenda included.
 ///
 /// `glossary/Doom.md`: *"Doom on cards other than the agenda (such as enemies,
 /// allies, locations, etc.) counts towards the amount of doom in play."* The
@@ -498,31 +503,25 @@ pub(crate) fn move_resources_to_card(
 ///
 /// Reads the unfiltered board walk, so a card in an eliminated investigator's
 /// area still counts: it is still in play until it leaves. Doom leaves play
-/// with its card, since it lives on the [`CardInPlay`] the leave-play exits
-/// take off the board. Enemy doom (Acolyte 01169) is not modeled yet.
+/// with its card, since it lives in the [`InPlayState`] every card's own record
+/// holds.
 #[must_use]
 pub fn doom_in_play(state: &GameState) -> u32 {
-    let on_cards: u32 = walk(state)
+    walk(state)
         .iter()
-        .filter_map(|walked| walked.card.instance())
-        .map(|card| u32::from(card.doom))
-        .sum();
-    u32::from(state.agenda_doom) + on_cards
+        .map(|walked| u32::from(walked.card.in_play().doom))
+        .sum()
 }
 
-/// Remove all doom from each card instance on the board — step 1 of advancing
-/// the agenda deck (`glossary/Act_Deck_and_Agenda_Deck.md`: *"If the agenda
-/// deck is advancing, remove all doom from each card in play."*).
-pub(crate) fn clear_doom_on_cards(state: &mut GameState) {
-    let dooms: Vec<CardInstanceId> = walk(state)
-        .iter()
-        .filter_map(|walked| walked.card.instance())
-        .filter(|card| card.doom > 0)
-        .map(|card| card.instance_id)
-        .collect();
-    for instance_id in dooms {
-        if let Some((card, _)) = find_instance_mut(state, instance_id) {
-            card.doom = 0;
+/// Remove all doom from each card on the board, the current agenda included —
+/// step 1 of advancing the agenda deck
+/// (`glossary/Act_Deck_and_Agenda_Deck.md`: *"If the agenda deck is advancing,
+/// remove all doom from each card in play."*).
+pub(crate) fn clear_doom(state: &mut GameState) {
+    let sources: Vec<AbilitySource> = walk(state).iter().map(|walked| walked.source).collect();
+    for source in sources {
+        if let Some(in_play) = ability_source::in_play_mut(state, source) {
+            in_play.doom = 0;
         }
     }
 }

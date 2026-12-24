@@ -11,12 +11,10 @@
 //! So each of the four phases begins and ends at a point a card can listen on,
 //! and all eight route through `queue_event`.
 //!
-//! Driven against a mock registry rather than the corpus: the corpus consumers
-//! are Wizard of the Order 01170 at the Mythos end (which needs a
-//! doom-on-a-card model it does not have yet) and three Dunwich cards at the
-//! Enemy start, so a real card cannot yet stand at seven of the eight. The act
-//! declares one marker ability per boundary instead, and the assertion is which
-//! markers fired and in what order.
+//! Driven against a mock registry rather than the corpus: Core and Dunwich name
+//! only four of the eight on a card (the Enemy start, and the Mythos, Enemy and
+//! Upkeep ends). The act declares one marker ability per boundary instead, and
+//! the assertion is which markers fired and in what order.
 
 use std::sync::LazyLock;
 

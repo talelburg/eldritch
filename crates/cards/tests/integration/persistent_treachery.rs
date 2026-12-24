@@ -316,9 +316,9 @@ fn dissonant_voices_round_end_coexists_with_agenda_01107_doom() {
     // next Mythos phase, not a rejection.
     assert_eq!(done.state().phase, Phase::Mythos);
     assert!(
-        done.state().agenda_doom >= 1,
+        done.state().agenda_doom() >= 1,
         "agenda 01107 placed doom for the Ghoul in the Hallway; agenda_doom = {}",
-        done.state().agenda_doom,
+        done.state().agenda_doom(),
     );
     assert!(
         done.state().investigators[&INV].threat_area.is_empty(),

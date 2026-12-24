@@ -1,6 +1,6 @@
 use super::*;
 use crate::engine::SetupOp;
-use crate::state::{ChaosToken, TokenResolution};
+use crate::state::{AbilitySource, ChaosToken, TokenResolution};
 use crate::test_support;
 
 fn candidate() -> ResolutionCandidate {
@@ -575,7 +575,10 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
                         investigator: InvestigatorId(1),
                         code: CardCode::new("_synth_treachery"),
                     },
-                    NativeOp::PlaceDoomOnAgenda { count: 1 },
+                    NativeOp::PlaceDoom {
+                        on: AbilitySource::Agenda,
+                        count: 1,
+                    },
                 ],
                 next: 1,
             }),

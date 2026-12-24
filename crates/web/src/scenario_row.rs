@@ -4,18 +4,19 @@
 //!
 //! A pure render of `GameState` (mirrors `map::location_map`): the current act
 //! and agenda render as their card images, of the side the row shows
-//! (`deck_face`), with the agenda's doom as a corner badge. A hover
+//! (`deck_face`), with the agenda's doom as a corner badge whose popover adds
+//! the doom in play altogether, which its threshold is compared with. A hover
 //! [`Popover`] shows the image at native size. Each falls back to the
 //! header-only card (the name from the corpus by `code`), whose hover shows
 //! the face's printed text.
 //!
 //! The images print the agenda's doom threshold and the act's clue
 //! requirement, so only the fallbacks state them: the agenda's reads
-//! `doom N/T`. The act has no running clue counter (clues sit on
-//! locations/investigators), so the fallback reads `clues to advance: N`
-//! rather than a fake `0/N` ([`clue_line`]). Both cards glow + open a context
-//! menu when the live prompt anchors an option to them
-//! (`OptionTarget::Act`/`Agenda`); inert otherwise.
+//! `doom N/T`, and `doom N/T, P in play` when other cards hold doom. The act
+//! has no running clue counter (clues sit on locations/investigators), so the
+//! fallback reads `clues to advance: N` rather than a fake `0/N`
+//! ([`clue_line`]). Both cards glow + open a context menu when the live prompt
+//! anchors an option to them (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
 use card_dsl::card_data::{CardCode, CardMetadata, ClueValue};
 use game_core::card_registry::CardRegistry;
@@ -23,7 +24,7 @@ use game_core::engine::OptionTarget;
 use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, GameState};
 use leptos::prelude::*;
 
-use crate::badge::{Badge, BadgeKind};
+use crate::badge::{self, AgendaDoom, Badge, SlotHovers};
 use crate::card::{self, Face};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
@@ -132,17 +133,22 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
 
 /// The current agenda as its card image, its doom a corner badge, falling
 /// back to the header card with its doom track (`doom 1/3`) beneath the name.
-/// Glows and opens a "Resolve" context menu when the
-/// live prompt anchors an option to the agenda (`OptionTarget::Agenda`) — an
-/// agenda-sourced forced effect (What's Going On?! 01105's on-advance reverse). The
-/// mirror of [`ActCard`]; the doom counter lives on `GameState`, not the `Agenda`
-/// struct, so it arrives as a second prop.
+///
+/// The badge opens a popover of its own saying how much doom is in play
+/// altogether. The menu's hit-layer covers the badge while the lead is asked to
+/// advance, so the agenda's own popover says it as well, beneath the large
+/// image, whenever other cards hold doom.
+///
+/// Glows and opens a "Resolve" context menu when the live prompt anchors an
+/// option to the agenda (`OptionTarget::Agenda`) — an agenda-sourced forced
+/// effect (What's Going On?! 01105's on-advance reverse). The mirror of
+/// [`ActCard`].
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos `#[component]` takes `agenda` by value into its owned props struct"
 )]
 #[component]
-pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
+pub fn AgendaCard(agenda: Agenda, doom: AgendaDoom, face: Face) -> impl IntoView {
     let (name, text) = card::name_and_text(&agenda.code, face);
     let threshold = agenda.doom_threshold;
     let pending = interaction::pending_options_untracked();
@@ -160,7 +166,16 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
     let popover_name = name.clone();
     let image = side_image(&agenda.code, face);
     // Doom sits on the front face's doom track; the reverse prints none.
-    let badge = Badge::new(BadgeKind::Doom, doom).filter(|_| face == Face::Front);
+    let badge = Badge::agenda_doom(doom).filter(|_| face == Face::Front);
+    let note = badge
+        .as_ref()
+        .filter(|_| doom.total().is_some())
+        .map(|badge| badge.text().to_string());
+    let hovers = SlotHovers::of_agenda(hover);
+    let badges = {
+        let badge = badge.clone();
+        move || badge.clone().into_iter().collect()
+    };
     // The header card, with the doom track beneath its name: the image prints
     // the threshold and the badge the doom, so only the fallback carries it.
     let fallback = view! {
@@ -172,9 +187,11 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
             // Doom belongs to the front face only — the reverse ("1b") side
             // prints the on-advance effect, not the doom track.
             (face == Face::Front).then(|| {
+                let on_agenda = doom.on_agenda();
+                let total = doom.total().map(|total| format!(", {total}"));
                 view! {
                     <div class="threshold-stats">
-                        <span>{format!("doom {doom}/{threshold}")}</span>
+                        <span>{format!("doom {on_agenda}/{threshold}")} {total}</span>
                     </div>
                 }
             })
@@ -185,7 +202,7 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
             class={root_class}
             {..hover.handlers()}
         >
-            {image.view_with_badges(Frame::Slot, badge.clone(), None, fallback)}
+            {image.view_with_badges(Frame::Slot, badge.clone(), Some(hovers), fallback)}
             <Popover hover=hover>
                 {
                     image.view_with_badges(
@@ -195,7 +212,9 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, face: Face) -> impl IntoView {
                         card::card_popover(&popover_name, text.as_deref()),
                     )
                 }
+                {note.clone().map(|note| view! { <div class="popover-note">{note}</div> })}
             </Popover>
+            {badge::badge_popovers(badges, hovers)}
             {actionable.then(|| interaction::menu_layer(menu_opts, open))}
         </article>
     }
@@ -213,13 +232,11 @@ pub fn scenario_row_view(game: &GameState) -> impl IntoView {
         let clue_text = clue_line(&act, game);
         view! { <ActCard act=act clue_text=clue_text face=act_face/> }
     });
-    let doom = game.agenda_doom;
+    let doom = AgendaDoom::of(game);
     let agenda_face = deck_face(game, AdvanceDeck::Agenda);
-    let agenda = game
-        .agenda_deck
-        .get(game.agenda_index)
-        .cloned()
-        .map(|ag| view! { <AgendaCard agenda=ag doom=doom face=agenda_face/> });
+    let agenda = game.agenda_deck.get(game.agenda_index).cloned().map(|ag| {
+        view! { <AgendaCard agenda=ag doom=doom face=agenda_face/> }
+    });
     // The encounter deck sits beside the act and agenda: it is scenario-level,
     // not per-investigator, and the Mythos draw is an act on the board rather
     // than a "Confirm" with no referent.

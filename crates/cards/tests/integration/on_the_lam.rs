@@ -21,7 +21,7 @@
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::EventTiming;
 use cards::codes;
-use cards::impls::{beat_cop, emergency_cache, on_the_lam, the_barrier};
+use cards::impls::{beat_cop, emergency_cache, on_the_lam, the_barrier, wizard_of_the_order};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::{PlaySource, TurnAction};
 use game_core::engine::OptionTarget;
@@ -373,14 +373,14 @@ fn failed_fight_against(code: &CardCode, on_the_lam: bool) -> TestSession {
 
 #[test]
 fn retaliate_is_suppressed_for_a_non_elite_enemy() {
-    let session = failed_fight_against(&codes::WIZARD_OF_THE_ORDER, true);
+    let session = failed_fight_against(&wizard_of_the_order::CODE, true);
     assert_event!(session.events(), Event::SkillTestEnded { .. });
     assert_no_event!(session.events(), Event::DamagePlacedOnInvestigator { .. });
 }
 
 #[test]
 fn without_on_the_lam_a_non_elite_enemy_retaliates() {
-    let session = failed_fight_against(&codes::WIZARD_OF_THE_ORDER, false);
+    let session = failed_fight_against(&wizard_of_the_order::CODE, false);
     assert_event!(
         session.events(),
         Event::DamagePlacedOnInvestigator {

@@ -81,7 +81,7 @@ fn playing_a_spell_event_offers_the_draw_once_it_is_in_the_discard_pile() {
     assert_eq!(s.offered_at(&heirloom(&s, INV)), 1, "Heirloom is offered");
     let inv = &s.state().investigators[&INV];
     assert_eq!(inv.discard, vec![dark_memory::CODE]);
-    assert_eq!(s.state().agenda_doom, 1);
+    assert_eq!(s.state().agenda_doom(), 1);
     // *"After you play"*: the Spell is already resolved before either cell
     // opens, so the board is the same in both.
     assert_eq!(s.timing_cell(), Some(EventTiming::After));

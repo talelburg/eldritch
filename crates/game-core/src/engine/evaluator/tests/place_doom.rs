@@ -9,9 +9,9 @@ fn agenda_board(threshold: u8) -> GameStateBuilder {
 /// "Place `n` doom on the current agenda", which may advance it when
 /// `may_advance` says the card prints that it can.
 fn place(n: i8, may_advance: bool) -> Effect {
-    Effect::PlaceDoomOnCurrentAgenda {
+    Effect::PlaceDoom {
         count: IntExpr::Lit(n),
-        may_advance,
+        target: DoomTarget::CurrentAgenda { may_advance },
     }
 }
 
@@ -19,7 +19,7 @@ fn place(n: i8, may_advance: bool) -> Effect {
 fn place_doom_on_current_agenda_below_threshold_only_places() {
     let session = agenda_board(3).session().resolve(INV, &place(1, true));
 
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
     assert_eq!(
         session.state().agenda_index,
         0,
@@ -39,7 +39,7 @@ fn place_doom_on_current_agenda_advances_at_threshold() {
         1,
         "Ancient Evils 01166: `This effect can cause the current agenda to advance`"
     );
-    assert_eq!(session.state().agenda_doom, 0, "doom reset on advance");
+    assert_eq!(session.state().agenda_doom(), 0, "doom reset on advance");
     session.assert_at_turn_menu(INV);
 }
 
@@ -61,7 +61,7 @@ fn place_doom_without_the_advance_clause_does_not_advance_at_threshold() {
         "no printed advance clause ⇒ the threshold check waits for Mythos 1.3"
     );
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         1,
         "the doom is placed, and stays"
     );
@@ -80,7 +80,7 @@ fn place_doom_places_the_whole_count_before_checking_the_threshold() {
         1,
         "both doom landed, then it advanced"
     );
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_eq!(session.state().agenda_doom(), 0);
 }
 
 /// A computed count is read at resolution, not at declaration — the reason
@@ -92,13 +92,13 @@ fn place_doom_evaluates_a_computed_count() {
 
     let session = agenda_board(9).session().resolve_in(
         eval_ctx,
-        &Effect::PlaceDoomOnCurrentAgenda {
+        &Effect::PlaceDoom {
             count: IntExpr::Count(Quantity::SkillTestFailedBy),
-            may_advance: true,
+            target: DoomTarget::CurrentAgenda { may_advance: true },
         },
     );
 
-    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_doom(), 3);
 }
 
 /// The point of the variant over a card-local `Native` tag: it
@@ -111,7 +111,7 @@ fn place_doom_composes_as_a_sub_effect() {
         .session()
         .resolve(INV, &Effect::Seq(vec![place(1, true), place(2, true)]));
 
-    assert_eq!(session.state().agenda_doom, 3);
+    assert_eq!(session.state().agenda_doom(), 3);
 }
 
 /// The `ChooseOne` and `If` halves of the nesting claim. `ChooseOne` with a
@@ -139,7 +139,7 @@ fn place_doom_nests_in_choose_one_and_if() {
     session.assert_at_turn_menu(INV);
 
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         2,
         "both nestings placed their doom"
     );
@@ -160,7 +160,7 @@ fn place_doom_of_zero_does_not_run_the_threshold_check() {
         0,
         "no placement ⇒ no check ⇒ no advance"
     );
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
 }
 
 #[test]
@@ -175,6 +175,149 @@ fn place_doom_without_an_agenda_deck_is_a_no_op() {
         None,
         "no agenda modeled ⇒ no rejection"
     );
-    assert_eq!(session.state().agenda_doom, 0);
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
     session.assert_at_turn_menu(INV);
+}
+
+/// Where the enemy away from [`INV`] stands.
+const ELSEWHERE: LocationId = LocationId(11);
+/// A second enemy beside [`INV`].
+const SECOND: EnemyId = EnemyId(101);
+/// An enemy at [`ELSEWHERE`].
+const FAR: EnemyId = EnemyId(102);
+
+/// An asset for [`INV`] to have in play.
+const HOLDER: &str = "_pd_holder";
+
+/// [`INV`]'s turn with [`HOLDER`] in play, [`ENEMY`] and [`SECOND`] beside them
+/// and [`FAR`] elsewhere, under an agenda that one doom would advance.
+fn enemies_board() -> TestSession {
+    at_turn_menu(seat(1).at(HERE).in_play([HOLDER]))
+        .with_location(location(HERE))
+        .with_location(location(ELSEWHERE))
+        .with_enemy(enemy(ENEMY.0).at(HERE))
+        .with_enemy(enemy(SECOND.0).at(HERE))
+        .with_enemy(enemy(FAR.0).at(ELSEWHERE))
+        .with_agenda_deck([agenda("ag1", 1), agenda("ag2", 9)])
+        .session()
+}
+
+/// *"Place 1 doom on it."* (Acolyte 01169), where "it" is the card with the
+/// ability, whichever kind of card that is. The doom waits for Mythos step
+/// 1.3, though it already meets the agenda's threshold.
+#[test]
+fn place_doom_on_this_card_places_it_on_the_source() {
+    let holder = AbilitySource::InPlay(enemies_board().state().in_play(INV, HOLDER));
+    for source in [
+        holder,
+        AbilitySource::Location(HERE),
+        AbilitySource::Enemy(ENEMY),
+        AbilitySource::Agenda,
+    ] {
+        let session = enemies_board().resolve_in(
+            EvalContext::for_controller_with_source(INV, source),
+            &dsl::place_doom_on_this_card(2u8),
+        );
+        assert_eq!(session.doom_placed(), [(source, 2)]);
+        assert_eq!(board::doom_in_play(session.state()), 2);
+        assert_eq!(session.state().agenda_index, 0, "{source:?}");
+        session.assert_at_turn_menu(INV);
+    }
+}
+
+#[test]
+fn place_doom_on_this_card_is_a_no_op_once_the_card_has_left_play() {
+    let session = enemies_board().resolve_in(
+        EvalContext::for_controller_with_source(INV, AbilitySource::Enemy(EnemyId(999))),
+        &dsl::place_doom_on_this_card(1u8),
+    );
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
+    assert_eq!(board::doom_in_play(session.state()), 0);
+    session.assert_at_turn_menu(INV);
+}
+
+#[test]
+fn place_doom_on_this_card_rejects_an_effect_with_no_source() {
+    enemies_board().assert_rejects(|s| s.resolve(INV, &dsl::place_doom_on_this_card(1u8)));
+}
+
+#[test]
+fn place_doom_on_a_chosen_enemy_places_it_on_the_pick() {
+    let asked = enemies_board().resolve(
+        INV,
+        &dsl::place_doom_on_enemy(EnemyTarget::chosen_at_your_location(), 1u8),
+    );
+    assert_eq!(
+        asked.offered_targets(),
+        [
+            Some(OptionTarget::Enemy(ENEMY)),
+            Some(OptionTarget::Enemy(SECOND))
+        ]
+    );
+
+    let session = asked.pick(OptionTarget::Enemy(SECOND));
+    assert_eq!(session.doom_placed(), [(AbilitySource::Enemy(SECOND), 1)]);
+    assert_eq!(
+        [ENEMY, SECOND].map(|id| session.state().enemy(id).in_play.doom),
+        [0, 1]
+    );
+    assert_eq!(session.state().agenda_index, 0, "no advance clause");
+    session.assert_at_turn_menu(INV);
+}
+
+#[test]
+fn place_doom_on_each_enemy_of_a_fan_out() {
+    let session = enemies_board().resolve(
+        INV,
+        &dsl::for_each(
+            EnemyScope::at(LocationSet::Here),
+            dsl::place_doom_on_enemy(EnemyTarget::Each, 1u8),
+        ),
+    );
+    assert_eq!(
+        session.doom_placed(),
+        [
+            (AbilitySource::Enemy(ENEMY), 1),
+            (AbilitySource::Enemy(SECOND), 1)
+        ]
+    );
+    assert_eq!(
+        session.state().enemy(FAR).in_play.doom,
+        0,
+        "outside the scope"
+    );
+    session.assert_at_turn_menu(INV);
+}
+
+#[test]
+fn place_doom_on_an_enemy_that_has_left_play_is_a_no_op() {
+    let mut bound = ctx();
+    bound.set_each(EachBinding::Enemy(EnemyId(999)));
+    let session =
+        enemies_board().resolve_in(bound, &dsl::place_doom_on_enemy(EnemyTarget::Each, 1u8));
+    assert_no_event!(session.events(), Event::DoomPlaced { .. });
+    session.assert_at_turn_menu(INV);
+}
+
+/// Zero doom does nothing at all, so there is no enemy to choose either.
+#[test]
+fn place_doom_of_zero_or_less_is_a_no_op_on_every_target() {
+    for count in [0, -1] {
+        for target in [
+            DoomTarget::ThisCard,
+            DoomTarget::Enemy(EnemyTarget::chosen_at_your_location()),
+            DoomTarget::CurrentAgenda { may_advance: true },
+        ] {
+            let session = enemies_board().resolve_in(
+                EvalContext::for_controller_with_source(INV, AbilitySource::Enemy(ENEMY)),
+                &Effect::PlaceDoom {
+                    count: IntExpr::Lit(count),
+                    target,
+                },
+            );
+            assert_no_event!(session.events(), Event::DoomPlaced { .. });
+            assert_eq!(board::doom_in_play(session.state()), 0);
+            session.assert_at_turn_menu(INV);
+        }
+    }
 }

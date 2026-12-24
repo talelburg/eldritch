@@ -88,7 +88,7 @@ fn initiate_doom(session: &TestSession) -> Option<u8> {
         .cards_in_play
         .iter()
         .find(|c| c.code == arcane_initiate::CODE)
-        .map(|c| c.doom)
+        .map(|c| c.in_play.doom)
 }
 
 /// *"**Forced** - After Arcane Initiate enters play: Place 1 doom on it."*
@@ -98,7 +98,7 @@ fn entering_play_places_one_doom_on_it() {
         turn(seat(1).hand([arcane_initiate::CODE]).resources(5)).play(INV, arcane_initiate::CODE);
     s.assert_at_turn_menu(INV);
     assert_eq!(initiate_doom(&s), Some(1), "the forced placed 1 doom on it");
-    assert_eq!(s.state().agenda_doom, 0, "on it, not on the agenda");
+    assert_eq!(s.state().agenda_doom(), 0, "on it, not on the agenda");
 }
 
 /// Held in hand, the Initiate is out of play, and its forced does not reference
@@ -134,7 +134,7 @@ fn its_doom_counts_toward_the_threshold_and_clears_on_advance() {
     let s = ending_the_round(seat(1).in_play([(arcane_initiate::CODE, doom(1))]), 5);
     assert_event!(s.events(), Event::AgendaAdvanced { .. });
     assert_eq!(s.state().agenda_index, 1, "Rise of the Ghouls advanced");
-    assert_eq!(s.state().agenda_doom, 0);
+    assert_eq!(s.state().agenda_doom(), 0);
     assert_eq!(
         initiate_doom(&s),
         Some(0),
@@ -148,7 +148,7 @@ fn its_doom_counts_toward_the_threshold_and_clears_on_advance() {
 fn without_doom_on_cards_the_same_board_stays_short() {
     let s = ending_the_round(seat(1).in_play([arcane_initiate::CODE]), 5);
     assert_eq!(s.state().agenda_index, 0, "6 doom in play, threshold 7");
-    assert_eq!(s.state().agenda_doom, 6);
+    assert_eq!(s.state().agenda_doom(), 6);
 }
 
 /// Once the Initiate leaves play its doom stops counting: soaking 1 damage

@@ -25,7 +25,7 @@ fn doom_counts_ghouls_in_hallway_and_parlor_only() {
             ),
     );
     run_done(&mut state, place_round_end_doom);
-    assert_eq!(state.agenda_doom, 2);
+    assert_eq!(state.agenda_doom(), 2);
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn engaged_ghoul_in_hallway_still_counts_for_doom() {
             .with_enemy(ghoul(1, HALL).engaged_with(InvestigatorId(1))),
     );
     run_done(&mut state, place_round_end_doom);
-    assert_eq!(state.agenda_doom, 1);
+    assert_eq!(state.agenda_doom(), 1);
 }
 
 /// The empty-agenda-deck guard: with no agenda to place doom on, a Ghoul
@@ -49,6 +49,6 @@ fn round_end_doom_on_an_empty_agenda_deck_is_a_no_op() {
             .with_enemy(ghoul(1, HALL)),
     );
     assert!(state.agenda_deck.is_empty());
-    run_done(&mut state, place_round_end_doom);
-    assert_eq!(state.agenda_doom, 0);
+    let events = run_done(&mut state, place_round_end_doom);
+    assert_no_event!(events, Event::DoomPlaced { .. });
 }

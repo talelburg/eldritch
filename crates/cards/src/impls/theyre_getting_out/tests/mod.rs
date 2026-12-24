@@ -1,4 +1,5 @@
 use card_dsl::card_data::CardCode;
+use game_core::assert_no_event;
 use game_core::card_registry::NativeEffectFn;
 use game_core::event::Event;
 use game_core::state::{

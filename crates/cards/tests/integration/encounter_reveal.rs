@@ -20,7 +20,7 @@
 //! - **Ancient Evils 01166** — *"**Revelation** - Place 1 doom on the current
 //!   agenda. This effect can cause the current agenda to advance."* The
 //!   Revelation resolves inline (no skill test, no choice) and observably moves
-//!   `agenda_doom`, so a reveal that silently skipped the Revelation would not
+//!   the agenda's doom, so a reveal that silently skipped the Revelation would not
 //!   pass. No rulings (`data/arkhamdb-faq/no-rulings.txt`).
 //! - **Rise of the Ghouls 01106** — the board's sole agenda, so the Revelation's
 //!   doom lands somewhere observable. Its printed threshold is read from the
@@ -75,7 +75,7 @@ fn drawing(encounter_deck: &[CardCode]) -> TestSession {
 #[test]
 fn revealing_ancient_evils_runs_revelation_and_discards() {
     let draw = drawing(&[ancient_evils::CODE]);
-    let pre_doom = draw.state().agenda_doom;
+    let pre_doom = draw.state().agenda_doom();
     let pre_deck_len = draw.state().encounter_deck.len();
     assert!(pre_deck_len >= 1, "fixture must seed at least one card");
 
@@ -99,7 +99,7 @@ fn revealing_ancient_evils_runs_revelation_and_discards() {
     // doom, so this is the one assertion the flip could not carry over
     // verbatim.)
     assert_eq!(
-        state.agenda_doom,
+        state.agenda_doom(),
         pre_doom + 1,
         "Revelation should place 1 doom on the current agenda",
     );

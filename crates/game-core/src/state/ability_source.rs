@@ -42,6 +42,10 @@ use crate::state::{CardInstanceId, EnemyId, LocationId};
 /// which is why `CandidateSource` wraps this enum rather than the two merging
 /// into one. See
 /// `docs/adr/0010-an-activation-names-an-ability-source.md`.
+///
+/// It also names the card a token goes on, as in
+/// [`Event::DoomPlaced`](crate::event::Event::DoomPlaced), whether or not that
+/// card has an ability.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum AbilitySource {
     /// A card instance in play, wherever it sits.

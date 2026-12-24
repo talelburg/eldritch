@@ -43,7 +43,7 @@ fn gated(tag: &'static str) -> Vec<Ability> {
 /// registry the game runs with, which alone serves this file's agenda, and the
 /// evaluation context's controller.
 fn has_doom(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
-    state.agenda_doom > 0
+    state.agenda_doom() > 0
         && cards.abilities_for(&AGENDA.into()).is_some()
         && state.investigators.contains_key(&ctx.controller)
 }

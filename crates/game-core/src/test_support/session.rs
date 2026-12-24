@@ -49,6 +49,7 @@ use crate::test_support::options::{
 /// - **Readers** — [`prompt`](Self::prompt),
 ///   [`expect_rejected`](Self::expect_rejected), [`rejection`](Self::rejection),
 ///   [`state`](Self::state), [`events`](Self::events),
+///   [`doom_placed`](Self::doom_placed),
 ///   [`offered_at`](Self::offered_at), [`offered_to`](Self::offered_to),
 ///   [`offered_targets`](Self::offered_targets),
 ///   [`offered_labels`](Self::offered_labels),
@@ -944,6 +945,16 @@ impl TestSession {
     /// included).
     pub fn events(&self) -> &[Event] {
         &self.events
+    }
+
+    /// Each placement of doom among [`events`](Self::events), in order: on
+    /// which card, and how much.
+    pub fn doom_placed(&self) -> Vec<(AbilitySource, u8)> {
+        let placed = self.events.iter().filter_map(|event| match event {
+            Event::DoomPlaced { on, amount } => Some((*on, *amount)),
+            _ => None,
+        });
+        placed.collect()
     }
 
     /// How many of the current prompt's options are anchored to `target`:

@@ -1,9 +1,10 @@
 //! The current act and agenda as card images: each shows `ArkhamDB`'s scan of
 //! the side the client shows, its front, or its back side while its advance
-//! resolves, named for that side. The agenda's doom is a corner badge. The
-//! agenda's doom threshold and the act's clue requirement are printed on the
-//! image, so only the header card each falls back to states them. A card
-//! whose image fails falls back to that header card.
+//! resolves, named for that side. The agenda's doom is a corner badge, which
+//! says how much doom is in play altogether. The agenda's doom threshold and
+//! the act's clue requirement are printed on the image, so only the header card
+//! each falls back to states them. A card whose image fails falls back to that
+//! header card.
 //!
 //! The image base is the tests' stub, a blank image that always loads: these
 //! tests assert `src` and `alt`, and fire `error` themselves to drive the
@@ -12,11 +13,13 @@
 #![cfg(target_arch = "wasm32")]
 
 use card_dsl::card_data::CardCode;
+use game_core::engine::enumerate::TurnAction;
+use game_core::engine::{EngineOutcome, OptionTarget};
 use game_core::state::{
     AdvanceDeck, AdvanceReverseFrame, AdvanceStep, AdvanceTrigger, Continuation, GameState,
-    GameStateBuilder,
+    GameStateBuilder, InvestigatorId, LocationId,
 };
-use game_core::test_support;
+use game_core::test_support::{self, enemy, location, seat, TestSession};
 use leptos::prelude::*;
 use leptos::task;
 use wasm_bindgen_test::*;
@@ -24,7 +27,7 @@ use web::registry::provide_registries;
 use web::scenario_row;
 use web_sys::Element;
 
-use crate::common;
+use crate::common::{self, BoardElement};
 
 /// Act 1a, "Trapped": 2 clues per investigator.
 const TRAPPED: &str = "01108";
@@ -33,13 +36,69 @@ const TRAPPED: &str = "01108";
 const WHATS_GOING_ON: &str = "01105";
 /// Act 2a, "The Barrier"; its back side is "Breaking the Barrier".
 const THE_BARRIER: &str = "01109";
+/// Agenda 1a, "Predator or Prey?": doom threshold 6.
+const PREDATOR_OR_PREY: &str = "01121a";
+/// Agenda 2a, "Time Is Running Short".
+const TIME_IS_RUNNING_SHORT: &str = "01122";
+/// Acolyte: an enemy.
+const ACOLYTE: &str = "01169";
+
+const INV: InvestigatorId = InvestigatorId(1);
+const HERE: LocationId = LocationId(10);
+
+/// Roland's open turn under Predator or Prey? with `on_agenda` doom on it, and
+/// `acolytes` Acolytes holding 1 doom each.
+fn under_predator_or_prey(on_agenda: u8, acolytes: u32) -> GameState {
+    let board = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_location(location(HERE).as_card("01111"))
+        .with_seat(seat(1).as_card("01001").at(HERE).deck(["01006", "01007"]))
+        .with_agenda_deck([PREDATOR_OR_PREY, TIME_IS_RUNNING_SHORT])
+        .with_agenda_doom(on_agenda)
+        .with_interactive_acknowledge(true)
+        .open_turn(INV);
+    (1..=acolytes)
+        .fold(board, |board, id| {
+            board.with_enemy(enemy(id).as_card(ACOLYTE).at(HERE).doom(1))
+        })
+        .build()
+}
+
+/// Mount the board on `state` with no prompt; its agenda.
+async fn agenda_of(state: GameState) -> BoardElement {
+    common::inject_style();
+    common::mount_game(state, EngineOutcome::Done)
+        .await
+        .into_root()
+        .into_one(".card--agenda")
+}
+
+/// Mount the board for the lead asked to advance [`under_predator_or_prey`]'s
+/// agenda, once the Mythos phase has put its last doom on it; its agenda.
+async fn agenda_offering_advance(on_agenda: u8, acolytes: u32) -> BoardElement {
+    common::inject_style();
+    let state = under_predator_or_prey(on_agenda - 1, acolytes);
+    let session = TestSession::new(state, cards::TEST_REGISTRIES).take(&TurnAction::EndTurn);
+    assert_eq!(session.state().agenda_doom(), on_agenda);
+    assert_eq!(session.offered_at(&OptionTarget::Agenda), 1);
+    let outcome = test_support::awaiting_request(session.prompt().clone());
+    common::mount_game(session.state().clone(), outcome)
+        .await
+        .into_root()
+        .into_one(".card--agenda")
+}
+
+/// The doom badge on `agenda`'s image in the row.
+fn doom_badge(agenda: &Element) -> Element {
+    common::one(agenda, ".card-image--slot .corner-badge--doom")
+}
 
 /// Trapped and What's Going On?! as the current act and agenda, one
 /// investigator seated, `doom` on the agenda.
 fn the_gathering_opens(doom: u8) -> GameState {
     GameStateBuilder::new()
         .with_registries(cards::TEST_REGISTRIES)
-        .with_seat(test_support::seat(1))
+        .with_seat(seat(1))
         .with_act_deck([TRAPPED])
         .with_agenda_deck([WHATS_GOING_ON])
         .with_agenda_doom(doom)
@@ -62,11 +121,17 @@ async fn mount_row(state: GameState) -> Element {
 /// the engine leaves it with an `AdvanceReverse` frame on the stack.
 async fn mount_advancing(deck: AdvanceDeck, code: &str, step: AdvanceStep) -> Element {
     let builder = GameStateBuilder::new().with_registries(cards::TEST_REGISTRIES);
-    let mut state = match deck {
+    let state = match deck {
         AdvanceDeck::Agenda => builder.with_agenda_deck([code]),
         AdvanceDeck::Act => builder.with_act_deck([code]),
     }
     .build();
+    mount_row(advancing(state, deck, code, step)).await
+}
+
+/// `state` with an `AdvanceReverse` frame for `deck`'s first card, `code`, at
+/// `step` on its stack.
+fn advancing(mut state: GameState, deck: AdvanceDeck, code: &str, step: AdvanceStep) -> GameState {
     state.continuations =
         test_support::from_frames_unchecked(state.continuations.iter().cloned().chain([
             Continuation::AdvanceReverse(AdvanceReverseFrame {
@@ -77,7 +142,7 @@ async fn mount_advancing(deck: AdvanceDeck, code: &str, step: AdvanceStep) -> El
                 trigger: AdvanceTrigger::Forced,
             }),
         ]));
-    mount_row(state).await
+    state
 }
 
 /// The card image in `row`'s act or agenda card (`.card--act`/`.card--agenda`).
@@ -167,6 +232,99 @@ async fn an_agenda_with_no_doom_has_no_badge_and_its_fallback_reads_its_threshol
 
     common::fail_image(&image_of(&row, ".card--agenda")).await;
     assert!(common::shown(&threshold), "read once the image fails");
+}
+
+/// The badge counts the agenda's own doom; under the pointer it says what the
+/// threshold is compared with, in place of the card's popover.
+#[wasm_bindgen_test]
+async fn the_agendas_doom_badge_opens_how_much_doom_is_in_play() {
+    let agenda = agenda_of(under_predator_or_prey(4, 2)).await;
+    let badge = doom_badge(&agenda);
+    assert_eq!(badge.text_content().as_deref(), Some("4"));
+    common::assert_named(&badge, "4 doom, 6 in play");
+    common::assert_badge_takes_the_pointer(&agenda, &badge).await;
+}
+
+#[wasm_bindgen_test]
+async fn the_agendas_doom_badge_says_one_number_when_all_the_doom_is_its_own() {
+    let agenda = agenda_of(under_predator_or_prey(4, 0)).await;
+    let badge = doom_badge(&agenda);
+    common::assert_named(&badge, "4 doom");
+    common::assert_badge_takes_the_pointer(&agenda, &badge).await;
+}
+
+#[wasm_bindgen_test]
+async fn an_agenda_without_doom_shows_a_faded_0_while_other_cards_hold_some() {
+    let agenda = agenda_of(under_predator_or_prey(0, 2)).await;
+    let badge = doom_badge(&agenda);
+    assert_eq!(badge.text_content().as_deref(), Some("0"));
+    let opacity: f64 = common::computed(&badge, "opacity")
+        .parse()
+        .expect("opacity");
+    assert!(opacity < 1.0, "faded, got {opacity}");
+    common::assert_named(&badge, "0 doom, 2 in play");
+    common::assert_badge_takes_the_pointer(&agenda, &badge).await;
+}
+
+#[wasm_bindgen_test]
+async fn the_agendas_fallback_adds_the_doom_in_play_when_other_cards_hold_some() {
+    let agenda = agenda_of(under_predator_or_prey(4, 2)).await;
+    common::fail_image(&common::one(&agenda, ".card-image--slot > img")).await;
+    let threshold = common::one(&agenda, ".card-image-fallback .threshold-stats");
+    assert!(common::shown(&threshold));
+    assert_eq!(
+        threshold.text_content().as_deref(),
+        Some("doom 4/6, 6 in play")
+    );
+}
+
+/// The menu's hit-layer covers the agenda while "Advance" is on offer, so the
+/// badge's popover can't open: the agenda's own says the total then.
+#[wasm_bindgen_test]
+async fn the_lead_asked_to_advance_reads_the_doom_in_play_under_the_agenda() {
+    let agenda = agenda_offering_advance(4, 2).await;
+    let hit = common::hit_at_centre(&doom_badge(&agenda)).expect("on screen");
+    assert!(
+        hit.class_list().contains("menu-hit"),
+        "the badge is covered"
+    );
+
+    common::hover(&agenda).await;
+    assert_eq!(common::count(&agenda, ".popover .card-image--hover"), 1);
+    assert_eq!(
+        common::text_of(&agenda, ".popover > .popover-note"),
+        "4 doom, 6 in play"
+    );
+    common::unhover(&agenda).await;
+}
+
+#[wasm_bindgen_test]
+async fn the_agendas_popover_has_no_doom_line_when_all_the_doom_is_its_own() {
+    let agenda = agenda_offering_advance(6, 0).await;
+    common::hover(&agenda).await;
+    assert_eq!(common::count(&agenda, ".popover .card-image--hover"), 1);
+    assert!(common::absent(&agenda, ".popover-note"));
+    common::unhover(&agenda).await;
+}
+
+/// Doom the reverse places on an enemy is in play while the reverse shows.
+#[wasm_bindgen_test]
+async fn an_agendas_reverse_says_nothing_of_the_doom_in_play() {
+    let state = under_predator_or_prey(0, 2);
+    let row = mount_row(advancing(
+        state,
+        AdvanceDeck::Agenda,
+        PREDATOR_OR_PREY,
+        AdvanceStep::Finalize,
+    ))
+    .await;
+    let agenda = common::one(&row, ".card--agenda.card--reverse");
+    common::hover(&agenda).await;
+    assert_eq!(common::count(&agenda, ".popover"), 1);
+    assert!(common::absent(&agenda, ".corner-badge"));
+    assert!(common::absent(&agenda, ".threshold-stats"));
+    assert!(common::absent(&agenda, ".popover-note"));
+    common::unhover(&agenda).await;
 }
 
 /// The act's card image prints its clue requirement, so no caption repeats

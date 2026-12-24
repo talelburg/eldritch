@@ -417,3 +417,61 @@ async fn an_engaged_enemy_whose_image_fails_shows_its_tile() {
     assert_eq!(common::text_of(&tile, ".tile-name"), "Ghoul Minion");
     assert_eq!(common::text_of(&tile, ".chip--live"), "1 damage");
 }
+
+/// The doom on an engaged enemy is a badge as well as its damage, and reads in
+/// the tile and the whole card that stand in for its image.
+#[wasm_bindgen_test]
+async fn an_engaged_enemy_shows_its_doom_as_a_badge_and_in_its_text() {
+    common::inject_style();
+    let minion = enemy(6)
+        .as_card(GHOUL_MINION)
+        .damage(1)
+        .doom(2)
+        .mint(cards::TEST_REGISTRIES, 1);
+    let slot = engaged(minion).await;
+    assert_eq!(badges(&slot, "damage"), ["1"]);
+    assert_eq!(badges(&slot, "doom"), ["2"]);
+
+    common::fail_image(&common::one(&slot, "img")).await;
+    let tile = common::one(&slot, ".tile");
+    assert!(common::shown(&tile), "the tile stands in for the image");
+    assert_eq!(
+        common::texts_in(&tile, ".chip--live"),
+        ["1 damage", "2 doom"]
+    );
+    common::hover(&slot).await;
+    let card = common::one(&slot, ".popover .card");
+    assert_eq!(common::texts_in(&card, ".chip--live"), ["doom 2"]);
+    common::unhover(&slot).await;
+}
+
+/// Only the agenda's doom badge opens a popover: over an enemy's or an asset's,
+/// the pointer is on the card.
+#[wasm_bindgen_test]
+async fn the_doom_badges_in_the_dock_leave_the_pointer_to_the_card() {
+    common::inject_style();
+    let state = GameStateBuilder::new()
+        .with_registries(cards::TEST_REGISTRIES)
+        .with_seat(
+            seat(1)
+                .as_card("01001")
+                .in_play([(BEAT_COP, test_support::doom(1))]),
+        )
+        .with_enemy(
+            enemy(3)
+                .as_card(GHOUL_MINION)
+                .doom(1)
+                .engaged_with(InvestigatorId(1)),
+        )
+        .build();
+    let root = common::mount_game(state, EngineOutcome::Done)
+        .await
+        .into_root();
+    for (zone, name) in [(".in-play", "Beat Cop"), (".threat", "Ghoul Minion")] {
+        let slot = slot_named(&root, zone, name);
+        let badge = common::one(&slot, ".corner-badge--doom");
+        let hit = common::hit_at_centre(&badge).expect("the badge's centre is on screen");
+        assert_ne!(hit, badge, "{name}: the pointer passes through the badge");
+        assert!(slot.contains(Some(&hit)), "{name}: onto its card");
+    }
+}

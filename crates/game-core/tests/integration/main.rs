@@ -19,6 +19,7 @@ mod constants;
 mod controlled_cards;
 mod discard_after_test;
 mod discard_self;
+mod doom_in_play;
 mod drawn_weakness_resolution;
 mod elder_sign_effects;
 mod elder_sign_horror;

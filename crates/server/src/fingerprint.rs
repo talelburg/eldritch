@@ -338,15 +338,16 @@ impl Tokens {
     fn on(card: &CardInPlay) -> Self {
         Self {
             clues: card.clues,
-            doom: card.doom,
+            doom: card.in_play.doom,
             damage: card.accumulated_damage,
             horror: card.accumulated_horror,
         }
     }
 }
 
-/// Every card in play that can hold a token, with the tokens on it, in the
-/// order [`Zone`] gives. An investigator's clues are counted on their card.
+/// Every card in play but the current act, with the tokens on it, in the order
+/// [`Zone`] gives. An investigator's clues are counted on their card. An entry
+/// for the act would make every stored game past its setup unresumable.
 fn cards_in_play(state: &GameState) -> Vec<(&CardCode, Tokens)> {
     fn instance(card: &CardInPlay) -> (&CardCode, Tokens) {
         (&card.code, Tokens::on(card))
@@ -359,9 +360,9 @@ fn cards_in_play(state: &GameState) -> Vec<(&CardCode, Tokens)> {
         cards.extend(investigator.play_and_threat_area().map(instance));
     }
     for location in state.locations.values() {
-        let clues = location.clues;
         let tokens = Tokens {
-            clues,
+            clues: location.clues,
+            doom: location.in_play.doom,
             ..Tokens::default()
         };
         cards.push((&location.code, tokens));
@@ -369,19 +370,17 @@ fn cards_in_play(state: &GameState) -> Vec<(&CardCode, Tokens)> {
         cards.extend(location.cards_at_location.iter().map(instance));
     }
     for enemy in state.enemies.values() {
-        // TODO(#792): an enemy's doom.
-        let damage = enemy.damage;
         let tokens = Tokens {
-            damage,
+            doom: enemy.in_play.doom,
+            damage: enemy.damage,
             ..Tokens::default()
         };
         cards.push((&enemy.code, tokens));
         cards.extend(enemy.attachments.iter().map(instance));
     }
     if let Some(agenda) = state.agenda_deck.get(state.agenda_index) {
-        let doom = state.agenda_doom;
         let tokens = Tokens {
-            doom,
+            doom: agenda.in_play.doom,
             ..Tokens::default()
         };
         cards.push((&agenda.code, tokens));

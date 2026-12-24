@@ -16,7 +16,7 @@ use leptos::attr::Attribute;
 use leptos::prelude::*;
 use protocol::card_names;
 
-use crate::badge::{in_play_badges, Badge, BadgeKind};
+use crate::badge::{self, Badge, BadgeKind};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
 use crate::popover::{Hover, Popover, TextPopover};
@@ -286,7 +286,7 @@ fn card_token(
         {name} {note}
         {exhausted.then(|| view! { <span>" (exhausted)"</span> })}
     };
-    let badges = in_play_badges(card, HarmAmount::default());
+    let badges = badge::in_play_badges(card, HarmAmount::default());
     view! {
         <div
             class=format!("rail-marker {class}")
@@ -451,13 +451,15 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                 .collect();
             let enemies: Vec<_> = unengaged_enemies(game, loc)
                 .map(|e| {
-                    // Its damage is a badge on the marker, its exhaustion a
-                    // turn of the marker; the text token says both in words.
+                    // Its damage and doom are badges on the marker, its
+                    // exhaustion a turn of the marker; the text token says all
+                    // three in words.
                     let token = view! {
                         {e.name.clone()} " health " {e.damage} "/" {e.max_health}
+                        {(e.in_play.doom > 0).then(|| format!(" doom {}", e.in_play.doom))}
                         {e.exhausted.then(|| view! { <span>" (exhausted)"</span> })}
                     };
-                    let badge = Badge::new(BadgeKind::Damage, e.damage);
+                    let badges = badge::enemy_badges(e);
                     // The marker is the only surface drawing an unengaged
                     // enemy, so the options anchored to it (Fight and Engage
                     // on an evaded one) open here, as a rail card's do.
@@ -472,7 +474,7 @@ pub fn location_map(game: &GameState) -> impl IntoView {
                             class:rail-marker--exhausted={e.exhausted}
                             {..hover_inside(marker_hover, hover)}
                         >
-                            {marker_with_popover(&e.code, None, badge, token, None, marker_hover)}
+                            {marker_with_popover(&e.code, None, badges, token, None, marker_hover)}
                             {actionable.then(|| interaction::menu_layer(menu_opts, open))}
                         </div>
                     }

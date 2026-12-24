@@ -480,7 +480,7 @@ impl GameStateBuilder {
             let mut in_play = CardInPlay::enter_play(card.code, instance_id, owner);
             in_play.uses = card.setup.uses;
             in_play.clues = card.setup.clues;
-            in_play.doom = card.setup.doom;
+            in_play.in_play.doom = card.setup.doom;
             in_play.accumulated_damage = card.setup.damage;
             in_play.accumulated_horror = card.setup.horror;
             in_play.exhausted = card.setup.exhausted;

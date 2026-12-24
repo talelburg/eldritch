@@ -15,11 +15,11 @@ use crate::engine::dispatch::{
     prompt, reaction_windows,
 };
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
-use crate::engine::{Cx, StartingBoard};
+use crate::engine::{board, Cx, StartingBoard};
 use crate::event::Event;
 use crate::state::{
-    CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame, EnemyId,
-    EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
+    AbilitySource, CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame,
+    EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
     InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
     InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
     RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status, TurnChoiceFrame,
@@ -799,14 +799,14 @@ fn drive_phase(cx: &mut Cx, outcome: EngineOutcome) -> EngineOutcome {
 }
 
 /// Entered by [`advance_phase_entry`] on the Upkeep→Mythos transition. Lays
-/// out the Rules Reference p.24 sub-steps as discrete named call
-/// sites so the rule structure is grep-able.
+/// out the sub-steps of `Appendix_II_Timing_and_Gameplay.md` as discrete named
+/// call sites so the rule structure is grep-able.
 fn mythos_phase(cx: &mut Cx) -> EngineOutcome {
     // 1.1 Round begins. Mythos phase begins.
     enter_round_position(cx, RoundPosition::MythosBegins);
-    //     Rules Reference p.24: "As this is the first framework event
-    //     of the round, it [1.1] also formalizes the beginning of a new
-    //     game round." The round-counter increment lives HERE (not in
+    //     `Appendix_II_Timing_and_Gameplay.md` 1.1: "As this is the first
+    //     framework event of the round, it also formalizes the beginning of a
+    //     new game round." The round-counter increment lives HERE (not in
     //     the transition) so the rule's round-begin point has explicit
     //     driver ownership, mirroring PhaseStarted(Mythos). Round 1 is
     //     bypassed: start_scenario sets round = 1 directly (Mythos
@@ -853,7 +853,7 @@ fn mythos_after_phase_start(cx: &mut Cx) -> EngineOutcome {
 
     // 1.2 Place 1 doom on the current agenda.
     enter_round_position(cx, RoundPosition::PlaceDoom);
-    act_agenda::place_doom_on_agenda(cx, 1);
+    board::place_doom(cx, AbilitySource::Agenda, 1);
 
     // 1.3 Check doom threshold (may push an AdvanceReverse frame above the anchor).
     //     An advance's reverse resolves at 1.3, even though the anchor already
@@ -1107,8 +1107,7 @@ fn enemy_phase_end_transition(cx: &mut Cx) -> EngineOutcome {
 ///
 /// **Emits in tail position** (ADR 0003). Wizard of the Order 01170 prints
 /// *"**Forced** - At the end of the mythos phase: Place 1 doom on Wizard of the
-/// Order."*, so this emit has a live corpus consumer once a card in play can
-/// carry doom; popping the anchor and pushing the Investigation one here would
+/// Order."*; popping the anchor and pushing the Investigation one here would
 /// bury whatever it queues at the bottom of the stack.
 pub(super) fn mythos_phase_end(cx: &mut Cx) -> EngineOutcome {
     // 1.5 Mythos phase ends.
@@ -1116,8 +1115,8 @@ pub(super) fn mythos_phase_end(cx: &mut Cx) -> EngineOutcome {
     //     The PhaseEnded(Mythos) emit lives HERE rather than in
     //     the transition so step 1.5 has explicit ownership in the
     //     driver — mirror of step 1.1's PhaseStarted ownership in
-    //     mythos_phase. Rules Reference p.24: "This step formalizes
-    //     the end of the mythos phase."
+    //     mythos_phase. `Appendix_II_Timing_and_Gameplay.md` 1.5: "This step
+    //     formalizes the end of the mythos phase."
     cx.events.push(Event::PhaseEnded {
         phase: Phase::Mythos,
     });

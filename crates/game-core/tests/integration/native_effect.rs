@@ -12,7 +12,7 @@ use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, Registries};
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{self, GameState, GameStateBuilder, InvestigatorId};
+use game_core::state::{self, AbilitySource, GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{agenda, seat, MockRegistry, TestSession};
 
 const INV: InvestigatorId = InvestigatorId(1);
@@ -32,7 +32,7 @@ fn forced_native(tag: &'static str) -> Vec<Ability> {
 }
 
 fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(7);
+    cx.place_doom(AbilitySource::Agenda, 7);
     EngineOutcome::Done
 }
 
@@ -76,7 +76,7 @@ fn native_effect_runs_via_registry() {
         }
     );
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         7 + 1,
         "native effect mutated state: its 7 doom, then the next round's Mythos 1.2 doom",
     );
@@ -88,5 +88,5 @@ fn native_effect_rejects_unknown_tag() {
     session.expect_rejected();
     // The rejection unwinds the whole step back to the turn menu.
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().agenda_doom, 0, "no mutation on reject");
+    assert_eq!(session.state().agenda_doom(), 0, "no mutation on reject");
 }

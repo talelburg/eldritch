@@ -13,7 +13,7 @@
 //! metadata, not abilities; only the forced doom is declared here.
 //!
 //! Its *"Place 1 doom on the current agenda"* is
-//! [`Effect::PlaceDoomOnCurrentAgenda`](card_dsl::dsl::Effect::PlaceDoomOnCurrentAgenda),
+//! [`Effect::PlaceDoom`](card_dsl::dsl::Effect::PlaceDoom),
 //! a DSL primitive by the repo's two-consumer bar (`docs/agents/standards-engine.md`):
 //! Ancient Evils 01166 prints the same clause.
 //!

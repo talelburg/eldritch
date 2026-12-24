@@ -50,6 +50,7 @@
 use game_core::card_registry::CardRecord;
 
 pub mod abandoned_and_alone;
+pub mod acolyte;
 pub mod agnes_baker;
 pub mod amnesia;
 pub mod ancient_evils;
@@ -157,6 +158,7 @@ pub mod wendy_adams;
 pub mod wendys_amulet;
 pub mod what_have_you_done;
 pub mod whats_going_on;
+pub mod wizard_of_the_order;
 pub mod working_a_hunch;
 
 /// Builds [`ALL`] and `MODULES` from one list of card modules.
@@ -179,6 +181,7 @@ macro_rules! cards {
 
 cards! {
     abandoned_and_alone,
+    acolyte,
     agnes_baker,
     amnesia,
     ancient_evils,
@@ -286,5 +289,6 @@ cards! {
     wendys_amulet,
     what_have_you_done,
     whats_going_on,
+    wizard_of_the_order,
     working_a_hunch,
 }

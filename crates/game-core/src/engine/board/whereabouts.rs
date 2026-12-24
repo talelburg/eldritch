@@ -268,8 +268,7 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::PlaceInvestigator { .. }
         | NativeOp::MoveInvestigator { .. }
         | NativeOp::EngageReadyEnemies
-        | NativeOp::PlaceDoomOnAgenda { .. }
-        | NativeOp::PlaceDoomOnCard { .. }
+        | NativeOp::PlaceDoom { .. }
         | NativeOp::RemoveClues { .. }
         | NativeOp::DiscardAllResources { .. }
         | NativeOp::DiscardFromHand { .. }

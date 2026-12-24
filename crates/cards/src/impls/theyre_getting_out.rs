@@ -118,7 +118,7 @@ use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::{self, EvalContext};
 use game_core::engine::{self, EngineOutcome, NativeCx};
 use game_core::event::TraumaKind;
-use game_core::state::{Enemy, EnemyId, GameState, LocationId};
+use game_core::state::{AbilitySource, Enemy, EnemyId, GameState, LocationId};
 
 use crate::codes;
 use crate::generated::traits::GHOUL;
@@ -263,8 +263,8 @@ fn move_ghouls_toward_parlor(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOut
 
 /// Place 1 doom on the agenda per Ghoul in the Hallway (01112) or Parlor
 /// (01115). Not filtered by engagement (per card text). No threshold
-/// check — RR p.24 checks doom in Mythos step 1.3. Placed through the
-/// engine's `place_doom_on_agenda`, so an empty agenda deck takes none.
+/// check — `Appendix_II_Timing_and_Gameplay.md` checks doom in Mythos step 1.3.
+/// Placed through the engine's `place_doom`, so an empty agenda deck takes none.
 fn place_round_end_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
     let counted: Vec<LocationId> = [codes::HALLWAY, parlor::CODE]
         .iter()
@@ -278,7 +278,7 @@ fn place_round_end_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome 
         .filter(|e| e.current_location.is_some_and(|l| counted.contains(&l)))
         .count();
     let count = u8::try_from(count).unwrap_or(u8::MAX);
-    cx.place_doom_on_agenda(count);
+    cx.place_doom(AbilitySource::Agenda, count);
     EngineOutcome::Done
 }
 

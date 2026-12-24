@@ -574,7 +574,8 @@
           }
         },
         {
-          "PlaceDoomOnAgenda": {
+          "PlaceDoom": {
+            "on": "Agenda",
             "count": 1
           }
         }

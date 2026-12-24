@@ -25,7 +25,7 @@ use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget, R
 use game_core::event::Event;
 use game_core::scenario::ScenarioRegistry;
 use game_core::state::{
-    self, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
+    self, AbilitySource, EnemyId, GameState, GameStateBuilder, InvestigatorId, LocationId, Owner,
 };
 use game_core::test_support::{
     act, agenda, enemy, location, seat, BoardLookup as _, MockRegistry, Seat, Share, TestSession,
@@ -115,7 +115,7 @@ fn pick_location(cx: &NativeCx, ctx: &EvalContext) -> Grounded<LocationId> {
 
 /// The contract violation: place doom, *then* ask for a location.
 fn write_then_suspend(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(3);
+    cx.place_doom(AbilitySource::Agenda, 3);
     match pick_location(cx, ctx) {
         Grounded::Picked(loc) => {
             cx.place_investigator(ctx.controller, loc);
@@ -131,7 +131,7 @@ fn write_then_suspend(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 fn suspend_then_write(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     match pick_location(cx, ctx) {
         Grounded::Picked(loc) => {
-            cx.place_doom_on_agenda(3);
+            cx.place_doom(AbilitySource::Agenda, 3);
             cx.place_investigator(ctx.controller, loc);
             EngineOutcome::Done
         }
@@ -193,7 +193,7 @@ fn three_harms(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
 /// Deal 1 damage, then place 3 doom on the agenda.
 fn harm_then_doom(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
     let dealt = cx.deal_harm(ctx.controller, 1, 0);
-    cx.place_doom_on_agenda(3);
+    cx.place_doom(AbilitySource::Agenda, 3);
     dealt
 }
 
@@ -324,7 +324,7 @@ fn a_native_that_suspends_before_writing_suspends_and_resumes() {
         registries(),
     ));
     assert_eq!(session.prompt().options.len(), 2, "both locations offered");
-    assert_eq!(session.state().agenda_doom, 0, "nothing written yet");
+    assert_eq!(session.state().agenda_doom(), 0, "nothing written yet");
 
     let session = session.pick(OptionTarget::Location(FAR));
 
@@ -336,7 +336,7 @@ fn a_native_that_suspends_before_writing_suspends_and_resumes() {
             phase: state::Phase::Enemy
         }
     );
-    assert_eq!(session.state().agenda_doom, 3 + 1);
+    assert_eq!(session.state().agenda_doom(), 3 + 1);
     assert_eq!(
         session.state().investigators[&INV].current_location,
         Some(FAR)
@@ -497,7 +497,7 @@ fn the_rest_of_a_native_completes_after_its_deal_ends_the_scenario() {
     assert_event!(session.events(), Event::AllInvestigatorsEliminated);
     assert_event!(session.events(), Event::ScenarioResolved { .. });
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         3,
         "the doom written after the deal lands though the scenario has ended"
     );

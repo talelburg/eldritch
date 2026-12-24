@@ -101,6 +101,15 @@ fn a_native_condition_inside_a_draw_count_is_reported_as_a_condition() {
 }
 
 #[test]
+fn a_native_number_inside_a_doom_count_is_reported_as_a_number() {
+    let count = IntExpr::Native {
+        tag: "x:in-doom".into(),
+    };
+    let ability = Ability::from(on_play(place_doom_on_this_card(count)));
+    assert_eq!(ability.native_refs(), [number_ref("x:in-doom")]);
+}
+
+#[test]
 fn a_native_condition_inside_an_if_is_reported_as_a_condition() {
     let ability = Ability::from(on_play(if_(native_condition("x:in-if"), discard_self())));
     assert_eq!(ability.native_refs(), [condition_ref("x:in-if")]);

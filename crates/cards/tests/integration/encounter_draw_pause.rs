@@ -87,7 +87,7 @@ fn assert_paused_on(session: &TestSession, card: &str, drawer: InvestigatorId) {
 fn ancient_evils_places_its_doom_only_once_the_drawer_resolves_it() {
     let paused = mythos_draw(vec![seat(1).at(HERE)], &[ancient_evils::CODE], true).confirm();
     assert_paused_on(&paused, "Ancient Evils", INV);
-    assert_eq!(paused.state().agenda_doom, 0);
+    assert_eq!(paused.state().agenda_doom(), 0);
     assert!(
         paused.state().encounter_deck.is_empty(),
         "the card is drawn"
@@ -95,14 +95,14 @@ fn ancient_evils_places_its_doom_only_once_the_drawer_resolves_it() {
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
 }
 
 #[test]
 fn with_interactive_acknowledge_off_the_draw_resolves_straight_through() {
     let session = mythos_draw(vec![seat(1).at(HERE)], &[ancient_evils::CODE], false).confirm();
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
 }
 
 #[test]
@@ -172,12 +172,12 @@ fn the_card_drawn_to_the_flame_draws_is_shown_before_any_clue_is_discovered() {
         .build();
     let paused = TestSession::new(state, TEST_REGISTRIES).play(INV, drawn_to_the_flame::CODE);
     assert_paused_on(&paused, "Ancient Evils", INV);
-    assert_eq!(paused.state().agenda_doom, 0);
+    assert_eq!(paused.state().agenda_doom(), 0);
     assert_eq!(paused.state().investigators[&INV].clues, 0);
 
     let session = paused.pick(OptionTarget::DrawnEncounterCard);
     session.assert_at_turn_menu(INV);
-    assert_eq!(session.state().agenda_doom, 1);
+    assert_eq!(session.state().agenda_doom(), 1);
     assert_eq!(session.state().investigators[&INV].clues, 2);
 }
 

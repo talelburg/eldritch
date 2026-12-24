@@ -26,16 +26,15 @@
 use std::slice;
 
 use card_dsl::card_data::CardCode;
-use cards::impls::{attic, cellar, downtown_first_bank_of_arkham};
+use cards::impls::{acolyte, attic, cellar, downtown_first_bank_of_arkham, wizard_of_the_order};
 use cards::{codes, TEST_REGISTRIES};
 use game_core::action::InputResponse;
 use game_core::engine::{OptionId, OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    Enemy, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
-    Phase, Zone,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, Zone,
 };
-use game_core::test_support::{location, seat, Seat, TestSession};
+use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// The first seat, and so the lead.
@@ -73,15 +72,6 @@ fn drawing_with(enemy: CardCode, lead: Seat, drawer: Seat) -> GameStateBuilder {
         .with_encounter_deck([enemy, codes::GHOUL_MINION])
 }
 
-/// The one enemy in play.
-#[track_caller]
-fn sole_enemy(state: &GameState) -> &Enemy {
-    let mut enemies = state.enemies.values();
-    let enemy = enemies.next().expect("an enemy spawned");
-    assert!(enemies.next().is_none(), "exactly one enemy is in play");
-    enemy
-}
-
 /// `enemy` was discarded rather than spawned, and the lead is asked for the
 /// next draw.
 #[track_caller]
@@ -102,8 +92,8 @@ fn assert_discarded(session: &TestSession, enemy: &CardCode) {
 #[test]
 fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
     for (enemy, name) in [
-        (codes::ACOLYTE, "Acolyte"),
-        (codes::WIZARD_OF_THE_ORDER, "Wizard of the Order"),
+        (acolyte::CODE, "Acolyte"),
+        (wizard_of_the_order::CODE, "Wizard of the Order"),
         (codes::SERVANT_OF_MANY_MOUTHS, "Servant of Many Mouths"),
     ] {
         let session = drawing(enemy.clone())
@@ -128,7 +118,7 @@ fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
         assert!(session.state().enemies.is_empty(), "{name} isn't in play");
 
         let session = session.pick(OptionTarget::Location(CELLAR));
-        let spawned = sole_enemy(session.state());
+        let spawned = session.state().sole_enemy();
         assert_eq!(spawned.code, enemy);
         assert_eq!(spawned.current_location, Some(CELLAR));
         assert_eq!(session.state().engaged_investigator(spawned.id), None);
@@ -149,7 +139,7 @@ fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
 
 #[test]
 fn only_the_drawer_answers_where_an_enemy_spawns() {
-    let session = drawing(codes::ACOLYTE)
+    let session = drawing(acolyte::CODE)
         .with_location(location(ATTIC).as_card(attic::CODE))
         .with_location(location(CELLAR).as_card(cellar::CODE))
         .session()
@@ -158,23 +148,26 @@ fn only_the_drawer_answers_where_an_enemy_spawns() {
     session.assert_rejects(|s| s.answer_as(LEAD, InputResponse::PickSingle(OptionId(0))));
 }
 
-/// One empty location is no choice, in interactive play too: the only prompt
-/// is the pause on the drawn card.
+/// One empty location is no choice, in interactive play too: the only prompts
+/// are the pause on the drawn card and, once it has spawned, Acolyte's own
+/// Forced ability.
 #[test]
 fn a_lone_empty_location_is_taken_without_a_prompt() {
     for interactive in [false, true] {
-        let mut session = drawing(codes::ACOLYTE)
+        let mut session = drawing(acolyte::CODE)
             .with_location(location(ATTIC).as_card(attic::CODE))
             .with_interactive_acknowledge(interactive)
             .session()
             .confirm();
         if interactive {
             session = session.pick(OptionTarget::DrawnEncounterCard);
+            let spawned = session.state().sole_enemy().id;
+            session = session.pick(OptionTarget::Enemy(spawned));
         }
 
         session.assert_at_encounter_draw();
         assert_eq!(
-            sole_enemy(session.state()).current_location,
+            session.state().sole_enemy().current_location,
             Some(ATTIC),
             "interactive: {interactive}"
         );
@@ -183,8 +176,8 @@ fn a_lone_empty_location_is_taken_without_a_prompt() {
 
 #[test]
 fn an_enemy_with_no_empty_location_to_spawn_at_is_discarded() {
-    let session = drawing(codes::ACOLYTE).session().confirm();
-    assert_discarded(&session, &codes::ACOLYTE);
+    let session = drawing(acolyte::CODE).session().confirm();
+    assert_discarded(&session, &acolyte::CODE);
 }
 
 /// Drew spawns at the Downtown in play, whichever of the two it is.
@@ -201,7 +194,7 @@ fn wolf_man_drew_spawns_at_whichever_downtown_is_in_play() {
 
         session.assert_at_encounter_draw();
         assert_eq!(
-            sole_enemy(session.state()).current_location,
+            session.state().sole_enemy().current_location,
             Some(DOWNTOWN),
             "{downtown}"
         );
@@ -223,7 +216,7 @@ fn the_masked_hunter_spawns_engaged_with_the_investigator_with_the_most_clues() 
         .confirm();
 
     session.assert_at_encounter_draw();
-    let hunter = sole_enemy(session.state());
+    let hunter = session.state().sole_enemy();
     assert_eq!(hunter.current_location, Some(HALLWAY));
     assert_eq!(session.state().engaged_investigator(hunter.id), Some(LEAD));
     assert_event_sequence!(
@@ -258,7 +251,7 @@ fn the_lead_settles_a_tie_for_the_masked_hunters_prey() {
         let drawer = session.state().investigators[&DRAWER].card_anchor();
         let session = session.pick(drawer);
         session.assert_at_encounter_draw();
-        let hunter = sole_enemy(session.state());
+        let hunter = session.state().sole_enemy();
         assert_eq!(hunter.current_location, Some(STUDY));
         assert_eq!(
             session.state().engaged_investigator(hunter.id),

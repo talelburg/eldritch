@@ -11,14 +11,14 @@ use game_core::engine::enumerate::{self, TurnAction};
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{self, EngineOutcome, NativeCx, OptionId, Registries};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameState, GameStateBuilder, InvestigatorId};
+use game_core::state::{AbilitySource, GameState, GameStateBuilder, InvestigatorId};
 use game_core::test_support::{agenda, seat, MockRegistry, TEST_REGISTRY};
 
 const INV: InvestigatorId = InvestigatorId(1);
 const AGENDA: &str = "TEST-AGENDA";
 
 fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(7);
+    cx.place_doom(AbilitySource::Agenda, 7);
     EngineOutcome::Done
 }
 
@@ -84,13 +84,14 @@ fn the_same_action_under_two_registries_gives_two_outcomes() {
     let with_ability = end_turn(state(), registries(knows_the_agenda()));
     let without = end_turn(state(), registries(&TEST_REGISTRY));
     assert_eq!(
-        with_ability.agenda_doom,
+        with_ability.agenda_doom(),
         7 + 1,
         "the registry that knows the agenda fires its forced ability: its 7 doom, \
          then the next round's Mythos doom",
     );
     assert_eq!(
-        without.agenda_doom, 1,
+        without.agenda_doom(),
+        1,
         "the registry that doesn't know it places only the Mythos doom",
     );
 }

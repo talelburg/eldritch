@@ -8,7 +8,7 @@ use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
 use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries};
 use game_core::scenario::ScenarioRegistry;
-use game_core::state::{GameStateBuilder, InvestigatorId, LocationId, Phase};
+use game_core::state::{AbilitySource, GameStateBuilder, InvestigatorId, LocationId, Phase};
 use game_core::test_support::{
     agenda, location, seat, BoardLookup as _, MockRegistry, TestSession,
 };
@@ -22,7 +22,7 @@ const AGENDA: &str = "TEST-AGENDA";
 const DISSONANT: &str = "TEST-DISSONANT";
 
 fn set_doom(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-    cx.place_doom_on_agenda(5);
+    cx.place_doom(AbilitySource::Agenda, 5);
     EngineOutcome::Done
 }
 
@@ -73,7 +73,7 @@ fn round_ended_fires_agenda_forced_ability() {
     assert_eq!(session.state().phase, Phase::Mythos);
     assert_eq!(session.state().round, 1, "round bumped on Mythos entry");
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         6,
         "RoundEnded fired the agenda ability (native placed 5), then Mythos entry \
          placed its +1 doom",
@@ -125,7 +125,7 @@ fn two_round_end_forced_suspend_then_resume_the_upkeep_tail() {
         "no Upkeep→Mythos transition until both forced resolve",
     );
     assert_eq!(
-        paused.state().agenda_doom,
+        paused.state().agenda_doom(),
         0,
         "no forced resolves until ordered"
     );
@@ -153,7 +153,7 @@ fn two_round_end_forced_suspend_then_resume_the_upkeep_tail() {
     // encounter-draw prompt after placing its +1 doom.
     done.assert_at_encounter_draw();
     assert_eq!(
-        done.state().agenda_doom,
+        done.state().agenda_doom(),
         6,
         "agenda round-end forced resolved (native placed 5), then Mythos entry \
          placed its +1 doom — the upkeep tail ran through to the next phase",

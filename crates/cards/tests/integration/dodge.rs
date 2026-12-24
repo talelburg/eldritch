@@ -111,7 +111,8 @@ fn dodging_a_silver_twilight_acolyte_stops_its_forced_doom() {
     // the encounter-draw prompt. The Acolyte's would have made it 2 — see the
     // control test below.
     assert_eq!(
-        state.agenda_doom, 1,
+        state.agenda_doom(),
+        1,
         "the Acolyte's `Forced - After … attacks` doom must not fire on a dodged \
          attack (only Mythos step 1.2's doom is here)"
     );
@@ -135,7 +136,7 @@ fn an_undodged_silver_twilight_acolyte_places_its_doom_after_the_damage() {
     // 2 = the Acolyte's forced doom + Mythos step 1.2's, against the dodged
     // run's 1.
     assert_eq!(
-        session.state().agenda_doom,
+        session.state().agenda_doom(),
         2,
         "the Acolyte's forced after-attack doom fired"
     );

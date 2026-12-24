@@ -113,6 +113,13 @@ pub trait BoardLookup {
     /// If no enemy `id` is on the board, listing the ids that are.
     fn enemy(&self, id: EnemyId) -> &Enemy;
 
+    /// The one enemy in play, whose id a spawn minted.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless exactly one enemy is in play, listing the ids there.
+    fn sole_enemy(&self) -> &Enemy;
+
     /// The location `id`.
     ///
     /// # Panics
@@ -192,6 +199,18 @@ impl BoardLookup for GameState {
                 self.enemies.keys().collect::<Vec<_>>()
             )
         })
+    }
+
+    #[track_caller]
+    fn sole_enemy(&self) -> &Enemy {
+        let mut enemies = self.enemies.values();
+        match (enemies.next(), enemies.next()) {
+            (Some(enemy), None) => enemy,
+            _ => panic!(
+                "sole_enemy: not exactly one enemy in play; there: {:?}",
+                self.enemies.keys().collect::<Vec<_>>()
+            ),
+        }
     }
 
     fn location(&self, id: LocationId) -> &Location {

@@ -28,9 +28,9 @@ use crate::engine::outcome::{EngineOutcome, HarmAmount};
 use crate::engine::Cx;
 use crate::event::TraumaKind;
 use crate::state::{
-    AdjustmentSource, CampaignNote, CardInstanceId, Deck, EffectOrigin, EnemyId, GameState,
-    InvestigatorId, LocationId, NativeTailFrame, Owner, SkillSubstitution, TailSource, UseKind,
-    Zone,
+    AbilitySource, AdjustmentSource, CampaignNote, CardInstanceId, Deck, EffectOrigin, EnemyId,
+    GameState, InvestigatorId, LocationId, NativeTailFrame, Owner, SkillSubstitution, TailSource,
+    UseKind, Zone,
 };
 
 /// What a [`NativeEffectFn`](crate::card_registry::NativeEffectFn) gets: the
@@ -44,7 +44,7 @@ use crate::state::{
 /// # use game_core::engine::{EngineOutcome, NativeCx};
 /// # use game_core::engine::evaluator::EvalContext;
 /// fn raw_write(cx: &mut NativeCx, _ctx: &EvalContext) -> EngineOutcome {
-///     cx.state().agenda_doom = 7;
+///     cx.state().agenda_index = 7;
 ///     EngineOutcome::Done
 /// }
 /// ```
@@ -559,18 +559,14 @@ impl<'a, K> ExitCx<'a, K> {
 
     // --- Tokens ---
 
-    /// Place `count` doom on the current agenda. A no-op on an empty agenda
-    /// deck. No event announces doom yet. TODO(#593): announce it.
-    pub fn place_doom_on_agenda(&mut self, count: u8) {
-        self.run_op(NativeOp::PlaceDoomOnAgenda { count });
-    }
-
-    /// Place `count` doom on the card instance `instance`, wherever it is on
-    /// the board; a no-op once it has left play. The doom counts toward the
-    /// agenda's threshold at the next check, not at once. No event announces
-    /// doom yet. TODO(#593): announce it.
-    pub fn place_doom_on_card(&mut self, instance: CardInstanceId, count: u8) {
-        self.run_op(NativeOp::PlaceDoomOnCard { instance, count });
+    /// Place `count` doom on the card `on` names: a card instance, a location,
+    /// an enemy, or the current act or agenda, emitting
+    /// [`Event::DoomPlaced`](crate::event::Event::DoomPlaced). A `count` of 0,
+    /// a card no longer in play, and the agenda with no agenda deck each place
+    /// and emit nothing. The doom counts toward the agenda's threshold at the
+    /// next check, not at once.
+    pub fn place_doom(&mut self, on: AbilitySource, count: u8) {
+        self.run_op(NativeOp::PlaceDoom { on, count });
     }
 
     /// Remove up to `count` clues from the card instance `instance`, wherever
