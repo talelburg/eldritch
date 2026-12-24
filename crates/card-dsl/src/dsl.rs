@@ -4532,10 +4532,10 @@ pub fn place_doom_on_current_agenda(count: impl Into<IntExpr>) -> Effect {
     }
 }
 
-/// Build an [`Effect::PlaceDoom`] on the current agenda for a card that also prints
-/// *"this effect can cause the current agenda to advance"* — Ancient Evils
-/// 01166, Dark Memory 01013, Offer of Power 01178.
+/// Build an [`Effect::PlaceDoom`] on the current agenda that can advance it.
 ///
+/// For a card that also prints *"this effect can cause the current agenda to
+/// advance"* — Ancient Evils 01166, Dark Memory 01013, Offer of Power 01178.
 /// The threshold is checked as soon as the doom lands.
 #[must_use]
 pub fn place_doom_that_can_advance_the_agenda(count: impl Into<IntExpr>) -> Effect {
