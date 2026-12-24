@@ -154,7 +154,9 @@ draw again, whatever drew it, and the probe differs from its plain twin only in 
 Revelation: Beyond the Veil 02084's *"Put Beyond the Veil into play in your threat
 area"* would test the threat area along with the chain. The surge probes beside it
 each add the one thing their test asks about: the same card as a weakness, an enemy
-with a spawn choice, a lethal Revelation, one that reaches a resolution point.
+with a spawn choice, a lethal Revelation, one that reaches a resolution point. The
+client's tests of a surged pair have probes of their own, which surge and do nothing
+else, so that one Resolve always leads to the next draw.
 
 The choice-Revelation probe, `_mpp_choice_treachery` in the same file, stays too.
 No implemented card has a top-level choice Revelation: Crypt Chill
@@ -234,4 +236,4 @@ compile rather than because of `default-features = false`.
 
 ---
 
-*Folded: #138, #868, #878, #1038, #1234, #1244, #1536, #1647, #1699, #1804.*
+*Folded: #138, #868, #878, #1038, #1234, #1244, #1536, #1647, #1699, #1804, #1805.*

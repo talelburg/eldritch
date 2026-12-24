@@ -49,15 +49,23 @@ pub(crate) fn roland_holding(hand: &[&str]) -> GameState {
         .build()
 }
 
-/// Roland Banks 01001 in the Mythos phase, asked to draw the encounter deck's
-/// one card, Ancient Evils 01166, with What's Going On?! 01105 the agenda.
-/// Confirming draws it, and the engine then waits for the drawn card to be
-/// acknowledged.
+/// [`roland_about_to_draw_from`] an encounter deck of one card, Ancient Evils
+/// 01166.
 pub(crate) fn roland_about_to_draw() -> TestSession {
+    roland_about_to_draw_from(&["01166"], cards::TEST_REGISTRIES)
+}
+
+/// Roland Banks 01001 in the Mythos phase, asked to draw the top card of
+/// `encounter_deck`, with What's Going On?! 01105 the agenda. Confirming draws
+/// it, and the engine then waits for the drawn card to be acknowledged.
+pub(crate) fn roland_about_to_draw_from(
+    encounter_deck: &[&str],
+    registries: Registries,
+) -> TestSession {
     const ROLAND: InvestigatorId = InvestigatorId(1);
     const HERE: LocationId = LocationId(10);
     let state = GameStateBuilder::new()
-        .with_registries(cards::TEST_REGISTRIES)
+        .with_registries(registries)
         .with_location(location(HERE))
         .with_seat(seat(1).as_card("01001").at(HERE))
         .with_phase(Phase::Mythos)
@@ -66,10 +74,10 @@ pub(crate) fn roland_about_to_draw() -> TestSession {
         })
         .with_mythos_draw_remaining([ROLAND])
         .with_agenda_deck(["01105"])
-        .with_encounter_deck(["01166"])
+        .with_encounter_deck(encounter_deck.iter().copied())
         .with_interactive_acknowledge(true)
         .build();
-    TestSession::new(state, cards::TEST_REGISTRIES)
+    TestSession::new(state, registries)
 }
 
 /// The last element matching `sel`: the browser tests share one page, where

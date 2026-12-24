@@ -8,7 +8,8 @@ use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
 use crate::drawn_card::DrawnCard;
 use crate::test_table::{
-    daisy_drew_ancient_evils, seen_by, watching, AGNES, ALEX, DAISY, JO, ROLAND, SAM, TAL, WENDY,
+    daisy_drew_ancient_evils, daisy_drew_the_first_of_two_surges, seen_by, watching, AGNES, ALEX,
+    DAISY, FIRST_SURGE, JO, ROLAND, SAM, SECOND_SURGE, TAL, WENDY,
 };
 
 use super::*;
@@ -583,6 +584,7 @@ fn the_account_answering_for_the_drawer_gets_the_drawn_card_with_resolve() {
         Some(DrawnCard {
             drawer: "Daisy Walker".to_owned(),
             code: CardCode::new("01166"),
+            previous: None,
             resolve: Some(OptionId(0)),
         })
     );
@@ -594,7 +596,7 @@ fn the_account_answering_for_the_drawer_gets_the_drawn_card_with_resolve() {
 /// Every other account sees the card with no button, whether it holds an
 /// investigator or not, and waits as it does for any prompt.
 #[test]
-fn every_other_account_gets_the_drawn_card_alone() {
+fn every_other_account_gets_the_drawn_card_with_no_button() {
     let session = daisy_drew_ancient_evils();
     for you in [TAL, JO, ALEX] {
         let placed = layout_of(&watching(you, &session));
@@ -603,6 +605,7 @@ fn every_other_account_gets_the_drawn_card_alone() {
             Some(DrawnCard {
                 drawer: "Daisy Walker".to_owned(),
                 code: CardCode::new("01166"),
+                previous: None,
                 resolve: None,
             }),
             "{you:?}"
@@ -616,6 +619,55 @@ fn every_other_account_gets_the_drawn_card_alone() {
             )),
             "{you:?}"
         );
+    }
+}
+
+/// `glossary/Surge.md`: *"After drawing and resolving an encounter with the
+/// surge keyword, an investigator must draw another card from the encounter
+/// deck."* Every account sees the card that surged beside the one it drew, and
+/// only the account answering for the drawer gets Resolve.
+#[test]
+fn every_account_gets_the_card_that_surged_beside_the_one_it_drew() {
+    let session = daisy_drew_the_first_of_two_surges().pick(OptionTarget::DrawnEncounterCard);
+    for (you, resolve) in [
+        (SAM, Some(OptionId(0))),
+        (TAL, None),
+        (JO, None),
+        (ALEX, None),
+    ] {
+        assert_eq!(
+            layout_of(&watching(you, &session)).drawn_card,
+            Some(DrawnCard {
+                drawer: "Daisy Walker".to_owned(),
+                code: CardCode::new(SECOND_SURGE),
+                previous: Some(CardCode::new(FIRST_SURGE)),
+                resolve,
+            }),
+            "{you:?}"
+        );
+    }
+}
+
+#[test]
+fn a_card_that_will_surge_is_shown_alone_until_it_has() {
+    let state = watching(SAM, &daisy_drew_the_first_of_two_surges());
+    let drawn = layout_of(&state).drawn_card.expect("the drawn card");
+    assert_eq!(drawn.code, CardCode::new(FIRST_SURGE));
+    assert_eq!(drawn.previous, None);
+}
+
+/// Only the card just before is shown: the first of the three is gone.
+#[test]
+fn the_third_card_of_a_surge_chain_is_shown_beside_the_second() {
+    let session = daisy_drew_the_first_of_two_surges()
+        .pick(OptionTarget::DrawnEncounterCard)
+        .pick(OptionTarget::DrawnEncounterCard);
+    for you in [SAM, TAL, JO, ALEX] {
+        let drawn = layout_of(&watching(you, &session))
+            .drawn_card
+            .expect("the drawn card");
+        assert_eq!(drawn.code, CardCode::new("01166"), "{you:?}");
+        assert_eq!(drawn.previous, Some(CardCode::new(SECOND_SURGE)), "{you:?}");
     }
 }
 

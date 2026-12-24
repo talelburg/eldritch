@@ -10,8 +10,8 @@
 //! A choice among cards outside play goes in the card modal for the account
 //! answering it, and as a row on the chooser's tab for everyone else
 //! ([`CardChoice`]). An encounter card just drawn goes in the middle of every
-//! account's screen, with the Resolve button for the one answering
-//! ([`DrawnCard`]).
+//! account's screen, beside the card whose surge drew it if one did, with the
+//! Resolve button for the one answering ([`DrawnCard`]).
 
 use game_core::engine::{self, EngineOutcome, InputRequest, OptionTarget, Responder};
 use game_core::state::investigator::InvestigatorId;
@@ -44,7 +44,7 @@ pub struct PromptLayout {
     /// one: see [`CardChoice`].
     pub card_choice: Option<CardChoice>,
     /// The encounter card just drawn, while its draw waits to be resolved:
-    /// with the Resolve button for the account that answers, and alone for
+    /// with the Resolve button for the account that answers, and without it for
     /// every other account, viewers included.
     pub drawn_card: Option<DrawnCard>,
 }
