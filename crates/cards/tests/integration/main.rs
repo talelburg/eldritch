@@ -117,6 +117,7 @@ mod opening_hand_weaknesses;
 mod opportunist;
 mod paranoia;
 mod parlor_barrier;
+mod peril;
 mod persistent_treachery;
 mod physical_training;
 mod pickpocketing;

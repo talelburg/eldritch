@@ -75,6 +75,12 @@ pub(super) enum Refusal {
         /// Their status, if they are seated.
         status: Option<Status>,
     },
+    /// Another investigator is resolving an encounter card with peril
+    /// (`glossary/Peril.md`).
+    BarredByPeril {
+        /// The would-be controller.
+        investigator: InvestigatorId,
+    },
     /// Nothing resolves at the candidate's address on the side of its source
     /// that is in effect, or among the grants it holds now.
     SideNotInEffect,
@@ -114,6 +120,11 @@ impl From<Refusal> for Cow<'static, str> {
                 investigator,
                 status: None,
             } => format!("investigator {investigator:?} is not in state").into(),
+            Refusal::BarredByPeril { investigator } => format!(
+                "{investigator:?} cannot play cards or trigger abilities while another \
+                 investigator resolves a card with peril"
+            )
+            .into(),
             Refusal::SideNotInEffect => "the ability is not in effect on its source".into(),
             Refusal::NotEligible => "the ability's eligibility condition is not met".into(),
             Refusal::NoStateChange => {
@@ -142,6 +153,7 @@ impl From<Refusal> for Cow<'static, str> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Check {
     Status,
+    Peril,
     StateChange,
     Eligibility,
     UsageLimit,
@@ -159,6 +171,12 @@ enum Check {
 ///   scan's board walk (ADR 0018), which skips eliminated investigators except
 ///   the one the elimination game end names, whose weaknesses it deliberately
 ///   reaches.
+/// - **Peril.** Reaction, Activated and Play. `glossary/Peril.md`: *"Those
+///   players cannot play cards, trigger abilities, or commit cards to that
+///   investigator's skill test(s) while the peril encounter is resolving."* A
+///   triggered ability is one *"prefaced by either a \[free\] icon, a
+///   \[reaction\] icon, or an \[action\] icon"* (`glossary/Ability.md`), so a
+///   forced ability still resolves.
 /// - **Potential to change the game state, and eligibility.** Every kind
 ///   (`glossary/Ability.md`: *"If a forced ability does not have the potential
 ///   to change the game state, the ability does not initiate."*).
@@ -179,7 +197,7 @@ enum Check {
 const fn applies(check: Check, kind: InitiationKind) -> bool {
     use InitiationKind::{Activated, Forced, Play, Reaction};
     match check {
-        Check::Status => matches!(kind, Reaction | Activated | Play),
+        Check::Status | Check::Peril => matches!(kind, Reaction | Activated | Play),
         Check::StateChange | Check::Eligibility => true,
         Check::UsageLimit => matches!(kind, Forced | Reaction | Activated),
         Check::PlayBan | Check::Unique => matches!(kind, Play),
@@ -292,7 +310,7 @@ pub(super) fn check(
 /// instead — an event's `OnPlay` abilities, of which at least one must pass
 /// (Working a Hunch 01037 at a 0-clue location is unplayable). An asset
 /// changes the game state by entering play, so it passes them unasked. Every
-/// other Play check — status, play-ban, uniqueness, cost — is the same code
+/// other Play check — status, peril, play-ban, uniqueness, cost — is the same code
 /// [`check`] runs.
 ///
 /// Refuses with [`Refusal::SideNotInEffect`] when the registry does not know
@@ -342,7 +360,7 @@ pub(super) fn check_play(
     )
 }
 
-/// **The chain every check runs**, in Appendix I's order: status, then what is
+/// **The chain every check runs**, in Appendix I's order: status, then peril, then what is
 /// being initiated — `subject`, which resolves it and runs its change-state,
 /// eligibility and usage-limit checks — then the play-ban, then uniqueness,
 /// then the cost. Each check runs only where [`applies`] gives it `kind`;
@@ -375,6 +393,11 @@ fn confirm<'s, T>(
     } else {
         None
     };
+    if applies(Check::Peril, kind) && state.is_barred_by_peril(controller) {
+        return Err(Refusal::BarredByPeril {
+            investigator: controller,
+        });
+    }
     let subject = subject()?;
     play_not_banned(state, reg, controller, code, kind)?;
     no_copy_in_play(state, reg, code, kind)?;

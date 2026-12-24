@@ -18,7 +18,8 @@ use card_dsl::dsl::{
 use super::*;
 
 use crate::state::{
-    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, GameStateBuilder, LocationId, Owner,
+    AbilityAddress, AbilitySource, CardInPlay, CardInstanceId, EncounterCardFrame,
+    GameStateBuilder, LocationId, Owner,
 };
 use crate::test_support::{self, location, MockRegistry, TEST_REGISTRIES};
 
@@ -921,5 +922,45 @@ fn payable_play_cost_rejects_an_x_cost_as_unmodelled() {
     assert!(
         err.contains("has an X cost, which is not yet modeled"),
         "the reject should name X as unmodelled: {err}"
+    );
+}
+
+/// Three gate kinds are what `glossary/Peril.md` forbids the other players:
+/// *"cannot play cards, trigger abilities"*. A forced ability is neither.
+#[test]
+fn a_card_with_peril_bars_everyone_but_its_drawer_from_all_but_forced() {
+    let drawn_by = |drawer| {
+        let mut state = state();
+        state.continuations.push(EncounterCardFrame {
+            peril: true,
+            ..test_support::test_encounter_card(drawer, "_gate_peril")
+        });
+        state
+    };
+    let initiations = |state: &GameState| {
+        [
+            gate(state, &in_play(REACTION_LIVE), InitiationKind::Reaction),
+            gate(state, &in_play(ACTIVATED_LIVE), InitiationKind::Activated),
+            gate(state, &from_hand(), InitiationKind::Play),
+            play(state, PLAYED_LIVE),
+        ]
+    };
+
+    let another = drawn_by(InvestigatorId(2));
+    let barred = Err(Refusal::BarredByPeril {
+        investigator: CONTROLLER,
+    });
+    assert_eq!(
+        initiations(&another),
+        std::array::from_fn(|_| barred.clone())
+    );
+    assert_eq!(
+        gate(&another, &in_play(FORCED_LIVE), InitiationKind::Forced),
+        Ok(())
+    );
+
+    assert_eq!(
+        initiations(&drawn_by(CONTROLLER)),
+        std::array::from_fn(|_| Ok(()))
     );
 }

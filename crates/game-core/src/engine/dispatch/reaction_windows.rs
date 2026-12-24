@@ -578,6 +578,7 @@ fn lapse_reason(
 fn lapse_reason_for(refusal: &Refusal) -> LapseReason {
     match refusal {
         Refusal::NotActive { .. } => LapseReason::NotActive,
+        Refusal::BarredByPeril { .. } => LapseReason::BarredByPeril,
         Refusal::SideNotInEffect => LapseReason::SourceGone,
         Refusal::NotEligible => LapseReason::NoLongerEligible,
         Refusal::NoStateChange => LapseReason::NoStateChange,

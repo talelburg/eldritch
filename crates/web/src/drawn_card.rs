@@ -13,6 +13,11 @@
 //! account sees the pair. It is one surged card at most, however long the
 //! chain.
 //!
+//! A card with peril comes with a line saying its drawer resolves it alone, for
+//! every account: the engine bars the others from acting, but can't stop them
+//! conferring (`glossary/Peril.md`: *"an investigator cannot confer with the
+//! other players"*).
+//!
 //! What shows follows from the live prompt alone, with no latch and no timer: a
 //! reconnect mid-pause shows the card again, and the answer takes it off every
 //! screen. Both codes are read from the client's own state
@@ -48,6 +53,8 @@ pub struct DrawnCard {
     pub code: CardCode,
     /// The card whose surge drew it, or `None` when no surge did.
     pub surged_from: Option<CardCode>,
+    /// Whether it has peril, so its drawer resolves it alone.
+    pub peril: bool,
     /// The option the Resolve button submits, for the account that answers.
     /// `None` for every other account, which gets no button.
     pub resolve: Option<OptionId>,
@@ -73,6 +80,7 @@ pub fn live_drawn_card(state: &ClientState) -> Option<DrawnCard> {
         drawer: state.investigator_name(drawer),
         code,
         surged_from: game.surged_from().cloned(),
+        peril: game.resolving_card_has_peril(),
         resolve: state.holds(drawer).then_some(option.id),
     })
 }
@@ -113,6 +121,7 @@ pub fn DrawnCardView() -> impl IntoView {
             drawer,
             code,
             surged_from,
+            peril,
             resolve,
         } = drawn.get()?;
         let backdrop = resolve.map(|_| {
@@ -129,6 +138,11 @@ pub fn DrawnCardView() -> impl IntoView {
                 >
                     "Resolve"
                 </button>
+            }
+        });
+        let peril_line = peril.then(|| {
+            view! {
+                <p class="drawn-card-peril">{format!("Peril: {drawer} resolves this alone.")}</p>
             }
         });
         let surged = surged_from.is_some();
@@ -148,6 +162,7 @@ pub fn DrawnCardView() -> impl IntoView {
                 on:pointerup=move |ev| drag.up(&ev)
             >
                 <p class="drawn-card-header">{format!("{drawer} drew")}</p>
+                {peril_line}
                 {cards}
                 {button}
             </section>

@@ -8,7 +8,7 @@ use crate::card_image::CardBack;
 use crate::choice_row::RowCards;
 use crate::drawn_card::DrawnCard;
 use crate::test_table::{
-    daisy_drew_ancient_evils, daisy_drew_the_first_of_two_surges,
+    daisy_drew_a_card_with_peril, daisy_drew_ancient_evils, daisy_drew_the_first_of_two_surges,
     daisy_searches_both_encounter_piles, seen_by, watching, AGNES, ALEX, DAISY, FIRST_SURGE, JO,
     ROLAND, SAM, SECOND_SURGE, TAL, WENDY,
 };
@@ -633,6 +633,7 @@ fn the_account_answering_for_the_drawer_gets_the_drawn_card_with_resolve() {
             drawer: "Daisy Walker".to_owned(),
             code: CardCode::new("01166"),
             surged_from: None,
+            peril: false,
             resolve: Some(OptionId(0)),
         })
     );
@@ -654,6 +655,7 @@ fn every_other_account_gets_the_drawn_card_with_no_button() {
                 drawer: "Daisy Walker".to_owned(),
                 code: CardCode::new("01166"),
                 surged_from: None,
+                peril: false,
                 resolve: None,
             }),
             "{you:?}"
@@ -689,6 +691,7 @@ fn every_account_gets_the_card_that_surged_beside_the_one_it_drew() {
                 drawer: "Daisy Walker".to_owned(),
                 code: CardCode::new(SECOND_SURGE),
                 surged_from: Some(CardCode::new(FIRST_SURGE)),
+                peril: false,
                 resolve,
             }),
             "{you:?}"
@@ -720,6 +723,29 @@ fn the_third_card_of_a_surge_chain_is_shown_beside_the_second() {
             Some(CardCode::new(SECOND_SURGE)),
             "{you:?}"
         );
+    }
+}
+
+/// Every account is told that the drawer resolves a card with peril alone, and
+/// of no other card.
+#[test]
+fn every_account_is_told_which_drawn_card_has_peril() {
+    for (session, peril) in [
+        (daisy_drew_a_card_with_peril(), true),
+        (daisy_drew_ancient_evils(), false),
+    ] {
+        for (you, resolve) in [
+            (SAM, Some(OptionId(0))),
+            (TAL, None),
+            (JO, None),
+            (ALEX, None),
+        ] {
+            let drawn = layout_of(&watching(you, &session))
+                .drawn_card
+                .expect("the drawn card");
+            assert_eq!(drawn.peril, peril, "{you:?}");
+            assert_eq!(drawn.resolve, resolve, "{you:?}");
+        }
     }
 }
 

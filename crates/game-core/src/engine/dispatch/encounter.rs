@@ -129,13 +129,6 @@ fn resolve_card_in_chain(
         }
     };
 
-    // `Appendix_II_Timing_and_Gameplay.md` step 1.4: *"2. Check for the peril
-    // keyword on the drawn card."*
-    // TODO(#139): while a peril card resolves, the other investigators cannot
-    // play cards, trigger abilities, or commit to the drawer's skill tests.
-    // Read from this frame, which names the card and its drawer for as long as
-    // the card resolves.
-
     // Emitted BEFORE the Revelation resolves — see the mid-resolution caveat on
     // `resolve_encounter_card`.
     cx.events.push(Event::CardRevealed {
@@ -156,6 +149,9 @@ fn resolve_card_in_chain(
         step: EncounterCardStep::InLimbo,
         revelation_resolved: false,
         surges: metadata.surge(),
+        // `Appendix_II_Timing_and_Gameplay.md` step 1.4: *"2. Check for the
+        // peril keyword on the drawn card."*
+        peril: metadata.peril(),
         surge_chain: chain,
     });
     emit::queue_event(cx, &TimingEvent::EncounterCardDrawn { investigator, code });

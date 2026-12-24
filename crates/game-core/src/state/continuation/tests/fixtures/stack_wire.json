@@ -454,6 +454,7 @@
       "step": "ReadSurge",
       "revelation_resolved": false,
       "surges": false,
+      "peril": false,
       "surge_chain": {
         "length": 1,
         "surged_from": null
@@ -501,6 +502,7 @@
       "step": "InLimbo",
       "revelation_resolved": false,
       "surges": false,
+      "peril": false,
       "surge_chain": {
         "length": 1,
         "surged_from": null

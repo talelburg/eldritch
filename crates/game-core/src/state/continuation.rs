@@ -3913,6 +3913,10 @@ pub struct EncounterCardFrame {
     /// Whether the card surges: its printed keyword, set at the draw and read
     /// once the card has resolved.
     pub surges: bool,
+    /// Whether the card has peril: its printed keyword, set at the draw. While
+    /// this frame is on the stack, the investigators other than its drawer are
+    /// barred ([`GameState::is_barred_by_peril`](crate::state::GameState::is_barred_by_peril)).
+    pub peril: bool,
     /// Where the card stands in its chain of surges.
     pub surge_chain: SurgeChain,
 }
