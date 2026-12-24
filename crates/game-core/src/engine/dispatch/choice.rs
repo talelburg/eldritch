@@ -150,8 +150,9 @@ pub fn resolve_grounded_choice<T: Clone>(
 }
 
 /// Have the **lead** break a tie among `candidates`, the board entities that
-/// meet a card's instruction equally well, such as the enemies equally near.
-/// It is for an entity the card names rather than one it lets its controller
+/// meet a card's instruction equally well.
+///
+/// The enemies equally near are one such tie. It is for an entity the card names rather than one it lets its controller
 /// choose, which is [`resolve_grounded_choice`]'s.
 ///
 /// A lone candidate is no tie, so it is `Picked` with no prompt even under
