@@ -1,7 +1,7 @@
 //! The `server accounts` subcommand keeps the allowlist: run as the built
 //! binary against a temporary `SQLite` file, the way the host runs it over ssh.
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -285,13 +285,12 @@ fn listening_port(child: &mut Child) -> u16 {
     panic!("the server {failure} ({status}):\n{log}{stderr}");
 }
 
-/// `GET path` on `port` with a loopback `Host`, or `None` if the connection
-/// fails.
-fn get(port: u16, path: &str) -> Option<String> {
-    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).ok()?;
+/// `GET path` on `port` with a loopback `Host`; return the raw response.
+fn get(port: u16, path: &str) -> io::Result<String> {
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))?;
     let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
-    stream.write_all(request.as_bytes()).ok()?;
+    stream.write_all(request.as_bytes())?;
     let mut response = String::new();
-    stream.read_to_string(&mut response).ok()?;
-    Some(response)
+    stream.read_to_string(&mut response)?;
+    Ok(response)
 }
