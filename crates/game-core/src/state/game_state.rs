@@ -996,6 +996,45 @@ impl GameState {
             .as_ref()
     }
 
+    /// Whether the [resolving encounter card](Self::resolving_encounter_card)
+    /// has peril. `false` when no drawn encounter card is resolving.
+    #[must_use]
+    pub fn resolving_card_has_peril(&self) -> bool {
+        self.continuations
+            .topmost_of::<EncounterCardFrame>()
+            .is_some_and(|frame| frame.peril)
+    }
+
+    /// Whether `investigator` is barred from playing cards and triggering
+    /// abilities, because another investigator is resolving a card with peril.
+    ///
+    /// `glossary/Peril.md`: *"Those players cannot play cards, trigger
+    /// abilities, or commit cards to that investigator's skill test(s) while
+    /// the peril encounter is resolving."* Every peril card on the stack
+    /// counts, not only the topmost drawn card: a card drawn inside a peril
+    /// card's resolution doesn't end it. Commits are narrower, and ask
+    /// [`drew_resolving_peril_card`](Self::drew_resolving_peril_card) of the performer.
+    #[must_use]
+    pub fn is_barred_by_peril(&self, investigator: InvestigatorId) -> bool {
+        self.peril_drawers().any(|drawer| drawer != investigator)
+    }
+
+    /// Whether `investigator` drew a card with peril that is still resolving,
+    /// so nobody else may commit to a skill test they perform.
+    #[must_use]
+    pub fn drew_resolving_peril_card(&self, investigator: InvestigatorId) -> bool {
+        self.peril_drawers().any(|drawer| drawer == investigator)
+    }
+
+    /// The drawer of each card with peril now resolving.
+    fn peril_drawers(&self) -> impl Iterator<Item = InvestigatorId> + '_ {
+        self.continuations.iter().filter_map(|frame| {
+            EncounterCardFrame::downcast_ref(frame)
+                .filter(|card| card.peril)
+                .map(|card| card.investigator)
+        })
+    }
+
     /// Mutable counterpart to [`Self::current_skill_test`]. Crate-private:
     /// the stack is mutated only by the engine.
     pub(crate) fn current_skill_test_mut(&mut self) -> Option<&mut InFlightSkillTest> {

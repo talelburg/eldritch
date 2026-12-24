@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use card_dsl::card_data::CardMetadata;
+use card_dsl::card_data::{CardKind, CardMetadata};
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{InputRequest, OptionTarget, Registries};
 use game_core::state::investigator::InvestigatorId;
@@ -128,8 +128,14 @@ pub(crate) fn daisy_drew_the_first_of_two_surges() -> TestSession {
     daisy_draws(
         &[FIRST_SURGE, SECOND_SURGE, "01166"],
         &[],
-        surge_registries(),
+        probe_registries(),
     )
+}
+
+/// Daisy has drawn [`PERIL`] in the Mythos phase, and the game waits for Sam to
+/// resolve it.
+pub(crate) fn daisy_drew_a_card_with_peril() -> TestSession {
+    daisy_draws(&[PERIL], &[], probe_registries())
 }
 
 /// Daisy has drawn Mysterious Chanting 01171 in the Mythos phase with no
@@ -173,12 +179,24 @@ pub(crate) const FIRST_SURGE: &str = "_tt_first_surge";
 /// Probe: a second one, so a chain of three has three different cards.
 pub(crate) const SECOND_SURGE: &str = "_tt_second_surge";
 
-/// The real corpus with the two surge probes layered over it.
-fn surge_registries() -> Registries {
+/// Probe: a treachery with peril that does nothing else.
+const PERIL: &str = "_tt_peril";
+
+/// The real corpus with the surge and peril probes layered over it.
+fn probe_registries() -> Registries {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
             .with_card(surge_probe(FIRST_SURGE, "First Surge"))
             .with_card(surge_probe(SECOND_SURGE, "Second Surge"))
+            .with_card(test_support::test_card_metadata(
+                PERIL,
+                "Peril Probe",
+                CardKind::Treachery {
+                    surge: false,
+                    peril: true,
+                    quantity: 1,
+                },
+            ))
             .over(&cards::TEST_REGISTRY)
     });
     Registries {

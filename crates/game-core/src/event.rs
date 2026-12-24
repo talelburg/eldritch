@@ -997,6 +997,10 @@ pub enum LapseReason {
     /// eliminated while the window was open, and an eliminated investigator
     /// initiates nothing (`glossary/Elimination.md`).
     NotActive,
+    /// Another investigator is resolving an encounter card with peril, so the
+    /// option's controller cannot play cards or trigger abilities
+    /// (`glossary/Peril.md`).
+    BarredByPeril,
     /// A constant "cannot play" now forbids the controller this card's type —
     /// Dissonant Voices 01165's *"You cannot play assets or events."* arrived
     /// after a Fast event was offered.

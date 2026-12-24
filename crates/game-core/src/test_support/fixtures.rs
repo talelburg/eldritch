@@ -284,8 +284,8 @@ pub fn test_skill_test(
 /// The frame of a treachery `code` that `investigator` has just drawn from the
 /// encounter deck.
 ///
-/// It is in limbo, its Revelation still to resolve. It doesn't surge, and no
-/// surge drew it. For a test of a raw frame: a test of a draw draws.
+/// It is in limbo, its Revelation still to resolve. It has neither surge nor
+/// peril, and no surge drew it. For a test of a raw frame: a test of a draw draws.
 #[must_use]
 pub fn test_encounter_card(
     investigator: InvestigatorId,
@@ -299,6 +299,7 @@ pub fn test_encounter_card(
         step: EncounterCardStep::InLimbo,
         revelation_resolved: false,
         surges: false,
+        peril: false,
         surge_chain: SurgeChain::START,
     }
 }

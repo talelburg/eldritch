@@ -3,11 +3,13 @@
 //!
 //! The prompt is the engine's own, reached by clicking Draw over the real
 //! corpus, and the Resolve click goes back through the in-process server. The
-//! card that surges is a probe layered over that corpus, [`SURGE_PROBE`].
+//! card that surges and the one with peril are probes layered over that corpus,
+//! [`SURGE_PROBE`] and [`PERIL_PROBE`].
 #![cfg(target_arch = "wasm32")]
 
 use std::sync::LazyLock;
 
+use card_dsl::card_data::CardKind;
 use game_core::card_registry::CardRegistry;
 use game_core::engine::{OptionTarget, Registries};
 use game_core::test_support::{self, MockRegistry};
@@ -19,7 +21,10 @@ use crate::common::{self, BoardHandle, Harness};
 /// Probe: a treachery that surges and does nothing else.
 const SURGE_PROBE: &str = "_dc_surge_probe";
 
-/// `cards::TEST_REGISTRIES` with [`SURGE_PROBE`] layered over its cards.
+/// Probe: a treachery with peril that does nothing else.
+const PERIL_PROBE: &str = "_dc_peril_probe";
+
+/// `cards::TEST_REGISTRIES` with the two probes layered over its cards.
 fn probe_registries() -> Registries {
     static CARDS: LazyLock<&'static CardRegistry> = LazyLock::new(|| {
         MockRegistry::new()
@@ -28,6 +33,15 @@ fn probe_registries() -> Registries {
                 "Surge Probe",
                 "Surge. (Probe; not a printed card.)",
                 true,
+            ))
+            .with_card(test_support::test_card_metadata(
+                PERIL_PROBE,
+                "Peril Probe",
+                CardKind::Treachery {
+                    surge: false,
+                    peril: true,
+                    quantity: 1,
+                },
             ))
             .over(&cards::TEST_REGISTRY)
     });
@@ -158,6 +172,26 @@ async fn resolving_a_card_that_surges_shows_it_beside_the_card_it_drew() {
 
     assert!(h.absent(".drawn-card"), "resolving takes the pair away");
     assert_eq!(h.state().agenda_doom(), 1);
+}
+
+/// Whichever account is looking, a card with peril says its drawer resolves it
+/// alone. A card without peril says no such thing.
+#[wasm_bindgen_test]
+async fn a_card_with_peril_says_its_drawer_resolves_it_alone() {
+    common::inject_style();
+    let registries = probe_registries();
+    let session = common::roland_about_to_draw_from(&[PERIL_PROBE], registries).confirm();
+    let outcome = test_support::awaiting_request(session.prompt().clone());
+    let board =
+        common::mount_board(common::hello(session.state().clone(), outcome), registries).await;
+    let line = "Peril: Roland Banks resolves this alone.";
+    assert_eq!(common::text_of(&board.root, ".drawn-card-peril"), line);
+
+    common::another_account_answers(&board).await;
+    assert_eq!(common::text_of(&board.root, ".drawn-card-peril"), line);
+
+    let surge_draw = reconnected_at_the_surge_draw().await;
+    assert!(common::absent(&surge_draw.root, ".drawn-card-peril"));
 }
 
 /// The pair comes from the state a `Hello` carries. An account that doesn't

@@ -1318,6 +1318,7 @@ a { color: var(--accent); }
 }
 .drawn-card--modal { z-index: 29; border-color: var(--accent); box-shadow: 0 6px 24px var(--shadow-modal); }
 .drawn-card-header { margin: 0; font-weight: bold; }
+.drawn-card-peril { margin: 0; text-align: center; }
 .drawn-card .card-image > img { pointer-events: none; }
 /* A card a surge drew, beside the card that surged: wide enough for two cards at
    the size of one, a 3rem arrow, two 0.5rem gaps, and the box's own padding and

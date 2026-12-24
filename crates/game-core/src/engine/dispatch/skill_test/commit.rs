@@ -44,10 +44,18 @@ pub(super) fn next_helper(
 /// The hand indices of `helper`'s cards they may commit to the in-flight test,
 /// which another investigator performs: the helper prompt's candidates, and
 /// what [`next_helper`] reads to skip a helper with none.
+///
+/// None while the performer is resolving a card with peril. `glossary/Peril.md`:
+/// *"Those players cannot […] commit cards to that investigator's skill test(s)
+/// while the peril encounter is resolving."* A test somebody else performs in
+/// the meantime takes commits as usual.
 fn helper_candidates(state: &GameState, cards: &CardRegistry, helper: InvestigatorId) -> Vec<u8> {
     let Some(test) = state.current_skill_test() else {
         return Vec::new();
     };
+    if state.drew_resolving_peril_card(test.investigator) {
+        return Vec::new();
+    }
     commit_candidates(
         state,
         cards,
