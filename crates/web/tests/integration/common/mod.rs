@@ -544,6 +544,21 @@ pub(crate) fn alone_on_the_page<T>(el: &Element, measure: impl FnOnce() -> T) ->
     measured
 }
 
+/// `style.css` with each file it names turned into an empty `data:` URL.
+///
+/// An `<iframe>`'s `load` waits for the files its stylesheet names. The test
+/// runner serves none of them, and a request it leaves unanswered would hang
+/// the suite until its timeout.
+fn style_without_requests() -> String {
+    let style = include_str!("../../../style.css").replace("url(\"", "url(\"data:,");
+    assert_eq!(
+        style.matches("url(").count(),
+        style.matches("url(\"data:,").count(),
+        "style.css writes each file it names as url(\"…\")"
+    );
+    style
+}
+
 /// Run `measure` on a copy of `board` laid out by the app's own page, under its
 /// [`AppHeader`], in a window of `size` (width, then height): an `<iframe>`,
 /// whose size is what `vw` and `vh` in it are of. The copy is inert markup.
@@ -576,7 +591,7 @@ pub(crate) async fn in_a_window<T>(
     let page = format!(
         "<!doctype html><style>{}</style><main class=\"app-shell\"><div class=\"app-column\">\
          {}{}</div></main>",
-        include_str!("../../../style.css"),
+        style_without_requests(),
         header.inner_html(),
         board.root.inner_html(),
     );
