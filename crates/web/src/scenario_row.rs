@@ -15,16 +15,16 @@
 //! `doom N/T`, and `doom N/T, P in play` when other cards hold doom. The act
 //! has no running clue counter (clues sit on locations/investigators), so the
 //! fallback reads `clues to advance: N` rather than a fake `0/N`
-//! ([`clue_line`]). Both cards glow + open a context menu when the live prompt anchors an option to them
-//! (`OptionTarget::Act`/`Agenda`); inert otherwise.
+//! ([`clue_line`]). Both cards glow + open a context menu when the live prompt
+//! anchors an option to them (`OptionTarget::Act`/`Agenda`); inert otherwise.
 
 use card_dsl::card_data::{CardCode, CardMetadata, ClueValue};
 use game_core::card_registry::CardRegistry;
-use game_core::engine::{board, OptionTarget};
+use game_core::engine::OptionTarget;
 use game_core::state::{Act, AdvanceDeck, AdvanceStep, Agenda, GameState};
 use leptos::prelude::*;
 
-use crate::badge::{self, Badge, SlotHovers};
+use crate::badge::{self, AgendaDoom, Badge, SlotHovers};
 use crate::card::{self, Face};
 use crate::card_image::{CardImage, Frame};
 use crate::interaction;
@@ -142,14 +142,13 @@ pub fn ActCard(act: Act, clue_text: Option<String>, face: Face) -> impl IntoView
 /// Glows and opens a "Resolve" context menu when the live prompt anchors an
 /// option to the agenda (`OptionTarget::Agenda`) — an agenda-sourced forced
 /// effect (What's Going On?! 01105's on-advance reverse). The mirror of
-/// [`ActCard`]; `doom` is the doom on the agenda ([`GameState::agenda_doom`]) and `doom_in_play` all of it
-/// ([`board::doom_in_play`]).
+/// [`ActCard`].
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos `#[component]` takes `agenda` by value into its owned props struct"
 )]
 #[component]
-pub fn AgendaCard(agenda: Agenda, doom: u8, doom_in_play: u32, face: Face) -> impl IntoView {
+pub fn AgendaCard(agenda: Agenda, doom: AgendaDoom, face: Face) -> impl IntoView {
     let (name, text) = card::name_and_text(&agenda.code, face);
     let threshold = agenda.doom_threshold;
     let pending = interaction::pending_options_untracked();
@@ -167,11 +166,10 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, doom_in_play: u32, face: Face) -> im
     let popover_name = name.clone();
     let image = side_image(&agenda.code, face);
     // Doom sits on the front face's doom track; the reverse prints none.
-    let badge = Badge::agenda_doom(doom, doom_in_play).filter(|_| face == Face::Front);
-    let elsewhere = doom_in_play != u32::from(doom);
+    let badge = Badge::agenda_doom(doom).filter(|_| face == Face::Front);
     let note = badge
         .as_ref()
-        .filter(|_| elsewhere)
+        .filter(|_| doom.total().is_some())
         .map(|badge| badge.text().to_string());
     let hovers = SlotHovers::of_agenda(hover);
     let badges = {
@@ -189,10 +187,11 @@ pub fn AgendaCard(agenda: Agenda, doom: u8, doom_in_play: u32, face: Face) -> im
             // Doom belongs to the front face only — the reverse ("1b") side
             // prints the on-advance effect, not the doom track.
             (face == Face::Front).then(|| {
-                let total = elsewhere.then(|| format!(", {doom_in_play} in play"));
+                let on_agenda = doom.on_agenda();
+                let total = doom.total().map(|total| format!(", {total}"));
                 view! {
                     <div class="threshold-stats">
-                        <span>{format!("doom {doom}/{threshold}")} {total}</span>
+                        <span>{format!("doom {on_agenda}/{threshold}")} {total}</span>
                     </div>
                 }
             })
@@ -233,11 +232,10 @@ pub fn scenario_row_view(game: &GameState) -> impl IntoView {
         let clue_text = clue_line(&act, game);
         view! { <ActCard act=act clue_text=clue_text face=act_face/> }
     });
-    let doom = game.agenda_doom();
-    let doom_in_play = board::doom_in_play(game);
+    let doom = AgendaDoom::of(game);
     let agenda_face = deck_face(game, AdvanceDeck::Agenda);
     let agenda = game.agenda_deck.get(game.agenda_index).cloned().map(|ag| {
-        view! { <AgendaCard agenda=ag doom=doom doom_in_play=doom_in_play face=agenda_face/> }
+        view! { <AgendaCard agenda=ag doom=doom face=agenda_face/> }
     });
     // The encounter deck sits beside the act and agenda: it is scenario-level,
     // not per-investigator, and the Mythos draw is an act on the board rather

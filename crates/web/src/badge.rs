@@ -19,8 +19,8 @@
 //! a `position: relative` box the size of the card image (`style.css`).
 
 use card_dsl::dsl::HarmKind;
-use game_core::engine::HarmAmount;
-use game_core::state::{CardInPlay, Enemy, UseKind};
+use game_core::engine::{board, HarmAmount};
+use game_core::state::{CardInPlay, Enemy, GameState, UseKind};
 use leptos::prelude::*;
 
 use crate::composition::{self, Row};
@@ -117,6 +117,38 @@ impl BadgeKind {
     }
 }
 
+/// The doom the current agenda shows: its own, and all the doom in play, which
+/// its threshold is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgendaDoom {
+    on_agenda: u8,
+    in_play: u32,
+}
+
+impl AgendaDoom {
+    /// The doom of `game`'s current agenda.
+    #[must_use]
+    pub fn of(game: &GameState) -> Self {
+        Self {
+            on_agenda: game.agenda_doom(),
+            in_play: board::doom_in_play(game),
+        }
+    }
+
+    /// The doom on the agenda itself.
+    #[must_use]
+    pub fn on_agenda(self) -> u8 {
+        self.on_agenda
+    }
+
+    /// The total in words (*"6 in play"*), `None` when all of it is on the
+    /// agenda.
+    #[must_use]
+    pub fn total(self) -> Option<String> {
+        (self.in_play != u32::from(self.on_agenda)).then(|| format!("{} in play", self.in_play))
+    }
+}
+
 /// One badge: a kind, its count, and the words that say what the count is
 /// ("2 supplies").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,17 +186,17 @@ impl Badge {
         Self::saying(kind, 0, format!("0 {}", kind.noun()))
     }
 
-    /// The current agenda's doom badge: the doom `on_agenda`, saying how much
-    /// is `in_play` altogether when that is more (*"4 doom, 6 in play"*).
+    /// The current agenda's doom badge: the doom on the agenda, saying how much
+    /// is in play altogether when that is more (*"4 doom, 6 in play"*).
     ///
     /// It is a 0 for an agenda with none while another card holds some, and
     /// `None` with no doom in play.
     #[must_use]
-    pub fn agenda_doom(on_agenda: u8, in_play: u32) -> Option<Self> {
-        let text = if u32::from(on_agenda) == in_play {
-            format!("{on_agenda} doom")
-        } else {
-            format!("{on_agenda} doom, {in_play} in play")
+    pub fn agenda_doom(doom: AgendaDoom) -> Option<Self> {
+        let AgendaDoom { on_agenda, in_play } = doom;
+        let text = match doom.total() {
+            Some(total) => format!("{on_agenda} doom, {total}"),
+            None => format!("{on_agenda} doom"),
         };
         (in_play > 0).then(|| Self::saying(BadgeKind::Doom, on_agenda, text))
     }

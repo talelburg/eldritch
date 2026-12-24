@@ -1,9 +1,10 @@
 //! The current act and agenda as card images: each shows `ArkhamDB`'s scan of
 //! the side the client shows, its front, or its back side while its advance
 //! resolves, named for that side. The agenda's doom is a corner badge, which
-//! says how much doom is in play altogether. The agenda's doom threshold and the act's clue requirement are printed on the
-//! image, so only the header card each falls back to states them. A card
-//! whose image fails falls back to that header card.
+//! says how much doom is in play altogether. The agenda's doom threshold and
+//! the act's clue requirement are printed on the image, so only the header card
+//! each falls back to states them. A card whose image fails falls back to that
+//! header card.
 //!
 //! The image base is the tests' stub, a blank image that always loads: these
 //! tests assert `src` and `alt`, and fire `error` themselves to drive the
@@ -79,7 +80,7 @@ async fn agenda_offering_advance(on_agenda: u8, acolytes: u32) -> BoardElement {
     let state = under_predator_or_prey(on_agenda - 1, acolytes);
     let session = TestSession::new(state, cards::TEST_REGISTRIES).take(&TurnAction::EndTurn);
     assert_eq!(session.state().agenda_doom(), on_agenda);
-    session.offered_at(&OptionTarget::Agenda);
+    assert_eq!(session.offered_at(&OptionTarget::Agenda), 1);
     let outcome = test_support::awaiting_request(session.prompt().clone());
     common::mount_game(session.state().clone(), outcome)
         .await
