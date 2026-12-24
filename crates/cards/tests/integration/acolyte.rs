@@ -14,18 +14,21 @@ use card_dsl::dsl::{self, EnemyTarget, EventTiming};
 use cards::impls::{acolyte, attic, cellar};
 use cards::{codes, TEST_REGISTRIES, TEST_REGISTRY};
 use game_core::creation::CreationInputs;
+use game_core::engine::enumerate::TurnAction;
 use game_core::engine::{board, EngineOutcome, OptionTarget, Registries, SetupCx};
 use game_core::event::Event;
 use game_core::scenario::{ScenarioId, ScenarioModule, ScenarioRegistry};
 use game_core::state::{
-    AbilitySource, EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Owner, Phase,
+    AbilitySource, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
+    Owner, Phase,
 };
 use game_core::test_support::{
-    enemy, location, roster_entry, seat, start_keeping_hands, stock_inputs, test_inv, TestSession,
-    NO_OP_MODULE,
+    enemy, location, roster_entry, seat, start_keeping_hands, stock_inputs, test_inv,
+    BoardLookup as _, NO_OP_MODULE,
 };
-use game_core::{assert_event_count, assert_event_sequence, assert_no_event};
+use game_core::{assert_event, assert_event_count, assert_event_sequence, assert_no_event};
+
+use crate::common;
 
 const INV: InvestigatorId = InvestigatorId(1);
 const HALLWAY: LocationId = LocationId(10);
@@ -49,16 +52,6 @@ fn drawing_an_acolyte() -> GameStateBuilder {
         .with_encounter_deck([acolyte::CODE])
 }
 
-/// The one enemy in play and the doom on it.
-#[track_caller]
-fn sole_enemy(session: &TestSession) -> (EnemyId, u8) {
-    let enemies = &session.state().enemies;
-    assert_eq!(enemies.len(), 1, "one enemy is in play");
-    let (&id, enemy) = enemies.first_key_value().expect("just counted");
-    assert_eq!(enemy.code, acolyte::CODE);
-    (id, enemy.in_play.doom)
-}
-
 #[test]
 fn drawn_from_the_encounter_deck_it_places_one_doom_on_itself() {
     let session = drawing_an_acolyte()
@@ -67,13 +60,14 @@ fn drawn_from_the_encounter_deck_it_places_one_doom_on_itself() {
         .pick(OptionTarget::Location(CELLAR));
 
     session.assert_at_turn_menu(INV);
-    let (id, doom) = sole_enemy(&session);
-    assert_eq!(doom, 1);
+    let spawned = session.state().sole_enemy();
+    assert_eq!(spawned.code, acolyte::CODE);
+    assert_eq!(spawned.in_play.doom, 1);
     assert_event_count!(session.events(), 1, Event::DoomPlaced { .. });
     assert_event_sequence!(
         session.events(),
         Event::EnemySpawned { location: CELLAR, .. },
-        Event::DoomPlaced { on: AbilitySource::Enemy(on), amount: 1 } if *on == id,
+        Event::DoomPlaced { on: AbilitySource::Enemy(on), amount: 1 } if *on == spawned.id,
     );
 }
 
@@ -87,14 +81,15 @@ fn in_interactive_play_its_forced_ability_waits_on_the_enemy() {
         .pick(OptionTarget::DrawnEncounterCard)
         .pick(OptionTarget::Location(ATTIC));
 
-    let (id, doom) = sole_enemy(&waiting);
-    assert_eq!(doom, 0, "nothing is placed before the pick");
+    let spawned = waiting.state().sole_enemy();
+    let id = spawned.id;
+    assert_eq!(spawned.in_play.doom, 0, "nothing is placed before the pick");
     assert_eq!(waiting.offered_targets(), [Some(OptionTarget::Enemy(id))]);
     assert_eq!(waiting.offered_labels(), ["Resolve"]);
     assert_eq!(waiting.timing_cell(), Some(EventTiming::After));
 
     let session = waiting.pick(OptionTarget::Enemy(id));
-    assert_eq!(sole_enemy(&session), (id, 1));
+    assert_eq!(session.state().enemy(id).in_play.doom, 1);
 }
 
 /// `glossary/Leaves_Play.md`: *"All tokens on the card are returned to the
@@ -116,6 +111,32 @@ fn its_doom_leaves_play_with_it() {
     );
     assert!(session.state().enemies.is_empty(), "defeated");
     assert_eq!(board::doom_in_play(session.state()), 0);
+}
+
+#[test]
+fn it_prints_fight_3_and_evade_2() {
+    common::assert_fight_and_evade(&acolyte::CODE, 3, 2);
+}
+
+/// Gaining a resource provokes its attack of opportunity.
+#[test]
+fn its_attack_deals_one_damage_and_no_horror() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HALLWAY).as_card(codes::HALLWAY))
+        .with_seat(seat(1).at(HALLWAY))
+        .with_enemy(enemy(1).as_card(acolyte::CODE).engaged_with(INV))
+        .open_turn(INV)
+        .session()
+        .take(&TurnAction::Resource { investigator: INV });
+    assert_event!(
+        session.events(),
+        Event::DamagePlacedOnInvestigator {
+            investigator: INV,
+            amount: 1
+        }
+    );
+    assert_no_event!(session.events(), Event::HorrorPlacedOnInvestigator { .. });
 }
 
 /// Everyone starts in the Hallway, and an Acolyte waits in the Attic.
@@ -152,7 +173,7 @@ fn put_into_play_by_a_setup_it_has_one_doom_when_round_one_begins() {
 
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().round, 1);
-    assert_eq!(sole_enemy(&session).1, 1);
+    assert_eq!(session.state().sole_enemy().in_play.doom, 1);
     assert_event_sequence!(
         session.events(),
         Event::DoomPlaced {

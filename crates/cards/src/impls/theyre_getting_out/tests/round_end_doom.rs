@@ -49,6 +49,6 @@ fn round_end_doom_on_an_empty_agenda_deck_is_a_no_op() {
             .with_enemy(ghoul(1, HALL)),
     );
     assert!(state.agenda_deck.is_empty());
-    run_done(&mut state, place_round_end_doom);
-    assert_eq!(state.agenda_doom(), 0);
+    let events = run_done(&mut state, place_round_end_doom);
+    assert_no_event!(events, Event::DoomPlaced { .. });
 }

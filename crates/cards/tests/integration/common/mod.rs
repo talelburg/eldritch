@@ -1,10 +1,17 @@
 //! Shared helpers for the card integration tests.
 
+use card_dsl::card_data::CardCode;
 use card_dsl::dsl;
 use cards::impls::attic;
 use cards::TEST_REGISTRIES;
-use game_core::state::{Assignment, DealDamageFrame, EnemyId, InvestigatorId, LocationId};
-use game_core::test_support::{enemy, location, StagedEnemy, TestSession};
+use game_core::assert_event;
+use game_core::engine::enumerate::TurnAction;
+use game_core::event::Event;
+use game_core::state::{
+    Assignment, ChaosBag, ChaosToken, DealDamageFrame, EnemyId, GameStateBuilder, InvestigatorId,
+    LocationId, SkillKind,
+};
+use game_core::test_support::{enemy, location, seat, StagedEnemy, TestSession};
 
 // The Attic 01113: *"**Forced** - After you enter the Attic: Take 1 horror."*
 
@@ -66,4 +73,56 @@ pub(crate) fn assigned(session: &TestSession) -> Assignment {
 /// 01066 prints (*"… lose 1 action this turn."*).
 pub(crate) fn lose(session: TestSession, investigator: InvestigatorId, n: u8) -> TestSession {
     session.resolve(investigator, &dsl::lose_actions(n))
+}
+
+/// The enemy `code` prints this `fight` and this `evade`: with a token that
+/// changes nothing, the investigator engaged with it succeeds at each action
+/// with exactly that skill, and fails with 1 less.
+#[track_caller]
+pub(crate) fn assert_fight_and_evade(code: &CardCode, fight: i8, evade: i8) {
+    let investigator = InvestigatorId(1);
+    let foe = EnemyId(1);
+    let here = LocationId(10);
+    let attempts = [
+        (
+            SkillKind::Combat,
+            fight,
+            TurnAction::Fight {
+                investigator,
+                enemy: foe,
+            },
+        ),
+        (
+            SkillKind::Agility,
+            evade,
+            TurnAction::Evade {
+                investigator,
+                enemy: foe,
+            },
+        ),
+    ];
+    for (skill, printed, action) in attempts {
+        let attempt_with = |value: i8| {
+            GameStateBuilder::new()
+                .with_registries(TEST_REGISTRIES)
+                .with_location(location(here))
+                .with_seat(seat(1).at(here).skill(skill, value))
+                .with_enemy(enemy(foe).as_card(code.clone()).engaged_with(investigator))
+                .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+                .open_turn(investigator)
+                .session()
+                .take(&action)
+                .commit(&[])
+        };
+        let succeeds = attempt_with(printed);
+        assert_event!(
+            succeeds.events(),
+            Event::SkillTestSucceeded { skill: tested, .. } if *tested == skill
+        );
+        let fails = attempt_with(printed - 1);
+        assert_event!(
+            fails.events(),
+            Event::SkillTestFailed { skill: tested, .. } if *tested == skill
+        );
+    }
 }

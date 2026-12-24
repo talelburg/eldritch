@@ -32,10 +32,9 @@ use game_core::action::InputResponse;
 use game_core::engine::{OptionId, OptionTarget, Responder};
 use game_core::event::Event;
 use game_core::state::{
-    Enemy, GameState, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume,
-    Phase, Zone,
+    GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame, MythosResume, Phase, Zone,
 };
-use game_core::test_support::{location, seat, Seat, TestSession};
+use game_core::test_support::{location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event, assert_event_sequence, assert_no_event};
 
 /// The first seat, and so the lead.
@@ -71,15 +70,6 @@ fn drawing_with(enemy: CardCode, lead: Seat, drawer: Seat) -> GameStateBuilder {
         })
         .with_mythos_draw_remaining([DRAWER, LEAD])
         .with_encounter_deck([enemy, codes::GHOUL_MINION])
-}
-
-/// The one enemy in play.
-#[track_caller]
-fn sole_enemy(state: &GameState) -> &Enemy {
-    let mut enemies = state.enemies.values();
-    let enemy = enemies.next().expect("an enemy spawned");
-    assert!(enemies.next().is_none(), "exactly one enemy is in play");
-    enemy
 }
 
 /// `enemy` was discarded rather than spawned, and the lead is asked for the
@@ -128,7 +118,7 @@ fn an_enemy_printing_any_empty_location_spawns_where_its_drawer_chooses() {
         assert!(session.state().enemies.is_empty(), "{name} isn't in play");
 
         let session = session.pick(OptionTarget::Location(CELLAR));
-        let spawned = sole_enemy(session.state());
+        let spawned = session.state().sole_enemy();
         assert_eq!(spawned.code, enemy);
         assert_eq!(spawned.current_location, Some(CELLAR));
         assert_eq!(session.state().engaged_investigator(spawned.id), None);
@@ -171,13 +161,13 @@ fn a_lone_empty_location_is_taken_without_a_prompt() {
             .confirm();
         if interactive {
             session = session.pick(OptionTarget::DrawnEncounterCard);
-            let spawned = sole_enemy(session.state()).id;
+            let spawned = session.state().sole_enemy().id;
             session = session.pick(OptionTarget::Enemy(spawned));
         }
 
         session.assert_at_encounter_draw();
         assert_eq!(
-            sole_enemy(session.state()).current_location,
+            session.state().sole_enemy().current_location,
             Some(ATTIC),
             "interactive: {interactive}"
         );
@@ -204,7 +194,7 @@ fn wolf_man_drew_spawns_at_whichever_downtown_is_in_play() {
 
         session.assert_at_encounter_draw();
         assert_eq!(
-            sole_enemy(session.state()).current_location,
+            session.state().sole_enemy().current_location,
             Some(DOWNTOWN),
             "{downtown}"
         );
@@ -226,7 +216,7 @@ fn the_masked_hunter_spawns_engaged_with_the_investigator_with_the_most_clues() 
         .confirm();
 
     session.assert_at_encounter_draw();
-    let hunter = sole_enemy(session.state());
+    let hunter = session.state().sole_enemy();
     assert_eq!(hunter.current_location, Some(HALLWAY));
     assert_eq!(session.state().engaged_investigator(hunter.id), Some(LEAD));
     assert_event_sequence!(
@@ -261,7 +251,7 @@ fn the_lead_settles_a_tie_for_the_masked_hunters_prey() {
         let drawer = session.state().investigators[&DRAWER].card_anchor();
         let session = session.pick(drawer);
         session.assert_at_encounter_draw();
-        let hunter = sole_enemy(session.state());
+        let hunter = session.state().sole_enemy();
         assert_eq!(hunter.current_location, Some(STUDY));
         assert_eq!(
             session.state().engaged_investigator(hunter.id),
