@@ -152,9 +152,7 @@ has printed Surge cards. Its two tests ask whether a surging card makes its draw
 draw again, and the probe differs from its plain twin only in the `surge` flag, so
 a failure can mean nothing else. A real card brings its own Revelation: Beyond the
 Veil 02084's *"Put Beyond the Veil into play in your threat area"* would test the
-threat area along with the chain. None of the corpus's printed Surge cards has a
-module either, and drawn without one, Beyond the Veil would be discarded, so the
-test would show the card resolving wrongly.
+threat area along with the chain.
 
 The choice-Revelation probe, `_mpp_choice_treachery` in the same file, stays too.
 No implemented card has a top-level choice Revelation: Crypt Chill

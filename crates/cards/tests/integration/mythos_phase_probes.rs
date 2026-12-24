@@ -2,10 +2,10 @@
 //! that suspends **directly** into a choice.
 //!
 //! The rest of the group runs against real Core Set cards in
-//! `mythos_phase.rs`. No implemented card has the *shapes* these three tests
-//! need, so their probes are declared inline here (ADR 0016: a probe card is
-//! test-local, and belongs in the file that reads it), so the module builds a
-//! [`MockRegistry`] rather than naming `cards::TEST_REGISTRIES`.
+//! `mythos_phase.rs`. The probes of these three tests are declared inline here
+//! (ADR 0016: a probe card is test-local, and belongs in the file that reads it),
+//! so the module builds a [`MockRegistry`] rather than naming
+//! `cards::TEST_REGISTRIES`.
 //!
 //! # Why each probe is not a real card
 //!

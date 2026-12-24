@@ -53,9 +53,8 @@
 //! "The lead" below is the lead investigator: every board here leaves the lead
 //! on the first seat, so player order is the seating as built.
 //!
-//! The two surge tests and the choice-Revelation probe that also lived in this
-//! group need card shapes the corpus cannot supply; they are in
-//! `mythos_phase_probes.rs` with their probes inline.
+//! The two surge tests and the choice-Revelation test use probes, and are in
+//! `mythos_phase_probes.rs`, which says why.
 
 use card_dsl::card_data::{CardCode, CardType};
 use cards::codes;
