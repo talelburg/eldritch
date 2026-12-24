@@ -998,10 +998,11 @@ pub(crate) fn suspend_leaf_in_place(
 }
 
 /// Evaluate one non-control effect node (the [`EffectFrame::Leaf`]
-/// step). Grounds any `*::Chosen` or `EnemyTarget::Nearest` target, then dispatches: a terminal effect
-/// runs; `If` pushes its chosen branch; `ChooseOne`/`SearchDeck`/`Native` push a
-/// branch or **suspend in place** (re-pushing this `Leaf` so resume re-steps it
-/// with `ctx.chosen_option` set). Control nodes (`Seq`) are normally routed to
+/// step). Grounds any `*::Chosen` or `EnemyTarget::Nearest` target, then
+/// dispatches: a terminal effect runs; `If` pushes its chosen branch;
+/// `ChooseOne`/`SearchDeck`/`Native` push a branch or **suspend in
+/// place** (re-pushing this `Leaf` so resume re-steps it with
+/// `ctx.chosen_option` set). Control nodes (`Seq`) are normally routed to
 /// their own frames by [`frame_of`]; if one reaches here it is pushed as its
 /// frame. The `Leaf` itself was already popped by the caller.
 #[expect(
@@ -2583,6 +2584,15 @@ fn pick_investigator(
     Ok(ctx)
 }
 
+/// `eval_ctx` with `id` bound as `chosen_enemy` and the leaf's pick index
+/// cleared, so the next native does not read it as its own pick.
+fn with_chosen_enemy(eval_ctx: &EvalContext, id: EnemyId) -> EvalContext {
+    let mut ctx = eval_ctx.clone();
+    ctx.set_chosen_enemy(id);
+    ctx.set_chosen_option(None);
+    ctx
+}
+
 /// Ground an `EnemyTarget::Chosen` against its [`EnemyScope`]: candidates from
 /// `combat::enemies_in_scope`. Binds `chosen_enemy`, or suspends in place.
 fn ground_enemy_choice(
@@ -2602,10 +2612,7 @@ fn ground_enemy_choice(
         ),
         "Chosen enemy: no candidate in scope",
     )?;
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_enemy(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
+    Ok(with_chosen_enemy(eval_ctx, id))
 }
 
 /// Ground an `EnemyTarget::Nearest` against its [`EnemyScope`]: the lone
@@ -2633,10 +2640,7 @@ fn ground_nearest_enemy(
         Grounded::Empty => return Err(Unbound::Stop(EngineOutcome::Done)),
         Grounded::Suspend(suspension) => return Err(suspension.into()),
     };
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_enemy(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
+    Ok(with_chosen_enemy(eval_ctx, id))
 }
 
 /// The designated actions that target an enemy, which [`step_designated`]
@@ -2688,10 +2692,7 @@ fn ground_designated_enemy(
         }),
         none,
     )?;
-    let mut ctx = eval_ctx.clone();
-    ctx.set_chosen_enemy(id);
-    ctx.set_chosen_option(None);
-    Ok(ctx)
+    Ok(with_chosen_enemy(eval_ctx, id))
 }
 
 /// The `Active` investigators at a location in a
@@ -2859,9 +2860,9 @@ pub(crate) fn effect_can_change_state(
                 }
         }
         // Disengaging changes state iff the enemy is engaged with the
-        // controller. Only the fan-out's bound enemy is provable; a `Chosen`
-        // one is not grounded yet. A bound enemy missing from state answers
-        // true here, unlike `is_engaged_with`'s false.
+        // controller. Of the targets bound before the effect resolves, only the
+        // fan-out's is provable; a `Chosen` one is not grounded yet. A bound enemy
+        // missing from state answers true here, unlike `is_engaged_with`'s false.
         Effect::Disengage {
             target: EnemyTarget::Each,
         } => ctx

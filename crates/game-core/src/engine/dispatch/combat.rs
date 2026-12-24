@@ -4,9 +4,8 @@
 use card_dsl::dsl::{EnemyScope, LocationSet};
 
 use crate::card_registry::{self, CardRegistry};
-use crate::engine::board;
 use crate::engine::dispatch::defeat;
-use crate::engine::{pathfinding, Cx};
+use crate::engine::{board, pathfinding, Cx};
 use crate::event::Event;
 use crate::state::{DefeatedEnemy, Defeats, EnemyId, GameState, InvestigatorId};
 

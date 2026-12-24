@@ -1,14 +1,16 @@
-//! Interactive-choice resolution: how an effect node that needs a controller
+//! Interactive-choice resolution: how an effect node that needs a
 //! pick suspends in place, builds its prompt, and resumes.
 //!
 //! The evaluator leaves the node's
 //! [`EffectFrame::Leaf`](crate::state::EffectFrame::Leaf) on top of the
 //! continuation stack as the prompt, carrying the [`EffectPrompt`] the node
 //! asked, which the prompt table reads back ([`effect_request`]).
-//! [`resume_effect_choice`] sets the pick on that frame and re-steps it. A choice among board entities goes through
+//! [`resume_effect_choice`] sets the pick on that frame and re-steps it. A choice
+//! among board entities goes through
 //! [`resolve_grounded_choice`] (`0 ⇒ empty · 1 ⇒ auto · 2+ ⇒ suspend`, plus the
 //! resume re-indexing), which the evaluator's `Chosen` arms and card-local
-//! natives share. There is no separate choice frame.
+//! natives share, or through [`resolve_lead_tie`] when the lead settles a tie the
+//! card leaves open. There is no separate choice frame.
 
 use std::borrow::Cow;
 
@@ -34,7 +36,7 @@ pub(crate) enum ChoiceResolution {
     Empty,
     /// Exactly one — auto-bind this index, no input.
     Auto(usize),
-    /// Two or more — suspend for a controller pick.
+    /// Two or more — suspend for a pick.
     Suspend,
 }
 
@@ -50,7 +52,8 @@ pub(crate) fn resolve_choice_count(n: usize, interactive: bool) -> ChoiceResolut
     }
 }
 
-/// What [`resolve_grounded_choice`] hands back to its caller.
+/// What a grounding helper hands back to its caller: [`resolve_grounded_choice`],
+/// [`resolve_lead_tie`] or [`resolve_card_choice`].
 #[derive(Debug)]
 pub enum Grounded<T> {
     /// The candidate to act on: the lone candidate auto-bound, or the
@@ -149,11 +152,12 @@ pub fn resolve_grounded_choice<T: Clone>(
     }
 }
 
-/// Have the **lead** break a tie among `candidates`, the board entities that
+/// Have the **lead** settle a tie among `candidates`, the board entities that
 /// meet a card's instruction equally well.
 ///
-/// The enemies equally near are one such tie. It is for an entity the card names rather than one it lets its controller
-/// choose, which is [`resolve_grounded_choice`]'s.
+/// The enemies equally near are one such tie. It is for an entity the card names
+/// rather than one it lets its controller choose, which is
+/// [`resolve_grounded_choice`]'s.
 ///
 /// A lone candidate is no tie, so it is `Picked` with no prompt even under
 /// `state.interactive_acknowledge`: `glossary/Choices_and_the_Grim_Rule.md`
@@ -486,7 +490,7 @@ pub(crate) fn decision_prompt(
     }
 }
 
-/// Resume an effect node suspended in place for a controller pick: the
+/// Resume an effect node suspended in place for a pick: the
 /// top frame is the suspended [`EffectFrame::Leaf`] — or the
 /// [`EffectFrame::Designated`] a designated **Fight** suspends on while the
 /// controller picks which co-located enemy to attack. Set its

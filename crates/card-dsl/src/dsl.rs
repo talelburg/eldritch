@@ -3335,7 +3335,7 @@ pub enum SkillTestKind {
 ///
 /// Generic over its `scope` (the candidate filter). The controller chooses:
 /// agenda 01105's "lead" choice works via the forced-dispatch `controller =
-/// lead` binding. A tie the lead breaks whoever the controller is, such as
+/// lead` binding. A tie the lead settles whoever the controller is, such as
 /// [`EnemyTarget::Nearest`]'s, is not a `Choose`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Choose<S> {

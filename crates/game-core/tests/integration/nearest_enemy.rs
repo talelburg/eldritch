@@ -1,6 +1,7 @@
 //! [`EnemyTarget::Nearest`], end to end: a chaos symbol that places doom on the
-//! nearest enemy with a trait, drawn by an investigator who isn't the lead. The
-//! Midnight Masks 01120 (*"\[cultist\]: -2. Place 1 doom on the nearest
+//! nearest enemy with a trait, drawn by an investigator who isn't the lead.
+//!
+//! The Midnight Masks 01120 (*"\[cultist\]: -2. Place 1 doom on the nearest
 //! \[\[Cultist\]\] enemy."*) is the motivating reader.
 //!
 //! Synthetic cards only (ADR 0016): probe enemies with and without the trait, a
@@ -217,7 +218,7 @@ fn a_lone_nearest_enemy_is_not_asked_for_in_interactive_play() {
 }
 
 #[test]
-fn the_lead_breaks_a_tie_measured_from_the_tester() {
+fn the_lead_settles_a_tie_measured_from_the_tester() {
     let asked = draw(
         ChaosToken::Cultist,
         &[

@@ -472,7 +472,7 @@ pub enum Continuation {
     DealDamage(DealDamageFrame),
     /// A node of an in-progress card-effect walk. The effect evaluator is
     /// frame-driven: each control-flow node parks here while its children
-    /// resolve; the global `drive` loop steps the top frame. A node that needs a controller pick
+    /// resolve; the global `drive` loop steps the top frame. A node that needs a pick
     /// suspends *in place* (its `Leaf` is re-pushed carrying what it asks and
     /// stays on top — it *is* the prompt), so this variant can await input
     /// (routed in `resolve_input`, like [`Self::DealDamage`]). Carries its
@@ -659,9 +659,9 @@ pub enum EffectFrame {
     /// A single effect node to evaluate. A terminal effect runs and pops;
     /// `ChooseOne` pushes its chosen branch; `Effect::Deal` may push a
     /// `DealDamage`; `Effect::Native { tag }` runs the native fn.
-    /// **Suspends in place** for a controller pick (`ChooseOne`, a `*::Chosen`
-    /// target, a native choice): the frame is re-pushed carrying the pick's
-    /// [`EffectPrompt`], and stays on top — it *is* the prompt. Resume clears
+    /// **Suspends in place** for a pick (`ChooseOne`, a `*::Chosen` target,
+    /// a tie for `EnemyTarget::Nearest`, a native choice): the frame is
+    /// re-pushed carrying the pick's [`EffectPrompt`], and stays on top — it *is* the prompt. Resume clears
     /// the prompt and re-steps it with `ctx.chosen_option` set; the node
     /// grounds/picks (checked indexing, validate-first) instead of suspending.
     Leaf {
@@ -728,7 +728,7 @@ pub enum Answerer {
     /// The controller of the frame's evaluation context, whose choice an
     /// effect's is unless the card or a rule gives it to someone else.
     Controller,
-    /// The lead investigator, whoever controls the effect: a tie the card
+    /// The lead investigator, whoever controls the effect, for a tie the card
     /// leaves open, such as two enemies equally near.
     /// `glossary/Choices_and_the_Grim_Rule.md`: *"When investigators are forced
     /// to make a choice and there are multiple valid options, the lead
@@ -936,7 +936,7 @@ impl Continuation {
             // acknowledge, the forced acknowledge, a drawn encounter card's
             // acknowledge, the skill test's commit window and result pause, a
             // substitution choice, a slot make-room pick, a spawn choice, an effect node's
-            // controller pick, a defeat's `at` cell asking how the scenario ends,
+            // pick, a defeat's `at` cell asking how the scenario ends,
             // an elimination asking which trauma to suffer (at their other steps
             // those two are sequencing, below).
             Continuation::AdvanceReverse(_)

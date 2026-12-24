@@ -163,9 +163,9 @@ impl<'a> NativeCx<'a> {
         self.kind.suspended
     }
 
-    /// Suspend the native on what a grounding helper could not settle: the
-    /// controller's pick, or the rejection of a pick out of range. **Return its
-    /// outcome.**
+    /// Suspend the native on what a grounding helper could not settle: a
+    /// pick someone must make, or the rejection of a pick out of range.
+    /// **Return its outcome.**
     ///
     /// A pick re-pushes the native's effect frame carrying the prompt, and
     /// suspends on it the one way the engine suspends (`prompt::suspend`), so

@@ -346,7 +346,7 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
                 return prompt::suspend(cx.state, cx.cards)
             }
             // Any other effect-walk frame: step it via the shared effect driver
-            // — push a child, pop, or suspend in place for a controller pick.
+            // — push a child, pop, or suspend in place for a pick.
             Continuation::Effect(_) => evaluator::step_effect_frame(cx),
             // An event window or forced run: advance one resume step —
             // re-prompt the next candidate, or (empty) close and run its
@@ -724,7 +724,7 @@ pub(crate) fn resolve_input(
         Continuation::TimingPointWindow(_) | Continuation::FastWindow(_) => {
             resume_window(cx, investigator, response)
         }
-        // An effect node suspended in place for a controller pick: the
+        // An effect node suspended in place for a pick: the
         // top `Continuation::Effect(Leaf)` frame *is* the prompt. Route its
         // `PickSingle` to the effect-choice resume. A non-suspending effect
         // frame is never on top here (the drive steps it before yielding).
