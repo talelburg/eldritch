@@ -722,12 +722,20 @@ pub struct EffectPrompt {
 }
 
 /// Who answers an [`EffectPrompt`]. The prompt table resolves it to the
-/// request's `Responder::Investigator`.
+/// request's `Responder`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Answerer {
-    /// The controller of the frame's evaluation context: an effect's choice is
-    /// its controller's.
+    /// The controller of the frame's evaluation context, whose choice an
+    /// effect's is unless the card or a rule gives it to someone else.
     Controller,
+    /// The lead investigator, whoever controls the effect: a tie the card
+    /// leaves open, such as two enemies equally near.
+    /// `glossary/Choices_and_the_Grim_Rule.md`: *"When investigators are forced
+    /// to make a choice and there are multiple valid options, the lead
+    /// investigator decides between those options."* It is resolved to
+    /// `Responder::Lead`, so a host can show that the lead is deciding
+    /// (ADR 0019).
+    Lead,
     /// A named investigator. A search is answered by the investigator whose
     /// deck it searches (`glossary/Search.md`: *"that player is permitted to
     /// look at all of the cards in the searched area"*), who may not be the

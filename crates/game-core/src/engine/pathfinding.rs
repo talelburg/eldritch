@@ -1,6 +1,8 @@
-//! Pure BFS helpers over the location-connection graph, used by Hunter
-//! movement (Rules Reference p.12 "shortest path towards the
-//! nearest investigator").
+//! Pure BFS helpers over the location-connection graph.
+//!
+//! Hunter movement reads them (`glossary/Hunter.md`: *"along the shortest path
+//! towards the nearest investigator"*), and so does a card's *"nearest enemy"*
+//! (`glossary/Nearest.md`).
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, VecDeque};

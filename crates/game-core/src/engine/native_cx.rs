@@ -62,6 +62,7 @@ use crate::state::{
 ///
 /// Read-only helpers, such as
 /// [`resolve_grounded_choice`](crate::engine::resolve_grounded_choice),
+/// [`resolve_lead_tie`](crate::engine::resolve_lead_tie),
 /// [`resolve_card_choice`](crate::engine::resolve_card_choice) and
 /// [`enemy_can_enter_location`](crate::engine::enemy_can_enter_location), are
 /// free functions called on [`state`](ExitCx::state), so asking never counts as

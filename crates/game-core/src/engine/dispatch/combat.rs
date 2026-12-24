@@ -6,7 +6,7 @@ use card_dsl::dsl::{EnemyScope, LocationSet};
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::board;
 use crate::engine::dispatch::defeat;
-use crate::engine::Cx;
+use crate::engine::{pathfinding, Cx};
 use crate::event::Event;
 use crate::state::{DefeatedEnemy, Defeats, EnemyId, GameState, InvestigatorId};
 
@@ -57,6 +57,39 @@ pub(crate) fn enemies_in_scope(
         scope.only.as_deref().is_none_or(passes) && !scope.exempt.as_deref().is_some_and(passes)
     });
     enemies
+}
+
+/// The enemies in `scope` nearest to `controller`, tied, in enemy-id order.
+/// Empty only when the scope is.
+///
+/// Distance is measured on the full connection graph
+/// ([`pathfinding::bfs_distance`]). If no enemy in the scope has a path, or the
+/// controller is at no location, all of them tie: *"Even if it has no valid
+/// path to an investigator, an enemy can still qualify as the "nearest" enemy
+/// if there are no other enemies in play that are nearer."*
+/// (<https://arkhamdb.com/card/01171>)
+pub(crate) fn nearest_enemies_in_scope(
+    state: &GameState,
+    cards: &CardRegistry,
+    controller: InvestigatorId,
+    scope: &EnemyScope,
+) -> Vec<EnemyId> {
+    let from = state
+        .investigators
+        .get(&controller)
+        .and_then(|inv| inv.current_location);
+    let distance =
+        |id: &EnemyId| pathfinding::bfs_distance(state, from?, state.enemies[id].current_location?);
+    let in_scope: Vec<(EnemyId, Option<u32>)> = enemies_in_scope(state, cards, controller, scope)
+        .into_iter()
+        .map(|id| (id, distance(&id)))
+        .collect();
+    let nearest = in_scope.iter().filter_map(|(_, distance)| *distance).min();
+    in_scope
+        .into_iter()
+        .filter(|(_, distance)| *distance == nearest)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// [`enemies_in_scope`] without the `only` and `exempt` filters, which need a

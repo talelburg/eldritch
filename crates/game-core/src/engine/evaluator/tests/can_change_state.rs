@@ -318,6 +318,30 @@ fn placing_doom_on_a_chosen_enemy_needs_an_enemy_to_choose() {
     ));
 }
 
+/// For every effect on an enemy. One already bound is not the nearest, so it
+/// proves nothing.
+#[test]
+fn an_effect_on_the_nearest_enemy_needs_an_enemy_in_the_scope() {
+    let nearest = || {
+        EnemyTarget::Nearest(
+            EnemyScope::at(LocationSet::Anywhere).only(CardFilter::with_trait("Probe")),
+        )
+    };
+    let mut bound = ctx();
+    bound.set_chosen_enemy(EnemyId(100));
+    for effect in [
+        dsl::deal_damage_to_enemy(nearest(), 1),
+        dsl::disengage(nearest()),
+        dsl::auto_evade(nearest()),
+        dsl::place_doom_on_enemy(nearest(), 1u8),
+    ] {
+        let can_beside =
+            |code| effect_can_change_state(&state_beside(code), trait_registry(), &bound, &effect);
+        assert!(can_beside(TRAITED), "{effect:?}");
+        assert!(!can_beside("_ccs_plain"), "{effect:?}");
+    }
+}
+
 #[test]
 fn placing_doom_can_change_state_only_with_doom_to_place_and_an_enemy_to_choose() {
     let state = state_with_enemy(false);
