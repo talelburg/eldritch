@@ -410,6 +410,9 @@ fn park_in_effect_base(cx: &mut Cx) -> bool {
 ///   before step 3 rather than after the effect that advanced the deck.
 /// - **An elimination.** Its step-0 game-end abilities fire on weaknesses that
 ///   steps 1–6 then remove (ADR 0008), so they run before those steps.
+/// - **The effects that waited on a skill test.** Each *"initiates automatically
+///   and immediately (as a forced ability)"* (`glossary/Delayed_Effects.md`),
+///   and a forced ability starts a nested sequence, as from a timing cell.
 fn bounds_effect_deferral(frame: &Continuation) -> bool {
     matches!(
         frame,
@@ -418,6 +421,7 @@ fn bounds_effect_deferral(frame: &Continuation) -> bool {
             | Continuation::SkillTest(_)
             | Continuation::AdvanceReverse(_)
             | Continuation::Elimination(_)
+            | Continuation::DelayedEffects(_)
     )
 }
 

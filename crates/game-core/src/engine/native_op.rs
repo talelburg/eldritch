@@ -136,8 +136,6 @@ pub enum NativeOp {
     },
     /// [`NativeCx::return_committed_card_to_hand`](crate::engine::NativeCx::return_committed_card_to_hand).
     ReturnCommittedCardToHand { index: u8 },
-    /// [`NativeCx::discard_after_this_test`](crate::engine::NativeCx::discard_after_this_test).
-    DiscardAfterThisTest { card: CardInstanceId },
     /// A setup-only exit of [`SetupCx`](crate::engine::SetupCx), which no card's
     /// native can call.
     Setup(SetupOp),
@@ -267,7 +265,6 @@ impl NativeOp {
             Self::ReturnCommittedCardToHand { index } => {
                 skill_test::return_committed_card_to_hand(cx, index);
             }
-            Self::DiscardAfterThisTest { card } => skill_test::discard_after_this_test(cx, card),
             Self::Setup(op) => op.run(cx),
             Self::Resolution(op) => op.run(cx),
         }

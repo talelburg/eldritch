@@ -7,6 +7,7 @@
 mod act_round_end;
 mod action_designator_aoo;
 mod activate_ability;
+mod after_this_test;
 mod auto_resolve;
 mod board_stagers;
 mod campaign_record;
@@ -17,7 +18,6 @@ mod clue_allocation;
 mod commit_attack_buff;
 mod constants;
 mod controlled_cards;
-mod discard_after_test;
 mod discard_self;
 mod doom_in_play;
 mod drawn_weakness_resolution;

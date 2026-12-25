@@ -277,7 +277,7 @@ pub fn test_skill_test(
         verdict: Verdict::Undetermined,
         token: TestToken::NotDrawn,
         reveal_clause: None,
-        discard_after: None,
+        delayed: Vec::new(),
     }
 }
 

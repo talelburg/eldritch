@@ -1110,6 +1110,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             Some(&eval_ctx),
         ),
         Effect::DiscardSelf => discard_self(cx, &eval_ctx),
+        Effect::AfterThisTest(body) => skill_test::delay_until_after_this_test(cx, body, eval_ctx),
         Effect::Cancel => cancel_current_impact(cx),
         Effect::RevealChaosToken => skill_test::reveal_new_token(cx),
         Effect::PutIntoThreatArea {
@@ -1737,9 +1738,16 @@ fn discover_additional_clues_effect(cx: &mut Cx, amount: u8) -> EngineOutcome {
 /// the in-play instance ([`EvalContext::source_instance`]) or an enemy
 /// ([`AbilitySource::Enemy`]); an enemy discarded this way is not defeated, so
 /// no [`Event::EnemyDefeated`](crate::event::Event::EnemyDefeated) is logged.
-/// Rejects loudly if there is no such source, it is not in play, or it cannot
-/// leave play right now (`glossary/Cannot.md`: *"The word "cannot" is
-/// absolute, and cannot be countermanded by other abilities."*).
+///
+/// A source that has left play is discarded no further, and nothing is
+/// announced. `glossary/Delayed_Effects.md`: *"A delayed effect affects all
+/// specified entities that are in the specified game area and eligible at the
+/// time the delayed effect resolves."* So Baseball Bat 01074, already gone when
+/// its attack ends, stays where it went.
+///
+/// Rejects loudly if there is no such source, or it cannot leave play right now
+/// (`glossary/Cannot.md`: *"The word "cannot" is absolute, and cannot be
+/// countermanded by other abilities."*).
 fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
     let source: LeavingCard = match (eval_ctx.source_instance(), eval_ctx.ability_source) {
         (Some(instance), _) => instance.into(),
@@ -1750,17 +1758,11 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
             };
         }
     };
-    let reason = match board::discard_from_play(cx, source) {
-        Ok(()) => return EngineOutcome::Done,
-        Err(NotLeft::NotInPlay) => {
-            format!("DiscardSelf: source {source:?} is not in play")
-        }
-        Err(NotLeft::Refused) => {
-            format!("DiscardSelf: source {source:?} cannot leave play")
-        }
-    };
-    EngineOutcome::Rejected {
-        reason: reason.into(),
+    match board::discard_from_play(cx, source) {
+        Ok(()) | Err(NotLeft::NotInPlay) => EngineOutcome::Done,
+        Err(NotLeft::Refused) => EngineOutcome::Rejected {
+            reason: format!("DiscardSelf: source {source:?} cannot leave play").into(),
+        },
     }
 }
 
@@ -2943,6 +2945,11 @@ pub(crate) fn effect_can_change_state(
         }
         | Effect::AutoResolve { .. }
         | Effect::RevealChaosToken => state.current_skill_test().is_some(),
+        // Waiting on a test needs one in flight, on the same terms, and is inert
+        // if what waits is.
+        Effect::AfterThisTest(body) => {
+            state.current_skill_test().is_some() && effect_can_change_state(state, cards, ctx, body)
+        }
         // Dealing damage to or automatically evading a chosen enemy needs an
         // enemy to choose: with none in the scope grounding would find no
         // candidate and reject, so the ability is provably inert. Agnes Baker

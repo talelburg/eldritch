@@ -8,6 +8,7 @@ use card_dsl::dsl::{
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
+use crate::engine::dispatch::skill_test::delayed_effects::delay_until_after_this_test;
 use crate::engine::dispatch::skill_test::reveal::{chaos_symbol_effect, initiating_card_context};
 use crate::engine::dispatch::skill_test::verdict::resolved;
 use crate::engine::dispatch::{choice, prompt};
@@ -31,6 +32,11 @@ use crate::state::{
 ///   revealed when a determination skipped the draw, so there is none;
 /// - one addition per committed card's [result
 ///   addition](ResultContribution::Adds) whose outcome matches.
+///
+/// A result whose whole effect is an [`Effect::AfterThisTest`] is not one of
+/// them: it isn't applied during the test, so there is nothing for the performer
+/// to order. Its effect is queued here instead. A result with other parts too is
+/// pending as any other, and queues that part when it reaches it.
 ///
 /// The set is not recomputed: nothing during ST.7 changes what decides
 /// membership. Each entry's effect is looked up again when it is applied.
@@ -60,12 +66,19 @@ pub(super) fn collect_results_step(
     let additions =
         collect_result_contributions(cx.cards, committed, succeeded, ResultContribution::Adds)
             .len();
+    let mut pending = PendingResults::new(card, token, additions);
+    for result in pending.iter() {
+        if let Some((Effect::AfterThisTest(body), ctx)) =
+            result_effect(cx, investigator, committed, result)
+        {
+            delay_until_after_this_test(cx, &body, ctx);
+            pending = pending.without(result);
+        }
+    }
     cx.state
         .current_skill_test_mut()
         .expect("the SkillTest frame must persist across driver steps")
-        .continuation = SkillTestStep::ApplyResults {
-        pending: PendingResults::new(card, token, additions),
-    };
+        .continuation = SkillTestStep::ApplyResults { pending };
 }
 
 /// RR ST.7 — the [`ApplyResults`](SkillTestStep::ApplyResults) step. Take the
@@ -250,7 +263,7 @@ fn card_whose_revelation_is_testing(state: &GameState) -> Option<&CardCode> {
 }
 
 /// A chaos symbol's name as a card prints it, for a prompt label.
-fn token_symbol_name(token: ChaosToken) -> &'static str {
+pub(super) fn token_symbol_name(token: ChaosToken) -> &'static str {
     match token {
         ChaosToken::Skull => "Skull",
         ChaosToken::Cultist => "Cultist",
@@ -319,8 +332,21 @@ pub(in crate::engine::dispatch) fn resume_result_order(
     EngineOutcome::Done
 }
 
-/// Push one ST.7 result's effect, looked up now, with the test's margin bound
-/// as every ST.7 result has it:
+/// Push one ST.7 result's effect ([`result_effect`]), looked up now. An entry
+/// whose effect is gone when it is applied pushes nothing.
+fn apply_result(
+    cx: &mut Cx,
+    investigator: InvestigatorId,
+    committed: &[CommittedCard],
+    result: St7Result,
+) {
+    if let Some((effect, ctx)) = result_effect(cx, investigator, committed, result) {
+        evaluator::push_effect(cx, &effect, ctx);
+    }
+}
+
+/// One ST.7 result's effect and the context it resolves in, with the test's
+/// margin bound as every ST.7 result has it:
 /// [`Quantity::SkillTestSucceededBy`](card_dsl::dsl::Quantity::SkillTestSucceededBy)
 /// on a pass, `Quantity::SkillTestFailedBy` on a failure (Grasping Hands 01162,
 /// Rotting Remains 01163 scale by it).
@@ -344,20 +370,20 @@ pub(in crate::engine::dispatch) fn resume_result_order(
 ///   card, with its position, so the effect can act on its own card (Opportunist
 ///   01053 returns itself to hand).
 ///
-/// An entry whose effect is gone when it is applied pushes nothing.
-fn apply_result(
-    cx: &mut Cx,
+/// `None` for a result whose effect is gone.
+fn result_effect(
+    cx: &Cx,
     investigator: InvestigatorId,
     committed: &[CommittedCard],
     result: St7Result,
-) {
+) -> Option<(Effect, EvalContext)> {
     let resolved_test = resolved(cx);
-    let pushed = match result {
+    let (effect, mut ctx) = match result {
         St7Result::Card => {
             let t = cx
                 .state
                 .current_skill_test()
-                .expect("apply_result: the SkillTest frame must persist");
+                .expect("result_effect: the SkillTest frame must persist");
             let effect = if resolved_test.succeeded {
                 &t.on_success
             } else {
@@ -374,7 +400,7 @@ fn apply_result(
         St7Result::Token => cx
             .state
             .current_skill_test()
-            .expect("apply_result: the SkillTest frame must persist")
+            .expect("result_effect: the SkillTest frame must persist")
             .revealed()
             .and_then(|revealed| {
                 let (outcome, ctx) =
@@ -405,11 +431,9 @@ fn apply_result(
             ctx.set_committed_card(card_index.0);
             (effect, ctx)
         }),
-    };
-    if let Some((effect, mut ctx)) = pushed {
-        ctx.bind_resolved(resolved_test);
-        evaluator::push_effect(cx, &effect, ctx);
-    }
+    }?;
+    ctx.bind_resolved(resolved_test);
+    Some((effect, ctx))
 }
 
 /// The revealed token's result-conditional part for the test's outcome:

@@ -2190,7 +2190,9 @@ impl Effect {
                     else_.collect_native_refs(refs);
                 }
             }
-            Effect::ForEach { body, .. } => body.collect_native_refs(refs),
+            Effect::ForEach { body, .. } | Effect::AfterThisTest(body) => {
+                body.collect_native_refs(refs);
+            }
             Effect::ChooseInvestigator { then, .. } => then.collect_native_refs(refs),
             Effect::ChooseOne(branches) => {
                 for branch in branches {
@@ -2603,8 +2605,25 @@ pub enum Effect {
     /// abilities (Frozen in Fear 01164, Dissonant Voices 01165, Obscuring Fog
     /// 01168). An enemy source discards the enemy itself, by its owner and
     /// without defeating it (Mob Enforcer 01101's *"Discard Mob Enforcer."*).
-    /// Rejects if there is no source or it isn't in play.
+    /// Does nothing if the card is no longer in play. Rejects if there is no
+    /// source, or the card can't leave play.
     DiscardSelf,
+    /// *"After this skill test, …"*: queue the effect on the skill test in
+    /// flight, to resolve once that test is completely over. A **delayed
+    /// effect** (`glossary/Delayed_Effects.md`: *"Each delayed effect initiates
+    /// automatically and immediately (as a forced ability) if its future timing
+    /// point or future condition occurs."*).
+    ///
+    /// Baseball Bat 01074's *"discard Baseball Bat after the attack resolves"*,
+    /// and The Gathering 01104's Hard / Expert `[skull]`: *"If you fail, after
+    /// this skill test, search the encounter deck and discard pile for a
+    /// \[\[Ghoul\]\] enemy, and draw it."*
+    ///
+    /// The effect keeps the controller, source, name and test margin it was
+    /// queued with, and reads everything on the board when it resolves. It can't
+    /// name a committed card, or anything else of the test, which is gone by
+    /// then. Rejected with no skill test in flight.
+    AfterThisTest(Box<Effect>),
     /// Cancel the current cancellable game impact — the subject of the
     /// `when`-cell window this effect resolves inside. Flags that triggering
     /// condition as prevented (the engine's `EmitEventFrame::prevented`),
@@ -4675,6 +4694,13 @@ pub fn native_condition(tag: impl Into<String>) -> Condition {
 #[must_use]
 pub fn discard_self() -> Effect {
     Effect::DiscardSelf
+}
+
+/// Build an [`Effect::AfterThisTest`]: `effect` waits until the skill test in
+/// flight is over.
+#[must_use]
+pub fn after_this_test(effect: Effect) -> Effect {
+    Effect::AfterThisTest(Box::new(effect))
 }
 
 /// Build an [`Effect::Cancel`]: cancel the impact whose `when` cell this

@@ -249,6 +249,16 @@ fn table(
                 Responder::Investigator(weaknesses.investigator),
             )
         }),
+        // `Priority_of_Simultaneous_Resolution.md`: *"If two or more forced
+        // abilities (including delayed effects) would resolve at the same time,
+        // the lead investigator determines the order in which the abilities
+        // resolve."*
+        Continuation::DelayedEffects(delayed) => delayed.asks_the_order().then(|| {
+            (
+                skill_test::delayed_effects_request(state, cards, delayed),
+                lead(state),
+            )
+        }),
         // A contributor's share of a group clue spend is theirs to settle.
         Continuation::ClueAllocation(allocation) => {
             clue_allocation::request(state, cards, allocation)

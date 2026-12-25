@@ -7,6 +7,7 @@
 //! submodules, re-exported here at their callers' paths.
 
 mod commit;
+mod delayed_effects;
 mod results;
 mod reveal;
 mod substitution;
@@ -14,14 +15,17 @@ mod verdict;
 
 use card_dsl::card_data::CardCode;
 pub(super) use commit::{acknowledge_request, commit_request, helper_commit_request};
+pub(in crate::engine) use delayed_effects::delay_until_after_this_test;
+pub(super) use delayed_effects::{
+    drive as drive_delayed_effects, request as delayed_effects_request,
+    resume as resume_delayed_effects,
+};
 pub(super) use results::{result_order_request, resume_result_order};
 pub(super) use reveal::resolve_reveal;
 pub(in crate::engine) use reveal::reveal_new_token;
 pub(in crate::engine) use substitution::resume_substitution_choice;
 pub(super) use substitution::substitution_request;
-pub(crate) use substitution::{
-    discard_after_this_test, return_committed_card_to_hand, substitute_skill_until_end_of_round,
-};
+pub(crate) use substitution::{return_committed_card_to_hand, substitute_skill_until_end_of_round};
 pub(super) use verdict::resolve_verdict;
 pub use verdict::verdict_as_it_stands;
 pub(crate) use verdict::{outcome_of, verdict};
@@ -35,7 +39,7 @@ use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::skill_test::commit::{commit_candidates, next_helper, CommitBy};
 use crate::engine::dispatch::skill_test::results::{apply_results_step, collect_results_step};
 use crate::engine::dispatch::skill_test::reveal::{chaos_symbol_effect, counted_token};
-use crate::engine::dispatch::skill_test::substitution::{discard_marked_card, substitution_covers};
+use crate::engine::dispatch::skill_test::substitution::substitution_covers;
 use crate::engine::dispatch::skill_test::verdict::{
     apply_follow_up_step, apply_result_modifiers_step, current_difficulty, determine_outcome_step,
     resolved,
@@ -47,10 +51,11 @@ use crate::engine::outcome::{EngineOutcome, OptionId};
 use crate::engine::Cx;
 use crate::event::Event;
 use crate::state::{
-    self, ChaosToken, CommittedCard, CommittedCardDestination, Continuation, DifficultyBasis,
-    DiscardPile, EnemyId, FastWindowKind, GameState, InFlightSkillTest, InvestigatorId, Lifetime,
-    LocationId, RecordedModifier, RevealedToken, SkillKind, SkillTestFollowUp, SkillTestId,
-    SkillTestStep, Status, SubstitutionPromptFrame, TestToken, TokenResolution, Verdict, Zone,
+    self, ChaosToken, CommittedCard, CommittedCardDestination, Continuation, DelayedEffectsFrame,
+    DifficultyBasis, DiscardPile, EnemyId, FastWindowKind, GameState, InFlightSkillTest,
+    InvestigatorId, Lifetime, LocationId, RecordedModifier, RevealedToken, SkillKind,
+    SkillTestFollowUp, SkillTestId, SkillTestStep, Status, SubstitutionPromptFrame, TestToken,
+    TokenResolution, Verdict, Zone,
 };
 
 /// The one-shot modifier an initiator grants the test it starts: a weapon's
@@ -428,7 +433,7 @@ pub(in crate::engine) fn start_skill_test(
             verdict: Verdict::Undetermined,
             token: TestToken::NotDrawn,
             reveal_clause,
-            discard_after: None,
+            delayed: Vec::new(),
         }));
     // The initiating effect's one-shot modifier becomes a row scoped to the
     // test just minted — the weapon's "+N for this attack" and Flashlight's
@@ -899,7 +904,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
             .get(&investigator)
             .is_some_and(|inv| inv.status != Status::Active)
         {
-            return tear_down_test(cx, investigator, &committed, TestEnd::PerformerEliminated);
+            return tear_down_test(cx, investigator, &committed);
         }
 
         // The test's difficulty *is* a quantity of some entity on the
@@ -914,7 +919,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
         // what defeats the enemy. Only a test that has not yet been compared
         // can still be abandoned.
         if !past_st6 && difficulty_target_left_play(cx.state, difficulty_basis) {
-            return tear_down_test(cx, investigator, &committed, TestEnd::PerformerRemains);
+            return tear_down_test(cx, investigator, &committed);
         }
 
         match continuation {
@@ -1087,7 +1092,7 @@ pub(super) fn advance(cx: &mut Cx) -> EngineOutcome {
                 // run); the loop re-exposes it once this returns, and
                 // `drive_open_turn` runs `resume_end_turn` — no reach-down here (the
                 // same path a 2+ forced run takes).
-                return tear_down_test(cx, investigator, &committed, TestEnd::PerformerRemains);
+                return tear_down_test(cx, investigator, &committed);
             }
         }
     }
@@ -1133,9 +1138,14 @@ fn difficulty_target_left_play(state: &GameState, basis: DifficultyBasis) -> boo
 ///
 /// `committed` is the cards still in limbo on the test, each discarded to its
 /// owner's pile: *"Discard all cards that were committed to this skill test"*
-/// (Appendix II, ST.8). The test's [`TestEnd`] decides whether the card the
-/// test was marked to discard ([`InFlightSkillTest::discard_after`]) goes with
-/// them.
+/// (Appendix II, ST.8). An abandoned test's are discarded the same way, since
+/// dropping them would delete them; an eliminated performer's own have already
+/// left the test ([`Continuation::take_limbo_cards`]).
+///
+/// The effects [waiting on the test](InFlightSkillTest::delayed) take its place
+/// on the stack, on a [`DelayedEffectsFrame`], so they resolve after
+/// `SkillTestEnded` with no test in flight, and before whatever the test was
+/// part of goes on. That is so however the test ended.
 ///
 /// [`Event::SkillTestEnded`] still fires either way: the test *is* over, and it
 /// is the documented "test is fully over" signal downstream listeners key on.
@@ -1143,17 +1153,8 @@ fn tear_down_test(
     cx: &mut Cx,
     investigator: InvestigatorId,
     committed: &[CommittedCard],
-    end: TestEnd,
 ) -> EngineOutcome {
     discard_committed_cards(cx, committed);
-    if end == TestEnd::PerformerRemains {
-        // The marked card goes with them: the symbol that marked it was
-        // revealed during this test, abandoned or not.
-        let discarded = discard_marked_card(cx);
-        if discarded != EngineOutcome::Done {
-            return discarded;
-        }
-    }
     cx.events.push(Event::SkillTestEnded { investigator });
     // ModifierScope::ThisSkillTest contributions expire with the test, however
     // it ended — the abandoned case is exactly the one where a leak would be
@@ -1165,29 +1166,10 @@ fn tear_down_test(
         taken.is_some(),
         "skill-test teardown: no SkillTest frame on the continuation stack",
     );
+    if let Some(waiting) = taken.map(|test| test.delayed).filter(|w| !w.is_empty()) {
+        cx.state.continuations.push(DelayedEffectsFrame { waiting });
+    }
     EngineOutcome::Done
-}
-
-/// How a skill test came to [tear down](tear_down_test), which decides what
-/// its teardown discards beyond the committed cards.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TestEnd {
-    /// The performer is still in the scenario: RR ST.8's normal end, or a test
-    /// abandoned because its difficulty target left play. The cards are still
-    /// their owners', so dropping them silently would delete cards off the
-    /// board; they go to the discard pile exactly as an ST.8 teardown would
-    /// send them, and so does the card the test was marked to discard.
-    PerformerRemains,
-    /// The performer was eliminated mid-test. Rules Reference p.10 Elimination
-    /// step 1 (*"The cards he or she controls in play and all of the cards in
-    /// his or her out-of-play areas (such as hand, deck, discard pile) are
-    /// removed from the game"*) has already taken the performer's own
-    /// committed cards off the test
-    /// ([`Continuation::take_limbo_cards`]), so what is left is other
-    /// committers', still theirs and discarded to their piles. The marked card
-    /// is in play under the performer, so the same step removed it from the
-    /// game and it is not discarded here.
-    PerformerEliminated,
 }
 
 /// RR ST.8: *"Discard all cards that were committed to this skill test."* Move
