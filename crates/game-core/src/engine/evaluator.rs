@@ -72,7 +72,7 @@ use crate::state::{
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
-/// RR ST.7 results.
+/// RR ST.7 results, or an effect one of them delayed until after the test.
 ///
 /// It is the failure margin for an `on_fail` effect, and the success margin for
 /// the attack's damage and an `on_success` effect. Innermost-only:
@@ -179,9 +179,10 @@ pub struct EvalContext {
     /// "you" in card text. Resolves [`InvestigatorTarget::You`]
     /// and [`LocationTarget::YourLocation`].
     pub controller: InvestigatorId,
-    /// Skill-test margin binding, bound only while running an ST.7 result.
-    /// Read via [`Self::failed_by`] and [`Self::succeeded_by`]. `None` outside
-    /// that window.
+    /// Skill-test margin binding, bound only while running an ST.7 result, or
+    /// an effect one delayed until after the test
+    /// ([`Effect::AfterThisTest`]). Read via [`Self::failed_by`] and
+    /// [`Self::succeeded_by`]. `None` outside those.
     pub skill_test: Option<SkillTestBinding>,
     /// Clue-discovery binding, bound only while resolving a `DiscoverClues`
     /// ability's effect (any cell). Read via [`Self::clue_discovery_count`].
@@ -391,7 +392,7 @@ impl EvalContext {
     }
 
     /// Just-resolved skill test's failure margin (bound only while running an
-    /// `on_fail` effect). Consumed by `IntExpr::Count(Quantity::SkillTestFailedBy)`.
+    /// `on_fail` effect, or what one delayed). Consumed by `IntExpr::Count(Quantity::SkillTestFailedBy)`.
     #[must_use]
     pub fn failed_by(&self) -> Option<u8> {
         match self.skill_test {
@@ -400,7 +401,7 @@ impl EvalContext {
         }
     }
     /// Just-resolved skill test's success margin (bound only while running a
-    /// passed test's ST.7 results). Consumed by
+    /// passed test's ST.7 results, or what one delayed). Consumed by
     /// `IntExpr::Count(Quantity::SkillTestSucceededBy)`.
     #[must_use]
     pub fn succeeded_by(&self) -> Option<u8> {

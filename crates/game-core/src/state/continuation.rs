@@ -2381,8 +2381,9 @@ pub enum SkillTestStep {
     /// (the revealed token's result-conditional part), and one entry per
     /// committed card's [result
     /// addition](card_dsl::dsl::ResultContribution::Adds) whose outcome
-    /// matches. Pushes nothing; sets [`ApplyResults`](Self::ApplyResults) with
-    /// the set.
+    /// matches. One that is only an [`Effect::AfterThisTest`] is queued on the
+    /// test instead. Pushes nothing; sets [`ApplyResults`](Self::ApplyResults)
+    /// with the set.
     CollectResults,
     /// RR ST.7 — apply the pending ST.7 results one at a time. Each visit takes
     /// one entry out of `pending`, pre-advances to `ApplyResults` with the rest

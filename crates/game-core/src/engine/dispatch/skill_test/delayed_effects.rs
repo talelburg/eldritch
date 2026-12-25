@@ -11,7 +11,7 @@ use card_dsl::dsl::Effect;
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::choice;
-use crate::engine::dispatch::skill_test::results::token_symbol_name;
+use crate::engine::dispatch::skill_test::results;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
@@ -77,7 +77,9 @@ fn drive_owned(cx: &mut Cx, mut frame: DelayedEffectsFrame) -> Step<DelayedEffec
 /// [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 ///
 /// An effect whose source is on the board is anchored to it. Any other (a
-/// scenario token's, a committed card's) is a labelled button.
+/// scenario token's, a committed card's) is a labelled button. Two un-anchored
+/// effects with one label, such as two committed copies of a card, could not be
+/// told apart on replay (ADR 0022). No card in the corpus produces that.
 pub(in crate::engine::dispatch) fn request(
     state: &GameState,
     cards: &CardRegistry,
@@ -106,7 +108,7 @@ fn option(
         (Some(target), _) => choice::anchor_label(state, cards, target),
         (None, Some(EffectOrigin::Card { code, .. })) => choice::card_name(cards, code),
         (None, Some(EffectOrigin::ChaosToken(token))) => {
-            format!("{} token", token_symbol_name(*token))
+            format!("{} token", results::token_symbol_name(*token))
         }
         (None, None) => "Effect waiting on the test".to_owned(),
     };

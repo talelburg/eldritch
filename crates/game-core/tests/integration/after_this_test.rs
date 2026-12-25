@@ -265,7 +265,6 @@ enum Happened {
     TestEnded,
     Gained(InvestigatorId, u8),
 }
-use Happened::{Gained, TestEnded};
 
 /// What happened, in order: the ends of tests and the resources gained.
 fn log(session: &TestSession) -> Vec<Happened> {
@@ -273,11 +272,11 @@ fn log(session: &TestSession) -> Vec<Happened> {
         .events()
         .iter()
         .filter_map(|event| match event {
-            Event::SkillTestEnded { .. } => Some(TestEnded),
+            Event::SkillTestEnded { .. } => Some(Happened::TestEnded),
             Event::ResourcesGained {
                 investigator,
                 amount,
-            } => Some(Gained(*investigator, *amount)),
+            } => Some(Happened::Gained(*investigator, *amount)),
             _ => None,
         })
         .collect()
@@ -294,7 +293,10 @@ fn source_card(session: &TestSession) -> OptionTarget {
 fn a_skulls_waiting_effect_resolves_once_the_test_has_ended() {
     let session = fail(ChaosToken::Skull, dsl::seq([]));
     session.assert_at_turn_menu(INV);
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 1)]);
+    assert_eq!(
+        log(&session),
+        [Happened::TestEnded, Happened::Gained(INV, 1)]
+    );
 }
 
 #[test]
@@ -323,10 +325,13 @@ fn a_waiting_effect_can_ask_a_question() {
         ChaosToken::Numeric(0),
         dsl::after_this_test(dsl::choose_one([("Three", gain(3)), ("Four", gain(4))])),
     );
-    assert_eq!(log(&session), [TestEnded]);
+    assert_eq!(log(&session), [Happened::TestEnded]);
     let session = session.pick_nth(1);
     session.assert_at_turn_menu(INV);
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 4)]);
+    assert_eq!(
+        log(&session),
+        [Happened::TestEnded, Happened::Gained(INV, 4)]
+    );
 }
 
 /// The first test is over, so a second can start.
@@ -338,7 +343,14 @@ fn a_waiting_effect_can_start_a_skill_test() {
     )
     .commit(&[]);
     session.assert_at_turn_menu(INV);
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 3), TestEnded]);
+    assert_eq!(
+        log(&session),
+        [
+            Happened::TestEnded,
+            Happened::Gained(INV, 3),
+            Happened::TestEnded
+        ]
+    );
 }
 
 /// `glossary/Nested_Sequences.md`: a sequence a forced ability starts *"must
@@ -356,7 +368,14 @@ fn what_a_waiting_effect_causes_resolves_before_the_effect_enclosing_the_test() 
     ]);
     let session = resolve(table(ChaosToken::Numeric(0), &[]), &effect).commit(&[]);
     session.assert_at_turn_menu(INV);
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 7), Gained(INV, 9)]);
+    assert_eq!(
+        log(&session),
+        [
+            Happened::TestEnded,
+            Happened::Gained(INV, 7),
+            Happened::Gained(INV, 9)
+        ]
+    );
 }
 
 #[test]
@@ -387,21 +406,29 @@ fn the_lead_picks_which_of_two_waiting_effects_resolves_first() {
         [Some(source_card(&session)), None]
     );
     assert_eq!(session.offered_labels(), ["Mock Source", "Skull token"]);
-    assert_eq!(log(&session), [TestEnded]);
+    assert_eq!(log(&session), [Happened::TestEnded]);
 
     let card = source_card(&session);
     let card_first = session.pick(card);
     card_first.assert_at_turn_menu(INV);
     assert_eq!(
         log(&card_first),
-        [TestEnded, Gained(INV, 3), Gained(INV, 1)]
+        [
+            Happened::TestEnded,
+            Happened::Gained(INV, 3),
+            Happened::Gained(INV, 1)
+        ]
     );
 
     let token_first = two().pick_unanchored("Skull token");
     token_first.assert_at_turn_menu(INV);
     assert_eq!(
         log(&token_first),
-        [TestEnded, Gained(INV, 1), Gained(INV, 3)]
+        [
+            Happened::TestEnded,
+            Happened::Gained(INV, 1),
+            Happened::Gained(INV, 3)
+        ]
     );
 }
 
@@ -422,7 +449,12 @@ fn three_waiting_effects_are_asked_about_twice() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         log(&session),
-        [TestEnded, Gained(INV, 2), Gained(INV, 1), Gained(INV, 3)]
+        [
+            Happened::TestEnded,
+            Happened::Gained(INV, 2),
+            Happened::Gained(INV, 1),
+            Happened::Gained(INV, 3)
+        ]
     );
 }
 
@@ -440,7 +472,10 @@ fn a_waiting_effect_finishes_with_all_it_causes_before_the_lead_is_asked_again()
     let card = source_card(&session);
     let session = session.pick(card);
     assert_eq!(session.offered_labels(), ["Skull token", "Mock Waiter"]);
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 7)]);
+    assert_eq!(
+        log(&session),
+        [Happened::TestEnded, Happened::Gained(INV, 7)]
+    );
 }
 
 // ---- ST.7 ------------------------------------------------------
@@ -450,7 +485,14 @@ fn a_waiting_effect_finishes_with_all_it_causes_before_the_lead_is_asked_again()
 fn an_effect_that_only_waits_is_not_among_the_results_to_order() {
     let session = fail(ChaosToken::Skull, gain(3));
     session.assert_at_turn_menu(INV);
-    assert_eq!(log(&session), [Gained(INV, 3), TestEnded, Gained(INV, 1)]);
+    assert_eq!(
+        log(&session),
+        [
+            Happened::Gained(INV, 3),
+            Happened::TestEnded,
+            Happened::Gained(INV, 1)
+        ]
+    );
 }
 
 #[test]
@@ -466,7 +508,12 @@ fn a_result_with_a_part_that_waits_is_ordered_and_its_other_part_applied() {
     session.assert_at_turn_menu(INV);
     assert_eq!(
         log(&session),
-        [Gained(INV, 3), Gained(INV, 6), TestEnded, Gained(INV, 4)]
+        [
+            Happened::Gained(INV, 3),
+            Happened::Gained(INV, 6),
+            Happened::TestEnded,
+            Happened::Gained(INV, 4)
+        ]
     );
 }
 
@@ -483,8 +530,11 @@ fn a_performer_eliminated_during_the_test_loses_their_waiting_effect_only() {
     .commit(&[WAITER])
     .commit(&[]);
     assert_eq!(session.state().investigators[&INV].status, Status::Defeated);
-    assert_eq!(log(&session)[..2], [TestEnded, Gained(OTHER, 2)]);
-    assert!(!log(&session).contains(&Gained(INV, 1)));
+    assert_eq!(
+        log(&session)[..2],
+        [Happened::TestEnded, Happened::Gained(OTHER, 2)]
+    );
+    assert!(!log(&session).contains(&Happened::Gained(INV, 1)));
 }
 
 #[test]
@@ -497,15 +547,18 @@ fn an_investigator_eliminated_by_one_waiting_effect_loses_their_others() {
     .commit(&[]);
     let card = source_card(&session);
     let session = session.pick(card);
-    assert_eq!(log(&session)[..2], [TestEnded, Gained(OTHER, 2)]);
-    assert!(!log(&session).contains(&Gained(INV, 1)));
+    assert_eq!(
+        log(&session)[..2],
+        [Happened::TestEnded, Happened::Gained(OTHER, 2)]
+    );
+    assert!(!log(&session).contains(&Happened::Gained(INV, 1)));
 }
 
 #[test]
 fn nothing_waiting_resolves_once_the_scenario_has_ended() {
     let session = fail(ChaosToken::Skull, Effect::ReachResolution(1));
     assert!(session.state().ending.is_some());
-    assert_eq!(log(&session), [TestEnded]);
+    assert_eq!(log(&session), [Happened::TestEnded]);
 }
 
 /// ADR 0004: the one already under way completes.
@@ -518,7 +571,10 @@ fn a_waiting_effect_that_ends_the_scenario_completes_and_the_next_never_starts()
     let card = source_card(&session);
     let session = session.pick(card);
     assert!(session.state().ending.is_some());
-    assert_eq!(log(&session), [TestEnded, Gained(INV, 3)]);
+    assert_eq!(
+        log(&session),
+        [Happened::TestEnded, Happened::Gained(INV, 3)]
+    );
 }
 
 // ---- "discard this card" ---------------------------------------

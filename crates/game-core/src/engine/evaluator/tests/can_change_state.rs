@@ -407,7 +407,7 @@ fn waiting_for_a_test_can_change_state_only_during_one_and_with_a_live_body() {
     state
         .continuations
         .push(Continuation::SkillTest(test_support::test_skill_test(
-            crate::state::SkillTestId(0),
+            SkillTestId(0),
             INV,
             SkillKind::Willpower,
             SkillTestKind::Plain,

@@ -8,7 +8,7 @@ use card_dsl::dsl::{
 
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::skill_test::delayed_effects::delay_until_after_this_test;
+use crate::engine::dispatch::skill_test::delayed_effects;
 use crate::engine::dispatch::skill_test::reveal::{chaos_symbol_effect, initiating_card_context};
 use crate::engine::dispatch::skill_test::verdict::resolved;
 use crate::engine::dispatch::{choice, prompt};
@@ -71,7 +71,12 @@ pub(super) fn collect_results_step(
         if let Some((Effect::AfterThisTest(body), ctx)) =
             result_effect(cx, investigator, committed, result)
         {
-            delay_until_after_this_test(cx, &body, ctx);
+            let queued = delayed_effects::delay_until_after_this_test(cx, &body, ctx);
+            debug_assert_eq!(
+                queued,
+                EngineOutcome::Done,
+                "collect_results_step: the test in flight takes what waits on it"
+            );
             pending = pending.without(result);
         }
     }

@@ -3858,12 +3858,13 @@ pub enum Quantity {
     /// reads her own horror and not the horror on her assets. The Necronomicon
     /// 01009's *"while it has 1 or more horror on it"* reads the card's own.
     HorrorOnSource,
-    /// Failure margin of the resolving skill test (0 outside one).
+    /// Failure margin of the resolving skill test. `0` outside a failed test's
+    /// ST.7 results and the effects they delay ([`Effect::AfterThisTest`]).
     SkillTestFailedBy,
     /// Success margin of the resolving skill test: its modified skill value
     /// minus its difficulty, read off the test's ST.6 verdict, so every
     /// modifier added during the test counts. `0` outside a passed test's ST.7
-    /// results. Switchblade 01044 and .41 Derringer 01047's *"If you succeed by
+    /// results and the effects they delay. Switchblade 01044 and .41 Derringer 01047's *"If you succeed by
     /// 2 or more, this attack deals +1 damage."*
     SkillTestSucceededBy,
     /// Cards the controller controls that match the filter, in their play
