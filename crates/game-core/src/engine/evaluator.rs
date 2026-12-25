@@ -72,7 +72,7 @@ use crate::state::{
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
-/// RR ST.7 results.
+/// RR ST.7 results, or an effect one of them delayed until after the test.
 ///
 /// It is the failure margin for an `on_fail` effect, and the success margin for
 /// the attack's damage and an `on_success` effect. Innermost-only:
@@ -179,9 +179,10 @@ pub struct EvalContext {
     /// "you" in card text. Resolves [`InvestigatorTarget::You`]
     /// and [`LocationTarget::YourLocation`].
     pub controller: InvestigatorId,
-    /// Skill-test margin binding, bound only while running an ST.7 result.
-    /// Read via [`Self::failed_by`] and [`Self::succeeded_by`]. `None` outside
-    /// that window.
+    /// Skill-test margin binding, bound only while running an ST.7 result, or
+    /// an effect one delayed until after the test
+    /// ([`Effect::AfterThisTest`]). Read via [`Self::failed_by`] and
+    /// [`Self::succeeded_by`]. `None` outside those.
     pub skill_test: Option<SkillTestBinding>,
     /// Clue-discovery binding, bound only while resolving a `DiscoverClues`
     /// ability's effect (any cell). Read via [`Self::clue_discovery_count`].
@@ -391,7 +392,7 @@ impl EvalContext {
     }
 
     /// Just-resolved skill test's failure margin (bound only while running an
-    /// `on_fail` effect). Consumed by `IntExpr::Count(Quantity::SkillTestFailedBy)`.
+    /// `on_fail` effect, or what one delayed). Consumed by `IntExpr::Count(Quantity::SkillTestFailedBy)`.
     #[must_use]
     pub fn failed_by(&self) -> Option<u8> {
         match self.skill_test {
@@ -400,7 +401,7 @@ impl EvalContext {
         }
     }
     /// Just-resolved skill test's success margin (bound only while running a
-    /// passed test's ST.7 results). Consumed by
+    /// passed test's ST.7 results, or what one delayed). Consumed by
     /// `IntExpr::Count(Quantity::SkillTestSucceededBy)`.
     #[must_use]
     pub fn succeeded_by(&self) -> Option<u8> {
@@ -1110,6 +1111,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             Some(&eval_ctx),
         ),
         Effect::DiscardSelf => discard_self(cx, &eval_ctx),
+        Effect::AfterThisTest(body) => skill_test::delay_until_after_this_test(cx, body, eval_ctx),
         Effect::Cancel => cancel_current_impact(cx),
         Effect::RevealChaosToken => skill_test::reveal_new_token(cx),
         Effect::PutIntoThreatArea {
@@ -1737,9 +1739,16 @@ fn discover_additional_clues_effect(cx: &mut Cx, amount: u8) -> EngineOutcome {
 /// the in-play instance ([`EvalContext::source_instance`]) or an enemy
 /// ([`AbilitySource::Enemy`]); an enemy discarded this way is not defeated, so
 /// no [`Event::EnemyDefeated`](crate::event::Event::EnemyDefeated) is logged.
-/// Rejects loudly if there is no such source, it is not in play, or it cannot
-/// leave play right now (`glossary/Cannot.md`: *"The word "cannot" is
-/// absolute, and cannot be countermanded by other abilities."*).
+///
+/// A source that has left play is discarded no further, and nothing is
+/// announced. `glossary/Delayed_Effects.md`: *"A delayed effect affects all
+/// specified entities that are in the specified game area and eligible at the
+/// time the delayed effect resolves."* So Baseball Bat 01074, already gone when
+/// its attack ends, stays where it went.
+///
+/// Rejects loudly if there is no such source, or it cannot leave play right now
+/// (`glossary/Cannot.md`: *"The word "cannot" is absolute, and cannot be
+/// countermanded by other abilities."*).
 fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
     let source: LeavingCard = match (eval_ctx.source_instance(), eval_ctx.ability_source) {
         (Some(instance), _) => instance.into(),
@@ -1750,17 +1759,11 @@ fn discard_self(cx: &mut Cx, eval_ctx: &EvalContext) -> EngineOutcome {
             };
         }
     };
-    let reason = match board::discard_from_play(cx, source) {
-        Ok(()) => return EngineOutcome::Done,
-        Err(NotLeft::NotInPlay) => {
-            format!("DiscardSelf: source {source:?} is not in play")
-        }
-        Err(NotLeft::Refused) => {
-            format!("DiscardSelf: source {source:?} cannot leave play")
-        }
-    };
-    EngineOutcome::Rejected {
-        reason: reason.into(),
+    match board::discard_from_play(cx, source) {
+        Ok(()) | Err(NotLeft::NotInPlay) => EngineOutcome::Done,
+        Err(NotLeft::Refused) => EngineOutcome::Rejected {
+            reason: format!("DiscardSelf: source {source:?} cannot leave play").into(),
+        },
     }
 }
 
@@ -2943,6 +2946,11 @@ pub(crate) fn effect_can_change_state(
         }
         | Effect::AutoResolve { .. }
         | Effect::RevealChaosToken => state.current_skill_test().is_some(),
+        // Waiting on a test needs one in flight, on the same terms, and is inert
+        // if what waits is.
+        Effect::AfterThisTest(body) => {
+            state.current_skill_test().is_some() && effect_can_change_state(state, cards, ctx, body)
+        }
         // Dealing damage to or automatically evading a chosen enemy needs an
         // enemy to choose: with none in the scope grounding would find no
         // candidate and reject, so the ability is provably inert. Agnes Baker

@@ -93,7 +93,7 @@ fn the_attack_gets_two_combat_and_deals_one_extra_damage() {
 #[test]
 fn a_skull_discards_the_bat_after_the_attack_resolves() {
     // Combat 3 + 2 = 5 succeeds through a `+0` skull, so the attack's damage
-    // lands — and the Bat is discarded after it, as the test ends.
+    // lands — and the Bat is discarded after it, once the test is over.
     let session = swing(3, ChaosToken::Skull);
     assert_event_sequence!(
         session.events(),
@@ -102,9 +102,9 @@ fn a_skull_discards_the_bat_after_the_attack_resolves() {
             ..
         },
         Event::EnemyDamaged { amount: 2, .. },
+        Event::SkillTestEnded { .. },
         Event::CardDiscarded { code, from: Zone::InPlay, to: DiscardPile::Investigator(INV) }
             if *code == baseball_bat::CODE,
-        Event::SkillTestEnded { .. },
     );
     assert!(!bat_in_play(session.state()));
     assert_eq!(
@@ -119,11 +119,40 @@ fn an_auto_fail_discards_the_bat_after_the_failed_attack() {
     assert_event_sequence!(
         session.events(),
         Event::SkillTestFailed { .. },
-        Event::CardDiscarded { code, .. } if *code == baseball_bat::CODE,
         Event::SkillTestEnded { .. },
+        Event::CardDiscarded { code, .. } if *code == baseball_bat::CODE,
     );
     assert_no_event!(session.events(), Event::EnemyDamaged { .. });
     assert!(!bat_in_play(session.state()));
+}
+
+/// Retaliate is part of the attack's test (*"after applying all results for that
+/// skill test"*, `glossary/Retaliate.md`), so the Bat goes after it.
+#[test]
+fn the_bat_is_discarded_after_a_retaliate() {
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_seat(seat(1).at(HERE).in_play([baseball_bat::CODE]))
+        .with_location(test_support::location(HERE))
+        .with_enemy(
+            test_support::enemy(ENEMY)
+                .retaliate()
+                .attack_damage(1)
+                .engaged_with(INV),
+        )
+        .open_turn(INV)
+        .with_chaos_bag(ChaosBag::new([ChaosToken::AutoFail]))
+        .session()
+        .activate(INV, baseball_bat::CODE, 0)
+        .commit(&[]);
+    session.assert_at_turn_menu(INV);
+    assert_event_sequence!(
+        session.events(),
+        Event::SkillTestFailed { .. },
+        Event::DamagePlacedOnInvestigator { .. },
+        Event::SkillTestEnded { .. },
+        Event::CardDiscarded { code, .. } if *code == baseball_bat::CODE,
+    );
 }
 
 #[test]

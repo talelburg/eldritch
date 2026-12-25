@@ -2,13 +2,12 @@
 //! moves that go with it.
 
 use crate::action::InputResponse;
-use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::choice;
 use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId};
 use crate::engine::Cx;
 use crate::state::{
-    CardInstanceId, CommittedCardDestination, GameState, InvestigatorId, LastingEffect,
-    LastingEffectKind, Lifetime, SkillKind, SkillSubstitution, SubstitutionPromptFrame,
+    CommittedCardDestination, GameState, InvestigatorId, LastingEffect, LastingEffectKind,
+    Lifetime, SkillKind, SkillSubstitution, SubstitutionPromptFrame,
 };
 
 /// Register `substitution` for the rest of the round: a later test of one of
@@ -47,55 +46,6 @@ pub(crate) fn return_committed_card_to_hand(cx: &mut Cx, index: u8) {
     );
     if let Some(card) = card {
         card.destination = CommittedCardDestination::Hand;
-    }
-}
-
-/// Mark the in-flight test to discard `card` from play as it ends, by setting
-/// its [`discard_after`](crate::state::InFlightSkillTest::discard_after). A card-local native
-/// reaches it as
-/// [`NativeCx::discard_after_this_test`](crate::engine::NativeCx::discard_after_this_test)
-/// (Baseball Bat 01074's reveal clause). Nothing moves until the teardown,
-/// which announces the discard.
-///
-/// A missing test is a caller bug: `debug_assert!`, and nothing changes in
-/// release.
-pub(crate) fn discard_after_this_test(cx: &mut Cx, card: CardInstanceId) {
-    let test = cx.state.current_skill_test_mut();
-    debug_assert!(
-        test.is_some(),
-        "discard_after_this_test: no skill test in flight to mark {card:?} on",
-    );
-    if let Some(test) = test {
-        test.discard_after = Some(card);
-    }
-}
-
-/// Discard the card the test being torn down was marked to discard
-/// ([`InFlightSkillTest::discard_after`](crate::state::InFlightSkillTest::discard_after)),
-/// if any, through the leave-play router. Called by
-/// [`tear_down_test`](crate::engine::dispatch::skill_test::tear_down_test) at the ST.8 end
-/// and at the target-left-play abandonment, with the frame still on the stack.
-///
-/// A card already gone from play (an effect discarded it earlier in the test)
-/// is left where it went, with nothing announced.
-///
-/// Rejects loudly if the card cannot leave play right now
-/// (`glossary/Cannot.md`: *"The word "cannot" is absolute, and cannot be
-/// countermanded by other abilities."*). No corpus card is both marked and held
-/// there.
-pub(super) fn discard_marked_card(cx: &mut Cx) -> EngineOutcome {
-    let Some(card) = cx.state.current_skill_test().and_then(|t| t.discard_after) else {
-        return EngineOutcome::Done;
-    };
-    match board::discard_from_play(cx, card) {
-        Ok(()) | Err(NotLeft::NotInPlay) => EngineOutcome::Done,
-        Err(NotLeft::Refused) => EngineOutcome::Rejected {
-            reason: format!(
-                "skill-test teardown: {card:?}, marked to be discarded after the test, \
-                 cannot leave play"
-            )
-            .into(),
-        },
     }
 }
 

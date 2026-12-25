@@ -450,6 +450,8 @@ pub enum Continuation {
     HandDiscardCost(HandDiscardCostFrame),
     /// See [`WaitingWeaknessesFrame`].
     WaitingWeaknesses(WaitingWeaknessesFrame),
+    /// See [`DelayedEffectsFrame`].
+    DelayedEffects(DelayedEffectsFrame),
     /// See [`ClueAllocationFrame`].
     ClueAllocation(ClueAllocationFrame),
     /// See [`MythosPhaseFrame`].
@@ -514,6 +516,7 @@ impl_frame!(SlotDiscard, SlotDiscardFrame);
 impl_frame!(AdditionalActionChoice, AdditionalActionChoiceFrame);
 impl_frame!(HandDiscardCost, HandDiscardCostFrame);
 impl_frame!(WaitingWeaknesses, WaitingWeaknessesFrame);
+impl_frame!(DelayedEffects, DelayedEffectsFrame);
 impl_frame!(ClueAllocation, ClueAllocationFrame);
 impl_frame!(MythosPhase, MythosPhaseFrame);
 impl_frame!(InvestigationPhase, InvestigationPhaseFrame);
@@ -882,6 +885,8 @@ impl Continuation {
                 | Continuation::EffectBase(_)
                 // Owes the resolution of the weaknesses still waiting.
                 | Continuation::WaitingWeaknesses(_)
+                // Owes the effects that waited on a test.
+                | Continuation::DelayedEffects(_)
                 // Owes the scenario's setup, or the start of round 1.
                 | Continuation::ScenarioSetup(_)
         )
@@ -994,6 +999,17 @@ impl Continuation {
                     FrameActivity::Driven
                 },
                 ScenarioEndDisposition::Complete,
+            ),
+            // Effects that waited on a test: a prompt while two or more wait.
+            // None of those still on the frame has started, so an ended scenario
+            // drops them; one that has started sits above, and completes.
+            Continuation::DelayedEffects(delayed) => (
+                if delayed.asks_the_order() {
+                    FrameActivity::Prompt
+                } else {
+                    FrameActivity::Driven
+                },
+                ScenarioEndDisposition::Cancel,
             ),
             // A deal of damage is an assign prompt while it distributes; its
             // other steps are sequencing the loop dispatches on sight. Under way
@@ -1295,6 +1311,7 @@ impl Continuation {
             | Continuation::AdditionalActionChoice(_)
             | Continuation::HandDiscardCost(_)
             | Continuation::WaitingWeaknesses(_)
+            | Continuation::DelayedEffects(_)
             | Continuation::ClueAllocation(_)
             | Continuation::MythosPhase(_)
             | Continuation::InvestigationPhase(_)
@@ -1904,20 +1921,11 @@ pub struct InFlightSkillTest {
     /// no source, so an event printing one (Blinding Light 01066) has nowhere
     /// else to keep it. `None` for every test whose initiator prints none.
     pub reveal_clause: Option<RevealClause>,
-    /// A card in play this test discards as it ends, at RR ST.8 — after the
-    /// ST.7 results, so after an attack's damage.
-    ///
-    /// Baseball Bat 01074's *"If a \[skull\] or \[auto_fail\] symbol is
-    /// revealed during this attack, discard Baseball Bat after the attack
-    /// resolves."*: its reveal clause fires at ST.3 and marks the test here
-    /// (through
-    /// [`NativeCx::discard_after_this_test`](crate::engine::NativeCx::discard_after_this_test)),
-    /// and the teardown does the discard. A test abandoned because its target
-    /// left play discards it too, since the symbol was still revealed during
-    /// it; one abandoned on the performer's elimination does not, as
-    /// elimination removes the card from the game. `None` for every other
-    /// test.
-    pub discard_after: Option<CardInstanceId>,
+    /// The effects waiting until this test is over
+    /// ([`Effect::AfterThisTest`]), in the order they were queued. The
+    /// teardown moves them to a [`DelayedEffectsFrame`], however the test
+    /// ended.
+    pub delayed: Vec<DelayedEffect>,
 }
 
 impl InFlightSkillTest {
@@ -2373,8 +2381,9 @@ pub enum SkillTestStep {
     /// (the revealed token's result-conditional part), and one entry per
     /// committed card's [result
     /// addition](card_dsl::dsl::ResultContribution::Adds) whose outcome
-    /// matches. Pushes nothing; sets [`ApplyResults`](Self::ApplyResults) with
-    /// the set.
+    /// matches. One that is only an [`Effect::AfterThisTest`] is queued on the
+    /// test instead. Pushes nothing; sets [`ApplyResults`](Self::ApplyResults)
+    /// with the set.
     CollectResults,
     /// RR ST.7 — apply the pending ST.7 results one at a time. Each visit takes
     /// one entry out of `pending`, pre-advances to `ApplyResults` with the rest
@@ -4077,6 +4086,40 @@ impl WaitingWeaknessesFrame {
     /// Whether the frame may rest as a prompt: two or more weaknesses wait. Its
     /// driver still starts one unasked if all that wait are copies of one card
     /// in the discard pile, which leave nothing to pick between.
+    pub(crate) fn asks_the_order(&self) -> bool {
+        self.waiting.len() > 1
+    }
+}
+
+/// One **delayed effect** (`GLOSSARY.md`): an effect created during a skill
+/// test that resolves once the test is over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelayedEffect {
+    /// What resolves.
+    pub effect: Effect,
+    /// The context it was queued with: its controller, its source, what it is
+    /// named after, and the test's margin where one was bound.
+    pub ctx: EvalContext,
+}
+
+/// The delayed effects of a skill test that is over, still to resolve, in the
+/// order the lead picks.
+///
+/// Pushed by the test's teardown in the test's place, with no test in flight.
+/// The `drive` loop meets it on top then, and again after each effect has
+/// resolved in full with everything it caused
+/// (`skill_test::delayed_effects::drive`): it drops the effects of anyone no
+/// longer in the game, asks the lead which is next while two or more wait, and
+/// starts a lone one unasked. It stays beneath the last one too, so it bounds
+/// what that effect causes (ADR 0021).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DelayedEffectsFrame {
+    /// The effects that have not started, in the order they were queued.
+    pub waiting: Vec<DelayedEffect>,
+}
+
+impl DelayedEffectsFrame {
+    /// Whether the frame may rest as a prompt: two or more effects wait.
     pub(crate) fn asks_the_order(&self) -> bool {
         self.waiting.len() > 1
     }

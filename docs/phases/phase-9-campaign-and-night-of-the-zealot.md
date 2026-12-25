@@ -73,7 +73,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#138](https://github.com/talelburg/eldritch/issues/138) — surge and peril ingested | ✅ PR #1803 |
 | [#1060](https://github.com/talelburg/eldritch/issues/1060) — one way to draw an encounter card | ✅ PR #1807 |
 | [#139](https://github.com/talelburg/eldritch/issues/139) — peril enforced | ✅ PR #1809 |
-| [#1652](https://github.com/talelburg/eldritch/issues/1652) — an effect that waits until after the test | ⏳ |
+| [#1652](https://github.com/talelburg/eldritch/issues/1652) — an effect that waits until after the test | ✅ PR #1812 |
 | [#1654](https://github.com/talelburg/eldritch/issues/1654) — a skill test inside another waits | ⏳ |
 | [#1649](https://github.com/talelburg/eldritch/issues/1649) — move to a location | ⏳ |
 | [#1650](https://github.com/talelburg/eldritch/issues/1650) — move and spend clues | ⏳ |

@@ -225,6 +225,7 @@ fn limbo(frame: &Continuation) -> Vec<(&CardCode, Whereabouts)> {
         | Continuation::MoveEnter(_)
         | Continuation::AdditionalActionChoice(_)
         | Continuation::HandDiscardCost(_)
+        | Continuation::DelayedEffects(_)
         // Each is still in its drawer's hand or discard pile.
         | Continuation::WaitingWeaknesses(_)
         | Continuation::ClueAllocation(_)
@@ -279,7 +280,6 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::SubstituteSkillUntilEndOfRound { .. }
         | NativeOp::PreventAttacksUntilEndOfRound { .. }
         | NativeOp::ReturnCommittedCardToHand { .. }
-        | NativeOp::DiscardAfterThisTest { .. }
         | NativeOp::Resolution(_)
         // A setup's op names cards that come out of the box when it runs, so
         // no zone or frame holds them before that.

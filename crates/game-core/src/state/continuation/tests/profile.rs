@@ -233,6 +233,10 @@ fn a_reaction_window_cancels_and_its_forced_run_twin_completes() {
 )]
 pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
     let ctx = EvalContext::for_controller(InvestigatorId(1));
+    let delayed = DelayedEffect {
+        effect: Effect::DiscardSelf,
+        ctx: ctx.clone(),
+    };
     vec![
         // Windows.
         (timing_point_window(Vec::new()), profile(DRIVEN, CANCEL)),
@@ -356,6 +360,20 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
                 waiting: vec![CardCode::new("01015")],
             }),
             profile(DRIVEN, COMPLETE),
+        ),
+        // Which delayed effect is next is a question only while two wait, and
+        // one that has not started is dropped once the scenario has ended.
+        (
+            Continuation::DelayedEffects(DelayedEffectsFrame {
+                waiting: vec![delayed.clone(), delayed.clone()],
+            }),
+            profile(PROMPT, CANCEL),
+        ),
+        (
+            Continuation::DelayedEffects(DelayedEffectsFrame {
+                waiting: vec![delayed],
+            }),
+            profile(DRIVEN, CANCEL),
         ),
         (
             Continuation::ClueAllocation(ClueAllocationFrame {

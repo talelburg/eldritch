@@ -388,3 +388,31 @@ fn placing_doom_can_change_state_only_with_doom_to_place_and_an_enemy_to_choose(
         "no enemy to choose"
     );
 }
+
+/// It needs a test to wait on, and a body that can do something: with neither
+/// proven, the ability is not offered.
+#[test]
+fn waiting_for_a_test_can_change_state_only_during_one_and_with_a_live_body() {
+    let mut state = state_with_clues_at_location(0);
+    let can = |state: &GameState, body| {
+        effect_can_change_state(
+            state,
+            TEST_REGISTRIES.cards,
+            &ctx(),
+            &dsl::after_this_test(body),
+        )
+    };
+    let live = || dsl::gain_resources(InvestigatorTarget::You, 1);
+    assert!(!can(&state, live()), "no test in flight");
+    state
+        .continuations
+        .push(Continuation::SkillTest(test_support::test_skill_test(
+            SkillTestId(0),
+            INV,
+            SkillKind::Willpower,
+            SkillTestKind::Plain,
+            3,
+        )));
+    assert!(can(&state, live()));
+    assert!(!can(&state, dsl::seq([])), "an inert body");
+}

@@ -4,7 +4,7 @@ use card_dsl::dsl::{self, Choose, SkillTestKind};
 use super::*;
 use crate::state::{
     CardInPlay, ChaosBag, ChaosToken, GameStateBuilder, InFlightSkillTest, RecordedModifierKind,
-    SkillKind, Status,
+    SkillKind, SkillTestId, Status,
 };
 use crate::test_support::{
     agenda, enemy, location, objective_act, seat, BoardLookup as _, TestSession, TEST_REGISTRIES,

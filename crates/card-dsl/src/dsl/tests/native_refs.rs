@@ -239,3 +239,11 @@ fn a_scenario_symbols_modifier_and_effect_arms_are_all_walked() {
         ]
     );
 }
+
+/// An effect that waits until after the test is walked for the natives in its
+/// body.
+#[test]
+fn a_native_in_an_after_this_test_effect_is_reported() {
+    let ability = Ability::from(on_play(after_this_test(native("x:waiting"))));
+    assert_eq!(ability.native_refs(), [effect_ref("x:waiting")]);
+}

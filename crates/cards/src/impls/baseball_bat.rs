@@ -15,11 +15,11 @@
 //! The clause is not a reaction to the token. Ruling
 //! (<https://arkhamdb.com/card/01074>): *"The "If a symbol is revealed..."
 //! effect triggers during Step 3 of the Skill Test Timing."* It triggers then,
-//! but what it does is put off: *"after the attack resolves"*. So the clause's
-//! native only marks the test with the Bat
-//! ([`NativeCx::discard_after_this_test`]), and the test's ST.8 teardown
-//! discards it, past the attack's ST.7 damage. A test abandoned because its
-//! target left play discards it as well.
+//! but what it does is put off: *"after the attack resolves"*. So the clause
+//! only queues the discard ([`Effect::AfterThisTest`](dsl::Effect::AfterThisTest)),
+//! which resolves once the attack's test is over, past its ST.7 damage and any
+//! Retaliate. A test abandoned because its target left play discards it as well.
+//! A Bat that has left play by then stays where it went.
 //!
 //! The clause reads the token the test counts, so an `[elder_sign]` The
 //! Necronomicon 01009 treats as an `[auto_fail]` discards the Bat too. A token
@@ -32,18 +32,12 @@
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{self, Ability, ChaosSymbol, RevealClause};
 use game_core::card_registry::CardRecord;
-use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx};
 
 /// `ArkhamDB` code for Baseball Bat.
 pub const CODE: CardCode = CardCode::from_static("01074");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
-pub const CARD: CardRecord =
-    CardRecord::new(CODE, abilities).effects(&[(DISCARD_AFTER_TAG, discard_after_attack)]);
-
-/// Native effect tag: discard this Bat once the attack resolves.
-const DISCARD_AFTER_TAG: &str = "01074:discard-after-attack";
+pub const CARD: CardRecord = CardRecord::new(CODE, abilities);
 
 /// The `[action]` Fight: `+2 [combat]`, `+1` damage, and the Bat discarded
 /// after the attack if a `[skull]` or `[auto_fail]` is revealed.
@@ -52,22 +46,10 @@ pub fn abilities() -> Vec<Ability> {
     dsl::abilities![dsl::activated_as(
         dsl::fight(2i8, 1u8).with_reveal_clause(RevealClause {
             symbols: vec![ChaosSymbol::Skull, ChaosSymbol::AutoFail],
-            effect: Box::new(dsl::native(DISCARD_AFTER_TAG)),
+            effect: Box::new(dsl::after_this_test(dsl::discard_self())),
         }),
         1,
         vec![],
         dsl::seq([]),
     )]
-}
-
-/// *"discard Baseball Bat after the attack resolves"* — mark the attack's test
-/// with the Bat that started it, for the teardown to discard.
-fn discard_after_attack(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let Some(bat) = ctx.source_instance() else {
-        return EngineOutcome::Rejected {
-            reason: "baseball_bat discard after attack: no source instance".into(),
-        };
-    };
-    cx.discard_after_this_test(bat);
-    EngineOutcome::Done
 }
