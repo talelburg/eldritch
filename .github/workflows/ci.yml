@@ -84,7 +84,7 @@ jobs:
       # no-retry GitHub-release download (#196). Version pinned (was
       # `latest`) so behavior is deterministic.
       - name: Install trunk
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: trunk@0.21.14
       - name: Build web crate
@@ -121,7 +121,7 @@ jobs:
       # replaces jetli/wasm-pack-action's bare GitHub-release download —
       # the wasm-pack fetch that 504'd in #196.
       - name: Install wasm-pack
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-pack@0.15.0
       # The runner kills the browser when the whole suite outlasts its timeout,
@@ -170,7 +170,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - name: Install trunk
-        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: trunk@0.21.14
       - run: cargo build --release --locked -p server
