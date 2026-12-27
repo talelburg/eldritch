@@ -268,7 +268,6 @@ fn op_limbo(op: &NativeOp) -> Option<&CardCode> {
         | NativeOp::RevealLocation { .. }
         | NativeOp::RelocateEnemy { .. }
         | NativeOp::PlaceInvestigator { .. }
-        | NativeOp::MoveInvestigator { .. }
         | NativeOp::EngageReadyEnemies
         | NativeOp::PlaceDoom { .. }
         | NativeOp::RemoveClues { .. }

@@ -49,6 +49,8 @@ const NEXT_DOOR: LocationId = LocationId(12);
 const UNREVEALED: LocationId = LocationId(13);
 /// A revealed location with an enemy at it.
 const OCCUPIED: LocationId = LocationId(14);
+/// The Parlor 01115, unrevealed: *"You cannot move into the Parlor."*
+const PARLOR: LocationId = LocationId(15);
 
 // Beat Cop (01018): its `[fast]` ability keeps the Enemy phase's player
 // window standing.
@@ -452,8 +454,7 @@ fn taboo_board(
     board_holding(elusive_t4::CODE, here, locations, engaged)
 }
 
-/// *"a connecting location with no enemies"*, revealed or not. The prompt says
-/// what the version does.
+/// *"a connecting location with no enemies"*, revealed or not.
 #[test]
 fn the_taboo_version_offers_only_connecting_enemy_free_locations_revealed_or_not() {
     let session = session(with_non_destinations(taboo_board(
@@ -468,10 +469,7 @@ fn the_taboo_version_offers_only_connecting_enemy_free_locations_revealed_or_not
         [NEXT_DOOR, UNREVEALED].map(|id| Some(OptionTarget::Location(id))),
         "not THERE, which doesn't connect, nor OCCUPIED, which has an enemy"
     );
-    assert_eq!(
-        session.prompt().prompt,
-        "Choose a connecting location with no enemies to move to"
-    );
+    assert_eq!(session.prompt().prompt, "Choose a location to move to");
 
     let session = session.pick(OptionTarget::Location(UNREVEALED));
     session.assert_at_turn_menu(INV);
@@ -486,7 +484,6 @@ fn the_taboo_version_offers_only_connecting_enemy_free_locations_revealed_or_not
 /// unrevealed, so it is no destination, and `NEXT_DOOR` is the only one.
 #[test]
 fn the_taboo_version_doesnt_offer_a_connecting_location_a_rule_bars() {
-    const PARLOR: LocationId = LocationId(15);
     let builder = taboo_board([PARLOR, NEXT_DOOR], [location(NEXT_DOOR)], [enemy(100)])
         .with_location(location(PARLOR).as_card(parlor::CODE).unrevealed());
     let session = session(builder).play(INV, elusive_t4::CODE);
@@ -538,6 +535,20 @@ fn the_taboo_version_is_not_playable_when_it_can_neither_disengage_nor_move() {
     let next_door = location(NEXT_DOOR).unrevealed();
     let somewhere = session(taboo_board([NEXT_DOOR], [next_door], []));
     assert!(is_playable(&somewhere), "an unrevealed one is enough");
+}
+
+/// Regression for #1083: a connecting location the player can't enter is
+/// nowhere to move to, so the play would do nothing and isn't offered. Engaged
+/// with an enemy, it can still disengage.
+#[test]
+fn the_taboo_version_is_not_playable_when_the_only_connecting_location_is_barred() {
+    let parlor = || location(PARLOR).as_card(parlor::CODE).unrevealed();
+    let board = |engaged: Vec<StagedEnemy>| {
+        session(taboo_board([PARLOR], [], engaged).with_location(parlor()))
+    };
+    assert!(!is_playable(&board(vec![])));
+    let _ = board(vec![]).assert_rejects(|s| s.submit_off_menu(&PLAY));
+    assert!(is_playable(&board(vec![enemy(100)])));
 }
 
 /// Two decks on different lists in one game: investigator 1's printed Elusive

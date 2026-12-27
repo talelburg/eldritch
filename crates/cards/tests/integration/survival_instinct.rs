@@ -15,7 +15,7 @@
 //! `pick_nth`: the disengage choice first (0 = disengage, 1 = don't), then the
 //! move choice (0 = move, 1 = don't).
 
-use cards::impls::survival_instinct;
+use cards::impls::{parlor, survival_instinct};
 use cards::TEST_REGISTRIES;
 use game_core::assert_event_sequence;
 use game_core::engine::enumerate::TurnAction;
@@ -203,6 +203,36 @@ fn with_nowhere_to_go_and_no_other_enemy_nothing_is_asked() {
 
     session.assert_at_turn_menu(INV);
     assert_eq!(standing_at(&session), Some(HERE));
+}
+
+/// Regression for #1083: the unrevealed Parlor 01115 connects, but *"You cannot
+/// move into the Parlor."*, so there is no move to ask about. Interactive play
+/// shows the test's result and the lone "Do not disengage", and nothing after.
+#[test]
+fn with_only_a_barred_connecting_location_nothing_is_asked_about_moving() {
+    const PARLOR: LocationId = LocationId(13);
+    for interactive in [false, true] {
+        let session = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_interactive_acknowledge(interactive)
+            .with_location(location(HERE).connections([PARLOR]))
+            .with_location(location(PARLOR).as_card(parlor::CODE).unrevealed())
+            .with_seat(seat(1).at(HERE).actions(3).hand([survival_instinct::CODE]))
+            .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+            .with_enemy(enemy(GHOUL).evade(2).engaged_with(INV))
+            .open_turn(INV)
+            .session();
+        let mut session = evade_committing(session);
+        if interactive {
+            session = session.confirm();
+            assert_eq!(session.offered_labels(), ["Do not disengage"]);
+            session = session.pick_nth(0);
+        }
+
+        session.assert_at_turn_menu(INV);
+        assert_eq!(standing_at(&session), Some(HERE), "{interactive}");
+        assert!(session.state().enemies[&GHOUL].exhausted, "evaded");
+    }
 }
 
 /// A failed evasion leaves the card inert: 3 + 1 - 3 = 1 against evade 2.

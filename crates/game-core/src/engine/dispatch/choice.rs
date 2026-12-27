@@ -152,6 +152,25 @@ pub fn resolve_grounded_choice<T: Clone>(
     }
 }
 
+/// [`resolve_grounded_choice`], except that a lone candidate is `Picked` with no
+/// prompt even under `state.interactive_acknowledge`.
+///
+/// For a pick that is only a question when there are several answers: a tie
+/// ([`resolve_lead_tie`]), and a move's destination.
+pub(crate) fn resolve_choice_among_several<T: Clone>(
+    state: &GameState,
+    cards: &CardRegistry,
+    ctx: &EvalContext,
+    candidates: &[T],
+    prompt: &str,
+    anchor: impl Fn(&T) -> OptionTarget,
+) -> Grounded<T> {
+    if let (None, [only]) = (ctx.chosen_option(), candidates) {
+        return Grounded::Picked(only.clone());
+    }
+    resolve_grounded_choice(state, cards, ctx, candidates, prompt, anchor)
+}
+
 /// Have the **lead** settle a tie among `candidates`, the board entities that
 /// meet a card's instruction equally well.
 ///
@@ -171,10 +190,7 @@ pub fn resolve_lead_tie<T: Clone>(
     prompt: &str,
     anchor: impl Fn(&T) -> OptionTarget,
 ) -> Grounded<T> {
-    if let (None, [only]) = (ctx.chosen_option(), candidates) {
-        return Grounded::Picked(only.clone());
-    }
-    match resolve_grounded_choice(state, cards, ctx, candidates, prompt, anchor) {
+    match resolve_choice_among_several(state, cards, ctx, candidates, prompt, anchor) {
         Grounded::Suspend(Suspension(Ok(prompt))) => {
             Grounded::Suspend(Suspension::ask(EffectPrompt {
                 answered_by: Answerer::Lead,

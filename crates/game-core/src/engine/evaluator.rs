@@ -22,6 +22,8 @@
 //! `ground_chosen_targets` says which candidates each target's scope offers.
 //! The enemies tied for [`EnemyTarget::Nearest`] suspend it the same way, but
 //! the lead answers, and a lone nearest enemy is never prompted.
+//! So do an [`Effect::MoveToLocation`]'s destinations, which the controller
+//! picks among, and a lone one is never prompted either.
 //!
 //! # State-mutation contract
 //!
@@ -38,8 +40,8 @@ use card_dsl::dsl::{
     ActionClass, ActionDesignator, CardFilter, ChoiceBranch, CmpOp, Condition, ControlStatus,
     Determination, DoomTarget, Effect, EncounterDrawSource, EnemyScope, EnemyTarget,
     ForEachTargets, HarmKind, IntExpr, InvestigatorConstant, InvestigatorTarget,
-    InvestigatorTargetSet, LocationSet, LocationTarget, ModifierScope, Quantity, RevealClause,
-    SearchScope, Stat,
+    InvestigatorTargetSet, LocationScope, LocationSet, LocationTarget, ModifierScope, Quantity,
+    RevealClause, SearchScope, Stat,
 };
 use serde::{Deserialize, Serialize};
 
@@ -56,7 +58,7 @@ use crate::engine::dispatch::skill_test::SkillTestSpec;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{
     self, act_agenda, actions, cards, choice, combat, elimination, emit, encounter, engagement,
-    prompt, skill_test, threat_area,
+    movement, prompt, skill_test, threat_area,
 };
 use crate::engine::modified_value;
 use crate::engine::outcome::{EngineOutcome, HarmAmount, OptionId, OptionTarget};
@@ -1076,6 +1078,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::Disengage { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
             engagement::disengage_from(cx, enemy, eval_ctx.controller);
         }),
+        Effect::MoveToLocation(scope) => move_to_location(cx, eval_ctx, scope, effect),
         // The shared evade exit, which queues the coordinator-owned
         // `EnemyEvaded` (ADR 0003), with no work after it.
         Effect::AutoEvade { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
@@ -1123,11 +1126,8 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::PlaceDoom { count, target } => apply_place_doom(cx, &eval_ctx, count, target),
         Effect::Native { tag } => step_native(cx, tag, &eval_ctx, effect),
         Effect::SkillTest { .. } if cx.state.has_skill_test_in_flight() => {
-            // Not modelled: the rest of an ability waiting along with its test,
-            // as On Wings of Darkness 01173's *"Then, disengage with each
-            // non-\[\[Nightgaunt\]\] enemy engaged with you and move to a
-            // \[\[Central\]\] location."* would have to. Resolving it now would
-            // put it before the test it follows.
+            // TODO(#1816): the rest of an ability waits along with its test.
+            // Resolving it now would put it before the test it follows.
             if ability_has_more_to_do(cx.state) {
                 return EngineOutcome::Rejected {
                     reason: "This ability starts a skill test during another skill test and does \
@@ -1369,6 +1369,38 @@ fn step_choose_investigator(
         .continuations
         .push(Continuation::Effect(frame_of(then, ctx)));
     EngineOutcome::Done
+}
+
+/// The [`Effect::MoveToLocation`] step: move the controller to one of the
+/// [`movement::legal_destinations`]. Several suspend this leaf in place on a
+/// selection anchored on each location. A lone one is taken without a prompt,
+/// interactive play included. With none, the effect resolves and nothing moves.
+fn move_to_location(
+    cx: &mut Cx,
+    eval_ctx: EvalContext,
+    scope: &LocationScope,
+    node: &Effect,
+) -> EngineOutcome {
+    let investigator = eval_ctx.controller;
+    let candidates = movement::legal_destinations(cx.state, cx.cards, investigator, scope);
+    let grounded = choice::resolve_choice_among_several(
+        cx.state,
+        cx.cards,
+        &eval_ctx,
+        &candidates,
+        "Choose a location to move to",
+        |id| OptionTarget::Location(*id),
+    );
+    match grounded {
+        Grounded::Picked(destination) => {
+            actions::r#move::move_by_effect(cx, investigator, destination)
+        }
+        Grounded::Empty => EngineOutcome::Done,
+        Grounded::Suspend(suspension) => match suspension.into_prompt() {
+            Ok(prompt) => suspend_leaf_in_place(cx, node, eval_ctx, prompt),
+            Err(rejected) => rejected,
+        },
+    }
 }
 
 /// The [`Effect::Native`] step: dispatch to the card-local handler (threading
@@ -3036,6 +3068,10 @@ pub(crate) fn effect_can_change_state(
             .each_enemy()
             .filter(|id| state.enemies.contains_key(id))
             .is_none_or(|id| state.is_engaged_with(id, ctx.controller)),
+        // A move changes state iff there is somewhere to go.
+        Effect::MoveToLocation(scope) => {
+            !movement::legal_destinations(state, cards, ctx.controller, scope).is_empty()
+        }
         // A fan-out changes state iff its body can for some target it would
         // walk: over an empty set it is inert (Elusive 01050 with no enemy
         // engaged with you disengages nothing).

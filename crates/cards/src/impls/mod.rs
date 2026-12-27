@@ -20,7 +20,7 @@
 //!    list, which adds its `CARD` to [`ALL`]. Both are in alphabetical order.
 //!
 //! Spell a native tag `<code>:<kebab-case>`, prefixed with the card's own
-//! code, a taboo version's included (`01050-t4:move`). The crate's corpus tests
+//! code, a taboo version's included (`01050-t4:engage`). The crate's corpus tests
 //! then check the registration: every tag an ability names resolves in its own
 //! namespace, every registered native is referenced, no code or tag is listed
 //! twice, and the `cards!` list names exactly the module files here,
@@ -96,6 +96,7 @@ pub mod flashlight;
 pub mod forbidden_knowledge;
 pub mod frozen_in_fear;
 pub mod grasping_hands;
+pub mod graveyard;
 pub mod guard_dog;
 pub mod guts;
 pub mod hard_knocks;
@@ -124,6 +125,7 @@ pub mod mysterious_chanting;
 pub mod obscuring_fog;
 pub mod old_book_of_lore;
 pub mod on_the_lam;
+pub mod on_wings_of_darkness;
 pub mod opportunist;
 pub mod overpower;
 pub mod paranoia;
@@ -229,6 +231,7 @@ cards! {
     forbidden_knowledge,
     frozen_in_fear,
     grasping_hands,
+    graveyard,
     guard_dog,
     guts,
     hard_knocks,
@@ -257,6 +260,7 @@ cards! {
     obscuring_fog,
     old_book_of_lore,
     on_the_lam,
+    on_wings_of_darkness,
     opportunist,
     overpower,
     paranoia,

@@ -176,9 +176,8 @@ pub(in crate::engine::dispatch) fn perform(
 }
 
 /// Move `investigator` to `destination` by a card effect
-/// ([`NativeCx::move_investigator`](crate::engine::NativeCx::move_investigator),
-/// first consumer Elusive 01050): the rule for a move that is not the Move
-/// action. The destination need not connect, since the effect chose it by its
+/// ([`Effect::MoveToLocation`](card_dsl::dsl::Effect::MoveToLocation)): the rule
+/// for a move that is not the Move action. The destination need not connect, since the effect chose it by its
 /// own card's rule; what still holds is that the investigator is active at a
 /// location, `destination` is in play and is not where they already are, and
 /// no rule forbids entering it
@@ -199,8 +198,7 @@ pub(crate) fn move_by_effect(
         .and_then(|i| i.current_location);
     let Some(from) = from else {
         return EngineOutcome::Rejected {
-            reason: format!("move_investigator: {investigator:?} is not active at a location")
-                .into(),
+            reason: format!("move_by_effect: {investigator:?} is not active at a location").into(),
         };
     };
     if from == destination
@@ -209,7 +207,7 @@ pub(crate) fn move_by_effect(
     {
         return EngineOutcome::Rejected {
             reason: format!(
-                "move_investigator: {investigator:?} cannot move from {from:?} to \
+                "move_by_effect: {investigator:?} cannot move from {from:?} to \
                  {destination:?}"
             )
             .into(),

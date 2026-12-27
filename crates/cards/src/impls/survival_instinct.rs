@@ -32,11 +32,10 @@
 //!    a [`for_each`](dsl::for_each) over [`EnemyScope::engaged_with_you`] or
 //!    nothing.
 //! 2. **Move** — a second Decision between moving to a connecting location
-//!    and not, asked only when the evader's location has a connection. The
-//!    move is a card-local native over [`NativeCx::move_investigator`], as
-//!    Elusive 01050's is, so the leave and enter timing fires and no attack of
-//!    opportunity does; enemies still engaged move along. Several connecting
-//!    locations ask which, and one the evader cannot enter is no candidate.
+//!    ([`move_to_location`](dsl::move_to_location)) and not. It is asked only
+//!    when there is one the evader can enter: otherwise the decline would be
+//!    the one live branch, and interactive play shows a lone branch as a
+//!    prompt. Enemies still engaged move along.
 //! 3. **Engage** — enemies disengaged in step 1 are still ready. The
 //!    engagement rule (`glossary/Enemy_Engagement.md`: *"Any time a ready
 //!    unengaged enemy is at the same location as an investigator, it engages
@@ -57,33 +56,27 @@
 
 use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{
-    self, Ability, Condition, EnemyScope, EnemyTarget, SkillTestKind, TestOutcome,
+    self, Ability, Condition, EnemyScope, EnemyTarget, LocationScope, SkillTestKind, TestOutcome,
 };
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{self, EngineOutcome, Grounded, NativeCx, OptionTarget};
-use game_core::state::{GameState, LocationId};
+use game_core::engine::{self, EngineOutcome, NativeCx};
+use game_core::state::GameState;
 
 /// `ArkhamDB` code for the original-Core printing.
 pub const CODE: CardCode = CardCode::from_static("01081");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
-    .effects(&[
-        (MOVE, move_to_connecting_location),
-        (DECLINE, decline),
-        (ENGAGE, engage_ready_enemies),
-    ])
-    .conditions(&[(HAS_CONNECTION, has_connection)]);
+    .effects(&[(DECLINE, decline), (ENGAGE, engage_ready_enemies)])
+    .conditions(&[(CAN_MOVE, can_move)]);
 
-/// Native tag: move to a connecting location.
-const MOVE: &str = "01081:move";
 /// Native tag: the "don't" branch of each "may".
 const DECLINE: &str = "01081:decline";
 /// Native tag: the engagement rule, once the card has resolved.
 const ENGAGE: &str = "01081:engage";
-/// Native-condition tag: the evader's location connects to another.
-const HAS_CONNECTION: &str = "01081:has-connection";
+/// Native-condition tag: there is a connecting location the evader can enter.
+const CAN_MOVE: &str = "01081:can-move";
 
 /// Label for disengaging, the first "may".
 const DISENGAGE_LABEL: &str = "Disengage from each other enemy engaged with you";
@@ -114,9 +107,9 @@ pub fn abilities() -> Vec<Ability> {
                     (STAY_ENGAGED_LABEL, dsl::native(DECLINE)),
                 ]),
                 dsl::if_(
-                    dsl::native_condition(HAS_CONNECTION),
+                    dsl::native_condition(CAN_MOVE),
                     dsl::choose_one([
-                        (MOVE_LABEL, dsl::native(MOVE)),
+                        (MOVE_LABEL, dsl::move_to_location(destination())),
                         (STAY_LABEL, dsl::native(DECLINE)),
                     ]),
                 ),
@@ -126,43 +119,14 @@ pub fn abilities() -> Vec<Ability> {
     )]
 }
 
-/// The locations connected to the evader's, in printed connection order.
-/// Empty when they are not at a location.
-fn connections(state: &GameState, ctx: &EvalContext) -> Vec<LocationId> {
-    state
-        .investigators
-        .get(&ctx.controller)
-        .and_then(|i| i.current_location)
-        .and_then(|here| state.locations.get(&here))
-        .map(|loc| loc.connections.clone())
-        .unwrap_or_default()
+/// *"a connecting location"*.
+fn destination() -> LocationScope {
+    LocationScope::anywhere().connecting()
 }
 
-/// Whether the move is worth asking about.
-///
-/// TODO(#1083): reads [`connections`] without the enter check. That errs the conservative way — the move is offered, and
-/// finds nowhere to go — as Elusive's eligibility does.
-fn has_connection(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
-    !connections(state, ctx).is_empty()
-}
-
-fn move_to_connecting_location(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    let investigator = ctx.controller;
-    let mut candidates = connections(cx.state(), ctx);
-    candidates.retain(|&loc| engine::investigator_can_enter_location(cx.state(), cx.cards(), loc));
-    match engine::resolve_grounded_choice(
-        cx.state(),
-        cx.cards(),
-        ctx,
-        &candidates,
-        "Choose a connecting location to move to",
-        |id| OptionTarget::Location(*id),
-    ) {
-        Grounded::Picked(destination) => cx.move_investigator(investigator, destination),
-        // No connecting location may be entered: nothing moves.
-        Grounded::Empty => EngineOutcome::Done,
-        Grounded::Suspend(suspension) => cx.suspend(suspension),
-    }
+/// Whether the move is worth asking about: there is somewhere to go.
+fn can_move(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
+    !engine::legal_destinations(state, cards, ctx.controller, &destination()).is_empty()
 }
 
 /// A "may" declined: nothing happens.
