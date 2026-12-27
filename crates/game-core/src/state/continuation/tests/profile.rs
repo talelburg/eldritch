@@ -360,13 +360,14 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
             }),
             profile(DRIVEN, COMPLETE),
         ),
-        // Which delayed effect is next is a question only while two wait, and
-        // one that has not started is dropped once the scenario has ended.
+        // Which delayed effect is next is a question only while two different
+        // ones wait (`two_different_delayed_effects_are_a_prompt`), and one that
+        // has not started is dropped once the scenario has ended.
         (
             Continuation::DelayedEffects(DelayedEffectsFrame {
                 waiting: vec![delayed.clone(), delayed.clone()],
             }),
-            profile(PROMPT, CANCEL),
+            profile(DRIVEN, CANCEL),
         ),
         (
             Continuation::DelayedEffects(DelayedEffectsFrame {
@@ -678,4 +679,17 @@ fn every_frame_has_the_profile_its_role_requires() {
     for (frame, expected) in every_variant_rows() {
         assert_eq!(frame.profile(), expected, "{frame:?}");
     }
+}
+
+/// Apart from [`every_variant_rows`], whose frames are the wire fixture's.
+#[test]
+fn two_different_delayed_effects_are_a_prompt() {
+    let delayed = |effect| DelayedEffect {
+        effect,
+        ctx: EvalContext::for_controller(InvestigatorId(1)),
+    };
+    let frame = Continuation::DelayedEffects(DelayedEffectsFrame {
+        waiting: vec![delayed(Effect::DiscardSelf), delayed(Effect::Cancel)],
+    });
+    assert_eq!(frame.profile(), profile(PROMPT, CANCEL));
 }
