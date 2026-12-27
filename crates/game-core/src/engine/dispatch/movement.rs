@@ -1,6 +1,9 @@
-//! Where a movement block bites, for both sides of the table.
+//! Where an enemy or an investigator may move.
 //!
-//! Two predicates, deliberately not one. Barricade 01038 blocks **enemies**
+//! [`legal_destinations`] lists where a card effect may move an investigator.
+//! It rests on the movement blocks, which the rest of this header is about.
+//!
+//! A block is read by two predicates, deliberately not one. Barricade 01038 blocks **enemies**
 //! and not investigators (*"Non-\[\[Elite\]\] enemies cannot move into attached
 //! location."*); the Parlor 01115's unrevealed back blocks **investigators**
 //! and not enemies (*"You cannot move into the Parlor."*). 01115's only

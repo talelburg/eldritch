@@ -18,8 +18,7 @@ use cards::TEST_REGISTRIES;
 use game_core::engine::OptionTarget;
 use game_core::event::Event;
 use game_core::state::{
-    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, MythosPhaseFrame,
-    MythosResume, Phase, SkillKind, Status,
+    ChaosBag, ChaosToken, EnemyId, GameStateBuilder, InvestigatorId, LocationId, SkillKind, Status,
 };
 use game_core::test_support::{enemy, location, seat, BoardLookup as _, Seat, TestSession};
 use game_core::{assert_event_sequence, assert_no_event};
@@ -47,11 +46,7 @@ fn board(inv: Seat) -> GameStateBuilder {
                 .unrevealed(),
         )
         .with_seat(inv)
-        .with_phase(Phase::Mythos)
-        .with_phase_anchor(MythosPhaseFrame {
-            resume: MythosResume::AfterDraws,
-        })
-        .with_mythos_draw_remaining([INV])
+        .at_encounter_draw([INV])
         .with_encounter_deck([on_wings_of_darkness::CODE])
         .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
 }
