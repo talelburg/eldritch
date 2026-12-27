@@ -44,7 +44,9 @@ pub use dispatch::choice::{
 pub use dispatch::cursor::{
     active_investigators_at, player_order, the_lead, the_lead_or_last, turn_open,
 };
-pub use dispatch::movement::{enemy_can_enter_location, investigator_can_enter_location};
+pub use dispatch::movement::{
+    enemy_can_enter_location, investigator_can_enter_location, legal_destinations,
+};
 pub use dispatch::skill_test::verdict_as_it_stands;
 pub use dispatch::tokens::MoveHorrorError;
 pub use dispatch::uses::{MoveUsesError, SpendUsesError};

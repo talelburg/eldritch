@@ -1,6 +1,9 @@
-//! Where a movement block bites, for both sides of the table.
+//! Where an enemy or an investigator may move.
 //!
-//! Two predicates, deliberately not one. Barricade 01038 blocks **enemies**
+//! [`legal_destinations`] lists where a card effect may move an investigator.
+//! It rests on the movement blocks, which the rest of this header is about.
+//!
+//! A block is read by two predicates, deliberately not one. Barricade 01038 blocks **enemies**
 //! and not investigators (*"Non-\[\[Elite\]\] enemies cannot move into attached
 //! location."*); the Parlor 01115's unrevealed back blocks **investigators**
 //! and not enemies (*"You cannot move into the Parlor."*). 01115's only
@@ -40,11 +43,11 @@
 //! A location has no "you", so a block whose condition needs one never applies,
 //! one about the mover included.
 
-use card_dsl::dsl::LocationConstant;
+use card_dsl::dsl::{LocationConstant, LocationScope};
 
 use crate::card_registry::{self, CardRegistry};
 use crate::engine::abilities_in_effect;
-use crate::state::{Enemy, GameState, LocationId};
+use crate::state::{Enemy, GameState, InvestigatorId, LocationId, Status};
 
 /// Whether `enemy` may move into `loc`.
 ///
@@ -101,4 +104,69 @@ pub fn investigator_can_enter_location(
     !abilities_in_effect::any_reaching_location(state, cards, loc, |effect| {
         *effect == LocationConstant::InvestigatorMovementBlocked
     })
+}
+
+/// Where a card effect may move `investigator`: the locations in `scope`, in
+/// location-id order, less the one they are at and those they can't enter.
+///
+/// `glossary/Move.md`: *"When an entity or game element moves, it cannot move to
+/// its same (current) placement."* Whether they can enter one is
+/// [`investigator_can_enter_location`].
+///
+/// Empty for an investigator who isn't active at a location, since they have
+/// nowhere to move from.
+///
+/// [`Effect::MoveToLocation`](card_dsl::dsl::Effect::MoveToLocation) and the
+/// check that it can change the game state both read this list. A card's native
+/// condition that asks whether there is somewhere to go reads it too, so an
+/// offer and the move it leads to can't disagree.
+#[must_use]
+pub fn legal_destinations(
+    state: &GameState,
+    cards: &CardRegistry,
+    investigator: InvestigatorId,
+    scope: &LocationScope,
+) -> Vec<LocationId> {
+    let LocationScope {
+        connecting,
+        revealed,
+        no_enemies,
+        named,
+        only,
+    } = scope;
+    let Some(here) = state
+        .investigators
+        .get(&investigator)
+        .filter(|inv| inv.status == Status::Active)
+        .and_then(|inv| inv.current_location)
+    else {
+        return Vec::new();
+    };
+    let connects = |to: LocationId| {
+        state
+            .locations
+            .get(&here)
+            .is_some_and(|from| from.connections.contains(&to))
+    };
+    let has_enemy = |at: LocationId| {
+        state
+            .enemies
+            .values()
+            .any(|enemy| enemy.current_location == Some(at))
+    };
+    state
+        .locations
+        .values()
+        .filter(|loc| loc.id != here)
+        .filter(|loc| !connecting || connects(loc.id))
+        .filter(|loc| !revealed || loc.revealed)
+        .filter(|loc| !no_enemies || !has_enemy(loc.id))
+        .filter(|loc| named.as_ref().is_none_or(|name| loc.name == *name))
+        .filter(|loc| {
+            only.as_ref()
+                .is_none_or(|filter| card_registry::card_matches(cards, &loc.code, filter))
+        })
+        .filter(|loc| investigator_can_enter_location(state, cards, loc.id))
+        .map(|loc| loc.id)
+        .collect()
 }

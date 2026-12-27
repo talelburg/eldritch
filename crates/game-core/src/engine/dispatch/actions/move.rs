@@ -176,14 +176,17 @@ pub(in crate::engine::dispatch) fn perform(
 }
 
 /// Move `investigator` to `destination` by a card effect
-/// ([`NativeCx::move_investigator`](crate::engine::NativeCx::move_investigator),
-/// first consumer Elusive 01050): the rule for a move that is not the Move
-/// action. The destination need not connect, since the effect chose it by its
-/// own card's rule; what still holds is that the investigator is active at a
-/// location, `destination` is in play and is not where they already are, and
-/// no rule forbids entering it
+/// ([`Effect::MoveToLocation`](card_dsl::dsl::Effect::MoveToLocation)): the rule
+/// for a move that is not the Move action. The destination need not connect,
+/// since the effect chose it by its own card's rule.
+///
+/// The effect picks from
+/// [`legal_destinations`](movement::legal_destinations), so what this checks
+/// already holds: the investigator is active at a location, and `destination`
+/// is in play, is not where they already are, and can be entered
 /// ([`investigator_can_enter_location`](movement::investigator_can_enter_location)).
-/// `Rejected`, changing nothing, when any of that fails.
+/// It validates before it writes all the same, and is `Rejected`, changing
+/// nothing, when any of that fails.
 ///
 /// **Tail position**, as [`begin_move`].
 pub(crate) fn move_by_effect(
@@ -199,8 +202,7 @@ pub(crate) fn move_by_effect(
         .and_then(|i| i.current_location);
     let Some(from) = from else {
         return EngineOutcome::Rejected {
-            reason: format!("move_investigator: {investigator:?} is not active at a location")
-                .into(),
+            reason: format!("move_by_effect: {investigator:?} is not active at a location").into(),
         };
     };
     if from == destination
@@ -209,7 +211,7 @@ pub(crate) fn move_by_effect(
     {
         return EngineOutcome::Rejected {
             reason: format!(
-                "move_investigator: {investigator:?} cannot move from {from:?} to \
+                "move_by_effect: {investigator:?} cannot move from {from:?} to \
                  {destination:?}"
             )
             .into(),

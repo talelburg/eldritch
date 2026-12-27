@@ -61,6 +61,10 @@ pub const ICY_GHOUL: CardCode = CardCode::from_static("01119");
 /// first agenda.
 pub const THE_MASKED_HUNTER: CardCode = CardCode::from_static("01121b");
 
+/// Rivertown (01125), The Midnight Masks' starting location when the house has
+/// burned down, and its one Central location.
+pub const RIVERTOWN: CardCode = CardCode::from_static("01125");
+
 /// Downtown (01131), Arkham Asylum: one of The Midnight Masks' two Downtowns.
 pub const DOWNTOWN_ARKHAM_ASYLUM: CardCode = CardCode::from_static("01131");
 
@@ -90,6 +94,10 @@ pub const GHOUL_MINION: CardCode = CardCode::from_static("01160");
 
 /// Ravenous Ghoul (01161), an enemy in the Ghouls encounter set.
 pub const RAVENOUS_GHOUL: CardCode = CardCode::from_static("01161");
+
+/// Hunting Nightgaunt (01172), an enemy. TODO(#1683): its module's `CODE`
+/// replaces this.
+pub const HUNTING_NIGHTGAUNT: CardCode = CardCode::from_static("01172");
 
 /// Jenny's Twin .45s (02010), a neutral asset from The Dunwich Legacy
 /// with no impl module.

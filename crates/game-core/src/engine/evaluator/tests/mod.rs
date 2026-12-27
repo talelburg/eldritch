@@ -27,6 +27,7 @@ mod for_each;
 mod gain_resources;
 mod leaf_effects;
 mod modify;
+mod move_to_location;
 mod place_doom;
 mod search_deck;
 

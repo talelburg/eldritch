@@ -100,9 +100,9 @@ pub struct CardNative<'a> {
 /// # An effect resolves in the order it is written
 ///
 /// Some exits leave work pending: [`deal_harm`](Self::deal_harm) pushes the
-/// deal and returns before the harm lands, and an enemy's defeat, a move, an
-/// encounter card's resolution, a spawned enemy's engagement tie or an
-/// elimination does the same. From the first such exit on, every exit called is **deferred**: held
+/// deal and returns before the harm lands, and an enemy's defeat, an encounter
+/// card's resolution, a spawned enemy's engagement tie or an elimination does
+/// the same. From the first such exit on, every exit called is **deferred**: held
 /// as an op on a tail frame beneath the pending work, and run in call order once
 /// that work has resolved. A deferred exit returns `Done`, meaning queued (ADR
 /// 0003); if its op is `Rejected` when it runs, the whole apply is rejected and
@@ -519,34 +519,6 @@ impl<'a, K> ExitCx<'a, K> {
             investigator,
             location,
         });
-    }
-
-    /// Move `investigator` to `destination` by a card effect: a move, not a
-    /// placement, so it fires the same leave and enter timing as the Move
-    /// action — the left location's *"when … leaves"* and the entered one's
-    /// *"after you enter"* abilities, the reveal, and engagement on entering.
-    /// The destination need not connect; the native has already chosen it by
-    /// its own card's rule. No attack of opportunity: that is the Move
-    /// action's, not the move's.
-    ///
-    /// `Rejected`, changing nothing, when the investigator is not active at a
-    /// location, `destination` is where they already are or not in play, or a
-    /// rule forbids moving there
-    /// ([`investigator_can_enter_location`](crate::engine::investigator_can_enter_location)).
-    ///
-    /// The move is left pending, so every exit called after this one waits
-    /// until it has resolved (ADR 0020). **Propagate an outcome that is not
-    /// `Done`**: `Done` means queued (ADR 0003).
-    #[must_use = "move_investigator may be Rejected: propagate an outcome that is not Done"]
-    pub fn move_investigator(
-        &mut self,
-        investigator: InvestigatorId,
-        destination: LocationId,
-    ) -> EngineOutcome {
-        self.run_op(NativeOp::MoveInvestigator {
-            investigator,
-            destination,
-        })
     }
 
     /// Apply the engagement rule: each ready, unengaged enemy at a location

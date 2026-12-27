@@ -11,7 +11,6 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::CardFilter;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::dispatch::actions::r#move;
 use crate::engine::dispatch::{
     act_agenda, campaign_log, cards, combat, defeat, elimination, encounter, engagement,
     experience, hunters, placement, reveal, set_aside, skill_test,
@@ -91,11 +90,6 @@ pub enum NativeOp {
     PlaceInvestigator {
         investigator: InvestigatorId,
         location: LocationId,
-    },
-    /// [`NativeCx::move_investigator`](crate::engine::NativeCx::move_investigator).
-    MoveInvestigator {
-        investigator: InvestigatorId,
-        destination: LocationId,
     },
     /// [`NativeCx::engage_ready_enemies`](crate::engine::NativeCx::engage_ready_enemies).
     EngageReadyEnemies,
@@ -209,10 +203,6 @@ impl NativeOp {
                 investigator,
                 location,
             } => placement::place_investigator(cx, investigator, location),
-            Self::MoveInvestigator {
-                investigator,
-                destination,
-            } => return r#move::move_by_effect(cx, investigator, destination),
             Self::EngageReadyEnemies => engagement::engage_ready_enemies(cx),
             Self::PlaceDoom { on, count } => board::place_doom(cx, on, count),
             Self::RemoveClues { instance, count } => board::remove_clues(cx, instance, count),

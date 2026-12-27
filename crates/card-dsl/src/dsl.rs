@@ -2213,6 +2213,7 @@ impl Effect {
             | Effect::DealDamageAndHorror { .. }
             | Effect::DealDamageToEnemy { .. }
             | Effect::Disengage { .. }
+            | Effect::MoveToLocation(_)
             | Effect::AutoEvade { .. }
             | Effect::Heal { .. }
             | Effect::Modify { .. }
@@ -2381,6 +2382,21 @@ pub enum Effect {
     /// an enemy not engaged with the controller — unengaged, or engaged with
     /// another investigator.
     Disengage { target: EnemyTarget },
+    /// Move the controller to one location in the [`LocationScope`] (Graveyard
+    /// 01133's *"move to Rivertown"*, Elusive 01050's *"move to a revealed
+    /// location with no enemies"*).
+    ///
+    /// It is a move, so the abilities on leaving and entering trigger, the
+    /// location is revealed and the enemies engaged with the controller come
+    /// along. It isn't the Move action, so it costs no action and provokes no
+    /// attack of opportunity.
+    ///
+    /// The controller's own location and one a card bars them from are never
+    /// destinations, so a card doesn't say so. With several destinations the
+    /// controller picks one, and a lone one is taken without a prompt. With
+    /// none, nothing moves: `glossary/Move.md`, *"If there is no valid
+    /// destination for a move, the move cannot be attempted."*
+    MoveToLocation(LocationScope),
     /// **Automatically evade** the resolved enemy `target` (`GLOSSARY.md`,
     /// "Automatic evasion"): no skill test, so not a *successful* evasion,
     /// but an evasion all the same. `glossary/Evade_Action.md`: *"If an
@@ -3506,6 +3522,102 @@ impl EnemyScope {
     }
 }
 
+/// Which locations a card means as a move's destination: a conjunction of
+/// constraints a location in play must meet.
+///
+/// Start from [`LocationScope::anywhere`] and narrow it. The mover's own
+/// location and one they can't enter are left out by the reader
+/// ([`Effect::MoveToLocation`]), not here.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LocationScope {
+    /// `true` admits only locations connecting to the controller's (Survival
+    /// Instinct 01081's *"a connecting location"*).
+    pub connecting: bool,
+    /// `true` admits only revealed locations (Elusive 01050's *"a revealed
+    /// location with no enemies"*); `false` admits either side.
+    pub revealed: bool,
+    /// `true` admits only locations with no enemy at them (Elusive 01050).
+    pub no_enemies: bool,
+    /// Only a location with this printed name (Graveyard 01133's
+    /// *"Rivertown"*). A name rather than a code, as
+    /// [`SpawnLocation::Named`](crate::card_data::SpawnLocation::Named) is: two
+    /// cards may share one, as Downtown 01130 and 01131 do, and the text means
+    /// whichever is in play.
+    pub named: Option<String>,
+    /// Only locations whose printed card passes this filter (On Wings of
+    /// Darkness 01173's *"a \[\[Central\]\] location"*).
+    ///
+    /// The traits are the printed card's **whether or not the location is
+    /// revealed**. `glossary/Location_Cards.md` says of an unrevealed location
+    /// *"Do not read the "revealed" side at this time."*, and the card data
+    /// has no separate traits for the unrevealed side. 01173's ruling makes no
+    /// exception for an unrevealed Rivertown: *"If you fail the test, you take
+    /// 1 damage and 1 horror, then move to Rivertown."*
+    /// (<https://arkhamdb.com/card/01173>).
+    ///
+    /// Boxed to keep the scope small, as [`EnemyScope::only`] is.
+    pub only: Option<Box<CardFilter>>,
+}
+
+impl LocationScope {
+    /// Any location in play, with no constraint.
+    #[must_use]
+    pub const fn anywhere() -> Self {
+        LocationScope {
+            connecting: false,
+            revealed: false,
+            no_enemies: false,
+            named: None,
+            only: None,
+        }
+    }
+
+    /// This scope, narrowed to locations connecting to the controller's.
+    #[must_use]
+    pub fn connecting(self) -> Self {
+        LocationScope {
+            connecting: true,
+            ..self
+        }
+    }
+
+    /// This scope, narrowed to revealed locations.
+    #[must_use]
+    pub fn revealed(self) -> Self {
+        LocationScope {
+            revealed: true,
+            ..self
+        }
+    }
+
+    /// This scope, narrowed to locations with no enemies.
+    #[must_use]
+    pub fn no_enemies(self) -> Self {
+        LocationScope {
+            no_enemies: true,
+            ..self
+        }
+    }
+
+    /// This scope, narrowed to a location with the printed name `name`.
+    #[must_use]
+    pub fn named(self, name: impl Into<String>) -> Self {
+        LocationScope {
+            named: Some(name.into()),
+            ..self
+        }
+    }
+
+    /// This scope, narrowed to locations whose printed card passes `only`.
+    #[must_use]
+    pub fn only(self, only: CardFilter) -> Self {
+        LocationScope {
+            only: Some(Box::new(only)),
+            ..self
+        }
+    }
+}
+
 /// Single-investigator target spec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InvestigatorTarget {
@@ -4434,6 +4546,12 @@ pub fn deal_damage_to_enemy(target: EnemyTarget, amount: u8) -> Effect {
 #[must_use]
 pub fn disengage(target: EnemyTarget) -> Effect {
     Effect::Disengage { target }
+}
+
+/// Build an [`Effect::MoveToLocation`].
+#[must_use]
+pub fn move_to_location(scope: LocationScope) -> Effect {
+    Effect::MoveToLocation(scope)
 }
 
 /// Build an [`Effect::AutoEvade`].

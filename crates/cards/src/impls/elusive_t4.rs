@@ -30,43 +30,39 @@
 //! do either half.
 
 use card_dsl::card_data::CardCode;
-use card_dsl::dsl::Ability;
+use card_dsl::dsl::{Ability, LocationScope};
 use game_core::card_registry::{CardRecord, CardRegistry};
 use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx};
 use game_core::state::GameState;
 
-use crate::impls::elusive::{self, Destinations, Tags};
+use crate::impls::elusive::{self, Tags};
 
 /// Elusive 01050's code, on the taboo lists from the fourth.
 pub const CODE: CardCode = CardCode::from_static("01050-t4");
 
 /// This card's registration, listed in [`ALL`](super::ALL).
 pub const CARD: CardRecord = CardRecord::new(CODE, abilities)
-    .effects(&[
-        (TAGS.move_you, move_to_connecting_location),
-        (TAGS.engage, elusive::engage_ready_enemies),
-    ])
+    .effects(&[(TAGS.engage, elusive::engage_ready_enemies)])
     .conditions(&[(TAGS.can_resolve, can_resolve)]);
 
 /// This version's tags.
 const TAGS: Tags = Tags {
-    move_you: "01050-t4:move",
     engage: "01050-t4:engage",
     can_resolve: "01050-t4:can-resolve",
 };
+
+/// This version's *"a connecting location with no enemies"*, revealed or not.
+fn destination() -> LocationScope {
+    LocationScope::anywhere().connecting().no_enemies()
+}
 
 /// On play: disengage from each enemy engaged with you, move, then let the
 /// engagement rule catch up.
 #[must_use]
 pub fn abilities() -> Vec<Ability> {
-    elusive::abilities_with(TAGS)
+    elusive::abilities_with(destination(), TAGS)
 }
 
-fn move_to_connecting_location(cx: &mut NativeCx, ctx: &EvalContext) -> EngineOutcome {
-    elusive::move_by(cx, ctx, Destinations::Connecting)
-}
-
-fn can_resolve(state: &GameState, _cards: &CardRegistry, ctx: &EvalContext) -> bool {
-    elusive::can_resolve_by(state, ctx, Destinations::Connecting)
+fn can_resolve(state: &GameState, cards: &CardRegistry, ctx: &EvalContext) -> bool {
+    elusive::can_resolve_by(state, cards, ctx, &destination())
 }
