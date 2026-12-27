@@ -1146,8 +1146,8 @@ fn difficulty_target_left_play(state: &GameState, basis: DifficultyBasis) -> boo
 /// dropping them would delete them; an eliminated performer's own have already
 /// left the test ([`Continuation::take_limbo_cards`]).
 ///
-/// What is [waiting on the test](InFlightSkillTest::delayed) take its place
-/// on the stack, on a [`DelayedEffectsFrame`], so they resolve after
+/// Whatever is [waiting on the test](InFlightSkillTest::delayed) takes its
+/// place on the stack, on a [`DelayedEffectsFrame`], so it resolves after
 /// `SkillTestEnded` with no test in flight, and before whatever the test was
 /// part of goes on. That is so however the test ended.
 ///

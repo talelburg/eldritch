@@ -12,6 +12,7 @@
 //! skill test was part of an action, the second skill test does not initiate
 //! until that action has finished resolving."*
 
+use card_dsl::dsl::EventTiming;
 use cards::impls::{arkham_woods_unhallowed_ground, elusive, frozen_in_fear, survival_instinct};
 use cards::TEST_REGISTRIES;
 use game_core::engine::enumerate::TurnAction;
@@ -60,13 +61,13 @@ fn only_willpower(willpower: i8) -> Seat {
 }
 
 fn walk_in(session: TestSession) -> TestSession {
-    session
-        .take(&TurnAction::Move {
-            investigator: INV,
-            destination: WOODS,
-        })
-        // The Forced ability is clicked on arrival.
-        .confirm()
+    let arrived = session.take(&TurnAction::Move {
+        investigator: INV,
+        destination: WOODS,
+    });
+    // The Forced ability is clicked on arrival.
+    assert_eq!(arrived.timing_cell(), Some(EventTiming::After));
+    arrived.confirm()
 }
 
 /// The damage and horror on investigator 1.
@@ -98,6 +99,35 @@ fn moving_in_tests_willpower_4_at_once_and_meeting_it_costs_nothing() {
     let session = session.commit(&[]);
     session.assert_at_turn_menu(INV);
     assert_eq!(harm(&session), (0, 0));
+}
+
+/// Two investigators started the scenario, so it is revealed with 2 clues.
+#[test]
+fn it_has_shroud_4_and_a_clue_per_investigator() {
+    let unrevealed = location(WOODS)
+        .as_card(arkham_woods_unhallowed_ground::CODE)
+        .unrevealed();
+    let session = GameStateBuilder::new()
+        .with_registries(TEST_REGISTRIES)
+        .with_location(location(HERE).connections([WOODS]))
+        .with_location(unrevealed)
+        .with_seat(only_willpower(4).at(HERE))
+        .with_seat(seat(2).at(HERE))
+        .with_chaos_bag(ChaosBag::new([ChaosToken::Numeric(0)]))
+        .open_turn(INV)
+        .session();
+    let session = walk_in(session).commit(&[]);
+    assert_eq!(session.state().location(WOODS).clues, 2);
+
+    let session = session.take(&TurnAction::Investigate { investigator: INV });
+    assert_event!(
+        session.events(),
+        Event::SkillTestStarted {
+            skill: SkillKind::Intellect,
+            difficulty: 4,
+            ..
+        }
+    );
 }
 
 /// The harm doesn't grow with the margin: 3 - 2 fails by 3.

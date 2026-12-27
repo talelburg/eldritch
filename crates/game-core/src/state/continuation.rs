@@ -885,7 +885,7 @@ impl Continuation {
                 | Continuation::EffectBase(_)
                 // Owes the resolution of the weaknesses still waiting.
                 | Continuation::WaitingWeaknesses(_)
-                // Owes the effects that waited on a test.
+                // Owes the delayed effects and waiting tests that have come due.
                 | Continuation::DelayedEffects(_)
                 // Owes the scenario's setup, or the start of round 1.
                 | Continuation::ScenarioSetup(_)
@@ -1000,8 +1000,8 @@ impl Continuation {
                 },
                 ScenarioEndDisposition::Complete,
             ),
-            // Effects that waited on a test: a prompt while two or more wait.
-            // None of those still on the frame has started, so an ended scenario
+            // Delayed effects and waiting tests: a prompt while two or more
+            // different ones wait. None of those still on the frame has started, so an ended scenario
             // drops them; one that has started sits above, and completes.
             Continuation::DelayedEffects(delayed) => (
                 if delayed.asks_the_order() {
@@ -1925,8 +1925,8 @@ pub struct InFlightSkillTest {
     /// ([`Effect::AfterThisTest`]), and the skill tests that would have started
     /// inside it while it is part of no action, in the order they were queued.
     /// A test inside an action's test waits on the turn instead
-    /// ([`InvestigatorTurnFrame::waiting_tests`]). The teardown moves them to a [`DelayedEffectsFrame`], however the test
-    /// ended.
+    /// ([`InvestigatorTurnFrame::waiting_tests`]). The teardown moves them to a
+    /// [`DelayedEffectsFrame`], however the test ended.
     pub delayed: Vec<DelayedEffect>,
 }
 
@@ -3324,8 +3324,9 @@ pub struct InvestigatorTurnFrame {
     pub ending: bool,
     /// `true` while the turn owes its player window: from the moment an action
     /// is paid for (taking an action, see `GLOSSARY.md`) until the turn is back
-    /// on top with that action fully resolved. The drive loop then clears it
-    /// and reopens the turn's player window ([`PhaseStep::TurnPlayerWindow`])
+    /// on top with that action fully resolved. The drive loop then starts
+    /// the [tests waiting for the action](Self::waiting_tests), and after them
+    /// clears it and reopens the turn's player window ([`PhaseStep::TurnPlayerWindow`])
     /// above the turn, as step 2.2.1's *"If an action was taken, return to
     /// previous player window"* asks.
     ///
@@ -4139,8 +4140,8 @@ pub struct DelayedEffect {
 /// The `drive` loop meets it on top then, and again after each effect has
 /// resolved in full with everything it caused
 /// (`skill_test::delayed_effects::drive`): it drops the effects of anyone no
-/// longer in the game, asks the lead which is next while two or more wait, and
-/// starts a lone one unasked. It stays beneath the last one too, so it bounds
+/// longer in the game, asks the lead which is next while two or more different
+/// ones wait, and starts one unasked otherwise. It stays beneath the last one too, so it bounds
 /// what that effect causes (ADR 0021).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelayedEffectsFrame {
@@ -4149,9 +4150,21 @@ pub struct DelayedEffectsFrame {
 }
 
 impl DelayedEffectsFrame {
-    /// Whether the frame may rest as a prompt: two or more effects wait.
+    /// The effects the lead picks between, each by its index in
+    /// [`waiting`](Self::waiting). Identical ones are offered once: their order
+    /// decides nothing, and a stored game finds the option picked by its label
+    /// and anchor, which they share (ADR 0022). Entering Arkham Woods 01150
+    /// twice during one action leaves two.
+    pub(crate) fn offers(&self) -> Vec<usize> {
+        (0..self.waiting.len())
+            .filter(|&i| !self.waiting[..i].contains(&self.waiting[i]))
+            .collect()
+    }
+
+    /// Whether the frame may rest as a prompt: two or more different effects
+    /// wait.
     pub(crate) fn asks_the_order(&self) -> bool {
-        self.waiting.len() > 1
+        self.offers().len() > 1
     }
 }
 

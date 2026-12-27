@@ -106,10 +106,11 @@ fn delayed(effect: &Effect, ctx: EvalContext) -> DelayedEffect {
 
 /// The `drive` loop's step for a [`DelayedEffectsFrame`] on top: drop the
 /// effects of anyone no longer in the game, then ask the lead which resolves
-/// next, or start the only one unasked. With none left the frame is spent.
+/// next, or start one unasked when there is nothing to pick between. With none
+/// left the frame is spent.
 ///
-/// Reached first as the test, or the action it was part of, ends, and again after each effect has resolved in
-/// full, with everything it caused.
+/// Reached first as the test, or the action it was part of, ends, and again
+/// after each effect has resolved in full, with everything it caused.
 pub(in crate::engine::dispatch) fn drive(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_owned)
 }
@@ -122,30 +123,33 @@ fn drive_owned(cx: &mut Cx, mut frame: DelayedEffectsFrame) -> Step<DelayedEffec
             .get(&delayed.ctx.controller)
             .is_some_and(|inv| inv.status == Status::Active)
     });
-    match frame.waiting.len() {
-        0 => Step::Done(EngineOutcome::Done),
-        1 => start(cx, frame, 0),
-        _ => Step::Suspend(frame),
+    if frame.waiting.is_empty() {
+        Step::Done(EngineOutcome::Done)
+    } else if frame.asks_the_order() {
+        Step::Suspend(frame)
+    } else {
+        start(cx, frame, 0)
     }
 }
 
 /// What a [`DelayedEffectsFrame`] asks: which waiting effect resolves next, one
-/// option each, in the order they were queued. One of the
+/// option for each it [offers](DelayedEffectsFrame::offers), in the order they
+/// were queued. One of the
 /// [prompt table](crate::engine::dispatch::prompt::request)'s helpers.
 ///
 /// An effect whose source is on the board is anchored to it. Any other (a
-/// scenario token's, a committed card's) is a labelled button. Two un-anchored
-/// effects with one label, such as two committed copies of a card, could not be
-/// told apart on replay (ADR 0022). No card in the corpus produces that.
+/// scenario token's, a committed card's) is a labelled button. Two different
+/// effects with one label and anchor could not be told apart on replay (ADR
+/// 0022). No card in the corpus produces that.
 pub(in crate::engine::dispatch) fn request(
     state: &GameState,
     cards: &CardRegistry,
     frame: &DelayedEffectsFrame,
 ) -> InputRequest {
     let options = (0..)
-        .zip(&frame.waiting)
-        .map(|(id, delayed)| {
-            let (label, target) = option(state, cards, &delayed.ctx);
+        .zip(frame.offers())
+        .map(|(id, index)| {
+            let (label, target) = option(state, cards, &frame.waiting[index].ctx);
             ChoiceOption::new(OptionId(id), label).maybe_at(target)
         })
         .collect();
@@ -167,7 +171,7 @@ fn option(
         (None, Some(EffectOrigin::ChaosToken(token))) => {
             format!("{} token", results::token_symbol_name(*token))
         }
-        (None, None) => "Effect waiting on the test".to_owned(),
+        (None, None) => "Waiting effect".to_owned(),
     };
     (label, target)
 }
@@ -192,14 +196,14 @@ fn resume_owned(
         );
         return Step::Reject(frame, reason.into());
     };
-    let index = *picked as usize;
-    if index >= frame.waiting.len() {
+    let offers = frame.offers();
+    let Some(&index) = offers.get(*picked as usize) else {
         let reason = format!(
             "ResolveInput: waiting effect option {picked} out of range (0..{})",
-            frame.waiting.len()
+            offers.len()
         );
         return Step::Reject(frame, reason.into());
-    }
+    };
     start(cx, frame, index)
 }
 

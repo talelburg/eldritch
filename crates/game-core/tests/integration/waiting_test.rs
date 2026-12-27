@@ -488,6 +488,56 @@ fn the_lead_orders_two_tests_waiting_for_one_action() {
     );
 }
 
+/// Two tests from one card's ability are the same test twice, so their order
+/// decides nothing. A stored game could not tell their options apart either
+/// (ADR 0022).
+#[test]
+fn identical_waiting_tests_are_one_option() {
+    let twice = [
+        horror(InvestigatorTarget::You),
+        horror(InvestigatorTarget::You),
+    ];
+    let alone = resolve(table(), &test_failing_to(dsl::seq(twice.clone())))
+        .commit(&[])
+        .confirm()
+        .confirm()
+        // Neither is asked about.
+        .commit(&[])
+        .commit(&[]);
+    alone.assert_at_turn_menu(INV);
+    assert_eq!(
+        log(&alone)[4..],
+        [
+            Started(INV),
+            Gained(INV, 7),
+            Ended(INV),
+            Started(INV),
+            Gained(INV, 7),
+            Ended(INV),
+        ][..]
+    );
+
+    let [first, second] = twice;
+    let beside_another = resolve(
+        table(),
+        &test_failing_to(dsl::seq([first, second, dsl::after_this_test(gain(2))])),
+    )
+    .commit(&[])
+    .confirm()
+    .confirm();
+    let (listener, opener) = (
+        card(&beside_another, LISTENER),
+        card(&beside_another, OPENER),
+    );
+    assert_eq!(
+        beside_another.offered_targets(),
+        [Some(opener.clone()), Some(listener)]
+    );
+    // The listener's two are left, and need no order.
+    let session = beside_another.pick(opener).commit(&[]).commit(&[]);
+    session.assert_at_turn_menu(INV);
+}
+
 // ---- eliminations, abandoned tests and endings -----------------
 
 /// The card's result comes first, then [`FATAL`]'s defeats its performer.

@@ -442,9 +442,9 @@ fn drive_frames(cx: &mut Cx) -> EngineOutcome {
             // Weaknesses waiting to resolve: ask the drawer which is next, or
             // start the last one. Re-exposed once each has resolved in full.
             Continuation::WaitingWeaknesses(_) => cards::waiting_weaknesses::drive(cx),
-            // Effects that waited on a test now over: drop those of anyone out
-            // of the game, then ask the lead which is next, or start the last
-            // one. Re-exposed once each has resolved in full.
+            // Delayed effects and waiting tests that have come due: drop those
+            // of anyone out of the game, then ask the lead which is next, or
+            // start the last one. Re-exposed once each has resolved in full.
             Continuation::DelayedEffects(_) => skill_test::drive_delayed_effects(cx),
             // A group clue spend: settle the forced shares, ask the next
             // contributor with a choice, or spend and advance the act.
@@ -742,7 +742,7 @@ pub(crate) fn resolve_input(
         Continuation::HandDiscardCost(_) => hand_discard_cost::resume(cx, response),
         // The drawer's pick of which waiting weakness resolves next.
         Continuation::WaitingWeaknesses(_) => cards::waiting_weaknesses::resume(cx, response),
-        // The lead's pick of which effect that waited on a test resolves next.
+        // The lead's pick of which delayed effect or waiting test is next.
         Continuation::DelayedEffects(_) => skill_test::resume_delayed_effects(cx, response),
         Continuation::ClueAllocation(_) => clue_allocation::resume(cx, response),
         Continuation::Mulligan(_) => cards::resume_mulligan(cx, response),

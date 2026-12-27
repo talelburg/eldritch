@@ -1123,6 +1123,11 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::PlaceDoom { count, target } => apply_place_doom(cx, &eval_ctx, count, target),
         Effect::Native { tag } => step_native(cx, tag, &eval_ctx, effect),
         Effect::SkillTest { .. } if cx.state.has_skill_test_in_flight() => {
+            // Not modelled: the rest of an ability waiting along with its test,
+            // as On Wings of Darkness 01173's *"Then, disengage with each
+            // non-\[\[Nightgaunt\]\] enemy engaged with you and move to a
+            // \[\[Central\]\] location."* would have to. Resolving it now would
+            // put it before the test it follows.
             if ability_has_more_to_do(cx.state) {
                 return EngineOutcome::Rejected {
                     reason: "This ability starts a skill test during another skill test and does \
