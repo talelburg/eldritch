@@ -79,4 +79,5 @@ mod trigger_scan;
 mod turn_choice;
 mod upkeep_cascade;
 mod upkeep_hand_size;
+mod waiting_test;
 mod weapon_fight;

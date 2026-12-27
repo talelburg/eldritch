@@ -158,7 +158,11 @@ _Avoid_: "Perform" for the cost-and-attack-of-opportunity half, and "take" for r
 
 **Delayed effect**:
 An effect created now that initiates at a later timing point. `glossary/Delayed_Effects.md`: *"Such abilities specify a future timing point, or indicate a future condition that may arise, and dictate an effect that will happen at that time."* Baseball Bat 01074's *"discard Baseball Bat after the attack resolves"* is one: the revealed `[skull]` creates it at ST.3, and it resolves once the attack's test is over. It initiates *"as a forced ability"*, so the lead orders two that are due together, and it reads the board as it stands when it resolves.
-_Avoid_: **Lasting effect**, which applies throughout a duration, *"for the duration specified by the effect"* (`glossary/Lasting_Effects.md`), where a delayed effect does nothing until its moment. Also avoid **Queued ability**, whose frame is already on the stack.
+_Avoid_: **Lasting effect**, which applies throughout a duration, *"for the duration specified by the effect"* (`glossary/Lasting_Effects.md`), where a delayed effect does nothing until its moment. Also avoid **Queued ability**, whose frame is already on the stack, and **Waiting test**, which a rule holds back rather than its card.
+
+**Waiting test**:
+A skill test held back because another skill test is in flight. `glossary/Nested_Skill_Tests.md`: *"instead the second skill test does not initiate until the first skill test has finished resolving. If the first skill test was part of an action, the second skill test does not initiate until that action has finished resolving."* Survival Instinct 01081 moves the evader into Arkham Woods 01150 during an evasion: the Woods' Forced ability triggers on arrival, and its test starts once the Evade action is over. Its *"If you fail"* text waits with it. The lead orders it with whatever else is due at that moment.
+_Avoid_: **Delayed effect**, whose card names the later moment. No card says that its test waits. Also avoid it for a designated Fight, Evade or Investigate, which can't start during a test at all.
 
 **Queued ability**:
 An ability whose continuation frame is on the stack but whose effect has not run. Emitting a timing point *queues* its forced and reaction abilities; it does not resolve them. A caller's own work after the emit therefore runs **before** those abilities unless it rides a resumption frame; see `docs/adr/0003-emitting-a-timing-point-queues-abilities.md`.

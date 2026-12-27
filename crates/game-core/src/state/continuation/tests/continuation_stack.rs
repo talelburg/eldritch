@@ -43,17 +43,15 @@ fn investigator_turn_frame_classification() {
     assert!(frame.awaits_input());
     // The transient `ending: true` rotation sentinel is not a prompt.
     assert!(!Continuation::InvestigatorTurn(InvestigatorTurnFrame {
-        investigator: InvestigatorId(1),
         ending: true,
-        player_window_owed: false,
+        ..InvestigatorTurnFrame::open(InvestigatorId(1))
     })
     .awaits_input());
     // Nor is the turn whose action has just resolved: it reopens its player
     // window instead.
     assert!(!Continuation::InvestigatorTurn(InvestigatorTurnFrame {
-        investigator: InvestigatorId(1),
-        ending: false,
         player_window_owed: true,
+        ..InvestigatorTurnFrame::open(InvestigatorId(1))
     })
     .awaits_input());
     // It carries no window candidates (the menu is re-enumerated, not stored).
@@ -66,9 +64,8 @@ fn investigator_turn_frame_round_trips_both_ending_states() {
     // `pending_end_turn`), so both flag values must serialize round-trip.
     for ending in [false, true] {
         let frame = Continuation::InvestigatorTurn(InvestigatorTurnFrame {
-            investigator: InvestigatorId(1),
             ending,
-            player_window_owed: false,
+            ..InvestigatorTurnFrame::open(InvestigatorId(1))
         });
         let json = serde_json::to_string(&frame).unwrap();
         let back: Continuation = serde_json::from_str(&json).unwrap();

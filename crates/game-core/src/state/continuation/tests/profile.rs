@@ -53,9 +53,8 @@ fn deal_damage(step: DealDamageStep) -> Continuation {
 
 fn investigator_turn(ending: bool) -> Continuation {
     Continuation::InvestigatorTurn(InvestigatorTurnFrame {
-        investigator: InvestigatorId(1),
         ending,
-        player_window_owed: false,
+        ..InvestigatorTurnFrame::open(InvestigatorId(1))
     })
 }
 
@@ -461,9 +460,8 @@ pub(super) fn every_variant_rows() -> Vec<(Continuation, FrameProfile)> {
         (investigator_turn(true), profile(DRIVEN, CANCEL)),
         (
             Continuation::InvestigatorTurn(InvestigatorTurnFrame {
-                investigator: InvestigatorId(1),
-                ending: false,
                 player_window_owed: true,
+                ..InvestigatorTurnFrame::open(InvestigatorId(1))
             }),
             profile(DRIVEN, CANCEL),
         ),

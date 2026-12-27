@@ -1922,8 +1922,10 @@ pub struct InFlightSkillTest {
     /// else to keep it. `None` for every test whose initiator prints none.
     pub reveal_clause: Option<RevealClause>,
     /// The effects waiting until this test is over
-    /// ([`Effect::AfterThisTest`]), in the order they were queued. The
-    /// teardown moves them to a [`DelayedEffectsFrame`], however the test
+    /// ([`Effect::AfterThisTest`]), and the skill tests that would have started
+    /// inside it while it is part of no action, in the order they were queued.
+    /// A test inside an action's test waits on the turn instead
+    /// ([`InvestigatorTurnFrame::waiting_tests`]). The teardown moves them to a [`DelayedEffectsFrame`], however the test
     /// ended.
     pub delayed: Vec<DelayedEffect>,
 }
@@ -3331,17 +3333,42 @@ pub struct InvestigatorTurnFrame {
     /// serialized before the field existed reads back unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub player_window_owed: bool,
+    /// The skill tests waiting for the action in progress, in the order they
+    /// would have started (`glossary/Nested_Skill_Tests.md`: *"If the first
+    /// skill test was part of an action, the second skill test does not
+    /// initiate until that action has finished resolving."*).
+    ///
+    /// The drive loop moves them to a [`DelayedEffectsFrame`] above the turn
+    /// once it is back on top, ahead of the player window it owes. On the wire
+    /// as [`player_window_owed`](Self::player_window_owed) is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_tests: Vec<DelayedEffect>,
+    /// `true` while the [waiting tests](Self::waiting_tests) released by a
+    /// resolved action run: the turn still owes its player window, but no
+    /// action is in progress, so a test that starts inside one of them waits
+    /// for that test alone. On the wire as
+    /// [`player_window_owed`](Self::player_window_owed) is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub action_resolved: bool,
 }
 
 impl InvestigatorTurnFrame {
-    /// `investigator`'s turn as it opens: not ending, no player window owed.
+    /// `investigator`'s turn as it opens: not ending, no action taken.
     #[must_use]
     pub fn open(investigator: InvestigatorId) -> Self {
         Self {
             investigator,
             ending: false,
             player_window_owed: false,
+            waiting_tests: Vec::new(),
+            action_resolved: false,
         }
+    }
+
+    /// Whether an action is in progress: paid for, and not fully resolved.
+    #[must_use]
+    pub fn action_in_progress(&self) -> bool {
+        self.player_window_owed && !self.action_resolved
     }
 
     /// Whether the turn, on top, surfaces its legal-action menu: it is neither
@@ -4091,8 +4118,9 @@ impl WaitingWeaknessesFrame {
     }
 }
 
-/// One **delayed effect** (`GLOSSARY.md`): an effect created during a skill
-/// test that resolves once the test is over.
+/// One effect created during a skill test that resolves later: a **delayed
+/// effect** or a **waiting test** (both in `GLOSSARY.md`), the latter as the
+/// [`Effect::SkillTest`] that starts it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelayedEffect {
     /// What resolves.
@@ -4102,10 +4130,12 @@ pub struct DelayedEffect {
     pub ctx: EvalContext,
 }
 
-/// The delayed effects of a skill test that is over, still to resolve, in the
-/// order the lead picks.
+/// The delayed effects and waiting tests whose moment has come, still to
+/// resolve, in the order the lead picks.
 ///
-/// Pushed by the test's teardown in the test's place, with no test in flight.
+/// Pushed by a skill test's teardown in the test's place, or above the turn
+/// once an action that tests waited for has resolved. No test is in flight
+/// either way.
 /// The `drive` loop meets it on top then, and again after each effect has
 /// resolved in full with everything it caused
 /// (`skill_test::delayed_effects::drive`): it drops the effects of anyone no

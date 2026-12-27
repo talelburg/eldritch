@@ -1476,7 +1476,9 @@ impl ClientState {
 
     /// `event` as this account's event log prints it. A skill test's outcome
     /// reads, e.g., "Roland Banks — `[combat]` total 3 vs difficulty 2,
-    /// succeeded by 1", with the skill as its icon. Every other event is its
+    /// succeeded by 1", with the skill as its icon, and a waiting test, e.g.,
+    /// "Arkham Woods' test waits until this action is finished". Every other
+    /// event is its
     /// `Debug` form, with the code of a card searched into the hand of an
     /// investigator this account doesn't hold masked as `<hidden>`, and so too
     /// a weakness set aside from such an investigator's opening hand, which
@@ -1485,6 +1487,9 @@ impl ClientState {
     pub fn log_line(&self, event: &Event) -> LogLine {
         if let Some(line) = self.test_outcome_line(event) {
             return LogLine::SkillTest(line);
+        }
+        if let Event::SkillTestWaiting { code, until, .. } = event {
+            return LogLine::Text(names::waiting_test_words(code.as_ref(), *until));
         }
         let line = format!("{event:?}");
         LogLine::Text(match event {

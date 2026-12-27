@@ -1,6 +1,7 @@
-//! The effects that wait until a skill test is over
-//! ([`Effect::AfterThisTest`]): queueing one on the test in flight, and
-//! resolving them once the test has been torn down.
+//! The effects that wait during a skill test: those that resolve once the test
+//! is over ([`Effect::AfterThisTest`]), and the skill tests that would have
+//! started inside it. This module queues them, and resolves them once the test,
+//! or the action it was part of, is over.
 //!
 //! `glossary/Delayed_Effects.md`: *"Each delayed effect initiates automatically
 //! and immediately (as a forced ability) if its future timing point or future
@@ -16,13 +17,15 @@ use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::evaluator::{self, EvalContext};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
-use crate::state::{DelayedEffect, DelayedEffectsFrame, EffectOrigin, GameState, Status};
+use crate::event::{Event, SkillTestWait};
+use crate::state::{
+    DelayedEffect, DelayedEffectsFrame, EffectOrigin, GameState, InvestigatorTurnFrame, Status,
+};
 
 /// [`Effect::AfterThisTest`]: queue `effect` on the skill test in flight, to
 /// resolve once it is over. Nothing else happens now.
 ///
-/// It keeps `ctx`, except the position of the committed card it is printed on:
-/// the committed cards are gone by the time it resolves.
+/// It keeps `ctx`, but for its [committed card](delayed).
 ///
 /// Rejected with no test in flight.
 pub(in crate::engine) fn delay_until_after_this_test(
@@ -37,21 +40,75 @@ pub(in crate::engine) fn delay_until_after_this_test(
                 .into(),
         };
     };
-    test.delayed.push(DelayedEffect {
+    test.delayed.push(delayed(effect, ctx));
+    EngineOutcome::Done
+}
+
+/// Have `test`, an [`Effect::SkillTest`] resolving while another test is in
+/// flight, wait for that one instead of starting.
+///
+/// `glossary/Nested_Skill_Tests.md`: *"If during the resolution of a skill test
+/// another skill test would initiate, instead the second skill test does not
+/// initiate until the first skill test has finished resolving. If the first
+/// skill test was part of an action, the second skill test does not initiate
+/// until that action has finished resolving."* So it waits on the turn while an
+/// action is in progress, and on the test in flight otherwise.
+///
+/// It keeps `ctx` as [`delay_until_after_this_test`] does.
+///
+/// # Panics
+///
+/// If no skill test is in flight.
+pub(in crate::engine) fn wait_to_start(
+    cx: &mut Cx,
+    test: &Effect,
+    ctx: EvalContext,
+) -> EngineOutcome {
+    let investigator = ctx.controller;
+    let code = ctx.origin_card().cloned();
+    let waiting = delayed(test, ctx);
+    let turn = cx
+        .state
+        .continuations
+        .topmost_of_mut::<InvestigatorTurnFrame>()
+        .filter(|turn| turn.action_in_progress());
+    let until = if let Some(turn) = turn {
+        turn.waiting_tests.push(waiting);
+        SkillTestWait::Action
+    } else {
+        cx.state
+            .current_skill_test_mut()
+            .expect("wait_to_start: a skill test is in flight")
+            .delayed
+            .push(waiting);
+        SkillTestWait::Test
+    };
+    cx.events.push(Event::SkillTestWaiting {
+        investigator,
+        code,
+        until,
+    });
+    EngineOutcome::Done
+}
+
+/// `effect` as it waits, with the `ctx` it was created in, except the position
+/// of the committed card it is printed on: the committed cards are gone by the
+/// time it resolves.
+fn delayed(effect: &Effect, ctx: EvalContext) -> DelayedEffect {
+    DelayedEffect {
         effect: effect.clone(),
         ctx: EvalContext {
             committed_card: None,
             ..ctx
         },
-    });
-    EngineOutcome::Done
+    }
 }
 
 /// The `drive` loop's step for a [`DelayedEffectsFrame`] on top: drop the
 /// effects of anyone no longer in the game, then ask the lead which resolves
 /// next, or start the only one unasked. With none left the frame is spent.
 ///
-/// Reached first as the test ends, and again after each effect has resolved in
+/// Reached first as the test, or the action it was part of, ends, and again after each effect has resolved in
 /// full, with everything it caused.
 pub(in crate::engine::dispatch) fn drive(cx: &mut Cx) -> EngineOutcome {
     step_owned(cx, drive_owned)

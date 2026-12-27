@@ -1,17 +1,17 @@
 //! Display names for the web UI: a scenario's or a campaign's id as its printed
 //! name, or raw when it has none. A card's is [`protocol::card_names`]'s.
 //!
-//! It also words a scenario's ending, a campaign's, a skill test's outcome and
-//! an additional action's restriction.
+//! It also words a scenario's ending, a campaign's, a skill test's outcome, a
+//! waiting test and an additional action's restriction.
 //!
 //! UI display only — never used for engine input.
 
-use card_dsl::card_data::SkillKind;
+use card_dsl::card_data::{CardCode, SkillKind};
 use card_dsl::dsl::{AdditionalActionRestriction, CardFilter, Determination};
-use game_core::event::{Event, FailureReason, SuccessReason};
+use game_core::event::{Event, FailureReason, SkillTestWait, SuccessReason};
 use game_core::scenario::{ScenarioEnding, ScenarioId};
 use game_core::state::{Difficulty, ResolvedTest};
-use protocol::{CampaignReading, HowItEnded};
+use protocol::{card_names, CampaignReading, HowItEnded};
 
 /// A skill's name, capitalised to head a line: *"Combat 5: printed 4, Beat Cop
 /// +1"*.
@@ -73,6 +73,26 @@ fn succeeded_words(margin: impl std::fmt::Display, automatic: bool) -> String {
 fn failed_words(by: impl std::fmt::Display, automatic: bool) -> String {
     let note = if automatic { AUTO_FAIL_NOTE } else { "" };
     format!("failed by {by}{note}")
+}
+
+/// That the test of the card `code` is waiting, and for what: *"Arkham Woods'
+/// test waits until this action is finished"*. With no card to name, it is *"A
+/// skill test"*. Pure.
+#[must_use]
+pub fn waiting_test_words(code: Option<&CardCode>, until: SkillTestWait) -> String {
+    let test = code.map_or_else(
+        || "A skill test".to_owned(),
+        |code| {
+            let name = card_names::card_name(&cards::REGISTRY, code);
+            let possessive = if name.ends_with('s') { "'" } else { "'s" };
+            format!("{name}{possessive} test")
+        },
+    );
+    let over = match until {
+        SkillTestWait::Action => "this action",
+        SkillTestWait::Test => "this skill test",
+    };
+    format!("{test} waits until {over} is finished")
 }
 
 /// What a restricted additional action may be used on, in the client's words.
