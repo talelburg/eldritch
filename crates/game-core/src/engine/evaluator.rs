@@ -59,7 +59,7 @@ use crate::engine::dispatch::{
     prompt, skill_test, threat_area,
 };
 use crate::engine::modified_value;
-use crate::engine::outcome::{EngineOutcome, OptionId, OptionTarget};
+use crate::engine::outcome::{EngineOutcome, HarmAmount, OptionId, OptionTarget};
 use crate::engine::{Cx, NativeCx};
 use crate::event::Event;
 use crate::scenario::{ResolutionId, ScenarioEnding};
@@ -1003,6 +1003,28 @@ pub(crate) fn suspend_leaf_in_place(
     prompt::suspend(cx.state, cx.cards)
 }
 
+/// Whether the effect the running [`Leaf`](EffectFrame::Leaf) is part of has
+/// anything left to resolve after it. Read with that leaf already off the
+/// stack: what is left sits on the effect frames down to the
+/// [`EffectBaseFrame`] beneath them.
+fn ability_has_more_to_do(state: &GameState) -> bool {
+    state
+        .continuations
+        .iter()
+        .rev()
+        .map_while(|frame| match frame {
+            Continuation::Effect(frame) => Some(frame),
+            _ => None,
+        })
+        .any(|frame| match frame {
+            EffectFrame::Seq { effects, next, .. } => *next < effects.len(),
+            EffectFrame::ForEach { targets, next, .. } => targets[*next..]
+                .iter()
+                .any(|target| still_targetable(state, *target)),
+            EffectFrame::Leaf { .. } | EffectFrame::Designated { .. } => true,
+        })
+}
+
 /// Evaluate one non-control effect node (the [`EffectFrame::Leaf`]
 /// step). Grounds any `*::Chosen` or `EnemyTarget::Nearest` target, then
 /// dispatches: a terminal effect runs; `If` pushes its chosen branch;
@@ -1034,7 +1056,19 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             direct,
         } => {
             let n = eval_count(cx.state, cx.cards, &eval_ctx, amount);
-            deal_effect(cx, &eval_ctx, *kind, *target, n, *direct)
+            let harm = match kind {
+                HarmKind::Damage => HarmAmount::new(n, 0),
+                HarmKind::Horror => HarmAmount::new(0, n),
+            };
+            deal_effect(cx, &eval_ctx, *target, harm, *direct)
+        }
+        Effect::DealDamageAndHorror {
+            target,
+            damage,
+            horror,
+        } => {
+            let harm = HarmAmount::new(*damage, *horror);
+            deal_effect(cx, &eval_ctx, *target, harm, false)
         }
         Effect::DealDamageToEnemy { target, amount } => {
             deal_damage_to_enemy_effect(cx, &eval_ctx, target, *amount)
@@ -1088,6 +1122,21 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::ReachResolution(n) => apply_reach_resolution(cx, *n),
         Effect::PlaceDoom { count, target } => apply_place_doom(cx, &eval_ctx, count, target),
         Effect::Native { tag } => step_native(cx, tag, &eval_ctx, effect),
+        Effect::SkillTest { .. } if cx.state.has_skill_test_in_flight() => {
+            // Not modelled: the rest of an ability waiting along with its test,
+            // as On Wings of Darkness 01173's *"Then, disengage with each
+            // non-\[\[Nightgaunt\]\] enemy engaged with you and move to a
+            // \[\[Central\]\] location."* would have to. Resolving it now would
+            // put it before the test it follows.
+            if ability_has_more_to_do(cx.state) {
+                return EngineOutcome::Rejected {
+                    reason: "This ability starts a skill test during another skill test and does \
+                             more after it, which is not supported."
+                        .into(),
+                };
+            }
+            skill_test::wait_to_start(cx, effect, eval_ctx)
+        }
         Effect::SkillTest {
             skill,
             difficulty,
@@ -2318,21 +2367,21 @@ pub(crate) fn perform_discovery(
     });
 }
 
-/// Resolve [`Effect::Deal`]: ground the target investigator and begin a deal
-/// of `amount` `kind` (damage or horror) to them, `direct` if no asset may soak
-/// it. `amount == 0` is a no-op.
+/// Resolve [`Effect::Deal`] or [`Effect::DealDamageAndHorror`]: ground the
+/// target investigator and begin one deal of `harm` to them, `direct` if no
+/// asset may soak it. Dealing nothing is a no-op.
 fn deal_effect(
     cx: &mut Cx,
     eval_ctx: &EvalContext,
-    kind: HarmKind,
     target: InvestigatorTarget,
-    amount: u8,
+    harm: HarmAmount,
     direct: bool,
 ) -> EngineOutcome {
     // Dealing nothing is a no-op before the target is resolved, so a 0-amount
     // deal at a target that cannot be resolved stays a no-op rather than a
     // rejection. It is the same rule `combat::deal_harm` applies to a 0/0 deal.
-    if amount == 0 {
+    let HarmAmount { damage, horror } = harm;
+    if damage == 0 && horror == 0 {
         return EngineOutcome::Done;
     }
     let target_id = match resolve_investigator_target(cx.state, eval_ctx, target) {
@@ -2354,10 +2403,6 @@ fn deal_effect(
     // `DamagePlaced` nested in its resolve step. This call is therefore **tail
     // position** — the effect walk is parked on its own frame beneath and
     // `Finish` resumes it.
-    let (damage, horror) = match kind {
-        HarmKind::Damage => (amount, 0),
-        HarmKind::Horror => (0, amount),
-    };
     let source = DamageSource::Effect {
         origin: eval_ctx.origin.clone(),
     };
@@ -2557,6 +2602,7 @@ fn ground_chosen_targets(
     let inv_target = match effect {
         Effect::GainResources { target, .. }
         | Effect::Deal { target, .. }
+        | Effect::DealDamageAndHorror { target, .. }
         | Effect::Heal { target, .. }
         | Effect::DrawCards { target, .. }
         | Effect::SearchDeck { target, .. } => Some(target),

@@ -15,7 +15,7 @@ mod verdict;
 
 use card_dsl::card_data::CardCode;
 pub(super) use commit::{acknowledge_request, commit_request, helper_commit_request};
-pub(in crate::engine) use delayed_effects::delay_until_after_this_test;
+pub(in crate::engine) use delayed_effects::{delay_until_after_this_test, wait_to_start};
 pub(super) use delayed_effects::{
     drive as drive_delayed_effects, request as delayed_effects_request,
     resume as resume_delayed_effects,
@@ -350,7 +350,11 @@ pub(in crate::engine) fn start_skill_test(
     // bag must be non-empty so we can draw; difficulty must be non-
     // negative (FFG difficulties are always ≥ 0). Defeated
     // investigators can't take skill tests — they're out of play.
-    // A second test cannot overlap an in-flight one.
+    // A second test cannot overlap an in-flight one: the evaluator has a
+    // card's "Test [skill] (X)" wait instead (`wait_to_start`), so what is
+    // refused here is a designated action's test. Ruling on Pocket Telescope
+    // 08097 (<https://arkhamdb.com/card/08097>): *"you can’t interrupt one
+    // action with a second action."*
     let Some(inv) = cx.state.investigators.get(&investigator) else {
         return EngineOutcome::Rejected {
             reason: format!("skill test: investigator {investigator:?} not in state").into(),
@@ -385,8 +389,8 @@ pub(in crate::engine) fn start_skill_test(
     }
     if cx.state.has_skill_test_in_flight() {
         return EngineOutcome::Rejected {
-            reason: "skill test: another skill test is already in flight; only one test \
-                     may pause at a commit window at a time"
+            reason: "skill test: another skill test is already in flight, and an action cannot \
+                     interrupt it"
                 .into(),
         };
     }
@@ -1142,8 +1146,8 @@ fn difficulty_target_left_play(state: &GameState, basis: DifficultyBasis) -> boo
 /// dropping them would delete them; an eliminated performer's own have already
 /// left the test ([`Continuation::take_limbo_cards`]).
 ///
-/// The effects [waiting on the test](InFlightSkillTest::delayed) take its place
-/// on the stack, on a [`DelayedEffectsFrame`], so they resolve after
+/// Whatever is [waiting on the test](InFlightSkillTest::delayed) takes its
+/// place on the stack, on a [`DelayedEffectsFrame`], so it resolves after
 /// `SkillTestEnded` with no test in flight, and before whatever the test was
 /// part of goes on. That is so however the test ended.
 ///

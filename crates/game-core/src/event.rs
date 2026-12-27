@@ -22,6 +22,19 @@ use crate::state::{
     TokenResolution, UseKind, Zone,
 };
 
+/// What an [`Event::SkillTestWaiting`]'s test waits for.
+///
+/// `glossary/Nested_Skill_Tests.md`: *"If the first skill test was part of an
+/// action, the second skill test does not initiate until that action has
+/// finished resolving."*
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SkillTestWait {
+    /// The whole action the first test is part of.
+    Action,
+    /// The first test alone, which is part of no action.
+    Test,
+}
+
 /// Which trauma track an [`Event::TraumaSuffered`] applies to.
 ///
 /// The [campaign record](crate::state::GameState::campaign_record) keeps the
@@ -292,6 +305,20 @@ pub enum Event {
         skill: SkillKind,
         /// Difficulty: total to meet or exceed for success.
         difficulty: i8,
+    },
+    /// A skill test would have started inside another, so it waits:
+    /// `glossary/Nested_Skill_Tests.md`, *"instead the second skill test does
+    /// not initiate until the first skill test has finished resolving."* Its
+    /// own [`SkillTestStarted`](Self::SkillTestStarted) follows when it starts,
+    /// if it does.
+    SkillTestWaiting {
+        /// Investigator who will take the test.
+        investigator: InvestigatorId,
+        /// The printed code of the card the test is named after. `None` for a
+        /// test named after no card.
+        code: Option<CardCode>,
+        /// What it waits for.
+        until: SkillTestWait,
     },
     /// A skill test's [`Determination`] was latched by a card effect: the
     /// test now automatically fails, or automatically succeeds, whatever

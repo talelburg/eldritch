@@ -108,6 +108,38 @@ fn an_automatic_success_is_marked() {
     );
 }
 
+/// A card's name ends in an "s" or it doesn't, and a test may be named after no
+/// card.
+#[test]
+fn a_waiting_test_reads_as_its_card_and_what_it_waits_for() {
+    for (code, until, words) in [
+        (
+            Some("01150"),
+            SkillTestWait::Action,
+            "Arkham Woods' test waits until this action is finished",
+        ),
+        (
+            Some("01164"),
+            SkillTestWait::Test,
+            "Frozen in Fear's test waits until this skill test is finished",
+        ),
+        (
+            None,
+            SkillTestWait::Action,
+            "A skill test waits until this action is finished",
+        ),
+    ] {
+        assert_eq!(
+            line(Event::SkillTestWaiting {
+                investigator: InvestigatorId(2),
+                code: code.map(CardCode::new),
+                until,
+            }),
+            LogLine::Text(words.into())
+        );
+    }
+}
+
 /// A reconnect's `Hello` carries the log again, and the line reads the same.
 #[test]
 fn a_line_arrived_through_hello_reads_as_it_did_through_applied() {

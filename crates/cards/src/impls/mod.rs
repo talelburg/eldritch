@@ -56,6 +56,7 @@ pub mod amnesia;
 pub mod ancient_evils;
 pub mod arcane_initiate;
 pub mod arcane_studies;
+pub mod arkham_woods_unhallowed_ground;
 pub mod attic;
 pub mod automatic_45;
 pub mod backstab;
@@ -188,6 +189,7 @@ cards! {
     ancient_evils,
     arcane_initiate,
     arcane_studies,
+    arkham_woods_unhallowed_ground,
     attic,
     automatic_45,
     backstab,

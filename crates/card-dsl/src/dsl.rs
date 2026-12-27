@@ -2210,6 +2210,7 @@ impl Effect {
             }
             Effect::GainResources { .. }
             | Effect::DiscoverClue { .. }
+            | Effect::DealDamageAndHorror { .. }
             | Effect::DealDamageToEnemy { .. }
             | Effect::Disengage { .. }
             | Effect::AutoEvade { .. }
@@ -2354,6 +2355,20 @@ pub enum Effect {
         /// card, and cannot be assigned or re-assigned elsewhere."* The deal
         /// still walks both of its triggering conditions.
         direct: bool,
+    },
+    /// Deal `damage` damage and `horror` horror to the resolved target
+    /// investigator as **one** deal, assigned together and placed together.
+    /// `glossary/Dealing_Damage_Horror.md`: *"Any assigned damage/horror that
+    /// has not been prevented is now placed on each card to which it has been
+    /// assigned, simultaneously."* Two [`Deal`](Self::Deal)s in a
+    /// [`Seq`](Self::Seq) would place the first before the second is assigned.
+    ///
+    /// Arkham Woods 01150: *"If you fail, take 1 horror and 1 damage."* Built
+    /// via [`deal_damage_and_horror`].
+    DealDamageAndHorror {
+        target: InvestigatorTarget,
+        damage: u8,
+        horror: u8,
     },
     /// Deal `amount` direct (non-test) damage to the resolved enemy
     /// `target`, applying the defeat cascade (Beat Cop 01018). Typed (not
@@ -4396,6 +4411,16 @@ pub fn deal_direct_horror(target: InvestigatorTarget, amount: impl Into<IntExpr>
         target,
         amount: amount.into(),
         direct: true,
+    }
+}
+
+/// Build an [`Effect::DealDamageAndHorror`]: one deal of both.
+#[must_use]
+pub fn deal_damage_and_horror(target: InvestigatorTarget, damage: u8, horror: u8) -> Effect {
+    Effect::DealDamageAndHorror {
+        target,
+        damage,
+        horror,
     }
 }
 

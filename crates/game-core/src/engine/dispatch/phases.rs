@@ -1,7 +1,7 @@
 //! Phase-driver functions: start/end scenario, per-phase entrypoints,
 //! and the round-cycle stepping logic.
 
-use std::{collections::BTreeSet, iter};
+use std::{collections::BTreeSet, iter, mem};
 
 use card_dsl::card_data::{CardCode, CardKind};
 
@@ -18,12 +18,12 @@ use crate::engine::outcome::{EngineOutcome, InputRequest, OptionId, PickCount};
 use crate::engine::{board, Cx, StartingBoard};
 use crate::event::Event;
 use crate::state::{
-    AbilitySource, CampaignRecord, CardInPlay, Continuation, DiscardPile, EncounterDrawFrame,
-    EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState, HandSizeDiscard,
-    InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate, InvestigatorId,
-    InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase, PhaseStep,
-    RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status, TurnChoiceFrame,
-    UpkeepPhaseFrame, UpkeepResume, Zone,
+    AbilitySource, CampaignRecord, CardInPlay, Continuation, DelayedEffectsFrame, DiscardPile,
+    EncounterDrawFrame, EnemyId, EnemyPhaseFrame, EnemyResume, FastWindowKind, GameState,
+    HandSizeDiscard, InvestigationPhaseFrame, InvestigationResume, Investigator, InvestigatorFate,
+    InvestigatorId, InvestigatorTurnFrame, Lifetime, MythosPhaseFrame, MythosResume, Owner, Phase,
+    PhaseStep, RoundPosition, ScenarioSetupFrame, ScenarioSetupStep, Skills, Status,
+    TurnChoiceFrame, UpkeepPhaseFrame, UpkeepResume, Zone,
 };
 
 /// Action points granted to an investigator at the start of their
@@ -706,13 +706,19 @@ fn investigation_after_turn_began(cx: &mut Cx) -> EngineOutcome {
 /// > taken, return to previous player window. If no action was taken, proceed
 /// > to 2.2.2.
 ///
+/// The skill tests that waited for the action start first
+/// (`glossary/Nested_Skill_Tests.md`: *"the second skill test does not initiate
+/// until that action has finished resolving"*), on a [`DelayedEffectsFrame`]
+/// above the turn, and the window opens when the turn is exposed again.
+///
 /// The previous player window is the one after 2.2, so the record `take` left
 /// is cleared and [`PhaseStep::TurnPlayerWindow`] opens again above the turn.
 /// Every investigator holding an eligible fast play answers it, as does every
 /// Active investigator while the group affords the act, and it does not appear
 /// when nobody does. It closes back to this turn: the menu, or, if the
 /// action ended the turn by eliminating the active investigator, the rotation
-/// (2.2.2). That is why the record is read ahead of `ending`.
+/// (2.2.2). That is why the record is read ahead of `ending`, and why the tests
+/// waiting for the other investigators still start.
 ///
 /// Only an action opens the window, meaning something paid through `take`. A
 /// fast play or a zero-action ability from the menu is not an action, so it
@@ -722,8 +728,14 @@ fn investigation_after_turn_began(cx: &mut Cx) -> EngineOutcome {
 /// (or in the window after 2.2 on the next turn, if the turn ends first).
 pub(super) fn drive_open_turn(cx: &mut Cx) -> EngineOutcome {
     let turn = cx.state.continuations.top_mut::<InvestigatorTurnFrame>();
-    if turn.player_window_owed {
+    if !turn.waiting_tests.is_empty() {
+        let waiting = mem::take(&mut turn.waiting_tests);
+        turn.action_resolved = true;
+        cx.state.continuations.push(DelayedEffectsFrame { waiting });
+        EngineOutcome::Done
+    } else if turn.player_window_owed {
         turn.player_window_owed = false;
+        turn.action_resolved = false;
         reaction_windows::open_fast_window(cx, FastWindowKind::Phase(PhaseStep::TurnPlayerWindow))
     } else {
         let investigator = turn.investigator;

@@ -19,6 +19,7 @@ mod agnes_baker;
 mod amnesia;
 mod arcane_initiate;
 mod arcane_studies;
+mod arkham_woods_unhallowed_ground;
 mod asset_slots;
 mod automatic_45;
 mod back_side;

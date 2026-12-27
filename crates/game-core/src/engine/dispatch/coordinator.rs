@@ -412,7 +412,9 @@ fn park_in_effect_base(cx: &mut Cx) -> bool {
 ///   steps 1–6 then remove (ADR 0008), so they run before those steps.
 /// - **The effects that waited on a skill test.** Each *"initiates automatically
 ///   and immediately (as a forced ability)"* (`glossary/Delayed_Effects.md`),
-///   and a forced ability starts a nested sequence, as from a timing cell.
+///   and a forced ability starts a nested sequence, as from a timing cell. A
+///   waiting test shares their frame, and is a boundary of its own once it
+///   starts.
 fn bounds_effect_deferral(frame: &Continuation) -> bool {
     matches!(
         frame,

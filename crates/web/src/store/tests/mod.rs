@@ -1,6 +1,6 @@
 use card_dsl::card_data::{CardCode, SkillKind};
 use game_core::engine::{ChoiceOption, OptionId};
-use game_core::event::{FailureReason, SuccessReason};
+use game_core::event::{FailureReason, SkillTestWait, SuccessReason};
 use game_core::scenario::{ResolutionId, ScenarioEnding, ScenarioId};
 use game_core::state::GameStateBuilder;
 use game_core::test_support;
