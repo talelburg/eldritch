@@ -529,12 +529,14 @@ pub enum Event {
     /// `GameState::enemies` after this event fires.
     ///
     /// Defeat takes the enemy out of *play*, but not out of the *game*:
-    /// its card is placed, eventlessly, in the pile the Rules Reference
-    /// glossary entry "Defeat" names — "the encounter discard pile (or on
-    /// its owner's discard pile if it is a weakness)", or the victory
-    /// display instead for a Victory enemy. Consumers wanting the
-    /// destination read state (`encounter_discard` / the owner's
-    /// `discard` / `victory_display`) rather than the event stream.
+    /// its card is placed in the pile `glossary/Defeat.md` names — *"the
+    /// encounter discard pile (or on its owner's discard pile if it is a
+    /// weakness)"*, or the victory display instead for a Victory enemy. The
+    /// event that says where follows this one:
+    /// [`CardDiscarded`](Self::CardDiscarded),
+    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay), or
+    /// [`CardRemovedFromGame`](Self::CardRemovedFromGame) when it has no pile to
+    /// go to, as when its owner is eliminated.
     ///
     /// Defeat does NOT emit a paired [`EnemyDisengaged`] for an enemy
     /// that was engaged at the time of defeat. Engagement implicitly

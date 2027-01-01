@@ -41,6 +41,11 @@ const PARLEY: TurnAction = TurnAction::ActivateAbility {
     address: AbilityAddress::Printed(0),
 };
 
+const FIGHT: TurnAction = TurnAction::Fight {
+    investigator: INV,
+    enemy: VICTORIA,
+};
+
 fn victoria() -> StagedEnemy<Printed> {
     enemy(VICTORIA).as_card(victoria_devereux::CODE)
 }
@@ -126,14 +131,21 @@ fn the_parley_needs_5_resources() {
     assert!(reason.contains("resources"), "{reason}");
 }
 
+/// An unarmed Fight deals 1 damage: she has 3 health.
+#[test]
+fn two_damage_does_not_defeat_her() {
+    let session = facing(victoria().engaged_with(INV).damage(1), 0)
+        .take(&FIGHT)
+        .commit(&[]);
+    assert_eq!(session.state().enemy(VICTORIA).damage, 2);
+    assert_no_event!(session.events(), Event::EnemyDefeated { .. });
+}
+
 /// She has 1 health left, so an unarmed Fight defeats her.
 #[test]
 fn defeating_her_adds_her_to_the_victory_display_and_offers_rolands_reaction() {
     let session = facing(victoria().engaged_with(INV).damage(2), 0)
-        .take(&TurnAction::Fight {
-            investigator: INV,
-            enemy: VICTORIA,
-        })
+        .take(&FIGHT)
         .commit(&[]);
 
     assert_event!(

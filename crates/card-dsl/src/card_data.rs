@@ -514,7 +514,7 @@ pub enum CardKind {
         horror: u8,
         /// Maximum health (per-investigator or fixed).
         health: Option<HealthValue>,
-        /// Victory points awarded when defeated (in the victory display).
+        /// Victory points it is worth in the victory display.
         victory: Option<u8>,
         /// Spawn rule (`None` = default: engaged with the drawing
         /// investigator, Rules Reference p.24).

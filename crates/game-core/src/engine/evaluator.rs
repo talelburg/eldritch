@@ -68,8 +68,8 @@ use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
     DamageSource, DeckIndex, DiscardIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
-    EffectPrompt, EmitStep, EncounterCardFrame, EnemyId, Frame as _, GameState, InvestigatorId,
-    Lifetime, LocationId, Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest,
+    EffectPrompt, EmitStep, EncounterCardFrame, Enemy, EnemyId, Frame as _, GameState,
+    InvestigatorId, Lifetime, LocationId, Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest,
     SkillTestFollowUp, Status, SurgeChain,
 };
 
@@ -3186,41 +3186,21 @@ pub(crate) fn effect_can_change_state(
         Effect::AddEnemyToVictoryDisplay { target } => {
             enemy_target_available(state, cards, ctx, target)
         }
-        // Healing needs an amount, and damage on the enemy. One not found yet is
-        // some enemy in its scope, so a damaged one there is enough.
+        // Healing needs an amount, and damage on the enemy. A chosen target is
+        // answered like the others, though the effect then rejects it.
         Effect::HealEnemy { target, amount } => {
-            let damaged = |id: &EnemyId| state.enemies.get(id).is_some_and(|e| e.damage > 0);
-            let any_damaged = |scope| {
-                let enemies = combat::enemies_in_scope(state, cards, ctx.controller, scope);
-                enemies.iter().any(damaged)
-            };
             *amount > 0
-                && match target {
-                    EnemyTarget::Chosen(choose) => any_damaged(&choose.scope),
-                    EnemyTarget::Nearest(scope) => any_damaged(scope),
-                    EnemyTarget::Each | EnemyTarget::JustEvaded | EnemyTarget::ThisEnemy => {
-                        match resolve_enemy_target(state, ctx, target) {
-                            Ok(enemy) => enemy.as_ref().is_some_and(damaged),
-                            // Unknown, not inert: the effect rejects it.
-                            Err(_) => true,
-                        }
-                    }
-                }
+                && any_eligible_enemy_target(state, cards, ctx, target, |enemy| enemy.damage > 0)
         }
         // Disengaging changes state iff the enemy is engaged with the
         // controller. Of the targets bound before the effect resolves, the
         // fan-out's and the ability's own enemy are provable; a `Chosen` one is
-        // not grounded yet. A fan-out's enemy missing from state answers true
-        // here, unlike `is_engaged_with`'s false.
+        // not grounded yet.
         Effect::Disengage {
             target: target @ (EnemyTarget::Each | EnemyTarget::ThisEnemy),
-        } => match resolve_enemy_target(state, ctx, target) {
-            Ok(Some(id)) => {
-                !state.enemies.contains_key(&id) || state.is_engaged_with(id, ctx.controller)
-            }
-            Ok(None) => false,
-            Err(_) => true,
-        },
+        } => any_eligible_enemy_target(state, cards, ctx, target, |enemy| {
+            state.is_engaged_with(enemy.id, ctx.controller)
+        }),
         // A move changes state iff there is somewhere to go.
         Effect::MoveToLocation(scope) => {
             !movement::legal_destinations(state, cards, ctx.controller, scope).is_empty()
@@ -3267,25 +3247,43 @@ pub(crate) fn effect_can_change_state(
     }
 }
 
-/// Whether `target` can name an enemy (see the `DealDamageToEnemy` arm of
-/// [`effect_can_change_state`]): for a chosen one, the bound enemy or some
-/// enemy in the scope; for the nearest, some enemy in the scope; for the
-/// ability's own, that it is still in play. The other targets are bound by what
-/// the effect resolves inside, so they are assumed to.
+/// Whether `target` can name an enemy in play (see the `DealDamageToEnemy` arm
+/// of [`effect_can_change_state`]).
 fn enemy_target_available(
     state: &GameState,
     cards: &CardRegistry,
     ctx: &EvalContext,
     target: &EnemyTarget,
 ) -> bool {
-    let any_in = |scope| !combat::enemies_in_scope(state, cards, ctx.controller, scope).is_empty();
+    any_eligible_enemy_target(state, cards, ctx, target, |_| true)
+}
+
+/// Whether *some* enemy `target` could name is in play and `eligible`. A chosen
+/// one not bound yet, and the nearest, could be any enemy in the scope. An enemy
+/// already bound is not the nearest.
+///
+/// A target that does not resolve at all is **unknown, not inert**, as in
+/// [`any_eligible_investigator_target`], so it is left for the effect to reject.
+fn any_eligible_enemy_target(
+    state: &GameState,
+    cards: &CardRegistry,
+    ctx: &EvalContext,
+    target: &EnemyTarget,
+    eligible: impl Fn(&Enemy) -> bool,
+) -> bool {
+    let is_eligible = |id: &EnemyId| state.enemies.get(id).is_some_and(&eligible);
+    let any_in = |scope| {
+        combat::enemies_in_scope(state, cards, ctx.controller, scope)
+            .iter()
+            .any(is_eligible)
+    };
     match target {
-        EnemyTarget::Chosen(choose) => ctx.chosen_enemy().is_some() || any_in(&choose.scope),
+        EnemyTarget::Chosen(choose) if ctx.chosen_enemy().is_none() => any_in(&choose.scope),
         EnemyTarget::Nearest(scope) => any_in(scope),
-        EnemyTarget::Each | EnemyTarget::JustEvaded => true,
-        // An ability on no enemy is a content fault, left for the effect to
-        // reject.
-        EnemyTarget::ThisEnemy => !matches!(resolve_enemy_target(state, ctx, target), Ok(None)),
+        _ => match resolve_enemy_target(state, ctx, target) {
+            Ok(enemy) => enemy.as_ref().is_some_and(is_eligible),
+            Err(_) => true,
+        },
     }
 }
 
