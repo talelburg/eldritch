@@ -216,7 +216,8 @@ pub(crate) fn discard_from_play_on_elimination(
 ///
 /// The defeat of a Victory enemy takes this exit: *"As a victory point enemy is
 /// defeated, place the card in the victory display instead of in the discard
-/// pile."*
+/// pile."* So does an enemy a card adds there without defeating it
+/// ([`Effect::AddEnemyToVictoryDisplay`](card_dsl::dsl::Effect::AddEnemyToVictoryDisplay)).
 ///
 /// # Errors
 ///

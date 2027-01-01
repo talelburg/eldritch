@@ -1090,6 +1090,9 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         Effect::Disengage { target } => with_target_enemy(cx, &eval_ctx, target, |cx, enemy| {
             engagement::disengage_from(cx, enemy, eval_ctx.controller);
         }),
+        Effect::AddEnemyToVictoryDisplay { target } => {
+            with_target_enemy(cx, &eval_ctx, target, add_to_victory_display)
+        }
         Effect::MoveToLocation(scope) => move_to_location(cx, eval_ctx, scope, effect),
         // The shared evade exit, which queues the coordinator-owned
         // `EnemyEvaded` (ADR 0003), with no work after it.
@@ -1101,6 +1104,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
             target,
             count,
         } => heal_effect(cx, &eval_ctx, *kind, *target, *count),
+        Effect::HealEnemy { target, amount } => heal_enemy_effect(cx, &eval_ctx, target, *amount),
         Effect::Seq(_) => {
             cx.state
                 .continuations
@@ -2523,6 +2527,15 @@ fn with_target_enemy(
     }
 }
 
+/// Put `enemy` in the victory display, worth its printed Victory value. It is
+/// not defeated, so nothing but its leaving play is logged.
+fn add_to_victory_display(cx: &mut Cx, enemy: EnemyId) {
+    let victory = cx.state.enemies.get(&enemy).and_then(|e| e.victory);
+    // The exit refuses only a card instance that cannot leave play, never an
+    // enemy, and one already gone is no longer there to add.
+    let _left = board::place_in_victory_display(cx, enemy, victory.unwrap_or(0));
+}
+
 /// Resolve [`Effect::DealDamageToEnemy`]: deal direct damage to the target enemy
 /// via `combat::deal_damage_to_enemy`, attributed to the controller so defeat
 /// triggers fire. `amount == 0` is a no-op.
@@ -2580,6 +2593,35 @@ fn heal_effect(
         });
     }
     EngineOutcome::Done
+}
+
+/// Resolve [`Effect::HealEnemy`]: take `amount` damage off the target enemy, or
+/// all it has if that is less. Logs [`Event::EnemyHealed`] only when something
+/// was healed.
+fn heal_enemy_effect(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    target: &EnemyTarget,
+    amount: u8,
+) -> EngineOutcome {
+    if amount == 0 {
+        return EngineOutcome::Done;
+    }
+    with_target_enemy(cx, eval_ctx, target, |cx, id| {
+        let Some(enemy) = cx.state.enemies.get_mut(&id) else {
+            return;
+        };
+        let healed = enemy.damage.min(amount);
+        if healed == 0 {
+            return;
+        }
+        enemy.damage -= healed;
+        cx.events.push(Event::EnemyHealed {
+            enemy: id,
+            amount: healed,
+            new_damage: enemy.damage,
+        });
+    })
 }
 
 /// Resolve [`Effect::AdvanceCurrentAct`]: advance the act deck. A terminal act
@@ -2711,15 +2753,26 @@ fn ground_chosen_targets(
     let enemy_target = match effect {
         Effect::DealDamageToEnemy { target, .. }
         | Effect::Disengage { target }
+        | Effect::AddEnemyToVictoryDisplay { target }
         | Effect::AutoEvade { target } => Some(target),
         // Placing no doom does nothing at all, so there is no enemy to ground.
         Effect::PlaceDoom {
             target: DoomTarget::Enemy(target),
             count,
         } if eval_count(cx.state, cx.cards, eval_ctx, count) > 0 => Some(target),
+        // Nor does healing nothing.
+        Effect::HealEnemy { target, amount } if *amount > 0 => Some(target),
         _ => None,
     };
     match enemy_target {
+        // `glossary/Target.md`: *"A card is not an eligible target for an
+        // ability if the resolution of that ability's effect could not change
+        // the target's state."* The enemy choice has no such filter.
+        Some(EnemyTarget::Chosen(_)) if matches!(effect, Effect::HealEnemy { .. }) => {
+            Err(Unbound::Stop(EngineOutcome::Rejected {
+                reason: "HealEnemy: choosing an enemy to heal is not implemented".into(),
+            }))
+        }
         Some(EnemyTarget::Chosen(choose)) if eval_ctx.chosen_enemy().is_none() => {
             ground_enemy_choice(cx, eval_ctx, &choose.scope)
         }
@@ -3130,16 +3183,44 @@ pub(crate) fn effect_can_change_state(
                     DoomTarget::ThisCard | DoomTarget::CurrentAgenda { .. } => true,
                 }
         }
+        Effect::AddEnemyToVictoryDisplay { target } => {
+            enemy_target_available(state, cards, ctx, target)
+        }
+        // Healing needs an amount, and damage on the enemy. One not found yet is
+        // some enemy in its scope, so a damaged one there is enough.
+        Effect::HealEnemy { target, amount } => {
+            let damaged = |id: &EnemyId| state.enemies.get(id).is_some_and(|e| e.damage > 0);
+            let any_damaged = |scope| {
+                let enemies = combat::enemies_in_scope(state, cards, ctx.controller, scope);
+                enemies.iter().any(damaged)
+            };
+            *amount > 0
+                && match target {
+                    EnemyTarget::Chosen(choose) => any_damaged(&choose.scope),
+                    EnemyTarget::Nearest(scope) => any_damaged(scope),
+                    EnemyTarget::Each | EnemyTarget::JustEvaded | EnemyTarget::ThisEnemy => {
+                        match resolve_enemy_target(state, ctx, target) {
+                            Ok(enemy) => enemy.as_ref().is_some_and(damaged),
+                            // Unknown, not inert: the effect rejects it.
+                            Err(_) => true,
+                        }
+                    }
+                }
+        }
         // Disengaging changes state iff the enemy is engaged with the
-        // controller. Of the targets bound before the effect resolves, only the
-        // fan-out's is provable; a `Chosen` one is not grounded yet. A bound enemy
-        // missing from state answers true here, unlike `is_engaged_with`'s false.
+        // controller. Of the targets bound before the effect resolves, the
+        // fan-out's and the ability's own enemy are provable; a `Chosen` one is
+        // not grounded yet. A fan-out's enemy missing from state answers true
+        // here, unlike `is_engaged_with`'s false.
         Effect::Disengage {
-            target: EnemyTarget::Each,
-        } => ctx
-            .each_enemy()
-            .filter(|id| state.enemies.contains_key(id))
-            .is_none_or(|id| state.is_engaged_with(id, ctx.controller)),
+            target: target @ (EnemyTarget::Each | EnemyTarget::ThisEnemy),
+        } => match resolve_enemy_target(state, ctx, target) {
+            Ok(Some(id)) => {
+                !state.enemies.contains_key(&id) || state.is_engaged_with(id, ctx.controller)
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        },
         // A move changes state iff there is somewhere to go.
         Effect::MoveToLocation(scope) => {
             !movement::legal_destinations(state, cards, ctx.controller, scope).is_empty()
@@ -3188,9 +3269,9 @@ pub(crate) fn effect_can_change_state(
 
 /// Whether `target` can name an enemy (see the `DealDamageToEnemy` arm of
 /// [`effect_can_change_state`]): for a chosen one, the bound enemy or some
-/// enemy in the scope; for the nearest, some enemy in the scope. The other
-/// targets are bound by what the effect resolves inside, so they are assumed
-/// to.
+/// enemy in the scope; for the nearest, some enemy in the scope; for the
+/// ability's own, that it is still in play. The other targets are bound by what
+/// the effect resolves inside, so they are assumed to.
 fn enemy_target_available(
     state: &GameState,
     cards: &CardRegistry,
@@ -3202,6 +3283,9 @@ fn enemy_target_available(
         EnemyTarget::Chosen(choose) => ctx.chosen_enemy().is_some() || any_in(&choose.scope),
         EnemyTarget::Nearest(scope) => any_in(scope),
         EnemyTarget::Each | EnemyTarget::JustEvaded => true,
+        // An ability on no enemy is a content fault, left for the effect to
+        // reject.
+        EnemyTarget::ThisEnemy => !matches!(resolve_enemy_target(state, ctx, target), Ok(None)),
     }
 }
 
@@ -3308,6 +3392,12 @@ fn resolve_enemy_target(
                 Ok(Some(*enemy).filter(|enemy| state.enemies.contains_key(enemy)))
             }
             _ => Err("EnemyTarget::JustEvaded with no evade test in flight"),
+        },
+        EnemyTarget::ThisEnemy => match ctx.ability_source {
+            Some(AbilitySource::Enemy(enemy)) => {
+                Ok(Some(enemy).filter(|enemy| state.enemies.contains_key(enemy)))
+            }
+            _ => Err("EnemyTarget::ThisEnemy in an ability that is not on an enemy"),
         },
     }
 }

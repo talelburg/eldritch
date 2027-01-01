@@ -26,11 +26,14 @@ mod effect_base;
 mod eval_context;
 mod for_each;
 mod gain_resources;
+mod heal_enemy;
 mod leaf_effects;
 mod modify;
 mod move_to_location;
 mod place_doom;
 mod search_deck;
+mod this_enemy;
+mod victory_display;
 
 /// The investigator the tests resolve effects as, and evaluate them for.
 const INV: InvestigatorId = InvestigatorId(1);

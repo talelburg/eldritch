@@ -514,6 +514,16 @@ pub enum Event {
         /// The enemy's new accumulated damage after the application.
         new_damage: u8,
     },
+    /// Damage was healed from an enemy. Emitted only when some was. The inverse
+    /// of [`EnemyDamaged`](Self::EnemyDamaged).
+    EnemyHealed {
+        /// The healed enemy.
+        enemy: EnemyId,
+        /// How much was actually healed (≤ the amount the card says).
+        amount: u8,
+        /// The damage left on the enemy.
+        new_damage: u8,
+    },
     /// An enemy was defeated (damage reached `max_health` or a card
     /// effect explicitly defeated it). The enemy is removed from
     /// `GameState::enemies` after this event fires.
@@ -897,12 +907,15 @@ pub enum Event {
         /// engine state.
         ending: ScenarioEnding,
     },
-    /// A card was placed in the victory display (Rules Reference p.21).
-    /// Emitted for each victory-point location at scenario resolution.
+    /// A card was placed in the victory display
+    /// (`glossary/Victory_Display_Victory_Points.md`): a defeated Victory enemy,
+    /// an enemy a card adds there undefeated (Victoria Devereux 01140), or a
+    /// victory-point location at scenario resolution. Only the first follows an
+    /// [`EnemyDefeated`](Self::EnemyDefeated).
     EnteredVictoryDisplay {
         /// The placed card's printed code.
         code: CardCode,
-        /// Its corpus victory value.
+        /// Its printed Victory value, or 0 if it has none.
         victory: u8,
     },
 

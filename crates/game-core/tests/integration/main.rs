@@ -28,6 +28,7 @@ mod elimination_step_zero;
 mod ending_choice;
 mod enemy_encounter_spawn;
 mod enemy_enters_play;
+mod enemy_heals_itself;
 mod enemy_scope;
 mod events_to_bottom_of_deck;
 mod fire_at;

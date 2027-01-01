@@ -2222,9 +2222,11 @@ impl Effect {
             | Effect::DealDamageAndHorror { .. }
             | Effect::DealDamageToEnemy { .. }
             | Effect::Disengage { .. }
+            | Effect::AddEnemyToVictoryDisplay { .. }
             | Effect::MoveToLocation(_)
             | Effect::AutoEvade { .. }
             | Effect::Heal { .. }
+            | Effect::HealEnemy { .. }
             | Effect::Modify { .. }
             | Effect::AutoResolve { .. }
             | Effect::AdvanceCurrentAct
@@ -2422,6 +2424,13 @@ pub enum Effect {
     /// an enemy not engaged with the controller — unengaged, or engaged with
     /// another investigator.
     Disengage { target: EnemyTarget },
+    /// Add the resolved enemy `target` to the victory display **without
+    /// defeating it**, so no ability that answers a defeat triggers (Victoria
+    /// Devereux 01140, <https://arkhamdb.com/card/01140>: *"does not count as
+    /// defeating this enemy"*). It leaves play like any other card, so its
+    /// attachments are discarded. An enemy with no Victory value enters worth 0,
+    /// and one no longer in play is not added.
+    AddEnemyToVictoryDisplay { target: EnemyTarget },
     /// Move the controller to one location in the [`LocationScope`] (Graveyard
     /// 01133's *"move to Rivertown"*, Elusive 01050's *"move to a revealed
     /// location with no enemies"*).
@@ -2478,6 +2487,19 @@ pub enum Effect {
         target: InvestigatorTarget,
         count: u8,
     },
+    /// Heal `amount` damage from the resolved enemy `target`, or all it has if
+    /// that is less. `glossary/Heal.md`: *"If a card is healed for more damage
+    /// or horror than it currently has on it, remove as much of the indicated
+    /// amount as possible."* An `amount` of 0, and an enemy undamaged or no
+    /// longer in play, are no-ops.
+    ///
+    /// Apart from [`Heal`](Self::Heal) because an enemy carries no horror, as
+    /// [`DealDamageToEnemy`](Self::DealDamageToEnemy) is apart from
+    /// [`Deal`](Self::Deal).
+    ///
+    /// An [`EnemyTarget::Chosen`] target is rejected: which enemies a choice of
+    /// one to heal offers is not modelled.
+    HealEnemy { target: EnemyTarget, amount: u8 },
     /// Adjust a stat of the controller's by `delta`, for as long as `scope`
     /// says. The evaluator records the modifier when the ability resolves; a
     /// modifier that lasts as long as its card is in play is a constant's
@@ -3817,6 +3839,13 @@ pub enum EnemyTarget {
     /// resolving, as its success clause is. An effect on an enemy that has
     /// since left play does nothing.
     JustEvaded,
+    /// The enemy the ability is on: *"Add Victoria Devereux to the victory
+    /// display."* (Victoria Devereux 01140). An effect whose source is not an
+    /// enemy is rejected, and one whose enemy has since left play does nothing.
+    ///
+    /// Doom on the card itself is [`DoomTarget::ThisCard`], for an enemy too:
+    /// that one names any kind of card.
+    ThisEnemy,
 }
 
 impl EnemyTarget {
@@ -4609,10 +4638,22 @@ pub fn deal_damage_to_enemy(target: EnemyTarget, amount: u8) -> Effect {
     Effect::DealDamageToEnemy { target, amount }
 }
 
+/// Build an [`Effect::HealEnemy`].
+#[must_use]
+pub fn heal_enemy(target: EnemyTarget, amount: u8) -> Effect {
+    Effect::HealEnemy { target, amount }
+}
+
 /// Build an [`Effect::Disengage`].
 #[must_use]
 pub fn disengage(target: EnemyTarget) -> Effect {
     Effect::Disengage { target }
+}
+
+/// Build an [`Effect::AddEnemyToVictoryDisplay`].
+#[must_use]
+pub fn add_enemy_to_victory_display(target: EnemyTarget) -> Effect {
+    Effect::AddEnemyToVictoryDisplay { target }
 }
 
 /// Build an [`Effect::MoveToLocation`].

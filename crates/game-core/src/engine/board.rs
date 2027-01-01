@@ -63,7 +63,8 @@
 //! Elimination alone overrides that refusal, with its own two verbs.
 //!
 //! `place_in_victory_display` is the victory display's exit, which a defeated
-//! Victory enemy takes. `discard_drawn_card` files a card that never entered
+//! Victory enemy takes, and an enemy a card adds there undefeated.
+//! `discard_drawn_card` files a card that never entered
 //! play through the same router, to its owner's pile: an encounter card that
 //! could not enter play, or a resolved one-shot, a weakness included.
 //!
