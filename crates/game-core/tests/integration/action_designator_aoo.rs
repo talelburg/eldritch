@@ -22,10 +22,9 @@
 //! [`SATCHEL`] prints the *same residual effect* twice, once under a **Fight**
 //! designator and once under none, and only the designated one is exempt.
 //!
-//! **No corpus card can exercise any of these shapes:** no shipped weapon
-//! prints a residual beside its designated Fight, and the Parley cards (the
-//! Midnight Masks cultists 01138-01140, Mob Enforcer 01101) have no ability
-//! implementations. The synthetic cards stand in for them, printing the
+//! **The cards here are synthetic:** no shipped weapon prints a residual beside
+//! its designated Fight, and the Parley cards (Mob Enforcer 01101, Victoria
+//! Devereux 01140) are out of this crate's reach. The synthetic cards print the
 //! designator each does and a residual effect chosen only so the *initiation*
 //! gate has something to see; what is asserted is the attack of opportunity,
 //! never the effect. Prior art: `ability_source_colocation.rs`, which stands in

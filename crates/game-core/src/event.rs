@@ -514,17 +514,29 @@ pub enum Event {
         /// The enemy's new accumulated damage after the application.
         new_damage: u8,
     },
+    /// Damage was healed from an enemy. Emitted only when some was. The inverse
+    /// of [`EnemyDamaged`](Self::EnemyDamaged).
+    EnemyHealed {
+        /// The healed enemy.
+        enemy: EnemyId,
+        /// How much was actually healed (≤ the amount the card says).
+        amount: u8,
+        /// The damage left on the enemy.
+        new_damage: u8,
+    },
     /// An enemy was defeated (damage reached `max_health` or a card
     /// effect explicitly defeated it). The enemy is removed from
     /// `GameState::enemies` after this event fires.
     ///
     /// Defeat takes the enemy out of *play*, but not out of the *game*:
-    /// its card is placed, eventlessly, in the pile the Rules Reference
-    /// glossary entry "Defeat" names — "the encounter discard pile (or on
-    /// its owner's discard pile if it is a weakness)", or the victory
-    /// display instead for a Victory enemy. Consumers wanting the
-    /// destination read state (`encounter_discard` / the owner's
-    /// `discard` / `victory_display`) rather than the event stream.
+    /// its card is placed in the pile `glossary/Defeat.md` names — *"the
+    /// encounter discard pile (or on its owner's discard pile if it is a
+    /// weakness)"*, or the victory display instead for a Victory enemy. The
+    /// event that says where follows this one:
+    /// [`CardDiscarded`](Self::CardDiscarded),
+    /// [`EnteredVictoryDisplay`](Self::EnteredVictoryDisplay), or
+    /// [`CardRemovedFromGame`](Self::CardRemovedFromGame) when it has no pile to
+    /// go to, as when its owner is eliminated.
     ///
     /// Defeat does NOT emit a paired [`EnemyDisengaged`] for an enemy
     /// that was engaged at the time of defeat. Engagement implicitly
@@ -897,12 +909,15 @@ pub enum Event {
         /// engine state.
         ending: ScenarioEnding,
     },
-    /// A card was placed in the victory display (Rules Reference p.21).
-    /// Emitted for each victory-point location at scenario resolution.
+    /// A card was placed in the victory display
+    /// (`glossary/Victory_Display_Victory_Points.md`): a defeated Victory enemy,
+    /// an enemy a card adds there undefeated (Victoria Devereux 01140), or a
+    /// victory-point location at scenario resolution. Only the first follows an
+    /// [`EnemyDefeated`](Self::EnemyDefeated).
     EnteredVictoryDisplay {
         /// The placed card's printed code.
         code: CardCode,
-        /// Its corpus victory value.
+        /// Its printed Victory value, or 0 if it has none.
         victory: u8,
     },
 

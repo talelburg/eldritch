@@ -182,6 +182,7 @@ mod upkeep_draw_revelation;
 mod verdict_as_it_stands;
 mod verdict_breakdowns;
 mod vicious_blow;
+mod victoria_devereux;
 mod ward_of_protection;
 mod weakness_pool_resolves;
 mod weapon_38_special;

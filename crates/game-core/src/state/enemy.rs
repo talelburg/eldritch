@@ -76,9 +76,9 @@ pub struct Enemy {
     /// investigator (without exhausting). `false` for enemies with no
     /// printed Retaliate line.
     pub retaliate: bool,
-    /// Printed Victory value (Rules Reference p.21). `Some(n)` places the
-    /// enemy in the victory display when it is defeated; `None` for enemies
-    /// that award no victory points.
+    /// Printed Victory value (`glossary/Victory_Display_Victory_Points.md`).
+    /// `Some(n)` places the enemy in the victory display when it is defeated;
+    /// `None` for enemies that award no victory points.
     pub victory: Option<u8>,
     /// Cards attached to this enemy — the enemy-side counterpart of
     /// [`Location::attachments`](crate::state::Location::attachments).

@@ -77,7 +77,7 @@ Each missing effect lands with its first one or two real cards. The groups don't
 | [#1654](https://github.com/talelburg/eldritch/issues/1654) — a skill test inside another waits | ✅ PR #1815 |
 | [#1649](https://github.com/talelburg/eldritch/issues/1649) — move to a location | ✅ PR #1817 |
 | [#1650](https://github.com/talelburg/eldritch/issues/1650) — move and spend clues | ✅ PR #1818 |
-| [#1651](https://github.com/talelburg/eldritch/issues/1651) — add an enemy to the victory display; heal an enemy | ⏳ |
+| [#1651](https://github.com/talelburg/eldritch/issues/1651) — add an enemy to the victory display; heal an enemy | ✅ PR #1819 |
 | [#1655](https://github.com/talelburg/eldritch/issues/1655) — defeat reads modified health and sanity | ⏳ |
 | [#1656](https://github.com/talelburg/eldritch/issues/1656) — Dodge before an attacker's Forced | ⏳ |
 | [#1031](https://github.com/talelburg/eldritch/issues/1031) — a cost that pauses: discard N cards | ⏳ |

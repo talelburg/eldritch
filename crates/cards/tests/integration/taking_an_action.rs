@@ -31,8 +31,8 @@
 //! provokes one attack of opportunity from each engaged enemy"* needs one. The
 //! probe models that primitive and impersonates no printed card (ADR 0016).
 //!
-//! The Parley exemption, which no implemented card prints, is
-//! `crates/game-core/tests/integration/action_designator_aoo.rs`. TODO(#1059): a designated
+//! The Parley exemption is `victoria_devereux.rs`'s, and
+//! `crates/game-core/tests/integration/action_designator_aoo.rs`'s. TODO(#1059): a designated
 //! Move ability is refused before it is taken (`engine::designator`), so it has
 //! no row yet.
 

@@ -356,6 +356,7 @@ fn an_effect_on_the_nearest_enemy_needs_an_enemy_in_the_scope() {
         dsl::disengage(nearest()),
         dsl::auto_evade(nearest()),
         dsl::place_doom_on_enemy(nearest(), 1u8),
+        dsl::add_enemy_to_victory_display(nearest()),
     ] {
         let can_beside =
             |code| effect_can_change_state(&state_beside(code), trait_registry(), &bound, &effect);
@@ -415,4 +416,32 @@ fn waiting_for_a_test_can_change_state_only_during_one_and_with_a_live_body() {
         )));
     assert!(can(&state, live()));
     assert!(!can(&state, dsl::seq([])), "an inert body");
+}
+
+/// Healing needs an amount and a damaged enemy. Of a scope, one damaged enemy
+/// is enough.
+#[test]
+fn healing_an_enemy_can_change_state_only_with_damage_to_heal() {
+    let can = |damage, target, amount| {
+        let state = bare_board()
+            .with_location(location(HERE))
+            .with_seat(seat(1).at(HERE))
+            .with_enemy(enemy(ENEMY).at(HERE))
+            .with_enemy(enemy(101).health(3).damage(damage).at(HERE))
+            .build();
+        let mut ctx =
+            EvalContext::for_controller_with_source(INV, AbilitySource::Enemy(EnemyId(101)));
+        ctx.set_each(EachBinding::Enemy(EnemyId(101)));
+        let heal = dsl::heal_enemy(target, amount);
+        effect_can_change_state(&state, TEST_REGISTRIES.cards, &ctx, &heal)
+    };
+    for target in [
+        EnemyTarget::ThisEnemy,
+        EnemyTarget::Each,
+        EnemyTarget::Nearest(EnemyScope::at(LocationSet::Anywhere)),
+    ] {
+        assert!(can(1, target.clone(), 1), "{target:?}");
+        assert!(!can(0, target.clone(), 1), "undamaged: {target:?}");
+        assert!(!can(1, target.clone(), 0), "by 0: {target:?}");
+    }
 }

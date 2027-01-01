@@ -160,6 +160,7 @@ pub mod theyre_getting_out;
 pub mod trapped;
 pub mod unexpected_courage;
 pub mod vicious_blow;
+pub mod victoria_devereux;
 pub mod ward_of_protection;
 pub mod wendy_adams;
 pub mod wendys_amulet;
@@ -298,6 +299,7 @@ cards! {
     trapped,
     unexpected_courage,
     vicious_blow,
+    victoria_devereux,
     ward_of_protection,
     wendy_adams,
     wendys_amulet,
