@@ -7,9 +7,9 @@
 //! Those players cannot play cards, trigger abilities, or commit cards to that
 //! investigator's skill test(s) while the peril encounter is resolving."*
 //!
-//! The encounter cards are probes, over the real corpus. Each one drawn has a twin without peril, so a test that an
-//! investigator is offered nothing runs beside one on the same board where they
-//! are.
+//! The encounter cards are probes, over the real corpus. Each one drawn has a
+//! twin without peril, so a test that an investigator is offered nothing runs
+//! beside one on the same board where they are.
 //!
 //! The real cards, with their text (`data/arkhamdb-snapshot/pack/core/`):
 //! - Beat Cop 01018: *"\[fast\] Discard Beat Cop: Deal 1 damage to an enemy at

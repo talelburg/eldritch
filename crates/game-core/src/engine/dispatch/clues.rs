@@ -101,7 +101,6 @@ pub(crate) fn place(cx: &mut Cx, investigator: InvestigatorId, count: u8) {
 ///
 /// Disrupting the Ritual 01148's ruling (<https://arkhamdb.com/card/01148>):
 /// *"First you spend 1 clue by returning it to the token bank."*
-#[must_use]
 pub(crate) fn spend(cx: &mut Cx, investigator: InvestigatorId, count: u8) -> bool {
     if spendable(cx.state, investigator) < count {
         return false;

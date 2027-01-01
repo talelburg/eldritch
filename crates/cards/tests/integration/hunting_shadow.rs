@@ -3,7 +3,7 @@
 
 use cards::impls::hunting_shadow;
 use cards::TEST_REGISTRIES;
-use game_core::engine::Responder;
+use game_core::engine::{PromptNature, Responder};
 use game_core::event::Event;
 use game_core::state::{GameStateBuilder, InvestigatorId, LocationId};
 use game_core::test_support::{location, seat, TestSession};
@@ -38,6 +38,11 @@ fn with_a_clue_you_may_spend_it() {
     let session = drawn_holding(2);
     assert_eq!(session.prompt().responder, Responder::Investigator(INV));
     assert_eq!(session.offered_labels(), ["Spend 1 clue", "Take 2 damage"]);
+
+    // No skill test sits between the Revelation and its choice, and the card
+    // still waits for the pick before it is discarded.
+    assert_eq!(session.prompt().nature, PromptNature::Decision);
+    assert!(session.state().encounter_discard.is_empty());
 
     let session = session.pick_nth(0);
     assert_eq!(clues_and_damage(&session), (1, 0));

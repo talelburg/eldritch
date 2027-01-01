@@ -1058,7 +1058,7 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
         }
         Effect::SpendClues(count) => {
             // All or nothing: short of `count`, nothing is spent.
-            let _ = clues::spend(cx, eval_ctx.controller, *count);
+            clues::spend(cx, eval_ctx.controller, *count);
             EngineOutcome::Done
         }
         Effect::GainSurge => gain_surge(cx),

@@ -145,9 +145,9 @@ fn resume_owned(
 ///
 /// For the contributor at position *k* with *remaining* clues still to settle:
 /// at most `min(k's spendable clues, remaining)`, and at least what those asked
-/// after k can't cover, `remaining − (their spendable clues)`, never below 0. The spend site
-/// validated affordability, and no clue moves while the frame is open, so the
-/// range is never empty.
+/// after k can't cover, `remaining − (their spendable clues)`, never below 0.
+/// The spend site validated affordability, and no clue moves while the frame is
+/// open, so the range is never empty.
 fn share_range(state: &GameState, frame: &ClueAllocationFrame) -> Option<RangeInclusive<u8>> {
     let next = frame.shares.len();
     let contributor = *frame.contributors.get(next)?;
