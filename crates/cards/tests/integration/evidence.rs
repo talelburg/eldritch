@@ -103,7 +103,7 @@ fn after_defeat_window_opens_and_offers_evidence_with_no_in_play_reaction() {
         "a non-forced reaction window must be skippable; request = {request:?}",
     );
     // The window is still open: no clue discovered yet, Evidence! still in hand.
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert!(session.state().investigators[&INV]
         .hand
@@ -123,7 +123,7 @@ fn evidence_not_offered_when_location_has_no_clues() {
     // play is back at the open-turn menu, which never lists the hand play.
     assert_event!(session.events(), Event::EnemyDefeated { enemy: e, .. } if *e == ENEMY);
     session.assert_at_turn_menu(INV);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&HERE].clues, 0);
     assert!(
         session.state().investigators[&INV]
@@ -174,7 +174,7 @@ fn picking_evidence_plays_it_and_discovers_a_clue() {
     );
     assert_event!(
         events,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_event!(
         events,
@@ -251,7 +251,7 @@ fn evidence_not_offered_when_resources_below_cost() {
             .contains(&evidence::CODE),
         "Evidence! stays in hand (never played)",
     );
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn window_offers_both_in_play_reaction_and_hand_evidence() {
         Event::PlayCommenced { investigator, code } if *investigator == INV && *code == evidence::CODE
     );
     // Evidence! discovered its clue; Roland's reaction was skipped.
-    assert_event!(session.events(), Event::CluePlaced { investigator, count: 1 } if *investigator == INV);
+    assert_event!(session.events(), Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV);
     assert_eq!(session.state().investigators[&INV].clues, 1);
 }
 

@@ -57,8 +57,8 @@ use crate::engine::dispatch::emit::TimingEvent;
 use crate::engine::dispatch::skill_test::SkillTestSpec;
 use crate::engine::dispatch::step::{step_owned, Step};
 use crate::engine::dispatch::{
-    self, act_agenda, actions, cards, choice, combat, elimination, emit, encounter, engagement,
-    movement, prompt, skill_test, threat_area,
+    self, act_agenda, actions, cards, choice, clues, combat, elimination, emit, encounter,
+    engagement, movement, prompt, skill_test, threat_area,
 };
 use crate::engine::modified_value;
 use crate::engine::outcome::{EngineOutcome, HarmAmount, OptionId, OptionTarget};
@@ -68,9 +68,9 @@ use crate::scenario::{ResolutionId, ScenarioEnding};
 use crate::state::{
     AbilityAddress, AbilitySource, AdvanceTrigger, Answerer, CardInstanceId, Continuation,
     DamageSource, DeckIndex, DiscardIndex, EffectBaseFrame, EffectFrame, EffectOrigin,
-    EffectPrompt, EmitStep, EnemyId, Frame as _, GameState, InvestigatorId, Lifetime, LocationId,
-    Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest, SkillTestFollowUp, Status,
-    SurgeChain,
+    EffectPrompt, EmitStep, EncounterCardFrame, EnemyId, Frame as _, GameState, InvestigatorId,
+    Lifetime, LocationId, Owner, PlayFromHandFrame, RecordedModifier, ResolvedTest,
+    SkillTestFollowUp, Status, SurgeChain,
 };
 
 /// Margin of the just-resolved skill test, bound only while running one of its
@@ -1050,6 +1050,18 @@ fn step_leaf(cx: &mut Cx, effect: &Effect, eval_ctx: EvalContext) -> EngineOutco
     };
     match effect {
         Effect::GainResources { target, amount } => gain_resources(cx, &eval_ctx, *target, *amount),
+        Effect::GainClues { target, amount } => gain_clues(cx, &eval_ctx, *target, *amount),
+        Effect::PlaceClues { count } => {
+            let n = eval_count(cx.state, cx.cards, &eval_ctx, count);
+            clues::place(cx, eval_ctx.controller, n);
+            EngineOutcome::Done
+        }
+        Effect::SpendClues(count) => {
+            // All or nothing: short of `count`, nothing is spent.
+            clues::spend(cx, eval_ctx.controller, *count);
+            EngineOutcome::Done
+        }
+        Effect::GainSurge => gain_surge(cx),
         Effect::DiscoverClue { from, count } => discover_clue(cx, &eval_ctx, *from, *count),
         Effect::Deal {
             kind,
@@ -1958,6 +1970,10 @@ fn eval_quantity(
             .and_then(|inv| inv.current_location)
             .and_then(|loc| state.locations.get(&loc))
             .map_or(0, |l| usize::from(l.clues)),
+        Quantity::CluesOnController => state
+            .investigators
+            .get(&controller)
+            .map_or(0, |inv| usize::from(inv.clues)),
         // `find_instance` reaches an investigator card too, so an elder sign
         // (sourced to the investigator card) reads the investigator's horror.
         Quantity::HorrorOnSource => eval_ctx
@@ -2220,6 +2236,51 @@ fn gain_resources(
     EngineOutcome::Done
 }
 
+/// Resolve [`Effect::GainClues`]. Gaining 0 is a no-op before the target is
+/// resolved, as [`gain_resources`] has it.
+fn gain_clues(
+    cx: &mut Cx,
+    eval_ctx: &EvalContext,
+    target: InvestigatorTarget,
+    amount: u8,
+) -> EngineOutcome {
+    if amount == 0 {
+        return EngineOutcome::Done;
+    }
+    let target_id = match resolve_investigator_target(cx.state, eval_ctx, target) {
+        Ok(id) => id,
+        Err(reason) => {
+            return EngineOutcome::Rejected {
+                reason: reason.into(),
+            }
+        }
+    };
+    if !cx.state.investigators.contains_key(&target_id) {
+        return EngineOutcome::Rejected {
+            reason: format!("GainClues: investigator {target_id:?} is not in the state").into(),
+        };
+    }
+    clues::gain(cx, target_id, amount);
+    EngineOutcome::Done
+}
+
+/// Resolve [`Effect::GainSurge`]: set the flag the
+/// [resolving encounter card](GameState::resolving_encounter_card) reads once it
+/// has resolved.
+fn gain_surge(cx: &mut Cx) -> EngineOutcome {
+    let Some(frame) = cx
+        .state
+        .continuations
+        .topmost_of_mut::<EncounterCardFrame>()
+    else {
+        return EngineOutcome::Rejected {
+            reason: "GainSurge: no encounter card is resolving".into(),
+        };
+    };
+    frame.surges = true;
+    EngineOutcome::Done
+}
+
 fn discover_clue(
     cx: &mut Cx,
     eval_ctx: &EvalContext,
@@ -2348,7 +2409,7 @@ fn cancel_current_impact(cx: &mut Cx) -> EngineOutcome {
 }
 
 /// Move `count` clues (capped at availability) from `location_id` to
-/// `controller`, emitting `CluePlaced` + `LocationCluesChanged`.
+/// `controller`, emitting `CluesDiscovered` + `LocationCluesChanged`.
 ///
 /// The clue-discovery condition's **resolve step** — step 2 of
 /// `glossary/Nested_Sequences.md`, called by the timing coordinator between the
@@ -2389,7 +2450,7 @@ pub(crate) fn perform_discovery(
         .get_mut(&controller)
         .expect("checked above");
     investigator.clues = investigator.clues.saturating_add(actually_taken);
-    cx.events.push(Event::CluePlaced {
+    cx.events.push(Event::CluesDiscovered {
         investigator: controller,
         count: actually_taken,
     });
@@ -2633,6 +2694,7 @@ fn ground_chosen_targets(
 ) -> Result<EvalContext, Unbound> {
     let inv_target = match effect {
         Effect::GainResources { target, .. }
+        | Effect::GainClues { target, .. }
         | Effect::Deal { target, .. }
         | Effect::DealDamageAndHorror { target, .. }
         | Effect::Heal { target, .. }
@@ -2992,6 +3054,16 @@ pub(crate) fn effect_can_change_state(
                     .ok()
                     .and_then(|id| state.locations.get(&id))
                     .is_some_and(|loc| loc.clues > 0)
+        }
+        Effect::GainClues { amount, .. } => *amount > 0,
+        Effect::PlaceClues { count } => {
+            let n = eval_count(state, cards, ctx, count);
+            clues::placeable(state, ctx.controller, n).is_some()
+        }
+        // All or nothing, so inert short of the whole amount. That is what
+        // leaves Hunting Shadow 01135's *"Spend 1 clue"* off the choice.
+        Effect::SpendClues(count) => {
+            *count > 0 && clues::spendable(state, ctx.controller) >= *count
         }
         // Investigator-targeted effects whose no-op case is a property of the
         // *target*: inert iff no investigator the target could resolve to

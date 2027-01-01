@@ -33,7 +33,7 @@ fn investigate_succeeds_and_moves_one_clue_to_investigator() {
     assert_event!(events, Event::SkillTestSucceeded { margin: 1, .. });
     assert_event!(
         events,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_event!(
         events,
@@ -52,7 +52,7 @@ fn investigate_failure_spends_action_but_moves_no_clue() {
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestFailed { by: 2, .. });
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_no_event!(session.events(), Event::LocationCluesChanged { .. });
     let state = session.state();
     assert_eq!(state.locations[&HERE].clues, 2);
@@ -69,7 +69,7 @@ fn investigate_at_empty_location_spends_action_and_runs_test_silently() {
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     let state = session.state();
     assert_eq!(state.investigators[&INV].actions_remaining, 2);
     assert_eq!(state.locations[&HERE].clues, 0);

@@ -16,6 +16,7 @@ mod action_restrictions;
 mod can_change_state;
 mod choose_one;
 mod chosen_targets;
+mod clues;
 mod conditions_and_quantities;
 mod control_flow;
 mod deal_and_heal;

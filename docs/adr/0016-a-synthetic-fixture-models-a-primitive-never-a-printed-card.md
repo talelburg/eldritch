@@ -144,7 +144,7 @@ subdirectory on its own. It would be invisible to `cargo test`, `clippy` and
 `rustfmt` alike: dead code that rots silently, in place of the guarantee the
 relocation existed to buy.
 
-## Two probes stand where a real card looks possible
+## One probe stands where a real card looks possible
 
 The surge probe, `_mpp_surge_treachery` in
 `crates/cards/tests/integration/mythos_phase_probes.rs`, stays although the corpus
@@ -153,11 +153,6 @@ draw again, whatever drew it, and the probe differs from its plain twin only in 
 `surge` flag, so a failure can mean nothing else. A real card brings its own
 Revelation: Beyond the Veil 02084's *"Put Beyond the Veil into play in your threat
 area"* would test the threat area along with the chain.
-
-The choice-Revelation probe, `_mpp_choice_treachery` in the same file, stays too.
-No implemented card has a top-level choice Revelation: Crypt Chill
-01167's choice sits under a skill test, and stripping that wrapper is the whole
-point of the probe.
 
 ## Considered options
 

@@ -729,7 +729,7 @@ fn the_follow_up_and_end_of_test_steps_still_run_on_a_skipped_draw() {
     assert_no_event!(session.events(), Event::ChaosTokenRevealed { .. });
     assert_event!(session.events(), Event::SkillTestSucceeded { .. });
     // ST.7 action follow-up: the shroud-9 location gives up its clue.
-    assert_event!(session.events(), Event::CluePlaced { .. });
+    assert_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&loc].clues, 0);
     assert_eq!(session.state().investigators[&id].clues, 1);
     // The committed card's end-of-test trigger.

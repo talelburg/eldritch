@@ -15,7 +15,7 @@
 //! `cover_up.rs`.
 //!
 //! The cell order is the event order, so that is what these assert on: each
-//! synthetic ability gains a distinct number of resources, and `CluePlaced`
+//! synthetic ability gains a distinct number of resources, and `CluesDiscovered`
 //! marks the condition's own resolution.
 //!
 //! The count a replacement reads is **not** re-proved here — `discover_clue`
@@ -99,14 +99,14 @@ fn investigate_firing(session: TestSession, fired: &[&str]) -> TestSession {
     session
 }
 
-/// Every `ResourcesGained` amount and every `CluePlaced`, in emission order —
+/// Every `ResourcesGained` amount and every `CluesDiscovered`, in emission order —
 /// `Some(amount)` for a marker ability, `None` for the discovery itself.
 fn timeline(events: &[Event]) -> Vec<Option<u8>> {
     events
         .iter()
         .filter_map(|e| match e {
             Event::ResourcesGained { amount, .. } => Some(Some(*amount)),
-            Event::CluePlaced { .. } => Some(None),
+            Event::CluesDiscovered { .. } => Some(None),
             _ => None,
         })
         .collect()

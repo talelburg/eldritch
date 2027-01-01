@@ -10,7 +10,7 @@ use crate::card_registry::CardRegistry;
 use crate::engine::board::{self, NotLeft};
 use crate::engine::dispatch::{
     actions::take::{self, ActionDescription},
-    combat, hand_discard_cost, initiation,
+    clues, combat, hand_discard_cost, initiation,
     legality::{self, ActivateCheckResult},
     uses::{self, SpendUsesError},
 };
@@ -305,6 +305,14 @@ pub(super) fn pay_activation_costs(
                     amount: *n,
                 });
             }
+            Cost::Clues(n) => {
+                if !clues::spend(cx, investigator, *n) {
+                    return Err(format!(
+                        "ActivateAbility: {investigator:?} can't spend the {n} clues it costs"
+                    )
+                    .into());
+                }
+            }
             Cost::Exhaust => {
                 let card = require_source_reachable(cx, investigator, source, cost, source_code)?;
                 card.exhausted = true;
@@ -441,6 +449,7 @@ fn undiscardable_source(
 fn cost_label(cost: &Cost) -> &'static str {
     match cost {
         Cost::Resources(_) => "resource",
+        Cost::Clues(_) => "clue",
         Cost::Exhaust => "exhaust",
         Cost::SpendUses { .. } => "spend-uses",
         Cost::DiscardSelf => "discard-self",
@@ -530,6 +539,7 @@ pub(super) fn resolve_activated_ability(
 /// are checked. `cards` tells a weakness in hand, which a hand-discard cost
 /// may not choose.
 pub(super) fn check_cost_payable(
+    state: &GameState,
     cards: &CardRegistry,
     cost: &Cost,
     inv: &Investigator,
@@ -542,6 +552,15 @@ pub(super) fn check_cost_payable(
                 return Err(format!(
                     "ActivateAbility: needs {n} resources; investigator has {}",
                     inv.resources,
+                ));
+            }
+            Ok(())
+        }
+        Cost::Clues(n) => {
+            let spendable = clues::spendable(state, inv.id);
+            if spendable < *n {
+                return Err(format!(
+                    "ActivateAbility: needs {n} clues; investigator can spend {spendable}",
                 ));
             }
             Ok(())
@@ -576,10 +595,12 @@ pub(super) fn check_cost_payable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::GameStateBuilder;
     use crate::test_support;
 
     #[test]
     fn spend_uses_payable_only_with_enough_of_the_named_kind() {
+        let state = GameStateBuilder::new().build();
         let inv = test_support::test_investigator(1);
         let ammo4: BTreeMap<UseKind, u8> = [(UseKind::Ammo, 4)].into_iter().collect();
         let empty: BTreeMap<UseKind, u8> = BTreeMap::new();
@@ -588,17 +609,35 @@ mod tests {
             count: 1,
         };
         // Enough of the right kind → payable.
-        assert!(
-            check_cost_payable(&test_support::TEST_REGISTRY, &cost, &inv, false, &ammo4).is_ok()
-        );
+        assert!(check_cost_payable(
+            &state,
+            &test_support::TEST_REGISTRY,
+            &cost,
+            &inv,
+            false,
+            &ammo4
+        )
+        .is_ok());
         // No ammo at all → reject.
-        assert!(
-            check_cost_payable(&test_support::TEST_REGISTRY, &cost, &inv, false, &empty).is_err()
-        );
+        assert!(check_cost_payable(
+            &state,
+            &test_support::TEST_REGISTRY,
+            &cost,
+            &inv,
+            false,
+            &empty
+        )
+        .is_err());
         // Wrong kind present, no ammo → reject.
         let charges: BTreeMap<UseKind, u8> = [(UseKind::Charges, 4)].into_iter().collect();
-        assert!(
-            check_cost_payable(&test_support::TEST_REGISTRY, &cost, &inv, false, &charges).is_err()
-        );
+        assert!(check_cost_payable(
+            &state,
+            &test_support::TEST_REGISTRY,
+            &cost,
+            &inv,
+            false,
+            &charges
+        )
+        .is_err());
     }
 }

@@ -3947,8 +3947,8 @@ pub struct EncounterCardFrame {
     /// Protection 01065). A persistent treachery whose Revelation was
     /// cancelled never placed itself, so disposal discards it.
     pub revelation_resolved: bool,
-    /// Whether the card surges: its printed keyword, set at the draw and read
-    /// once the card has resolved.
+    /// Whether the card surges: its printed keyword, set at the draw, or surge it
+    /// gained while resolving. Read once the card has resolved.
     pub surges: bool,
     /// Whether the card has peril: its printed keyword, set at the draw. While
     /// this frame is on the stack, the investigators other than its drawer are

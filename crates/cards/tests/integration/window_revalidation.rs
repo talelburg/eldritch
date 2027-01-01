@@ -209,7 +209,7 @@ fn evidence_is_withdrawn_when_rolands_reaction_takes_the_last_clue() {
     // Roland's clue moved; Evidence! never resolved.
     assert_no_event!(events, Event::PlayCommenced { .. });
     assert_no_event!(events, Event::ResourcesPaid { .. });
-    assert_event_count!(events, 1, Event::CluePlaced { .. });
+    assert_event_count!(events, 1, Event::CluesDiscovered { .. });
 
     let inv = &session.state().investigators[&INV];
     assert_eq!(inv.clues, 1);
@@ -309,7 +309,7 @@ fn a_lone_evidence_still_opens_and_resolves_its_window() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_eq!(session.state().locations[&HERE].clues, 1);
 }
@@ -361,7 +361,7 @@ fn rolands_reaction_lapses_as_usage_limit_reached_once_its_limit_is_used() {
         Event::ReactionOptionLapsed { code, reason: LapseReason::UsageLimitReached, investigator }
             if *code == roland_banks::CODE && *investigator == INV
     );
-    assert_no_event!(resurfaced.events(), Event::CluePlaced { .. });
+    assert_no_event!(resurfaced.events(), Event::CluesDiscovered { .. });
 }
 
 /// An investigator eliminated while a window is open initiates nothing
@@ -378,5 +378,5 @@ fn rolands_reaction_lapses_as_not_active_once_he_is_eliminated() {
         Event::ReactionOptionLapsed { code, reason: LapseReason::NotActive, investigator }
             if *code == roland_banks::CODE && *investigator == INV
     );
-    assert_no_event!(resurfaced.events(), Event::CluePlaced { .. });
+    assert_no_event!(resurfaced.events(), Event::CluesDiscovered { .. });
 }

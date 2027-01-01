@@ -54,7 +54,7 @@ fn a_single_addition_applies_after_the_clue_without_asking() {
     assert_event_sequence!(
         session.events(),
         Event::SkillTestSucceeded { .. },
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV,
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV,
         Event::CardsDrawn { investigator, count: 1 } if *investigator == INV,
         Event::SkillTestEnded { .. },
     );

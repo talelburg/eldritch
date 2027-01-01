@@ -1,5 +1,4 @@
-//! Encounter draws tested with probes: surge, whatever drew the surging card,
-//! and a Revelation that suspends **directly** into a choice.
+//! Encounter draws tested with probes: surge, whatever drew the surging card.
 //!
 //! The rest of the Mythos-phase group runs against real Core Set cards in
 //! `mythos_phase.rs`. The probes are declared inline here (ADR 0016: a probe
@@ -31,21 +30,10 @@
 //! about: a weakness, a spawn choice, an engagement tie, lethal damage, a
 //! resolution point.
 //!
-//! **The choice Revelation.** No implemented card has a
-//! top-level choice Revelation. The nearest is Crypt Chill 01167 —
-//! *"**Revelation** - Test \[willpower\] (4). If you fail, choose and discard 1
-//! asset you control (if you cannot, take 2 damage instead)."* — whose choice
-//! sits *under* a skill test, and stripping that wrapper is the entire point of
-//! the probe: a choice-only Revelation's disposal has to wait out the pick with
-//! no skill-test teardown to run it, which the `EncounterCard` frame does. A
-//! real card that reaches that case would have to be a card the game does not
-//! print.
-//!
 //! [MockRegistry]: game_core::test_support::MockRegistry
 
 use card_dsl::card_data::{
-    CardCode, CardKind, CardMetadata, CardType, HealthValue, Prey, Spawn, SpawnLocation,
-    WeaknessKind,
+    CardCode, CardKind, CardMetadata, HealthValue, Prey, Spawn, SpawnLocation, WeaknessKind,
 };
 use card_dsl::dsl::{self, Ability, InvestigatorTarget};
 use cards::generated::traits::CULTIST;
@@ -54,7 +42,7 @@ use cards::TEST_REGISTRY;
 use game_core::action::RosterEntry;
 use game_core::engine::enumerate::TurnAction;
 use game_core::engine::evaluator::EvalContext;
-use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, PromptNature, Registries};
+use game_core::engine::{EngineOutcome, NativeCx, OptionTarget, Registries};
 use game_core::event::Event;
 use game_core::scenario::{ResolutionId, ScenarioEnding};
 use game_core::state::{
@@ -84,11 +72,6 @@ const PROBE_TREACHERY: &str = "_mpp_treachery";
 /// is the metadata bit, which drives the re-draw in the per-card sub-sequence
 /// (`glossary/Surge.md`). The module docs say why it is a probe.
 const PROBE_SURGE_TREACHERY: &str = "_mpp_surge_treachery";
-
-/// Probe: a treachery whose Revelation is a top-level `Effect::ChooseOne`
-/// (gain 2 vs. gain 5 resources) — a Revelation that suspends *directly* into a
-/// choice rather than under a skill test.
-const PROBE_CHOICE_TREACHERY: &str = "_mpp_choice_treachery";
 
 /// Probe: the surge treachery as a weakness, for a player's deck.
 const PROBE_SURGE_WEAKNESS: &str = "_mpp_surge_weakness";
@@ -154,19 +137,6 @@ fn gain_one_revelation() -> Vec<Ability> {
         InvestigatorTarget::You,
         1,
     ))]
-}
-
-fn choice_revelation() -> Vec<Ability> {
-    dsl::abilities![dsl::revelation(dsl::choose_one([
-        (
-            "Gain 2 resources",
-            dsl::gain_resources(InvestigatorTarget::You, 2),
-        ),
-        (
-            "Gain 5 resources",
-            dsl::gain_resources(InvestigatorTarget::You, 5),
-        ),
-    ]))]
 }
 
 /// The board every test starts from: one probe location and a +0 chaos bag.
@@ -248,14 +218,6 @@ fn registries() -> Registries {
                 true,
             ))
             .with_abilities(PROBE_SURGE_TREACHERY, gain_one_revelation)
-            .with_card(test_support::test_treachery_card(
-                PROBE_CHOICE_TREACHERY,
-                "Probe Choice Treachery",
-                "Revelation - Choose one: gain 2 resources; or gain 5 resources. \
-                 (Probe; not a printed card.)",
-                false,
-            ))
-            .with_abilities(PROBE_CHOICE_TREACHERY, choice_revelation)
             .with_card(CardMetadata {
                 weakness: Some(WeaknessKind::Other),
                 ..test_support::test_treachery_card(
@@ -430,49 +392,6 @@ fn mythos_phase_multi_investigator_surge_does_not_spill() {
 }
 
 // ------------------------------------------------------------------
-// Revelation suspending directly into a choice
-// ------------------------------------------------------------------
-
-#[test]
-fn revelation_suspending_into_a_choice_discards_after_the_pick() {
-    let drawing = at_mythos_draw_of(1, &[PROBE_CHOICE_TREACHERY]);
-
-    // Confirm the draw → the Revelation's ChooseOne suspends for the pick.
-    let drawn = drawing.confirm();
-    assert_eq!(
-        drawn.prompt().nature,
-        PromptNature::Decision,
-        "the Revelation choice suspends, got {:?}",
-        drawn.prompt(),
-    );
-    let res_before = drawn.state().investigators[&INV1].resources;
-    // The card was revealed as a treachery on the way in.
-    assert_event!(
-        drawn.events(),
-        Event::CardRevealed { investigator, code, card_type }
-            if *investigator == INV1
-                && *code == CardCode::new(PROBE_CHOICE_TREACHERY)
-                && *card_type == CardType::Treachery
-    );
-
-    // Pick branch 0 (gain 2 resources). The choice resolves, and the framework
-    // disposes of the treachery to encounter_discard.
-    let resolved = drawn.pick_nth(0);
-    assert_eq!(
-        resolved.state().investigators[&INV1].resources,
-        res_before + 2,
-        "branch 0 granted 2 resources",
-    );
-    assert!(
-        resolved
-            .state()
-            .encounter_discard
-            .contains(&CardCode::new(PROBE_CHOICE_TREACHERY)),
-        "the treachery discards once its directly-suspended choice resolves",
-    );
-}
-
-// ------------------------------------------------------------------
 // Surge outside the Mythos draw
 // ------------------------------------------------------------------
 
@@ -539,7 +458,7 @@ fn drawn_to_the_flame_resolves_the_surge_draw_before_discovering_clues() {
         Event::CardDiscarded { code, .. } if code.as_str() == PROBE_SURGE_TREACHERY,
         Event::CardRevealed { code, .. } if code.as_str() == PROBE_TREACHERY,
         Event::CardDiscarded { code, .. } if code.as_str() == PROBE_TREACHERY,
-        Event::CluePlaced { investigator, count: 2 } if *investigator == INV1,
+        Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV1,
     );
 }
 

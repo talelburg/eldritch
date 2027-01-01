@@ -9,7 +9,10 @@
 
 use card_dsl::card_data::CardCode;
 use cards::codes;
-use cards::impls::{emergency_cache, rise_of_the_ghouls, theyre_getting_out, whats_going_on};
+use cards::impls::{
+    emergency_cache, false_lead, hunting_shadow, rise_of_the_ghouls, theyre_getting_out,
+    whats_going_on,
+};
 use cards::TEST_REGISTRIES;
 use game_core::engine::PromptNature;
 use game_core::event::Event;
@@ -133,9 +136,9 @@ fn agenda_01106_reverse_digs_until_a_ghoul_and_the_lead_draws_it() {
             1,
             seat(1),
             &[
-                codes::HUNTING_SHADOW, // treachery (non-Ghoul)
-                codes::FALSE_LEAD,     // treachery (non-Ghoul)
-                codes::GHOUL_MINION,   // Ghoul Minion
+                hunting_shadow::CODE, // treachery (non-Ghoul)
+                false_lead::CODE,     // treachery (non-Ghoul)
+                codes::GHOUL_MINION,  // Ghoul Minion
             ],
         ),
         TEST_REGISTRIES,
@@ -203,8 +206,8 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
             1,
             seat(1),
             &[
-                codes::HUNTING_SHADOW, // treachery, no Ghoul
-                codes::FALSE_LEAD,     // treachery, no Ghoul
+                hunting_shadow::CODE, // treachery, no Ghoul
+                false_lead::CODE,     // treachery, no Ghoul
             ],
         ),
         TEST_REGISTRIES,
@@ -216,7 +219,7 @@ fn agenda_01106_reverse_discards_non_ghoul_cards() {
     discarded.sort_unstable();
     assert_eq!(
         discarded,
-        vec![codes::HUNTING_SHADOW, codes::FALSE_LEAD],
+        vec![hunting_shadow::CODE, false_lead::CODE],
         "both non-Ghoul cards are discarded",
     );
     assert_eq!(

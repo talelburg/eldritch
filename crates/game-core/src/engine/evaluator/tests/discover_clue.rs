@@ -20,7 +20,7 @@ fn discover_clue_moves_one_clue_from_location_to_controller() {
     assert_eq!(session.state().investigators[&INV].clues, 1);
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_event!(
         session.events(),
@@ -57,7 +57,7 @@ fn discover_clue_caps_at_location_clue_count() {
     assert_eq!(session.state().investigators[&INV].clues, 1);
     assert_event!(
         session.events(),
-        Event::CluePlaced {
+        Event::CluesDiscovered {
             investigator: _,
             count: 1
         }
@@ -74,7 +74,7 @@ fn discover_clue_on_empty_location_is_a_silent_noop() {
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().locations[&HERE].clues, 0);
     assert_eq!(session.state().investigators[&INV].clues, 0);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 #[test]

@@ -80,7 +80,7 @@ fn aoo_lethal_horror_defeats_investigator_during_investigate_and_cancels_test() 
     assert_eq!(result.state.investigators[&INV].status, Status::Defeated);
     // Skill test suppressed: no SkillTestStarted event.
     assert_no_event!(result.events, Event::SkillTestStarted { .. });
-    assert_no_event!(result.events, Event::CluePlaced { .. });
+    assert_no_event!(result.events, Event::CluesDiscovered { .. });
 }
 
 #[test]

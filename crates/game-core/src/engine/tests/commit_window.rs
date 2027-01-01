@@ -217,7 +217,7 @@ fn investigate_canonical_event_sequence_pins_followup_before_test_ended() {
         Event::SkillTestStarted { .. },
         Event::ChaosTokenRevealed { .. },
         Event::SkillTestSucceeded { .. },
-        Event::CluePlaced { .. },
+        Event::CluesDiscovered { .. },
         Event::LocationCluesChanged { .. },
         Event::SkillTestEnded { .. },
     );

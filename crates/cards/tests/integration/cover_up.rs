@@ -175,7 +175,7 @@ fn deduction_at_a_one_clue_location_discards_one_from_cover_up() {
         "the discovery was replaced, so the location keeps its clue",
     );
     assert_eq!(state.investigators[&INV].clues, 0, "discovered nothing");
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(
         cover_up_clues(state),
         2,
@@ -200,7 +200,7 @@ fn deduction_at_a_two_clue_location_discards_two_in_one_window() {
 
     assert_eq!(state.locations[&HERE].clues, 2, "location untouched");
     assert_eq!(state.investigators[&INV].clues, 0, "discovered nothing");
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(
         cover_up_clues(state),
         1,
@@ -246,7 +246,7 @@ fn deduction_discard_is_capped_at_the_clues_cover_up_holds() {
 
     assert_eq!(state.locations[&HERE].clues, 2, "location untouched");
     assert_eq!(state.investigators[&INV].clues, 0, "discovered nothing");
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(
         cover_up_clues(state),
         0,

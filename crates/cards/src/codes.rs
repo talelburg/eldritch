@@ -68,12 +68,6 @@ pub const RIVERTOWN: CardCode = CardCode::from_static("01125");
 /// Downtown (01131), Arkham Asylum: one of The Midnight Masks' two Downtowns.
 pub const DOWNTOWN_ARKHAM_ASYLUM: CardCode = CardCode::from_static("01131");
 
-/// Hunting Shadow (01135), a treachery.
-pub const HUNTING_SHADOW: CardCode = CardCode::from_static("01135");
-
-/// False Lead (01136), a treachery.
-pub const FALSE_LEAD: CardCode = CardCode::from_static("01136");
-
 /// "Wolf-Man" Drew (01137), a cultist The Midnight Masks can record.
 pub const WOLF_MAN_DREW: CardCode = CardCode::from_static("01137");
 

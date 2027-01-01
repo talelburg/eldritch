@@ -115,7 +115,7 @@ fn reaction_fires_after_roland_defeats_enemy_and_discovers_clue() {
     );
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 
     // 1 of 2 clues stayed at the location; Roland is carrying 1.
@@ -158,7 +158,7 @@ fn once_per_round_limit_blocks_second_reaction_in_same_round() {
     // But Roland's reaction does NOT fire — no triggers were pending after the
     // limit check filtered his ability out, so the window never offered the
     // reaction and resolution went straight through with no clue discovered.
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     // Clue counts unchanged at the location and on Roland.
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert_eq!(session.state().investigators[&INV].clues, 0);
@@ -176,7 +176,7 @@ fn lazy_round_reset_re_enables_reaction_in_a_later_round() {
     session.assert_at_turn_menu(INV);
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 
     // Counter now records "fired once in round 1" — the round-0 entry
@@ -207,7 +207,7 @@ fn skipping_the_reaction_window_does_not_bump_the_counter() {
 
     session.assert_at_turn_menu(INV);
     // It closed without firing → no clue moved.
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert_eq!(session.state().investigators[&INV].clues, 0);
 
@@ -240,7 +240,7 @@ fn reaction_not_offered_when_location_has_no_clues() {
     // not a reaction prompt.
     session.assert_at_turn_menu(INV);
     // Nothing discovered; counter untouched (the reaction never fired).
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&HERE].clues, 0);
     assert_eq!(session.state().investigators[&INV].clues, 0);
     let card = roland_card(session.state());

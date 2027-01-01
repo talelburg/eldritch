@@ -80,7 +80,7 @@ fn seated_roland_reaction_fires_with_no_in_play_injection() {
     );
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_eq!(session.state().locations[&HERE].clues, 1);
     assert_eq!(session.state().investigators[&INV].clues, 1);
@@ -131,7 +131,7 @@ fn seated_roland_reaction_capped_once_per_round() {
         Event::EnemyDefeated { enemy: e, by: Some(by) } if *e == ENEMY && *by == INV
     );
     // Limit exhausted → no second reaction → no clue moved.
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().locations[&HERE].clues, 2);
 }
 

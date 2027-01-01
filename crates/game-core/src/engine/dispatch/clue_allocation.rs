@@ -25,7 +25,7 @@ use std::ops::RangeInclusive;
 use crate::action::InputResponse;
 use crate::card_registry::CardRegistry;
 use crate::engine::dispatch::step::{step_owned, Step};
-use crate::engine::dispatch::{act_agenda, choice};
+use crate::engine::dispatch::{act_agenda, choice, clues};
 use crate::engine::outcome::{ChoiceOption, EngineOutcome, InputRequest, OptionId, OptionTarget};
 use crate::engine::Cx;
 use crate::state::{AdvanceTrigger, ClueAllocationFrame, GameState, InvestigatorId};
@@ -34,7 +34,7 @@ use crate::state::{AdvanceTrigger, ClueAllocationFrame, GameState, InvestigatorI
 /// order) to advance the act: push the [`ClueAllocationFrame`] for the `drive`
 /// loop, with `initiator` asked last.
 ///
-/// The caller has validated that `contributors` hold at least `threshold`.
+/// The caller has validated that `contributors` can spend at least `threshold`.
 pub(super) fn start(
     cx: &mut Cx,
     initiator: InvestigatorId,
@@ -144,18 +144,18 @@ fn resume_owned(
 /// share is settled.
 ///
 /// For the contributor at position *k* with *remaining* clues still to settle:
-/// at most `min(k's clues, remaining)`, and at least what those asked after k
-/// can't cover, `remaining − (their clues)`, never below 0. The spend site
-/// validated affordability, and no clue moves while the frame is open, so the
-/// range is never empty.
+/// at most `min(k's spendable clues, remaining)`, and at least what those asked
+/// after k can't cover, `remaining − (their spendable clues)`, never below 0.
+/// The spend site validated affordability, and no clue moves while the frame is
+/// open, so the range is never empty.
 fn share_range(state: &GameState, frame: &ClueAllocationFrame) -> Option<RangeInclusive<u8>> {
     let next = frame.shares.len();
     let contributor = *frame.contributors.get(next)?;
     let remaining = remaining(frame);
-    let held = clues_of(state, contributor);
-    let held_after = act_agenda::clues_held(state, &frame.contributors[next + 1..]);
-    let max = held.min(remaining);
-    let min = u8::try_from(u32::from(remaining).saturating_sub(held_after))
+    let spendable = clues::spendable(state, contributor);
+    let spendable_after = clues::spendable_by_group(state, &frame.contributors[next + 1..]);
+    let max = spendable.min(remaining);
+    let min = u8::try_from(u32::from(remaining).saturating_sub(spendable_after))
         .expect("bounded by `remaining`, a u8");
     debug_assert!(
         min <= max,
@@ -167,14 +167,6 @@ fn share_range(state: &GameState, frame: &ClueAllocationFrame) -> Option<RangeIn
 /// The clues still to settle: the threshold less the shares settled so far.
 fn remaining(frame: &ClueAllocationFrame) -> u8 {
     frame.threshold - frame.shares.iter().sum::<u8>()
-}
-
-/// The clues `investigator` holds, 0 for one not in the game.
-fn clues_of(state: &GameState, investigator: InvestigatorId) -> u8 {
-    state
-        .investigators
-        .get(&investigator)
-        .map_or(0, |inv| inv.clues)
 }
 
 /// "Contribute N clues", one option's label.
@@ -196,9 +188,11 @@ fn finish(cx: &mut Cx, frame: ClueAllocationFrame) -> EngineOutcome {
         ..
     } = frame;
     for (id, share) in contributors.iter().zip(shares) {
-        if let Some(inv) = cx.state.investigators.get_mut(id) {
-            inv.clues -= share;
-        }
+        let spent = clues::spend(cx, *id, share);
+        assert!(
+            spent,
+            "finish: {id:?} can spend the {share} clues they settled"
+        );
     }
     act_agenda::advance_act(cx, AdvanceTrigger::Deliberate);
     EngineOutcome::Done

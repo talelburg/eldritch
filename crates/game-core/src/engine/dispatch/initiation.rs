@@ -580,7 +580,7 @@ fn ability_cost_payable(
     let exhausted = source.is_some_and(|card| card.exhausted());
     let uses = source.map(|card| card.uses()).unwrap_or_default();
     for cost in &ability.costs {
-        abilities::check_cost_payable(reg, cost, inv, exhausted, &uses)?;
+        abilities::check_cost_payable(state, reg, cost, inv, exhausted, &uses)?;
     }
     Ok(())
 }

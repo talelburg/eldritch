@@ -104,14 +104,41 @@ pub enum Event {
         /// [`ElderSign`]: TokenResolution::ElderSign
         resolution: TokenResolution,
     },
-    /// One or more clues moved to an investigator.
-    CluePlaced {
-        /// Who received the clues.
+    /// An investigator discovered clues: they took them from a location
+    /// (`glossary/Clues.md`).
+    CluesDiscovered {
+        /// Who discovered the clues.
         investigator: InvestigatorId,
-        /// Number of clues placed.
+        /// How many.
         count: u8,
     },
-    /// A location's clue count changed.
+    /// An investigator gained clues from the token pool. Not a discovery, so
+    /// [`Event::CluesDiscovered`] stays silent.
+    CluesGained {
+        /// Who gained the clues.
+        investigator: InvestigatorId,
+        /// How many.
+        count: u8,
+    },
+    /// An investigator's clues were put on a location by a card's effect. Clues
+    /// an eliminated investigator leaves behind are not.
+    CluesPlaced {
+        /// Whose clues they were.
+        investigator: InvestigatorId,
+        /// Where they went.
+        location: LocationId,
+        /// How many.
+        count: u8,
+    },
+    /// An investigator spent clues, returning them to the token pool. A group's
+    /// spend emits one for each investigator who put any in.
+    CluesSpent {
+        /// Who spent the clues.
+        investigator: InvestigatorId,
+        /// How many.
+        count: u8,
+    },
+    /// A location's clue count changed, whatever changed it.
     LocationCluesChanged {
         /// The location.
         location: LocationId,

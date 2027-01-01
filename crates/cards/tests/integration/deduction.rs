@@ -81,10 +81,10 @@ fn investigate_with_committed_deduction_succeeds_at_shroud_4_via_intellect_icon(
     assert!(inv.hand.is_empty());
     assert_eq!(result.state.locations[&HERE].clues, 0);
     assert_eq!(inv.clues, 2);
-    assert_event_count!(result.events, 1, Event::CluePlaced { .. });
+    assert_event_count!(result.events, 1, Event::CluesDiscovered { .. });
     assert_event!(
         result.events,
-        Event::CluePlaced { investigator, count: 2 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV
     );
 }
 
@@ -110,10 +110,10 @@ fn deduction_at_a_one_clue_location_discovers_exactly_one() {
 
     assert_eq!(result.state.locations[&HERE].clues, 0);
     assert_eq!(result.state.investigators[&INV].clues, 1);
-    assert_event_count!(result.events, 1, Event::CluePlaced { .. });
+    assert_event_count!(result.events, 1, Event::CluesDiscovered { .. });
     assert_event!(
         result.events,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 }
 
@@ -139,7 +139,7 @@ fn failed_investigate_discovers_no_clues() {
     // Location's clues unchanged, controller has none.
     assert_eq!(result.state.locations[&HERE].clues, 2);
     assert_eq!(result.state.investigators[&INV].clues, 0);
-    assert_no_event!(result.events, Event::CluePlaced { .. });
+    assert_no_event!(result.events, Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn non_investigate_test_does_not_fire_deductions_bonus() {
     );
     assert_eq!(result.state.locations[&HERE].clues, 1);
     assert_eq!(result.state.investigators[&INV].clues, 0);
-    assert_no_event!(result.events, Event::CluePlaced { .. });
+    assert_no_event!(result.events, Event::CluesDiscovered { .. });
 }
 
 #[test]

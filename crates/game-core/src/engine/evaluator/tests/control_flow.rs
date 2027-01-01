@@ -122,7 +122,7 @@ fn seq_runs_effects_in_order_then_done() {
     assert_event_sequence!(
         session.events(),
         Event::ResourcesGained { .. },
-        Event::CluePlaced { .. },
+        Event::CluesDiscovered { .. },
     );
     assert_eq!(resources(&session, INV), 7); // 5 default + 2
     assert_eq!(session.state().investigators[&INV].clues, 1);
