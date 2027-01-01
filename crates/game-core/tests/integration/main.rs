@@ -15,6 +15,7 @@ mod cancellable_reveal;
 mod cannot_leave_play;
 mod choose_one_dead_modes;
 mod clue_allocation;
+mod clue_cost;
 mod commit_attack_buff;
 mod constants;
 mod controlled_cards;

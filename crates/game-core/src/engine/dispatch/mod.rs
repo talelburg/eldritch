@@ -28,6 +28,8 @@ pub(crate) mod campaign_log;
 // the `cards` crate's native picks (Crypt Chill 01167, Dynamite Blast 01024).
 pub(super) mod choice;
 mod clue_allocation;
+// pub(crate): the evaluator's clue effects reach it from engine/.
+pub(crate) mod clues;
 // pub(super): evaluator reaches grant_resources via the full path
 // crate::engine::dispatch::cards::grant_resources (a sibling of dispatch).
 pub(super) mod cards;

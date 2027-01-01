@@ -1495,6 +1495,10 @@ pub enum Cost {
     /// Spend `n` resources from the controller's wallet. Insufficient
     /// resources reject the activation.
     Resources(u8),
+    /// Spend `n` of the controller's clues, returning them to the token pool.
+    /// Payable while they can spend that many. TODO(#1682): Peter Warren
+    /// 01139's *"\[action\] Spend 2 clues: **Parley.**"* is the first card with it.
+    Clues(u8),
     /// Exhaust the card the ability is on. An already-exhausted card rejects.
     /// (Most activated abilities self-exhaust per the rulebook; cards
     /// with a `[fast] no exhaust` ability simply don't list this cost.)
@@ -2171,7 +2175,9 @@ impl Effect {
                 tag,
             }),
             Effect::Deal { amount, .. } => amount.collect_native_refs(refs),
-            Effect::PlaceDoom { count, .. } | Effect::DrawCards { count, .. } => {
+            Effect::PlaceDoom { count, .. }
+            | Effect::DrawCards { count, .. }
+            | Effect::PlaceClues { count } => {
                 count.collect_native_refs(refs);
             }
             Effect::Seq(effects) => {
@@ -2209,6 +2215,9 @@ impl Effect {
                 }
             }
             Effect::GainResources { .. }
+            | Effect::GainClues { .. }
+            | Effect::SpendClues(_)
+            | Effect::GainSurge
             | Effect::DiscoverClue { .. }
             | Effect::DealDamageAndHorror { .. }
             | Effect::DealDamageToEnemy { .. }
@@ -2337,6 +2346,37 @@ pub enum Effect {
         target: InvestigatorTarget,
         amount: u8,
     },
+    /// The resolved target investigator gains clues from the token pool
+    /// (Northside 01134's *"Gain 2 clues from the token pool."*).
+    ///
+    /// Not a discovery, so it opens no discovery timing point.
+    /// `glossary/Clues.md`: *"If an investigator discovers a clue, he or she
+    /// takes the clue from the location"*.
+    GainClues {
+        target: InvestigatorTarget,
+        amount: u8,
+    },
+    /// Place the controller's clues on their location (False Lead 01136's
+    /// *"place 1 of your clues on your location"*).
+    ///
+    /// `count` is read at resolution, and all of it is one placement.
+    /// `glossary/For_Each_Or_For_Every.md`: *"If such an effect can be calculated
+    /// and resolved simultaneously, it should be resolved (and may be canceled,
+    /// ignored, or prevented) as a single cumulative effect."* Asked for more
+    /// than they have, it places what they have. With none to place, or
+    /// between locations, it does nothing.
+    ///
+    /// Placing isn't spending, so what stops an investigator spending clues
+    /// doesn't stop this.
+    PlaceClues { count: IntExpr },
+    /// The controller spends this many clues, returning them to the token pool,
+    /// or none if they can't spend that many (Hunting Shadow 01135's *"Spend 1
+    /// clue"*). Distinct from [`Cost::Clues`], which pays for an ability.
+    SpendClues(u8),
+    /// The encounter card being resolved gains surge (False Lead 01136's *"False
+    /// Lead gains surge"*), so its drawer draws another once it has resolved.
+    /// Rejected when no encounter card is resolving.
+    GainSurge,
     /// Move clues from the resolved location to the resolved
     /// investigator. (Caller responsibility: validate the location
     /// has clues and the investigator can hold them.)
@@ -3979,6 +4019,9 @@ pub enum ControlStatus {
 pub enum Quantity {
     /// Clues on the controller's current location.
     CluesAtControllerLocation,
+    /// Clues the controller has, False Lead 01136's *"If you have no clues"*.
+    /// Clues on the cards they control are not counted.
+    CluesOnController,
     /// Horror on the card the evaluation is sourced to, wherever it sits; `0`
     /// when it is sourced to no card. Agnes Baker 01004's `[elder_sign]` effect, *"+1 for
     /// each horror on Agnes Baker."*, is sourced to her investigator card, so it
@@ -4013,8 +4056,6 @@ pub enum Quantity {
 /// Comparison operator for [`Condition::Compare`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CmpOp {
-    /// No card declares it: Magnifying Glass 01040 needs it (*"If there are no
-    /// clues on your location"*).
     Eq,
     /// No card declares it: Ritual Site 01156 needs it (*"if there are fewer
     /// than 2 clues per investigator on Ritual Site"*).
@@ -4426,6 +4467,32 @@ pub fn elder_sign_with(outcome: TokenOutcome) -> ChaosSymbolAbility {
 #[must_use]
 pub fn gain_resources(target: InvestigatorTarget, amount: u8) -> Effect {
     Effect::GainResources { target, amount }
+}
+
+/// Build an [`Effect::GainClues`].
+#[must_use]
+pub fn gain_clues(target: InvestigatorTarget, amount: u8) -> Effect {
+    Effect::GainClues { target, amount }
+}
+
+/// Build an [`Effect::PlaceClues`].
+#[must_use]
+pub fn place_clues(count: impl Into<IntExpr>) -> Effect {
+    Effect::PlaceClues {
+        count: count.into(),
+    }
+}
+
+/// Build an [`Effect::SpendClues`].
+#[must_use]
+pub fn spend_clues(count: u8) -> Effect {
+    Effect::SpendClues(count)
+}
+
+/// Build an [`Effect::GainSurge`].
+#[must_use]
+pub fn gain_surge() -> Effect {
+    Effect::GainSurge
 }
 
 /// Build an unrestricted [`Effect::GainAdditionalAction`]: an additional action

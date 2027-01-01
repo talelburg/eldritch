@@ -7,7 +7,7 @@ use card_dsl::card_data::CardCode;
 use card_dsl::dsl::{Ability, EventPattern, EventTiming, Trigger, TriggerKind};
 
 use crate::card_registry::CardRegistry;
-use crate::engine::dispatch::{clue_allocation, cursor};
+use crate::engine::dispatch::{clue_allocation, clues, cursor};
 use crate::engine::outcome::EngineOutcome;
 use crate::engine::{board, evaluator, Cx};
 use crate::scenario::ScenarioEnding;
@@ -103,7 +103,7 @@ fn clue_contributors(state: &GameState) -> Vec<InvestigatorId> {
 
 /// Validate the `AdvanceAct` action
 /// without mutating: Investigation phase, a modeled act deck, the current act
-/// advances via the action (not a round-end objective), and the group holds at
+/// advances via the action (not a round-end objective), and the group can spend at
 /// least the act's clue threshold. Returns the threshold on success (so the
 /// handler can spend it) or the rejection reason on failure. The action
 /// enumerator calls this in "is-legal?" mode; [`advance_act_action`]
@@ -145,10 +145,10 @@ pub(crate) fn check_advance_act(
                 .into(),
         );
     };
-    let total_clues = clues_held(state, &clue_contributors(state));
+    let total_clues = clues::spendable_by_group(state, &clue_contributors(state));
     if total_clues < u32::from(threshold) {
         return Err(format!(
-            "AdvanceAct: act requires {threshold} clues, group holds {total_clues}"
+            "AdvanceAct: act requires {threshold} clues, group can spend {total_clues}"
         )
         .into());
     }
@@ -184,17 +184,9 @@ pub(crate) fn investigators_at(state: &GameState, location: LocationId) -> Vec<I
         .collect()
 }
 
-/// Total clues held by `ids`.
-pub(crate) fn clues_held(state: &GameState, ids: &[InvestigatorId]) -> u32 {
-    ids.iter()
-        .filter_map(|id| state.investigators.get(id))
-        .map(|i| u32::from(i.clues))
-        .sum()
-}
-
 /// Whether the current act's round-end group clue-spend advance is affordable.
 ///
-/// It is when the investigators at `contributor_location_code` hold at least
+/// It is when the investigators at `contributor_location_code` can spend at least
 /// the current act's [`clues_to_advance`](crate::state::Act::clues_to_advance).
 ///
 /// Shared by the offer-side eligibility condition (act 01109's
@@ -217,7 +209,7 @@ pub fn round_end_advance_affordable(
     let Some(loc) = evaluator::location_id_by_code(state, contributor_location_code) else {
         return false;
     };
-    clues_held(state, &investigators_at(state, loc)) >= u32::from(threshold)
+    clues::spendable_by_group(state, &investigators_at(state, loc)) >= u32::from(threshold)
 }
 
 /// Round-end group clue-spend act advance — the generic mechanics behind act
@@ -249,7 +241,7 @@ pub(crate) fn round_end_advance(
 ) -> EngineOutcome {
     if !round_end_advance_affordable(cx.state, contributor_location_code) {
         return EngineOutcome::Rejected {
-            reason: "round_end_advance: contributors no longer hold enough clues".into(),
+            reason: "round_end_advance: contributors can no longer spend enough clues".into(),
         };
     }
     let threshold = cx.state.act_deck[cx.state.act_index]
@@ -466,7 +458,6 @@ mod advance_act_tests {
     use card_dsl::card_data::CardCode;
 
     use super::*;
-    use crate::assert_event;
     use crate::engine::enumerate::{self, TurnAction};
     use crate::engine::outcome::{EngineOutcome, Responder};
     use crate::event::Event;
@@ -475,6 +466,7 @@ mod advance_act_tests {
     use crate::test_support::{
         self, act, location, objective_act, TestSession, TEST_REGISTRIES, TEST_REGISTRY,
     };
+    use crate::{assert_event, assert_event_count};
 
     #[test]
     fn round_end_advance_affordable_tracks_hallway_clues_vs_threshold() {
@@ -692,5 +684,37 @@ mod advance_act_tests {
         assert_eq!(state.investigators[&acting].clues, 0);
         assert_eq!(state.investigators[&other].clues, 1);
         assert_eq!(state.act_index, 1);
+        for id in [acting, other] {
+            assert_event_count!(
+                session.events(),
+                1,
+                Event::CluesSpent { investigator, count: 1 } if *investigator == id
+            );
+        }
+    }
+
+    /// A contributor who puts in nothing spends nothing.
+    #[test]
+    fn only_those_who_put_clues_in_spend_them() {
+        let acting = InvestigatorId(1);
+        let session = GameStateBuilder::new()
+            .with_registries(TEST_REGISTRIES)
+            .with_seat(test_support::seat(1).clues(2))
+            .with_seat(test_support::seat(2).clues(2))
+            .open_turn(acting)
+            .with_act_deck([act("_test_act_1", 2), act("_test_act_2", 2)])
+            .session()
+            .take(&TurnAction::AdvanceAct {
+                investigator: acting,
+            });
+        assert_eq!(session.offered_labels()[0], "Contribute 0 clues");
+
+        let session = session.pick_nth(0);
+        session.assert_at_turn_menu(acting);
+        assert_event_count!(session.events(), 1, Event::CluesSpent { .. });
+        assert_event!(
+            session.events(),
+            Event::CluesSpent { investigator, count: 2 } if *investigator == acting
+        );
     }
 }
