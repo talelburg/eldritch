@@ -312,6 +312,6 @@ fn ward_cancels_the_treachery_drawn_by_drawn_to_the_flame() {
     assert_eq!(inv.clues, 2, "Drawn to the Flame still discovers 2 clues");
     assert_event!(
         s.events(),
-        Event::CluePlaced { investigator, count: 2 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV
     );
 }

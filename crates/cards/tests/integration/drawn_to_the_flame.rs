@@ -91,7 +91,7 @@ fn the_drawn_card_resolves_before_two_clues_are_discovered() {
     );
     let discovered = position(
         events,
-        |e| matches!(e, Event::CluePlaced { investigator, count: 2 } if *investigator == INV),
+        |e| matches!(e, Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV),
     );
     assert!(
         revealed < revelation && revelation < discovered,
@@ -112,7 +112,7 @@ fn with_no_clues_at_the_location_the_play_discovers_nothing() {
 
     session.assert_at_turn_menu(INV);
     assert_event!(session.events(), Event::CardRevealed { .. });
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     assert_eq!(session.state().investigators[&INV].clues, 0);
 }
 
@@ -168,7 +168,7 @@ fn a_drawn_card_that_eliminates_the_drawer_discovers_nothing() {
         session.events(),
         Event::InvestigatorEliminated { investigator, .. } if *investigator == INV
     );
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     let state = session.state();
     assert_eq!(state.investigators[&INV].status, Status::Defeated);
     assert_eq!(state.locations[&HERE].clues, 3);
@@ -196,6 +196,6 @@ fn psychosis_reacts_to_a_drawn_tests_horror_before_two_clues_are_discovered() {
         session.events(),
         Event::HorrorPlacedOnInvestigator { investigator, amount: 3 } if *investigator == INV,
         Event::DamagePlacedOnInvestigator { investigator, amount: 1 } if *investigator == INV,
-        Event::CluePlaced { investigator, count: 2 } if *investigator == INV,
+        Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV,
     );
 }

@@ -14,7 +14,7 @@
 //! easy-to-miss `_` pattern.
 //!
 //! **When event order matters** between a few specific events with
-//! others interleaved (e.g. "`PlayCommenced` precedes `CluePlaced`
+//! others interleaved (e.g. "`PlayCommenced` precedes `CluesDiscovered`
 //! precedes `CardDiscarded`, with arbitrary events in between"), use
 //! [`assert_event_sequence!`](crate::assert_event_sequence). When you
 //! need an exact sequence with no events allowed between or around,
@@ -90,7 +90,7 @@ macro_rules! assert_no_event {
 ///
 /// Use this when a test asserts on the *number* of events emitted by
 /// an action — e.g. "the engine emitted exactly these N events." For
-/// per-pattern counts ("exactly N `CluePlaced` events"), reach for
+/// per-pattern counts ("exactly N `CluesDiscovered` events"), reach for
 /// [`assert_event_count!`](crate::assert_event_count) instead;
 /// `assert_event_count!(events, N, _)` reads ambiguously because the
 /// wildcard pattern is easy to miss at the call site.
@@ -158,7 +158,7 @@ macro_rules! assert_event_count {
 /// assert_event_sequence!(
 ///     result.events,
 ///     Event::PlayCommenced { .. },
-///     Event::CluePlaced { .. },
+///     Event::CluesDiscovered { .. },
 ///     Event::CardDiscarded { .. },
 /// );
 /// ```
@@ -207,7 +207,7 @@ mod tests {
                 investigator: id,
                 amount: 1,
             },
-            Event::CluePlaced {
+            Event::CluesDiscovered {
                 investigator: id,
                 count: 1,
             },
@@ -251,7 +251,7 @@ mod tests {
         crate::assert_event_sequence!(
             events,
             Event::ResourcesGained { .. },
-            Event::CluePlaced { .. },
+            Event::CluesDiscovered { .. },
             Event::TurnEnded { .. },
         );
     }
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn assert_event_sequence_passes_with_single_pattern() {
         let events = sample_events();
-        crate::assert_event_sequence!(events, Event::CluePlaced { .. });
+        crate::assert_event_sequence!(events, Event::CluesDiscovered { .. });
     }
 
     #[test]
@@ -273,9 +273,13 @@ mod tests {
     #[should_panic(expected = "no event matching")]
     fn assert_event_sequence_panics_when_order_is_wrong() {
         let events = sample_events();
-        // TurnEnded fires after CluePlaced in `sample_events`, so this
+        // TurnEnded fires after CluesDiscovered in `sample_events`, so this
         // order is impossible to satisfy as a subsequence.
-        crate::assert_event_sequence!(events, Event::TurnEnded { .. }, Event::CluePlaced { .. },);
+        crate::assert_event_sequence!(
+            events,
+            Event::TurnEnded { .. },
+            Event::CluesDiscovered { .. },
+        );
     }
 
     #[test]
@@ -285,7 +289,7 @@ mod tests {
         crate::assert_event_sequence!(
             events,
             Event::ResourcesGained { investigator, amount: 1 } if *investigator == id,
-            Event::CluePlaced { investigator, .. } if *investigator == id,
+            Event::CluesDiscovered { investigator, .. } if *investigator == id,
         );
     }
 }

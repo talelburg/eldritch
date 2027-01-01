@@ -539,7 +539,7 @@ fn drawn_to_the_flame_resolves_the_surge_draw_before_discovering_clues() {
         Event::CardDiscarded { code, .. } if code.as_str() == PROBE_SURGE_TREACHERY,
         Event::CardRevealed { code, .. } if code.as_str() == PROBE_TREACHERY,
         Event::CardDiscarded { code, .. } if code.as_str() == PROBE_TREACHERY,
-        Event::CluePlaced { investigator, count: 2 } if *investigator == INV1,
+        Event::CluesDiscovered { investigator, count: 2 } if *investigator == INV1,
     );
 }
 

@@ -80,7 +80,7 @@ fn success_gains_three_resources_instead_of_discovering_a_clue() {
         2,
         "the location's clues are unchanged"
     );
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 #[test]

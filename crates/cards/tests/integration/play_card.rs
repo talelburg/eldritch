@@ -191,7 +191,7 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
     assert_event_count!(
         result.events,
         1,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_event_count!(
         result.events,
@@ -200,13 +200,13 @@ fn play_working_a_hunch_resolves_on_play_and_discards() {
             if *investigator == INV && *code == working_a_hunch::CODE
     );
 
-    // Ordering: PlayCommenced < CluePlaced < CardDiscarded. Matters
+    // Ordering: PlayCommenced < CluesDiscovered < CardDiscarded. Matters
     // because event listeners building causal chains (reaction
     // windows) key off the order.
     assert_event_sequence!(
         result.events,
         Event::PlayCommenced { .. },
-        Event::CluePlaced { .. },
+        Event::CluesDiscovered { .. },
         Event::CardDiscarded { .. },
     );
 }
@@ -230,7 +230,7 @@ fn play_working_a_hunch_on_empty_location_is_rejected() {
         "rejected play leaves the card in hand"
     );
     assert!(inv.discard.is_empty(), "rejected play discards nothing");
-    assert_no_event!(result.events, Event::CluePlaced { .. });
+    assert_no_event!(result.events, Event::CluesDiscovered { .. });
     assert_no_event!(result.events, Event::PlayCommenced { .. });
 }
 

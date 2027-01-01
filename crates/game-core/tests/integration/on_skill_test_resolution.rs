@@ -178,7 +178,7 @@ fn success_gated_resolution_fires_on_a_passing_test() {
     assert_eq!(session.state().investigators[&INV].clues, 1);
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 }
 
@@ -201,7 +201,7 @@ fn success_gated_resolution_does_not_fire_on_a_failing_test() {
         "no clue discovered"
     );
     assert_eq!(session.state().investigators[&INV].clues, 0);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn failure_gated_resolution_does_not_fire_on_a_passing_test() {
     );
     assert_eq!(session.state().locations[&HERE].clues, 3);
     assert_eq!(session.state().investigators[&INV].clues, 0);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn uncommitted_resolution_triggered_card_does_not_fire() {
         Event::SkillTestSucceeded { investigator, .. } if *investigator == INV
     );
     assert_eq!(session.state().locations[&HERE].clues, 3);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
     // The uncommitted card stays in hand.
     assert_eq!(
         session.state().investigators[&INV].hand,
@@ -269,7 +269,7 @@ fn two_committed_success_triggers_both_fire() {
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().locations[&HERE].clues, 1);
     assert_eq!(session.state().investigators[&INV].clues, 2);
-    assert_event_count!(session.events(), 2, Event::CluePlaced { .. });
+    assert_event_count!(session.events(), 2, Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn mixed_triggers_card_only_fires_the_resolution_ability() {
     // the constant modifier doesn't emit anything.
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert_eq!(session.state().investigators[&INV].clues, 1);
-    assert_event_count!(session.events(), 1, Event::CluePlaced { .. });
+    assert_event_count!(session.events(), 1, Event::CluesDiscovered { .. });
 }
 
 #[test]
@@ -301,14 +301,14 @@ fn investigate_canonical_event_order_with_on_resolution() {
     // Investigate (action follow-up = `Investigate`) plus a committed
     // BONUS_CLUE_SUCCESS. Verify the event order:
     //   SkillTestSucceeded
-    //     → CluePlaced (action follow-up's 1 clue)
+    //     → CluesDiscovered (action follow-up's 1 clue)
     //     → LocationCluesChanged (after follow-up)
-    //     → CluePlaced (OnSkillTestResolution's bonus clue)
+    //     → CluesDiscovered (OnSkillTestResolution's bonus clue)
     //     → LocationCluesChanged (after bonus)
     //     → CardDiscarded (committed card)
     //     → SkillTestEnded
     //
-    // The two CluePlaced events distinguish their source by ordering
+    // The two CluesDiscovered events distinguish their source by ordering
     // alone (both name the same investigator + count = 1), so this
     // pin is essential as the spec for downstream listeners.
     let session = session_with_hand(&[BONUS_CLUE_SUCCESS])
@@ -332,7 +332,7 @@ fn investigate_canonical_event_order_with_on_resolution() {
     for (i, ev) in session.events().iter().enumerate() {
         match ev {
             Event::SkillTestSucceeded { .. } => succeeded_idx = Some(i),
-            Event::CluePlaced { .. } => clue_indices.push(i),
+            Event::CluesDiscovered { .. } => clue_indices.push(i),
             Event::LocationCluesChanged { .. } => location_clue_indices.push(i),
             Event::CardDiscarded { .. } => discarded_idx = Some(i),
             Event::SkillTestEnded { .. } => ended_idx = Some(i),
@@ -342,7 +342,11 @@ fn investigate_canonical_event_order_with_on_resolution() {
     let succeeded = succeeded_idx.expect("expected SkillTestSucceeded");
     let discarded = discarded_idx.expect("expected CardDiscarded");
     let ended = ended_idx.expect("expected SkillTestEnded");
-    assert_eq!(clue_indices.len(), 2, "two CluePlaced (follow-up + bonus)");
+    assert_eq!(
+        clue_indices.len(),
+        2,
+        "two CluesDiscovered (follow-up + bonus)"
+    );
     assert_eq!(
         location_clue_indices.len(),
         2,
@@ -353,8 +357,8 @@ fn investigate_canonical_event_order_with_on_resolution() {
     assert!(clue_indices[0] < clue_indices[1]);
     assert!(clue_indices[1] < discarded);
     assert!(discarded < ended);
-    // First LocationCluesChanged sits between the two CluePlaced;
-    // second sits between the second CluePlaced and CardDiscarded.
+    // First LocationCluesChanged sits between the two CluesDiscovered;
+    // second sits between the second CluesDiscovered and CardDiscarded.
     assert!(clue_indices[0] < location_clue_indices[0]);
     assert!(location_clue_indices[0] < clue_indices[1]);
     assert!(clue_indices[1] < location_clue_indices[1]);
@@ -384,7 +388,7 @@ fn a_modifier_applies_before_the_follow_up_and_an_addition_after_it() {
     let addition = gained_at(2);
     let discovery = events
         .iter()
-        .position(|ev| matches!(ev, Event::CluePlaced { .. }))
+        .position(|ev| matches!(ev, Event::CluesDiscovered { .. }))
         .expect("the follow-up discovers a clue");
     assert!(
         modifier < discovery && discovery < addition,

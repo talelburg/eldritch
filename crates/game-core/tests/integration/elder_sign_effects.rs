@@ -139,7 +139,7 @@ fn an_elder_signs_success_part_follows_the_clue_discovery() {
         .position(|e| {
             matches!(
                 e,
-                Event::CluePlaced {
+                Event::CluesDiscovered {
                     investigator: INV,
                     count: 1
                 }

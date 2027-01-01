@@ -61,7 +61,7 @@ fn cancel_effect_cancels_the_condition_in_its_when_cell() {
     session.assert_at_turn_menu(INV);
     assert_eq!(session.state().locations[&HERE].clues, 2);
     assert_eq!(session.state().investigators[&INV].clues, 0);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 /// `Effect::BoostAttackDamage` accumulates onto the in-flight test's

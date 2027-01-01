@@ -373,7 +373,7 @@ fn the_elder_sign_adds_two_and_on_success_gains_two_resources_after_the_clue() {
     );
     assert_event_sequence!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV,
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV,
         Event::ResourcesGained { investigator, amount: 2 } if *investigator == INV,
     );
     assert_eq!(resources(session.state()), 5 + 2);

@@ -228,7 +228,7 @@ fn elusive_into_the_woods_finishes_the_investigation_first() {
             until: SkillTestWait::Action,
             ..
         },
-        Event::CluePlaced {
+        Event::CluesDiscovered {
             investigator: INV,
             ..
         },

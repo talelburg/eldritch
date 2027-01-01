@@ -2348,7 +2348,7 @@ fn cancel_current_impact(cx: &mut Cx) -> EngineOutcome {
 }
 
 /// Move `count` clues (capped at availability) from `location_id` to
-/// `controller`, emitting `CluePlaced` + `LocationCluesChanged`.
+/// `controller`, emitting `CluesDiscovered` + `LocationCluesChanged`.
 ///
 /// The clue-discovery condition's **resolve step** — step 2 of
 /// `glossary/Nested_Sequences.md`, called by the timing coordinator between the
@@ -2389,7 +2389,7 @@ pub(crate) fn perform_discovery(
         .get_mut(&controller)
         .expect("checked above");
     investigator.clues = investigator.clues.saturating_add(actually_taken);
-    cx.events.push(Event::CluePlaced {
+    cx.events.push(Event::CluesDiscovered {
         investigator: controller,
         count: actually_taken,
     });

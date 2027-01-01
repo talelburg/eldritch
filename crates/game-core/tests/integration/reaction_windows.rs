@@ -253,7 +253,7 @@ fn pick_fires_pending_trigger_and_closes_window() {
     resumed.assert_at_turn_menu(INV);
     assert_event!(
         resumed.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_eq!(resumed.state().investigators[&INV].clues, 1);
     assert_eq!(resumed.state().locations[&HERE].clues, 2);
@@ -299,7 +299,7 @@ fn skip_closes_an_optional_only_window_without_firing() {
     let resumed = fight_through_commit_window(fight_to_defeat_scenario(&[ROLAND_REACTION])).skip();
 
     resumed.assert_at_turn_menu(INV);
-    assert_no_event!(resumed.events(), Event::CluePlaced { .. });
+    assert_no_event!(resumed.events(), Event::CluesDiscovered { .. });
     assert_eq!(resumed.state().investigators[&INV].clues, 0);
     assert_eq!(resumed.state().locations[&HERE].clues, 3);
 }
@@ -391,7 +391,7 @@ fn multiple_pending_triggers_resolve_one_at_a_time() {
     let after_first = paused.pick_nth_at(two.clone(), 0);
     assert_event!(
         after_first.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     // The window stays open while a trigger remains pending.
     assert_offers_only(&after_first, &two, 1);
@@ -420,13 +420,13 @@ fn fight_event_sequence_pins_window_between_enemy_defeated_and_skill_test_ended(
     // canonical event order is:
     //   SkillTestSucceeded → EnemyDamaged → EnemyDefeated
     //     → [AfterEnemyDefeated reaction window]
-    //       → CluePlaced (Roland's clue)
+    //       → CluesDiscovered (Roland's clue)
     //       → LocationCluesChanged
     //     → [OnSkillTestResolution events if any committed]
     //     → CardDiscarded × committed
     //     → SkillTestEnded
     //
-    // This pin protects the ordering: the reaction effect (CluePlaced) must
+    // This pin protects the ordering: the reaction effect (CluesDiscovered) must
     // fire AFTER EnemyDefeated but BEFORE SkillTestEnded — i.e. mid-action.
     // Any future refactor that moves the reaction back to a post-action
     // position (the rules-incorrect "deferred" design that landed initially)
@@ -445,7 +445,7 @@ fn fight_event_sequence_pins_window_between_enemy_defeated_and_skill_test_ended(
     let events = resumed.events();
 
     // Walk the event list and assert ordering of the milestones. The reaction
-    // effect (CluePlaced) fires between EnemyDefeated and SkillTestEnded — the
+    // effect (CluesDiscovered) fires between EnemyDefeated and SkillTestEnded — the
     // window opening/closing itself is observed via the suspend (the
     // pending window above), not a discrete event.
     let mut defeated_idx: Option<usize> = None;
@@ -454,22 +454,22 @@ fn fight_event_sequence_pins_window_between_enemy_defeated_and_skill_test_ended(
     for (i, ev) in events.iter().enumerate() {
         match ev {
             Event::EnemyDefeated { enemy: e, .. } if *e == GHOUL => defeated_idx = Some(i),
-            Event::CluePlaced { .. } => clue_idx = Some(i),
+            Event::CluesDiscovered { .. } => clue_idx = Some(i),
             Event::SkillTestEnded { .. } => ended_idx = Some(i),
             _ => {}
         }
     }
     let defeated = defeated_idx.expect("EnemyDefeated must fire");
-    let clue = clue_idx.expect("CluePlaced must fire (Roland's reaction)");
+    let clue = clue_idx.expect("CluesDiscovered must fire (Roland's reaction)");
     let ended = ended_idx.expect("SkillTestEnded must fire");
 
     assert!(
         defeated < clue,
-        "CluePlaced (reaction effect) fires after the EnemyDefeated it reacts to"
+        "CluesDiscovered (reaction effect) fires after the EnemyDefeated it reacts to"
     );
     assert!(
         clue < ended,
-        "CluePlaced precedes SkillTestEnded — the rules-correct mid-action shape \
+        "CluesDiscovered precedes SkillTestEnded — the rules-correct mid-action shape \
          (the reaction resolves before the test ends)"
     );
 }
@@ -516,7 +516,7 @@ fn reaction_window_closes_before_on_skill_test_resolution_fires() {
     let resumed = paused_reaction.pick(reaction).finish();
 
     // Verify the final event order from the resumed step: the reaction effect
-    // (CluePlaced, fired inside the now-closing window) precedes the
+    // (CluesDiscovered, fired inside the now-closing window) precedes the
     // OnSkillTestResolution/discard step, which precedes SkillTestEnded. The
     // window closing itself is not a discrete event — the reaction
     // resolving before the discard is the observable mid-action shape.
@@ -525,13 +525,13 @@ fn reaction_window_closes_before_on_skill_test_resolution_fires() {
     let mut ended_idx: Option<usize> = None;
     for (i, ev) in resumed.events.iter().enumerate() {
         match ev {
-            Event::CluePlaced { .. } => clue_idx = Some(i),
+            Event::CluesDiscovered { .. } => clue_idx = Some(i),
             Event::CardDiscarded { .. } => discarded_idx = Some(i),
             Event::SkillTestEnded { .. } => ended_idx = Some(i),
             _ => {}
         }
     }
-    let clue = clue_idx.expect("CluePlaced must fire (Roland's reaction on resume)");
+    let clue = clue_idx.expect("CluesDiscovered must fire (Roland's reaction on resume)");
     let discarded = discarded_idx.expect("CardDiscarded must fire (committed card)");
     let ended = ended_idx.expect("SkillTestEnded must fire");
     assert!(
@@ -674,7 +674,7 @@ fn pick_fires_threat_area_reaction_and_closes_window() {
     resumed.assert_at_turn_menu(INV);
     assert_event!(
         resumed.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
     assert_eq!(resumed.state().investigators[&INV].clues, 1);
     assert_eq!(resumed.state().locations[&HERE].clues, 2);

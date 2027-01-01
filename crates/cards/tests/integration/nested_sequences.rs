@@ -231,6 +231,6 @@ fn the_damage_dealt_to_the_guard_dog_resolves_last() {
         session.events(),
         Event::EnemyDamaged { enemy, amount: 1, .. } if *enemy == SPAWN,
         Event::EnemyDefeated { enemy, .. } if *enemy == SPAWN,
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV,
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV,
     );
 }

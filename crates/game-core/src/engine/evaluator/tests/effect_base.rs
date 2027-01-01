@@ -222,7 +222,7 @@ fn two_conditions_one_effect_raises_open_in_the_order_they_occurred() {
     assert_event_sequence!(
         session.events(),
         Event::EnemyDefeated { enemy, .. } if *enemy == ENEMY,
-        Event::CluePlaced { count: 1, .. },
+        Event::CluesDiscovered { count: 1, .. },
         Event::ResourcesGained { amount: 1, .. },
         Event::ResourcesGained { amount: 3, .. },
     );

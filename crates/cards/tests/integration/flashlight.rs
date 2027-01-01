@@ -106,7 +106,7 @@ fn minus_two_shroud_turns_a_failing_investigation_into_a_success() {
         Event::SkillTestSucceeded { investigator, skill: SkillKind::Intellect, margin: 0, .. }
             if *investigator == INV
     );
-    assert_event!(r.events(), Event::CluePlaced { investigator, .. } if *investigator == INV);
+    assert_event!(r.events(), Event::CluesDiscovered { investigator, .. } if *investigator == INV);
     assert_eq!(r.state().investigators[&INV].clues, 1, "1 clue discovered");
     assert_eq!(
         r.state().locations[&HERE].clues,

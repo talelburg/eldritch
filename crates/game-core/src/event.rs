@@ -105,7 +105,7 @@ pub enum Event {
         resolution: TokenResolution,
     },
     /// One or more clues moved to an investigator.
-    CluePlaced {
+    CluesDiscovered {
         /// Who received the clues.
         investigator: InvestigatorId,
         /// Number of clues placed.

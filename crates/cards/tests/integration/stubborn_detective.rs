@@ -170,7 +170,7 @@ fn rolands_reaction_is_not_offered_with_the_detective_at_his_location() {
         Event::EnemyDefeated { enemy, .. } if *enemy == GHOUL
     );
     session.assert_at_turn_menu(INV);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 /// The control: with the Detective in the next room, the same fight offers the
@@ -187,7 +187,7 @@ fn rolands_reaction_is_offered_with_the_detective_elsewhere() {
 
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 }
 
@@ -244,7 +244,7 @@ fn once_roland_moves_away_his_reaction_is_offered_again() {
 
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 }
 
@@ -283,7 +283,7 @@ fn a_second_investigator_at_his_location_is_blanked_too() {
         Event::EnemyDefeated { enemy, .. } if *enemy == GHOUL
     );
     session.assert_at_turn_menu(OTHER);
-    assert_no_event!(session.events(), Event::CluePlaced { .. });
+    assert_no_event!(session.events(), Event::CluesDiscovered { .. });
 }
 
 /// **A granted ability on a blanked investigator still works.** HERE grants
@@ -373,7 +373,7 @@ fn rolands_reaction_is_offered_after_he_defeats_the_detective() {
 
     assert_event!(
         session.events(),
-        Event::CluePlaced { investigator, count: 1 } if *investigator == INV
+        Event::CluesDiscovered { investigator, count: 1 } if *investigator == INV
     );
 }
 
