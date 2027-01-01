@@ -7,8 +7,7 @@
 //! Those players cannot play cards, trigger abilities, or commit cards to that
 //! investigator's skill test(s) while the peril encounter is resolving."*
 //!
-//! No implemented card has peril, so the encounter cards are probes, over the
-//! real corpus. Each one drawn has a twin without peril, so a test that an
+//! The encounter cards are probes, over the real corpus. Each one drawn has a twin without peril, so a test that an
 //! investigator is offered nothing runs beside one on the same board where they
 //! are.
 //!

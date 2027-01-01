@@ -90,6 +90,7 @@ pub mod elusive;
 pub mod elusive_t4;
 pub mod emergency_cache;
 pub mod evidence;
+pub mod false_lead;
 pub mod fearless;
 pub mod first_aid;
 pub mod flashlight;
@@ -105,6 +106,7 @@ pub mod heirloom_of_hyperborea;
 pub mod holy_rosary;
 pub mod hospital_debts;
 pub mod hot_streak;
+pub mod hunting_shadow;
 pub mod hyperawareness;
 pub mod hypochondria;
 pub mod knife;
@@ -122,6 +124,7 @@ pub mod medical_texts;
 pub mod mind_over_matter;
 pub mod mob_enforcer;
 pub mod mysterious_chanting;
+pub mod northside;
 pub mod obscuring_fog;
 pub mod old_book_of_lore;
 pub mod on_the_lam;
@@ -225,6 +228,7 @@ cards! {
     elusive_t4,
     emergency_cache,
     evidence,
+    false_lead,
     fearless,
     first_aid,
     flashlight,
@@ -240,6 +244,7 @@ cards! {
     holy_rosary,
     hospital_debts,
     hot_streak,
+    hunting_shadow,
     hyperawareness,
     hypochondria,
     knife,
@@ -257,6 +262,7 @@ cards! {
     mind_over_matter,
     mob_enforcer,
     mysterious_chanting,
+    northside,
     obscuring_fog,
     old_book_of_lore,
     on_the_lam,
