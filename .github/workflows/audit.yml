@@ -50,7 +50,7 @@ jobs:
       # cargo-deny's version is unpinned on purpose: the advisory database's
       # format moves, and an old cargo-deny can fail to parse a new advisory.
       - name: Install cargo-deny
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny
       - run: cargo deny check advisories
@@ -69,7 +69,7 @@ jobs:
       # cargo-deny's version is unpinned, as in `advisories`, so both jobs run
       # the same cargo-deny.
       - name: Install cargo-deny
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny
       - run: cargo deny check bans licenses sources
